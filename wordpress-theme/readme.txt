@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.17 =
+* Released with plugin 2.0.17 (Secure Checkout trust badge, open coupon box, card logos). No theme changes.
+
 = 2.0.16 =
 * Released with plugin 2.0.16 (working guest emails + Email contacts setting). No theme changes.
 

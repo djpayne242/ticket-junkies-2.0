@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.17 — a safer-looking Secure Checkout
+
+- **"Your purchase is safe & secure" badge** under the two checkout columns: green shield, **SSL secured / Safe checkout / Trusted payments** pills, three short reassurances (encrypted connection, secure card payments, tickets emailed as soon as payment is confirmed) and the card logos.
+- **Coupon box always open:** the title just says **Have a coupon?** (no more "Click here to enter your code"), with the coupon field and **Apply coupon** button shown right away.
+- **We accept all major credit cards:** Visa, Mastercard and American Express logos in a neat box just above **Place order**.
+- Works with any theme, in day and night mode and on phones. (The coupon box only shows when coupons are turned on in WooCommerce → Settings → General.)
+
 ## What's new in 2.0.16 — guest emails that work, and an Email contacts setting
 
 - **Fixed:** **Email your guests** on the organizer's **My Events** page opened the home page on WordPress sites. It now opens the email screen.
