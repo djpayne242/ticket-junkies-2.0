@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.18 — coupon codes
+
+- **Organizers** get a new **🏷️ Coupon codes** page (a tile on **My Events**, plus a **🏷️ Coupons** button on each event). **Admins** get **Admin → 🏷️ Coupons**.
+- **One code or a batch:** type your own code (e.g. SUMMER10) or get a random one, or make **2 to 500 codes at once** with an optional start (e.g. VIP → VIP-7KQ2M9A).
+- **% off or $ off each ticket**, how many times each code can be used, an optional expiry date and a note for yourself.
+- **Share** any code (or a whole batch) with the share sheet: **Share via…**, WhatsApp, X, Telegram, text message, email or **Copy message**. Batches also have **Copy all codes** and **Download CSV**.
+- **Turn off / turn on / delete** a code or a whole batch, and see how many times each code has been used.
+- **Safe by design:** an organizer only sees and manages their own coupons, and their codes only work on **their own event's tickets** (never other events or other store products). Only admins can make a code for **all events**.
+- **WordPress:** every code is a real WooCommerce coupon, so buyers type it in the **Have a coupon?** box at checkout. Turn coupons on in **WooCommerce → Settings → General → Enable the use of coupon codes**.
+- The discount comes off the ticket price (the service fee stays) and is saved on the ticket order, so organizer sales and reports show what was really paid.
+- **Stand-alone site:** a **Have a coupon?** box on the checkout page.
+
 ## What's new in 2.0.17 — a safer-looking Secure Checkout
 
 - **"Your purchase is safe & secure" badge** under the two checkout columns: green shield, **SSL secured / Safe checkout / Trusted payments** pills, three short reassurances (encrypted connection, secure card payments, tickets emailed as soon as payment is confirmed) and the card logos.

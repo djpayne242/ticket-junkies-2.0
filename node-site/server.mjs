@@ -1233,7 +1233,10 @@ route('POST', '/api/events/:id/checkout', async ({ req, body, params }) => {
   // Verified first: everything after this point runs without pausing, so ticket counts can't be oversold.
   await requireCaptcha(req, body, 'checkout');
   const ev = db.events.find((e) => e.id === params.id);
-  const order = placeOrder(user, ev, body);
+  const coupon = body.coupon ? cpnFind(body.coupon) : null;
+  if (coupon && ev && !cpnFits(coupon, ev)) fail(400, `Coupon "${coupon.code}" doesn't apply to this event`);
+  const order = placeOrder(user, ev, body, { coupon });
+  if (coupon && order.discount) { coupon.used = (coupon.used || 0) + 1; saveDb(); }
   Notify.orderPlaced(order, ev);
   return { order: orderView(order) };
 });
@@ -1254,18 +1257,21 @@ route('POST', '/api/cart/checkout', async ({ req, body }) => {
     if (!ev) fail(404, 'One of the events in your cart is no longer available. Please remove it and try again.');
     return { ev, b: { ...shared, items: c.items, attendees: c.attendees } };
   });
+  const coupon = body.coupon ? cpnFind(body.coupon) : null;
+  if (coupon && !jobs.some((j) => cpnFits(coupon, j.ev))) fail(400, `Coupon "${coupon.code}" doesn't apply to the tickets in your cart`);
   for (const j of jobs) {
-    try { placeOrder(user, j.ev, j.b, { dry: true }); }
+    try { placeOrder(user, j.ev, j.b, { dry: true, coupon }); }
     catch (e) { if (e instanceof HttpError && jobs.length > 1) e.message = `${j.ev.title}: ${e.message}`; throw e; }
   }
   const cartId = newId('cart');
-  const orders = jobs.map((j) => placeOrder(user, j.ev, j.b, { cartId }));
+  const orders = jobs.map((j) => placeOrder(user, j.ev, j.b, { cartId, coupon }));
+  if (coupon && orders.some((o) => o.discount)) { coupon.used = (coupon.used || 0) + 1; saveDb(); }
   orders.forEach((o, i) => Notify.orderPlaced(o, jobs[i].ev));
   return { cartId, orders: orders.map(orderView) };
 });
 
 // Checks one event's tickets + buyer + payment and creates the order (dry: check only, change nothing).
-function placeOrder(user, ev, body, { dry = false, cartId = '' } = {}) {
+function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } = {}) {
   if (!ev || ev.status !== 'published') fail(404, 'This event is not available for purchase');
   if (new Date(ev.endsAt).getTime() < Date.now()) fail(400, 'This event has already ended');
   const items = Array.isArray(body.items) ? body.items : [];
@@ -1305,7 +1311,10 @@ function placeOrder(user, ev, body, { dry = false, cartId = '' } = {}) {
 
   const holders = ticketHolders(body.attendees, lines.reduce((a, l) => a + l.qty, 0));
 
-  const subtotal = round2(lines.reduce((a, l) => a + l.unit * l.qty, 0));
+  // a coupon comes off the ticket price; the service fee stays. subtotal = what the organizer earns.
+  const gross = round2(lines.reduce((a, l) => a + l.unit * l.qty, 0));
+  const discount = cpnDiscount(coupon, ev, lines);
+  const subtotal = round2(gross - discount);
   const fees = round2(lines.reduce((a, l) => a + ticketFee(l.unit) * l.qty, 0));
   const total = round2(subtotal + fees);
 
@@ -1337,7 +1346,7 @@ function placeOrder(user, ev, body, { dry = false, cartId = '' } = {}) {
   const order = {
     id: newId('ord'), userId: user.id, eventId: ev.id,
     items: lines.map((l) => ({ tierId: l.tier.id, tierName: l.tier.name, price: l.unit, qty: l.qty, ...(tierKind(l.tier) === 'donation' ? { donation: true } : {}) })),
-    tickets, buyerName, buyerFirstName, buyerLastName, buyerEmail, buyerPhone, subtotal, fees, total, ...card, status: 'paid',
+    tickets, buyerName, buyerFirstName, buyerLastName, buyerEmail, buyerPhone, subtotal, fees, total, ...(discount ? { discount, coupon: coupon.code } : {}), ...card, status: 'paid',
     key: crypto.randomBytes(12).toString('hex'), createdAt: new Date().toISOString(),
   };
   if (cartId) order.cartId = cartId;
@@ -1929,6 +1938,151 @@ route('PUT', '/api/admin/preloader', ({ req, body }) => {
   db.settings.preloader = p;
   saveDb();
   return { settings: settingsView() };
+});
+
+// ==================== Coupon codes ====================
+// Organizers make coupons for their own events; admins for any event or for every event.
+// One code (pick your own or get a random one) or a batch of random codes, % off or $ off each ticket,
+// optional limit on uses per code and an expiry date. The discount comes off the ticket price; the service fee stays.
+const CPN_TYPES = ['percent', 'fixed'];
+const cpnNorm = (c) => String(c || '').trim().toUpperCase().replace(/\s+/g, '');
+function cpnRandom(prefix = '') {
+  const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no 0/O/1/I so codes are easy to read out
+  let s = '';
+  for (const b of crypto.randomBytes(7)) s += abc[b % abc.length];
+  return prefix ? `${prefix}-${s}` : s;
+}
+const cpnTaken = (code) => (db.coupons || []).some((c) => c.code === code);
+function cpnState(c) {
+  if (!c.active) return 'disabled';
+  if (c.expires && new Date(c.expires).getTime() < Date.now()) return 'expired';
+  if (c.usageLimit && c.used >= c.usageLimit) return 'used up';
+  return 'active';
+}
+function cpnView(c) {
+  const ev = c.eventId !== 'all' ? db.events.find((e) => e.id === c.eventId) : null;
+  const owner = db.users.find((u) => u.id === c.ownerId);
+  return {
+    id: c.id, code: c.code, eventId: c.eventId, eventTitle: c.eventId === 'all' ? 'All events' : ev ? ev.title : 'Removed event',
+    type: c.type, amount: c.amount, usageLimit: c.usageLimit || 0, used: c.used || 0, expires: c.expires || '', active: !!c.active, state: cpnState(c),
+    batchId: c.batchId || '', note: c.note || '', createdAt: c.createdAt, owner: owner ? (owner.role === 'organizer' ? owner.organization || owner.name : owner.name) : '',
+    link: ev ? eventLink(ev) : site(),
+  };
+}
+const cpnLabel = (c) => (c.type === 'percent' ? `${c.amount}% off` : `${money(c.amount)} off each ticket`);
+/** Finds a usable coupon by code, or fails with a message the buyer understands. */
+function cpnFind(code) {
+  const c = (db.coupons || []).find((x) => x.code === cpnNorm(code));
+  if (!c) fail(400, `Coupon "${cpnNorm(code)}" doesn't exist`);
+  const st = cpnState(c);
+  if (st === 'disabled') fail(400, 'This coupon has been turned off');
+  if (st === 'expired') fail(400, 'This coupon has expired');
+  if (st === 'used up') fail(400, 'This coupon has already been used the maximum number of times');
+  return c;
+}
+const cpnFits = (c, ev) => c.eventId === 'all' || c.eventId === ev.id;
+/** Discount for one event's ticket lines ({unit, qty}). */
+function cpnDiscount(c, ev, lines) {
+  if (!c || !cpnFits(c, ev)) return 0;
+  const sub = lines.reduce((a, l) => a + l.unit * l.qty, 0);
+  const d = c.type === 'percent' ? sub * Math.min(100, c.amount) / 100 : lines.reduce((a, l) => a + Math.min(l.unit, c.amount) * l.qty, 0);
+  return round2(Math.min(sub, d));
+}
+function cpnEvents(user) {
+  return db.events.filter((e) => user.role === 'admin' || e.organizerId === user.id).filter((e) => e.status !== 'cancelled')
+    .sort((a, b) => String(b.startsAt).localeCompare(String(a.startsAt)))
+    .map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, status: e.status, upcoming: new Date(e.endsAt || e.startsAt).getTime() > Date.now() }));
+}
+const cpnMine = (c, user) => user.role === 'admin' || c.ownerId === user.id;
+route('GET', '/api/coupons', ({ req }) => {
+  const user = requireOrganizer(req);
+  db.coupons ||= [];
+  const list = db.coupons.filter((c) => cpnMine(c, user)).slice(0, 1000).map(cpnView);
+  return { coupons: list, events: cpnEvents(user), isAdmin: user.role === 'admin' };
+});
+route('POST', '/api/coupons', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  db.coupons ||= [];
+  const isAdmin = user.role === 'admin';
+  const eventId = String(body.eventId || '');
+  if (eventId === 'all') { if (!isAdmin) fail(403, 'Only administrators can make coupons for every event'); }
+  else {
+    const ev = db.events.find((e) => e.id === eventId);
+    if (!ev || (!isAdmin && ev.organizerId !== user.id)) fail(400, 'Pick one of your events');
+    if (ev.status === 'cancelled') fail(400, 'This event was cancelled');
+  }
+  const type = CPN_TYPES.includes(body.type) ? body.type : fail(400, 'Pick % off or $ off');
+  const amount = round2(Number(body.amount));
+  if (!Number.isFinite(amount) || amount <= 0) fail(400, 'Enter the discount amount');
+  if (type === 'percent' && amount > 100) fail(400, 'A percentage discount can be at most 100%');
+  if (type === 'fixed' && amount > 10000) fail(400, 'The discount is too large');
+  const usageLimit = body.usageLimit === '' || body.usageLimit == null ? 0 : Number(body.usageLimit);
+  if (!Number.isInteger(usageLimit) || usageLimit < 0 || usageLimit > 100000) fail(400, 'Uses per code must be a whole number (0 = unlimited)');
+  let expires = '';
+  if (body.expires) { const t = new Date(body.expires); if (isNaN(t)) fail(400, 'Pick a valid expiry date'); if (t.getTime() < Date.now()) fail(400, 'The expiry date has already passed'); expires = t.toISOString(); }
+  const note = String(body.note || '').trim().slice(0, 120);
+  const batch = body.mode === 'batch';
+  const codes = [];
+  if (batch) {
+    const n = Number(body.count);
+    if (!Number.isInteger(n) || n < 2 || n > 500) fail(400, 'A batch can have 2 to 500 codes');
+    const prefix = cpnNorm(body.prefix).replace(/[^A-Z0-9]/g, '').slice(0, 12);
+    while (codes.length < n) { const c = cpnRandom(prefix); if (!cpnTaken(c) && !codes.includes(c)) codes.push(c); }
+  } else {
+    let code = cpnNorm(body.code);
+    if (code) {
+      if (!/^[A-Z0-9-]{3,30}$/.test(code)) fail(400, 'Codes can use letters, numbers and dashes (3 to 30 characters)');
+      if (cpnTaken(code)) fail(409, `The code "${code}" is already taken. Try another one.`);
+    } else { do code = cpnRandom(); while (cpnTaken(code)); }
+    codes.push(code);
+  }
+  if (!isAdmin) {
+    const mine = db.coupons.filter((c) => c.ownerId === user.id && cpnState(c) === 'active').length;
+    if (mine + codes.length > 2000) fail(400, 'You have too many active coupons. Delete some old ones first.');
+  }
+  const batchId = batch ? newId('bat') : '';
+  const now = new Date().toISOString();
+  const made = codes.map((code) => ({ id: newId('cpn'), code, eventId, ownerId: user.id, type, amount, usageLimit, used: 0, expires, active: true, batchId, note, createdAt: now }));
+  db.coupons.unshift(...made);
+  saveDb();
+  return { created: made.map(cpnView), batchId };
+});
+route('POST', '/api/coupons/update', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  db.coupons ||= [];
+  const ids = new Set((Array.isArray(body.ids) ? body.ids : []).map(String));
+  if (!ids.size) fail(400, 'Pick at least one coupon');
+  const list = db.coupons.filter((c) => ids.has(c.id) && cpnMine(c, user));
+  if (!list.length) fail(404, 'Coupon not found');
+  if (body.action === 'delete') db.coupons = db.coupons.filter((c) => !list.includes(c));
+  else if (body.action === 'disable' || body.action === 'enable') for (const c of list) c.active = body.action === 'enable';
+  else fail(400, 'Unknown action');
+  saveDb();
+  return { changed: list.length };
+});
+// Buyer side (stand-alone site checkout): check a code against the events in the cart.
+route('POST', '/api/coupons/check', ({ req, body }) => {
+  requireUser(req);
+  const c = cpnFind(body.code);
+  const carts = (Array.isArray(body.carts) ? body.carts : []).filter((x) => x && typeof x === 'object');
+  const out = {};
+  for (const cart of carts) {
+    const ev = db.events.find((e) => e.id === String(cart.eventId || ''));
+    if (!ev || !cpnFits(c, ev)) continue;
+    const lines = [];
+    for (const it of Array.isArray(cart.items) ? cart.items : []) {
+      const tier = ev.tiers.find((t) => t.id === it.tierId);
+      const qty = Number(it.qty) || 0;
+      if (!tier || qty < 1) continue;
+      const unit = tierKind(tier) === 'free' ? 0 : tierKind(tier) === 'donation' ? round2(Number(it.amount) || tier.price) : tier.price;
+      lines.push({ unit, qty });
+    }
+    const d = cpnDiscount(c, ev, lines);
+    if (d > 0) out[ev.id] = d;
+  }
+  const discount = round2(Object.values(out).reduce((a, b) => a + b, 0));
+  if (!discount) fail(400, `Coupon "${c.code}" doesn't apply to the tickets in your cart`);
+  return { code: c.code, label: cpnLabel(c), discount, byEvent: out };
 });
 
 // ==================== Email campaigns ====================

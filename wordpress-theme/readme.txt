@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.18 =
+* Released with plugin 2.0.18 (coupon codes for organizers and admins). No theme changes.
+
 = 2.0.17 =
 * Released with plugin 2.0.17 (Secure Checkout trust badge, open coupon box, card logos). No theme changes.
 

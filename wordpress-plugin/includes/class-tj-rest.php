@@ -1175,6 +1175,11 @@ class TJ_Rest {
       }
       if (!empty($opts['pay']) && is_array($opts['pay'])) $card = array_merge($card, $opts['pay']);
     }
+    // coupon used at the store checkout: comes off the ticket price (subtotal = what the organizer earns); the service fee stays
+    $discount = isset($card['discount']) ? min($subtotal, self::round2((float) $card['discount'])) : 0;
+    $couponCode = isset($card['coupon']) ? (string) $card['coupon'] : '';
+    unset($card['discount'], $card['coupon']);
+    if ($discount > 0) { $subtotal = self::round2($subtotal - $discount); $total = self::round2($subtotal + $fees); }
 
     if ($dry) return null;
     $tickets = array(); $oitems = array();
@@ -1190,7 +1195,7 @@ class TJ_Rest {
       'id' => TJ_Store::new_id('ord'), 'userId' => $user['id'], 'eventId' => $ev['id'],
       'items' => $oitems, 'tickets' => $tickets, 'buyerName' => $buyerName, 'buyerFirstName' => $buyerFirstName, 'buyerLastName' => $buyerLastName,
       'buyerEmail' => $buyerEmail, 'buyerPhone' => $buyerPhone, 'subtotal' => self::n($subtotal), 'fees' => self::n($fees), 'total' => self::n($total),
-    ), $card, array('status' => 'paid', 'key' => self::rand_hex(12), 'createdAt' => TJ_Store::now_iso()));
+    ), $card, $discount > 0 ? array('discount' => self::n($discount), 'coupon' => $couponCode) : array(), array('status' => 'paid', 'key' => self::rand_hex(12), 'createdAt' => TJ_Store::now_iso()));
     if ($cartId !== '') $order['cartId'] = $cartId;
     TJ_Store::save_event($ev);
     TJ_Store::save_order($order);

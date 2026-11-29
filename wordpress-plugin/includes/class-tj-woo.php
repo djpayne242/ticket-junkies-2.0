@@ -360,6 +360,11 @@ final class TJ_Woo {
       $line = array('tierId' => $tj['tierId'], 'qty' => $q);
       if (!empty($tj['donation'])) $line['amount'] = (float) $tj['unit'];
       $out[$id]['body']['items'][] = $line;
+      // coupon discount on this ticket line (WooCommerce order lines only)
+      if (is_object($item) && method_exists($item, 'get_subtotal')) {
+        $d = round((float) $item->get_subtotal() - (float) $item->get_total(), 2);
+        if ($d > 0) $out[$id]['discount'] = round((isset($out[$id]['discount']) ? $out[$id]['discount'] : 0) + $d, 2);
+      }
       $h = is_array($tj['holders']) ? array_values($tj['holders']) : array();
       for ($k = 0; $k < $q; $k++) $out[$id]['body']['attendees'][] = isset($h[$k]) && is_array($h[$k]) ? $h[$k] : array();
     }
@@ -403,7 +408,9 @@ final class TJ_Woo {
         $user = TJ_Store::user_by_id($g['userId'] ? $g['userId'] : $order->get_customer_id());
         if (!$user) { $order->add_order_note('TicketJunkies: could not issue tickets for event ' . $eventId . ' (buyer account not found). Please issue them manually.'); continue; }
         try {
-          $r = TJ_Rest::woo_issue($user, $eventId, $g['body'], $pay, 'wc' . $order->get_id());
+          $gpay = $pay;
+          if (!empty($g['discount'])) { $gpay['discount'] = (float) $g['discount']; $gpay['coupon'] = strtoupper(implode(', ', $order->get_coupon_codes())); }
+          $r = TJ_Rest::woo_issue($user, $eventId, $g['body'], $gpay, 'wc' . $order->get_id());
           $done[] = $r;
           foreach ($r['order']['tickets'] as $t) $codes[] = $t['code'];
         } catch (TJ_Fail $e) {

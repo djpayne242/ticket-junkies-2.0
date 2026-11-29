@@ -1515,3 +1515,45 @@ html, body { max-width: 100%; overflow-x: clip; }
 .contact-nums b { display: block; font-size: 1.8rem; color: var(--orange); line-height: 1.1; }
 .contact-nums span { font-size: .8rem; font-weight: 700; color: var(--muted); }
 .badge.soon { background: rgba(235, 116, 42, .16); color: #c65a16; }
+
+/* ---------- Coupon codes ---------- */
+.dash-scan.dash-coupon { margin-top: -6px; background: linear-gradient(120deg, #2e9b58, #1f7a43); }
+.cpn-modes { display: flex; gap: 18px; flex-wrap: wrap; margin: 4px 0 12px; }
+.cpn-amt { display: flex; gap: 8px; }
+.cpn-amt select { flex: 0 0 auto; width: auto; }
+.cpn-amt input { flex: 1; min-width: 0; }
+.cpn-filter { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+.cpn-filter select { width: auto; max-width: 100%; padding: 6px 10px; border-radius: 8px; }
+.cpn-upper:not(:placeholder-shown), .cpn-apply-row input:not(:placeholder-shown) { text-transform: uppercase; }
+code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; background: var(--chip); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+.cpn-single { margin-bottom: 8px; }
+.cpn-single td { vertical-align: middle; }
+.cpn-actions { flex-wrap: wrap; justify-content: flex-end; }
+.cpn-actions .btn svg { vertical-align: -2px; }
+.cpn-batch { border: 1px solid var(--line); border-radius: 12px; margin-bottom: 10px; overflow: hidden; }
+.cpn-batch > summary { cursor: pointer; padding: 12px 14px 12px 32px; display: block; position: relative; list-style: none; }
+.cpn-batch > summary > span { display: block; }
+.cpn-batch > summary::-webkit-details-marker { display: none; }
+.cpn-batch > summary::before { content: '▸'; position: absolute; left: 14px; top: 12px; }
+.cpn-batch[open] > summary::before { content: '▾'; }
+.cpn-batch-tools { display: flex; gap: 8px; flex-wrap: wrap; padding: 0 14px 12px; }
+.cpn-batch-tools .btn svg { vertical-align: -2px; }
+.cpn-batch .table-wrap { margin: 0; border-radius: 0; border-left: 0; border-right: 0; border-bottom: 0; }
+.cpn-share-code { text-align: center; margin: 4px 0 14px; padding: 12px; border: 2px dashed var(--line); border-radius: 12px; }
+.cpn-share-code b { display: block; font-size: 22px; letter-spacing: .06em; }
+.cpn-share-code span { color: var(--muted); font-size: 13px; }
+.share-link textarea { flex: 1; width: 100%; resize: vertical; font: inherit; font-size: 13px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+.cpn-apply { margin-top: 12px; }
+.cpn-apply label { font-weight: 600; font-size: 14px; display: block; margin-bottom: 6px; }
+.cpn-apply-row { display: flex; gap: 8px; }
+.cpn-apply-row input { flex: 1; min-width: 0; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font: inherit; }
+@media (max-width: 640px) {
+  .cpn-single table, .cpn-single tbody, .cpn-single tr, .cpn-single td { display: block; width: 100%; }
+  .cpn-single td { border: 0; padding: 4px 12px; }
+  .cpn-single td[data-l]::before { content: attr(data-l) ": "; color: var(--muted); }
+  .cpn-batch table.mtable tr { display: flex !important; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; border-radius: 0; box-shadow: none; border: 0; border-top: 1px solid var(--line); padding: 10px 12px; }
+  .cpn-batch table.mtable td { display: block !important; width: auto; padding: 0 !important; border: 0 !important; }
+  .cpn-batch table.mtable td::before { display: none !important; }
+  .cpn-batch table.mtable td:last-child { flex-basis: 100%; }
+  .cpn-actions { justify-content: flex-start; }
+}

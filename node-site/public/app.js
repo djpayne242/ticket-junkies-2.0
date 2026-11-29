@@ -529,6 +529,7 @@ async function routePage() {
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
     if (a === 'scan') return needLogin('organizer') || (await pageScan(b));
     if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
+    if (a === 'coupons') return needLogin('organizer') || (await pageCoupons(params));
     if (a === 'app') return pageApp();
     if (a === 'admin') return needLogin('admin') || (await pageAdmin(b || 'overview', c, params));
     $app.innerHTML = `<div class="empty"><div class="big">🎟️</div><h2>Page not found</h2><a class="btn btn-primary" href="#/">Go home</a></div>`;
@@ -1498,7 +1499,8 @@ async function pageCartCheckout() {
       <div class="panel">
         ${errBox('coErr')}
         <form id="ccForm">
-          ${t.total > 0 ? `<h3>💳 Payment</h3>${paymentFieldsHtml()}` : '<h3>🎁 Free tickets</h3><p class="muted">No payment is needed. Confirm to get your tickets.</p>'}
+          <div id="ccPayBox"><h3>💳 Payment</h3>${paymentFieldsHtml()}</div>
+          <div id="ccFreeBox" class="hidden"><h3>🎁 No payment needed</h3><p class="muted">Your coupon covers the tickets. Confirm to get them.</p></div>
           ${META.captcha?.checkout ? '<div class="captcha-box" id="ccCaptcha"></div>' : ''}
           <button class="btn btn-primary btn-block btn-lg" id="ccPay" ${t.total > 0 && payProvider() === 'none' ? 'disabled' : ''}>${t.total > 0 ? payButtonText(t.total) : 'Get my free tickets'}</button>
           <p class="muted small" style="text-align:center;margin:10px 0 0">Each attendee gets their QR ticket by email, and every ticket is saved in your dashboard.</p>
@@ -1508,15 +1510,48 @@ async function pageCartCheckout() {
         <h3 style="margin-top:0">🛒 ${t.count} ticket${t.count === 1 ? '' : 's'} · ${groups.length} event${groups.length === 1 ? '' : 's'}</h3>
         <div class="summary">
           ${groups.map((g) => `<div class="cart-sum-ev"><strong>${esc(g.ev.title)}</strong><span class="muted small">${esc(fmtLong(g.ev.startsAt))}</span></div>${g.lines.filter((l) => l.qty).map((l) => `<div><span>${l.qty} × ${esc(l.t.name)}</span><span>${l.unit ? money(l.unit * l.qty) : 'Free'}</span></div><div class="att-sum">${(g.att[l.t.id] || []).slice(0, l.qty).map((a) => `👤 ${esc(a.first)} ${esc(a.last)}`).join('<br>')}</div>`).join('')}`).join('')}
+          <div id="ccDiscRow" class="hidden"><span class="muted">Coupon <span id="ccDiscCode"></span></span><span id="ccDisc"></span></div>
           <div><span class="muted">Service fees</span><span>${money(t.fees)}</span></div>
-          <div class="total"><span>Total</span><span>${money(t.total)}</span></div>
+          <div class="total"><span>Total</span><span id="ccTotal">${money(t.total)}</span></div>
         </div>
+        <div class="cpn-apply"><label for="ccCoupon">Have a coupon?</label><div class="cpn-apply-row"><input id="ccCoupon" placeholder="Coupon code" maxlength="30" autocomplete="off" /><button type="button" class="btn btn-ghost btn-sm" id="ccCouponGo">Apply</button></div><div class="small" id="ccCouponMsg" aria-live="polite"></div></div>
         <a class="btn btn-ghost btn-block btn-sm" style="margin-top:12px" href="#/cart">✏️ Edit cart &amp; attendees</a>
       </aside>
     </div>
     ${secureCheckoutHtml()}`;
   const cap = META.captcha?.checkout ? Captcha.mount(document.getElementById('ccCaptcha')) : null;
   const form = document.getElementById('ccForm');
+  // coupon: checked by the server, which also applies it again when the order is placed
+  let coupon = null;
+  const showCoupon = () => {
+    const d = coupon ? coupon.discount : 0, tot = Math.max(0, round2(t.total - d));
+    document.getElementById('ccDiscRow').classList.toggle('hidden', !d);
+    document.getElementById('ccDiscCode').textContent = coupon ? coupon.code : '';
+    document.getElementById('ccDisc').textContent = '−' + money(d);
+    document.getElementById('ccTotal').textContent = money(tot);
+    document.getElementById('ccPayBox').classList.toggle('hidden', tot <= 0);
+    document.getElementById('ccFreeBox').classList.toggle('hidden', tot > 0);
+    document.querySelectorAll('#ccPayBox input').forEach((i) => { i.required = tot > 0 && i.dataset.req !== '0'; });
+    const pb = document.getElementById('ccPay');
+    pb.textContent = tot > 0 ? payButtonText(tot) : 'Get my tickets';
+    if (tot <= 0) pb.disabled = false; else if (payProvider() === 'none') pb.disabled = true;
+  };
+  const applyCoupon = async () => {
+    const inp = document.getElementById('ccCoupon'), msg = document.getElementById('ccCouponMsg'), b = document.getElementById('ccCouponGo');
+    const code = inp.value.trim();
+    if (coupon && (!code || code.toUpperCase() === coupon.code)) { coupon = null; inp.value = ''; b.textContent = 'Apply'; msg.textContent = ''; showCoupon(); return; }
+    if (!code) { msg.textContent = 'Enter a coupon code'; msg.style.color = '#c62828'; return; }
+    b.disabled = true;
+    try {
+      const r = await api('/api/coupons/check', { method: 'POST', body: { code, carts: body.carts } });
+      coupon = r; inp.value = r.code; b.textContent = 'Remove';
+      msg.style.color = '#3e7f22'; msg.textContent = `✓ ${r.label}: you save ${money(r.discount)}`;
+    } catch (err) { coupon = null; msg.style.color = '#c62828'; msg.textContent = err.message; }
+    b.disabled = false; showCoupon();
+  };
+  document.getElementById('ccCouponGo').onclick = applyCoupon;
+  document.getElementById('ccCoupon').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); applyCoupon(); } };
+  document.querySelectorAll('#ccPayBox input').forEach((i) => { if (!i.required) i.dataset.req = '0'; });
   form.onsubmit = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -1530,7 +1565,7 @@ async function pageCartCheckout() {
         return;
       }
       const r = await api('/api/cart/checkout', { method: 'POST', body: {
-        ...body, payment: { cardHolder: f.cardHolder, cardNumber: f.cardNumber, expiry: f.expiry, cvc: f.cvc }, captcha,
+        ...body, payment: { cardHolder: f.cardHolder, cardNumber: f.cardNumber, expiry: f.expiry, cvc: f.cvc }, captcha, ...(coupon ? { coupon: coupon.code } : {}),
       } });
       cartSave({});
       sessionStorage.removeItem('tj_cart');
@@ -1805,6 +1840,7 @@ async function pageDashboard() {
         <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
         ${e.status !== 'draft' ? `<a class="btn btn-ghost btn-sm" href="#/campaigns?event=${esc(e.id)}">✉️ Email guests</a>` : ''}
+        ${e.status !== 'cancelled' ? `<a class="btn btn-ghost btn-sm" href="#/coupons?event=${esc(e.id)}">🏷️ Coupons</a>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-share="${esc(e.id)}" title="${e.stats.shareViews} visits from shared links">${SHARE_ICON} Share</button>` : ''}
         ${e.status === 'draft' ? `<button class="btn btn-green btn-sm" data-pub="${esc(e.id)}">Publish</button>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-unpub="${esc(e.id)}">Unpublish</button>` : ''}
@@ -1820,6 +1856,11 @@ async function pageDashboard() {
     <a class="dash-scan dash-mail" href="#/campaigns">
       <span class="ds-icon" aria-hidden="true">📣</span>
       <span class="ds-text"><strong>Email your guests</strong><span>Send or schedule emails to people who bought tickets to your events, and promote your next event</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-coupon" href="#/coupons">
+      <span class="ds-icon" aria-hidden="true">🏷️</span>
+      <span class="ds-text"><strong>Coupon codes</strong><span>Make one discount code or a whole batch for your events, and share them</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <div class="section-head"><div><h1>Organizer Dashboard</h1><div class="muted">${esc(me.organization || me.name)}</div></div><div class="actions"><a class="btn btn-ghost" href="#/reports">📈 Sales reports</a><a class="btn btn-primary" href="#/create">+ Create Event</a></div></div>
@@ -2399,6 +2440,187 @@ const rolePill = (r) => `<span class="role-pill ${esc(r)}">${ROLE_LABEL[r] || es
 const statusPill = (u) => (u.suspended ? '<span class="badge cancelled">Suspended</span>' : '<span class="badge published">Active</span>');
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 
+// ---------- Coupon codes (organizer "Coupon codes" page and Admin → Coupons) ----------
+const cpnOff = (c) => (c.type === 'percent' ? `${+c.amount}% off` : `${money(c.amount)} off each ticket`);
+const cpnStateBadge = (c) => ({ active: '<span class="badge published">Active</span>', disabled: '<span class="badge">Turned off</span>', expired: '<span class="badge cancelled">Expired</span>', 'used up': '<span class="badge draft">Used up</span>' }[c.state] || '');
+function cpnShareText(c) {
+  const what = c.eventId === 'all' ? 'tickets to any event on TicketJunkies' : `tickets to ${c.eventTitle}`;
+  return `🎟️ Get ${cpnOff(c)} ${what}! Use code ${c.code} at checkout.`;
+}
+// Share one code, or a list of codes (batch): native share, WhatsApp, X, Telegram, text, email, copy
+function openCouponShare(list) {
+  document.getElementById('shareModal')?.remove();
+  const one = list.length === 1 ? list[0] : null;
+  const first = list[0];
+  const text = one ? cpnShareText(one) : `🎟️ ${cpnOff(first)} ${first.eventId === 'all' ? 'tickets on TicketJunkies' : `tickets to ${first.eventTitle}`}. Your codes:\n${list.map((c) => c.code).join('\n')}`;
+  const url = first.link || location.origin;
+  const full = `${text}\n${url}`;
+  const e = encodeURIComponent;
+  const targets = [
+    { id: 'whatsapp', label: 'WhatsApp', color: '#25D366', href: `https://wa.me/?text=${e(full)}` },
+    { id: 'x', label: 'X', color: '#000000', href: `https://twitter.com/intent/tweet?text=${e(text.replace(/\n/g, ' '))}&url=${e(url)}` },
+    { id: 'telegram', label: 'Telegram', color: '#229ED9', href: `https://t.me/share/url?url=${e(url)}&text=${e(text)}` },
+    { id: 'sms', label: 'Text message', color: '#34C759', href: `sms:?&body=${e(full)}`, self: true },
+    { id: 'email', label: 'Email', color: '#EA4335', href: `mailto:?subject=${e(one ? `Your discount code: ${one.code}` : 'Your discount codes')}&body=${e(full)}`, self: true },
+  ];
+  const wrap = document.createElement('div');
+  wrap.id = 'shareModal'; wrap.className = 'modal-backdrop';
+  wrap.innerHTML = `
+    <div class="modal" role="dialog" aria-modal="true" aria-label="Share coupon">
+      <div class="modal-head"><h3>${one ? 'Share this coupon' : `Share ${list.length} coupons`}</h3><button class="modal-x" aria-label="Close">×</button></div>
+      <div class="cpn-share-code">${one ? `<b>${esc(one.code)}</b><span>${esc(cpnOff(one))} · ${esc(one.eventTitle)}</span>` : `<b>${list.length} codes</b><span>${esc(cpnOff(first))} · ${esc(first.eventTitle)}</span>`}</div>
+      <div class="share-grid">
+        ${navigator.share ? `<button class="share-opt" data-act="native"><span class="share-ico" style="--c:#6b7280">${SHARE_ICON.replace(/16/g, '20')}</span>Share via…</button>` : ''}
+        ${targets.map((x) => `<a class="share-opt" href="${esc(x.href)}" ${x.self ? '' : 'target="_blank" rel="noopener"'}><span class="share-ico" style="--c:${x.color}">${ICONS[x.id]}</span>${esc(x.label)}</a>`).join('')}
+        <button class="share-opt" data-act="copy"><span class="share-ico" style="--c:#376eb8">${ICONS.link}</span>Copy message</button>
+      </div>
+      <div class="share-link"><textarea readonly rows="${one ? 3 : 5}" aria-label="Message">${esc(full)}</textarea></div>
+    </div>`;
+  document.body.appendChild(wrap);
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (ev) => { if (ev.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  wrap.onclick = (ev) => { if (ev.target === wrap) close(); };
+  wrap.querySelector('.modal-x').onclick = close;
+  wrap.querySelectorAll('a.share-opt').forEach((a) => a.addEventListener('click', () => setTimeout(close, 300)));
+  wrap.querySelectorAll('[data-act]').forEach((b) => (b.onclick = async () => {
+    if (b.dataset.act === 'native') { try { await navigator.share({ title: 'TicketJunkies coupon', text, url }); close(); } catch {} return; }
+    await copyText(full); toast(one ? `Copied: ${one.code}` : `Copied ${list.length} codes`);
+  }));
+}
+async function pageCoupons(params) {
+  loading();
+  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← My Events</a><h1>🏷️ Coupon codes</h1><div class="muted">Make discount codes for your events, one at a time or a whole batch, then share them. Buyers type the code at checkout.</div></div></div><div id="cpnBody">${loadingHtml()}</div>`;
+  const el = document.getElementById('cpnBody');
+  try { await renderCoupons(el, params); }
+  catch (err) { el.innerHTML = `<div class="empty"><div class="big">🏷️</div><h2>Coupons aren't available</h2><p class="muted">${esc(err.message)}</p><a class="btn btn-primary" href="#/dashboard">Back to My Events</a></div>`; }
+}
+async function renderCoupons(el, params, opts = {}) {
+  const data = await api('/api/coupons');
+  const admin = data.isAdmin, evs = data.events;
+  const pre = params && params.get ? params.get('event') || '' : '';
+  const filter = opts.filter ?? pre;
+  const evOpts = (sel) => (admin ? `<option value="all" ${sel === 'all' ? 'selected' : ''}>🌍 All events (every ticket on the site)</option>` : '')
+    + evs.map((e) => `<option value="${esc(e.id)}" ${e.id === sel ? 'selected' : ''}>${esc(e.title)} · ${esc(fmtShort(e.startsAt))}${e.upcoming ? '' : ' (past)'}</option>`).join('');
+  const list = data.coupons.filter((c) => !filter || c.eventId === filter);
+  // group batches together
+  const groups = [];
+  const byBatch = {};
+  for (const c of list) {
+    if (c.batchId) { if (!byBatch[c.batchId]) groups.push(byBatch[c.batchId] = { batch: true, items: [] }); byBatch[c.batchId].items.push(c); }
+    else groups.push({ batch: false, items: [c] });
+  }
+  const uses = (c) => `${c.used} / ${c.usageLimit || '∞'}`;
+  const row = (c, inBatch) => `<tr data-id="${esc(c.id)}">
+      <td><code class="cpn-code">${esc(c.code)}</code>${c.note && !inBatch ? `<div class="muted small">${esc(c.note)}</div>` : ''}</td>
+      ${inBatch ? '' : `<td class="small">${esc(cpnOff(c))}<div class="muted">${esc(c.eventTitle)}</div></td>`}
+      <td class="small" data-l="Uses">${uses(c)}</td>
+      ${inBatch ? '' : `<td class="small" data-l="Expires">${c.expires ? esc(fmtDate(c.expires)) : 'never'}</td>`}
+      <td>${cpnStateBadge(c)}</td>
+      <td><div class="actions cpn-actions">
+        <button class="btn btn-primary btn-sm" data-cshare="${esc(c.id)}">${SHARE_ICON} Share</button>
+        <button class="btn btn-ghost btn-sm" data-ccopy="${esc(c.code)}">Copy</button>
+        <button class="btn btn-ghost btn-sm" data-cact="${c.active ? 'disable' : 'enable'}" data-ids="${esc(c.id)}">${c.active ? 'Turn off' : 'Turn on'}</button>
+        <button class="btn btn-ghost btn-sm" data-cact="delete" data-ids="${esc(c.id)}" title="Delete">🗑</button>
+      </div></td></tr>`;
+  const groupHtml = (g) => {
+    if (!g.batch) return `<div class="table-wrap cpn-single"><table><tbody>${row(g.items[0], false)}</tbody></table></div>`;
+    const f = g.items[0];
+    const ids = g.items.map((c) => c.id).join(',');
+    const usedN = g.items.filter((c) => c.used > 0).length;
+    return `<details class="cpn-batch">
+      <summary><span class="cpn-batch-title"><strong>📦 Batch of ${g.items.length} codes</strong> · ${esc(cpnOff(f))} · ${esc(f.eventTitle)}${f.note ? ` · ${esc(f.note)}` : ''}</span>
+        <span class="muted small">${usedN} used · ${f.usageLimit ? `${f.usageLimit} use${f.usageLimit === 1 ? '' : 's'} each` : 'unlimited uses'}${f.expires ? ` · until ${esc(fmtDate(f.expires))}` : ''}</span></summary>
+      <div class="cpn-batch-tools">
+        <button class="btn btn-primary btn-sm" data-bshare="${esc(f.batchId)}">${SHARE_ICON} Share all</button>
+        <button class="btn btn-ghost btn-sm" data-bcopy="${esc(f.batchId)}">Copy all codes</button>
+        <button class="btn btn-ghost btn-sm" data-bcsv="${esc(f.batchId)}">⬇ Download CSV</button>
+        <button class="btn btn-ghost btn-sm" data-cact="disable" data-ids="${esc(ids)}">Turn all off</button>
+        <button class="btn btn-ghost btn-sm" data-cact="delete" data-ids="${esc(ids)}">🗑 Delete batch</button>
+      </div>
+      <div class="table-wrap"><table><thead><tr><th>Code</th><th>Uses</th><th>Status</th><th></th></tr></thead><tbody>${g.items.map((c) => row(c, true)).join('')}</tbody></table></div>
+    </details>`;
+  };
+  el.innerHTML = `<div class="settings-page cpn-page">
+    <div class="form-card">
+      <h3>🏷️ New coupon</h3>
+      <p class="muted small">The discount comes off the ticket price at checkout (the service fee stays). ${admin ? '' : 'Codes only work for your own event.'}</p>
+      ${errBox('cpnErr')}
+      <form id="cpnForm">
+        <div class="cpn-modes"><label class="check"><input type="radio" name="mode" value="single" checked /> One code</label><label class="check"><input type="radio" name="mode" value="batch" /> A batch of codes</label></div>
+        <div class="row">
+          <div class="field"><label>For which event?</label><select name="eventId" required>${evs.length || admin ? evOpts(pre || (admin ? '' : evs[0] ? evs[0].id : '')) : '<option value="">Create an event first</option>'}</select></div>
+          <div class="field"><label>Discount</label><div class="cpn-amt"><select name="type"><option value="percent">% off</option><option value="fixed">$ off each ticket</option></select><input name="amount" type="number" min="0.01" step="0.01" placeholder="10" required /></div></div>
+        </div>
+        <div class="row cpn-single-f">
+          <div class="field"><label>Code <span class="muted">(optional)</span></label><input name="code" maxlength="30" placeholder="e.g. SUMMER10 (leave empty for a random code)" class="cpn-upper" /></div>
+          <div class="field"><label>How many times can it be used?</label><input name="usageLimit" type="number" min="0" step="1" placeholder="0 = unlimited" /></div>
+        </div>
+        <div class="row cpn-batch-f hidden">
+          <div class="field"><label>How many codes?</label><input name="count" type="number" min="2" max="500" step="1" value="10" /></div>
+          <div class="field"><label>Start every code with <span class="muted">(optional)</span></label><input name="prefix" maxlength="12" placeholder="e.g. VIP → VIP-7KQ2M9A" class="cpn-upper" /></div>
+          <div class="field"><label>Uses per code</label><input name="batchUses" type="number" min="0" step="1" value="1" /></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>Expires <span class="muted">(optional)</span></label><input name="expires" type="date" min="${new Date().toISOString().slice(0, 10)}" /></div>
+          <div class="field"><label>Note for yourself <span class="muted">(optional)</span></label><input name="note" maxlength="120" placeholder="e.g. For the DJ's friends" /></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary" id="cpnGo">Create coupon</button></div>
+      </form>
+    </div>
+    <div class="form-card">
+      <h3>🎟️ Your coupons</h3>
+      <div class="cpn-filter"><label class="muted small">Show</label><select id="cpnFilter"><option value="">All events</option>${admin ? `<option value="all" ${filter === 'all' ? 'selected' : ''}>Coupons for all events</option>` : ''}${evs.map((e) => `<option value="${esc(e.id)}" ${filter === e.id ? 'selected' : ''}>${esc(e.title)}</option>`).join('')}</select></div>
+      ${groups.length ? groups.map(groupHtml).join('') : '<p class="muted">No coupons yet. Create one above and share it with your fans.</p>'}
+      <p class="muted small">Buyers type the code in the <strong>Have a coupon?</strong> box at checkout. Codes aren't case-sensitive.</p>
+    </div>
+  </div>`;
+  const f = document.getElementById('cpnForm');
+  const batchMode = () => f.querySelector('input[name="mode"]:checked').value === 'batch';
+  const sync = () => {
+    f.querySelector('.cpn-single-f').classList.toggle('hidden', batchMode());
+    f.querySelector('.cpn-batch-f').classList.toggle('hidden', !batchMode());
+    document.getElementById('cpnGo').textContent = batchMode() ? `Create ${Number(f.count.value) || ''} codes` : 'Create coupon';
+  };
+  f.onchange = sync; f.count.oninput = sync; sync();
+  const byId = (id) => data.coupons.find((c) => c.id === id);
+  const batchOf = (b) => data.coupons.filter((c) => c.batchId === b);
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('cpnGo'); btn.disabled = true;
+    const b = batchMode();
+    const body = { mode: b ? 'batch' : 'single', eventId: f.eventId.value, type: f.type.value, amount: f.amount.value, note: f.note.value,
+      expires: f.expires.value ? new Date(f.expires.value + 'T23:59:59').toISOString() : '',
+      ...(b ? { count: Number(f.count.value), prefix: f.prefix.value, usageLimit: f.batchUses.value === '' ? 0 : Number(f.batchUses.value) } : { code: f.code.value, usageLimit: f.usageLimit.value === '' ? 0 : Number(f.usageLimit.value) }) };
+    try {
+      const r = await api('/api/coupons', { method: 'POST', body });
+      toast(r.created.length === 1 ? `Coupon ${r.created[0].code} created` : `${r.created.length} coupon codes created`);
+      await renderCoupons(el, params, { filter: '' });
+      openCouponShare(r.created);
+    } catch (err) { showErr('cpnErr', err.message); btn.disabled = false; }
+  };
+  document.getElementById('cpnFilter').onchange = (e) => renderCoupons(el, params, { filter: e.target.value });
+  el.querySelectorAll('[data-cshare]').forEach((b) => (b.onclick = () => openCouponShare([byId(b.dataset.cshare)])));
+  el.querySelectorAll('[data-ccopy]').forEach((b) => (b.onclick = async () => { await copyText(b.dataset.ccopy); toast(`Copied ${b.dataset.ccopy}`); }));
+  el.querySelectorAll('[data-bshare]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); openCouponShare(batchOf(b.dataset.bshare)); }));
+  el.querySelectorAll('[data-bcopy]').forEach((b) => (b.onclick = async (e) => { e.preventDefault(); const l = batchOf(b.dataset.bcopy); await copyText(l.map((c) => c.code).join('\n')); toast(`Copied ${l.length} codes`); }));
+  el.querySelectorAll('[data-bcsv]').forEach((b) => (b.onclick = (e) => {
+    e.preventDefault();
+    const l = batchOf(b.dataset.bcsv);
+    const q = (v) => (/[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v));
+    const csv = '\ufeff' + [['Code', 'Discount', 'Event', 'Uses', 'Expires', 'Status'], ...l.map((c) => [c.code, cpnOff(c), c.eventTitle, `${c.used}/${c.usageLimit || 'unlimited'}`, c.expires ? fmtDate(c.expires) : '', c.state])].map((r) => r.map(q).join(',')).join('\r\n');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' })); a.download = `TicketJunkies-coupons-${l[0].code.split('-')[0]}.csv`; document.body.appendChild(a); a.click(); a.remove();
+  }));
+  el.querySelectorAll('[data-cact]').forEach((b) => (b.onclick = async (e) => {
+    e.preventDefault();
+    const ids = b.dataset.ids.split(',');
+    const act = b.dataset.cact;
+    if (act === 'delete' && !confirm(ids.length > 1 ? `Delete all ${ids.length} codes in this batch? They will stop working.` : 'Delete this coupon? It will stop working.')) return;
+    try { await api('/api/coupons/update', { method: 'POST', body: { ids, action: act } }); toast(act === 'delete' ? 'Deleted' : act === 'disable' ? 'Turned off' : 'Turned on'); await renderCoupons(el, params, { filter: document.getElementById('cpnFilter').value }); }
+    catch (err) { toast(err.message, true); }
+  }));
+}
+
 // ---------- Email campaigns (Admin → Email campaigns, and the organizer's "Email your guests" page) ----------
 const campLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
 async function pageCampaigns(params) {
@@ -2606,7 +2828,7 @@ async function bindContactsSettings() {
 }
 
 function adminShell(tab, inner) {
-  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
+  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['coupons', '🏷️ Coupons'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
   $app.innerHTML = `
     <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div></div>
     <div class="admin-tabs">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${tab === k ? 'active' : ''}">${l}</a>`).join('')}</div>
@@ -2772,6 +2994,7 @@ async function pageAdmin(tab, sub, params) {
   }
 
   if (tab === 'campaigns') return renderCampaigns(body);
+  if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });
   if (tab === 'messages') return adminMessages(body, params);
   if (tab === 'reports') return pageReports(body, params);
   body.innerHTML = '<div class="empty"><h3>Unknown section</h3></div>';
