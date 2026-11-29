@@ -978,6 +978,7 @@ async function pageHome(params) {
     ${calendarHtml()}
     <div class="section-head"><h2>${searchActive(sv) ? 'Search results' : 'Upcoming events'}</h2><span class="muted small" id="count"></span></div>
     <div class="grid" id="grid"><div class="loading">Loading events…</div></div>
+    <div id="homeSlider" class="fs-wrap"></div>
     ${me?.role === 'organizer' ? '' : `
     <section class="promo-band">
       <div><h2 class="display">Throw events? Sell tickets here.</h2><p class="muted" style="margin:0">Create your event page, set ticket types and prices, track sales and check guests in at the door.</p></div>
@@ -985,6 +986,7 @@ async function pageHome(params) {
     </section>`}`;
   wireSearchForm($app.querySelector('form.search-adv'), sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
   mountCalendar($app.querySelector('.cal-section'));
+  mountFlyerSlider(document.getElementById('homeSlider'));
   const p = searchParams(sv);
   // Weather for where the visitor is (falls back to the site's own town)
   TJArea.weatherPlace().then((wp) => { const el = document.getElementById('homeWx'); if (wp && el) TJGeo.homeWeather(el, wp); });
@@ -4733,6 +4735,11 @@ const TJ_WIDGETS = {
     const filtered = !o.category && searchActive(searchValues(query));
     el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || 'Upcoming events'))}</h2>${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}</div>`}
       <div class="grid"${o.columns ? ` style="grid-template-columns:repeat(${Number(o.columns)},minmax(0,1fr))"` : ''}><div class="loading">Loading events…</div></div>`;
+    // Flyer slider underneath the events (Admin → Settings → Flyer slider). Skipped if this page already has a slider widget/shortcode.
+    if (o.slider !== false && !document.querySelector('[data-tj-widget="slider"]')) {
+      const sw = document.createElement('div'); sw.className = 'fs-wrap'; el.appendChild(sw);
+      mountFlyerSlider(sw);
+    }
     try {
       const sv = searchValues(query);
       const [all, area] = await Promise.all([tjEvents(query), TJArea.current()]);

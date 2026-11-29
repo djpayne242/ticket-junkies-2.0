@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.27 =
+* Released with plugin 2.0.27 (flyer slider under the events list on the home page). No theme changes.
+
 = 2.0.26 =
 * Released with plugin 2.0.26 ([tj_flyer_slider] shortcode and TJ Flyer Slider Elementor widget). No theme changes.
 

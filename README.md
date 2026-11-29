@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.27 — flyer slider under the events
+
+- The **flyer slider now shows underneath the events list** on the home page (the `[ticketjunkies widget="grid"]` shortcode and the **TJ Events Grid** Elementor widget), on WordPress and the stand-alone site.
+- It follows **Admin → Settings → 🎞️ Flyer slider**: switching the slider off there hides it, and it hides itself when there are no flyers to show.
+- To hide it under one particular events list: switch off **Flyer slider underneath** in the TJ Events Grid widget, or use `[ticketjunkies widget="grid" slider="no"]`.
+- If a page already has a `[tj_flyer_slider]` slider, a second one isn't added.
+
 ## What's new in 2.0.26 — flyer slider shortcode
 
 - **`[tj_flyer_slider]`**: paste it into any page, post, Shortcode block or widget area to show the flyer slider there. It uses the settings from **Admin → Settings → 🎞️ Flyer slider**, which now has a **Copy shortcode** button.

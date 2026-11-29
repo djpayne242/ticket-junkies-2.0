@@ -905,6 +905,7 @@ async function pageHome(params) {
     ${calendarHtml()}
     <div class="section-head"><h2>${searchActive(sv) ? 'Search results' : 'Upcoming events'}</h2><span class="muted small" id="count"></span></div>
     <div class="grid" id="grid"><div class="loading">Loading events…</div></div>
+    <div id="homeSlider" class="fs-wrap"></div>
     ${me?.role === 'organizer' ? '' : `
     <section class="promo-band">
       <div><h2 class="display">Throw events? Sell tickets here.</h2><p class="muted" style="margin:0">Create your event page, set ticket types and prices, track sales and check guests in at the door.</p></div>
@@ -912,6 +913,7 @@ async function pageHome(params) {
     </section>`}`;
   wireSearchForm($app.querySelector('form.search-adv'), sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
   mountCalendar($app.querySelector('.cal-section'));
+  mountFlyerSlider(document.getElementById('homeSlider'));
   const p = searchParams(sv);
   // Weather for where the visitor is (falls back to the site's own town)
   TJArea.weatherPlace().then((wp) => { const el = document.getElementById('homeWx'); if (wp && el) TJGeo.homeWeather(el, wp); });
