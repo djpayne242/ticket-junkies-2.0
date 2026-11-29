@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.20 — original organizer header is back
+
+- The **Organizer Dashboard ▾** drop-down menu from 2.0.19 has been removed. Organizers see the original header links again: **My Events**, **📷 Ticket Scanner**, **+ Create Event** and **📈 Reports**.
+- Everything else stays, including **Coupon codes** (2.0.18). Organizers reach **Coupon codes** and **Email your guests** from the tiles on **My Events**.
+
 ## What's new in 2.0.19 — Organizer Dashboard menu
 
 - When an **organizer** logs in, the header now shows one green **📋 Organizer Dashboard ▾** menu instead of separate links. It opens a list of every organizer page: **My Events**, **Create Event**, **Ticket Scanner**, **Sales Reports**, **Email Your Guests** and **Coupon Codes**, each with a short description.
