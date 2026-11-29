@@ -4,7 +4,7 @@ Theme URI: https://github.com/djpayne242/ticket-junkies-2.0
 Author: Dj Payne Events
 Author URI: https://ticketjunkies.com
 Description: The official theme for the TicketJunkies event ticketing plugin. Light and fast, built for Elementor and WooCommerce, with day/night mode, your brand colours and fonts in Appearance → Customize → TicketJunkies Theme. Updates arrive from GitHub together with the plugin. Put your own changes in the "TicketJunkies Child" theme so updates never overwrite them.
-Version: 2.0.12
+Version: 2.0.13
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
@@ -92,17 +92,18 @@ th, td { padding: .6em .8em; border-bottom: 1px solid var(--tjt-line); text-alig
 .alignfull { width: 100vw; max-width: 100vw; margin-left: calc(50% - 50vw); }
 
 /* ---------- buttons & forms ---------- */
-.tjt-btn, button:not([class*="elementor"]):not(.tjt-plain), input[type="submit"], .wp-block-button__link {
+/* theme buttons only: never TicketJunkies screens (.tj-root), which have their own styles */
+.tjt-btn, button:not([class*="elementor"]):not(.tjt-plain):not(.tj-root *), input[type="submit"]:not(.tj-root *), .wp-block-button__link {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   padding: 11px 20px; border: 0; border-radius: 10px; cursor: pointer;
   font: 700 1rem/1.2 var(--tjt-font); color: #fff; background: var(--tjt-primary); text-decoration: none;
 }
-.tjt-btn:hover, input[type="submit"]:hover, .wp-block-button__link:hover { background: var(--tjt-primary-d); text-decoration: none; color: #fff; }
-input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="password"], input[type="search"], input[type="number"], input[type="date"], select, textarea {
+.tjt-btn:hover, button:not([class*="elementor"]):not(.tjt-plain):not(.tj-root *):hover, input[type="submit"]:not(.tj-root *):hover, .wp-block-button__link:hover { background: var(--tjt-primary-d); text-decoration: none; color: #fff; }
+:is(input[type="text"], input[type="email"], input[type="tel"], input[type="url"], input[type="password"], input[type="search"], input[type="number"], input[type="date"], select, textarea):not(.tj-root *) {
   width: 100%; max-width: 100%; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--tjt-line);
   font: 1rem var(--tjt-font); color: var(--tjt-ink); background: var(--tjt-card);
 }
-input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--tjt-secondary) 40%, transparent); border-color: var(--tjt-secondary); }
+:is(input, select, textarea):not(.tj-root *):focus { outline: 2px solid color-mix(in srgb, var(--tjt-secondary) 40%, transparent); border-color: var(--tjt-secondary); }
 @media (max-width: 640px) { input, select, textarea { font-size: 16px; } } /* stops iPhone zoom */
 
 /* ---------- header ---------- */

@@ -56,6 +56,9 @@ add_action('customize_register', function ($wp) {
   ]]);
   $wp->add_setting('tjt_mode_switch', ['default' => true, 'sanitize_callback' => 'wp_validate_boolean']);
   $wp->add_control('tjt_mode_switch', ['label' => __('Show the day / night / auto switch in the theme header', 'ticketjunkies-theme'), 'section' => 'tjt_layout', 'type' => 'checkbox']);
+  $wp->add_setting('tjt_footer_widgets', ['default' => false, 'sanitize_callback' => 'wp_validate_boolean']);
+  $wp->add_control('tjt_footer_widgets', ['label' => __('Show widget columns in the theme footer (Appearance → Widgets)', 'ticketjunkies-theme'), 'section' => 'tjt_layout', 'type' => 'checkbox',
+    'description' => __('Off = the small footer (logo, footer menu, copyright).', 'ticketjunkies-theme')]);
   $wp->add_setting('tjt_footer_text', ['default' => '', 'sanitize_callback' => 'sanitize_text_field', 'transport' => 'postMessage']);
   $wp->add_control('tjt_footer_text', ['label' => __('Footer text', 'ticketjunkies-theme'), 'section' => 'tjt_layout', 'type' => 'text',
     'description' => __('Empty = "© year Site name. All rights reserved."', 'ticketjunkies-theme')]);

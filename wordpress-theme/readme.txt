@@ -22,6 +22,10 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.13 =
+* Theme no longer restyles TicketJunkies buttons (fixes the plain orange boxes in the share icons and event cards).
+* Footer widget columns (Archives, Categories) are off by default; the small footer is back. Turn them on in Customize if wanted.
+
 = 2.0.12 =
 * Released together with plugin 2.0.12 (full-width Admin Panel Settings page). No theme changes.
 

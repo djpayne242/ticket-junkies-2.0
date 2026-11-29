@@ -1,7 +1,7 @@
 <?php if (!defined('ABSPATH')) exit; ?>
 <footer class="tjt-footer">
   <div class="tjt-container">
-    <?php if (is_active_sidebar('footer-1') || is_active_sidebar('footer-2') || is_active_sidebar('footer-3')) : ?>
+    <?php if (get_theme_mod('tjt_footer_widgets', false) && (is_active_sidebar('footer-1') || is_active_sidebar('footer-2') || is_active_sidebar('footer-3'))) : ?>
       <div class="tjt-footer-widgets">
         <?php for ($i = 1; $i <= 3; $i++) : ?>
           <div class="tjt-footer-col"><?php dynamic_sidebar('footer-' . $i); ?></div>
