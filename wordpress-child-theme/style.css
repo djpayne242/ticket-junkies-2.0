@@ -1,0 +1,26 @@
+/*
+Theme Name: TicketJunkies Child
+Theme URI: https://github.com/djpayne242/ticket-junkies-2.0
+Author: Dj Payne Events
+Description: Your own customisations for the TicketJunkies theme. Activate this one (not "TicketJunkies") and put your CSS, PHP and template changes here. Updates to the TicketJunkies theme never touch this child theme, so your changes are always kept.
+Template: ticketjunkies-theme
+Version: 1.0.0
+Requires at least: 6.0
+Requires PHP: 7.4
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+Text Domain: ticketjunkies-child
+*/
+
+/* ==========================================================================
+   YOUR CSS GOES BELOW.
+   Tips:
+   - Colours, fonts, page width, header and footer: Appearance → Customize →
+     TicketJunkies Theme (no code needed).
+   - Night mode: start a rule with  :root[data-theme="dark"]  to style it only at night.
+   - The ticket screens from the plugin live inside  .tj-root  (e.g. .tj-root .btn-primary).
+   ========================================================================== */
+
+/* Example: rounder buttons everywhere (remove the comment marks to use it)
+.tjt-btn, .tj-root .btn { border-radius: 999px; }
+*/

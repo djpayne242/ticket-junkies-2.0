@@ -1,0 +1,45 @@
+/* WooCommerce pages (Secure Checkout, order received, My account) in TicketJunkies colours, day and night */
+.woocommerce, .woocommerce-page { color: var(--tjt-ink); }
+body.woocommerce-checkout .tjt-content, body.woocommerce-cart .tjt-content, body.woocommerce-account .tjt-content { padding-top: 32px; }
+.woocommerce form .form-row label { font-weight: 600; font-size: .92rem; }
+.woocommerce form .form-row .input-text, .woocommerce form .form-row select, .woocommerce-page form .form-row .input-text,
+.select2-container--default .select2-selection--single { border: 1px solid var(--tjt-line); border-radius: 10px; background: var(--tjt-card); color: var(--tjt-ink); min-height: 46px; padding: 10px 12px; }
+.select2-container--default .select2-selection--single .select2-selection__rendered { color: var(--tjt-ink); line-height: 24px; padding: 0; }
+.select2-container--default .select2-selection--single .select2-selection__arrow { height: 44px; }
+.select2-dropdown { background: var(--tjt-card); color: var(--tjt-ink); border-color: var(--tjt-line); }
+.woocommerce form .form-row.woocommerce-invalid .input-text { border-color: #d64545; }
+
+/* two columns on wide screens: billing details | your order + payment */
+@media (min-width: 960px) {
+  .woocommerce-checkout form.checkout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+  .woocommerce-checkout form.checkout > .woocommerce-NoticeGroup { grid-column: 1 / -1; }
+  .woocommerce-checkout #customer_details { grid-column: 1; grid-row: 1 / span 2; }
+  .woocommerce-checkout #customer_details .col-1, .woocommerce-checkout #customer_details .col-2 { float: none; width: 100%; }
+  .woocommerce-checkout #order_review_heading, .woocommerce-checkout #order_review { grid-column: 2; }
+  .woocommerce-checkout #order_review_heading { grid-row: 1; margin: 0 0 12px; }
+  .woocommerce-checkout #order_review { grid-row: 2; align-self: start; position: sticky; top: 100px; }
+}
+.woocommerce-checkout #customer_details, .woocommerce-checkout #order_review, .woocommerce-account .woocommerce-MyAccount-content, .woocommerce-order {
+  background: var(--tjt-card); border: 1px solid var(--tjt-line); border-radius: var(--tjt-radius); padding: clamp(18px, 3vw, 28px); box-shadow: var(--tjt-shadow);
+}
+.woocommerce table.shop_table { border: 1px solid var(--tjt-line); border-radius: 12px; border-collapse: separate; }
+.woocommerce table.shop_table th, .woocommerce table.shop_table td { border-top-color: var(--tjt-line); color: var(--tjt-ink); }
+.woocommerce table.shop_table tfoot .order-total td, .woocommerce table.shop_table tfoot .order-total th { font-size: 1.1rem; }
+
+/* payment box */
+.woocommerce-checkout #payment, .woocommerce-checkout #payment div.payment_box { background: color-mix(in srgb, var(--tjt-ink) 5%, transparent); color: var(--tjt-ink); border-radius: 12px; }
+.woocommerce-checkout #payment div.payment_box::before { border-bottom-color: color-mix(in srgb, var(--tjt-ink) 5%, transparent); }
+.woocommerce-checkout #payment ul.payment_methods { border-bottom-color: var(--tjt-line); }
+
+/* buttons */
+.woocommerce a.button, .woocommerce button.button, .woocommerce input.button, .woocommerce #respond input#submit,
+.woocommerce a.button.alt, .woocommerce button.button.alt, .woocommerce input.button.alt, .woocommerce #place_order {
+  background: var(--tjt-primary); color: #fff; border-radius: 10px; font-weight: 700; padding: 12px 22px; border: 0;
+}
+.woocommerce a.button:hover, .woocommerce button.button:hover, .woocommerce button.button.alt:hover, .woocommerce #place_order:hover { background: var(--tjt-primary-d); color: #fff; }
+.woocommerce #place_order { width: 100%; font-size: 1.1rem; padding: 16px; }
+
+/* notices */
+.woocommerce-message, .woocommerce-info, .woocommerce-error, .woocommerce-notices-wrapper > * { border-radius: 12px; background: var(--tjt-card); color: var(--tjt-ink); border-top-color: var(--tjt-primary); }
+.woocommerce-error { border-top-color: #d64545; }
+:root[data-theme="dark"] .woocommerce-info, :root[data-theme="dark"] .woocommerce-message { background: #1c2333; }

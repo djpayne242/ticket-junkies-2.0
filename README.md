@@ -11,6 +11,8 @@ This repository has **two versions of the same website**:
 | [`html-snippets`](html-snippets) | Copy-and-paste HTML and shortcodes for every piece of the site | Elementor *HTML* widgets or WordPress *Custom HTML* blocks |
 | [`node-site`](node-site) | The original stand-alone website (Node.js) | Hosting without WordPress (Render, Railway, a VPS…) |
 | [`mobile-app`](mobile-app) | The **App Store / Google Play** app (Capacitor) | Publishing TicketJunkies as a phone app (see its README) |
+| [`wordpress-theme`](wordpress-theme) | The TicketJunkies WordPress theme (updates from GitHub with the plugin) | Everyone using WordPress |
+| [`wordpress-child-theme`](wordpress-child-theme) | TicketJunkies Child: put your own customisations here | Everyone using WordPress |
 | [`tools`](tools) | Build scripts that turn the Node site's pages into the plugin | Developers only |
 
 ## What's new in 2.0
@@ -19,6 +21,32 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **New update channel:** the WordPress plugin now checks **this** repository (`djpayne242/ticket-junkies-2.0`) for updates. Install the 2.0.0 zip once; after that, updates arrive here automatically.
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
+
+## What's new in 2.0.11 — the TicketJunkies theme
+Every release now comes with **three downloads**:
+
+| File | What it is | Updates |
+|---|---|---|
+| `ticketjunkies-wordpress-plugin.zip` | The plugin (tickets, cart, dashboards…) | From GitHub, under **Plugins** |
+| `ticketjunkies-theme.zip` | The **TicketJunkies** theme (look of the whole site) | From GitHub, under **Appearance → Themes**, with the same version number as the plugin |
+| `ticketjunkies-child-theme.zip` | **TicketJunkies Child**: the place for *your* customisations | Never updated, so your changes are always kept |
+
+**The theme**
+- Built for Elementor: TicketJunkies pages and any page built with Elementor fill the screen. Elementor Pro header, footer and template locations are supported.
+- WooCommerce pages (Secure Checkout, order received, My account) match your colours, in day and night mode.
+- Day / night / auto switch, which follows the plugin.
+- **Appearance → Customize → TicketJunkies Theme**, no code needed:
+  - Header: TicketJunkies app header, theme header with your own menu, or none.
+  - Footer: same three choices.
+  - Brand colours, which also recolour the ticket screens. Leave them empty to keep Elementor's Global Colors.
+  - Fonts, page width, corner roundness and footer text.
+- Header menu, footer menu, and three footer widget columns.
+- When a new version is released, **Update now** appears under **Appearance → Themes**. **Check GitHub for theme updates** checks right away.
+
+**How to install**
+1. **Appearance → Themes → Add New → Upload Theme** → `ticketjunkies-theme.zip` → **Install** (don't activate yet).
+2. Upload `ticketjunkies-child-theme.zip` the same way → **Activate** "TicketJunkies Child".
+3. Your own CSS goes in the child theme's `style.css`, and PHP in its `functions.php` (Appearance → Theme File Editor, or by FTP). To change a page layout, copy the file from the main theme into the child theme and edit the copy.
 
 ## What's new in 2.0.10 — no extra Checkout page before payment
 - **Buyers now go straight from the cart to the secure checkout.** The steps are: pick tickets and add the attendee details → **Go to Cart** → **🔒 Checkout** → the WooCommerce **Secure Checkout** page, where the card is entered. The in-between TicketJunkies "Checkout" page that only had a "Continue" button is gone.
