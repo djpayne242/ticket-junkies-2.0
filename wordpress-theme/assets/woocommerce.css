@@ -11,7 +11,7 @@ body.woocommerce-checkout .tjt-content, body.woocommerce-cart .tjt-content, body
 
 /* two columns on wide screens: billing details | your order + payment */
 @media (min-width: 960px) {
-  .woocommerce-checkout form.checkout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 32px; align-items: start; }
+  .woocommerce-checkout form.checkout { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 0 32px; align-items: start; }
   .woocommerce-checkout form.checkout > .woocommerce-NoticeGroup { grid-column: 1 / -1; }
   .woocommerce-checkout #customer_details { grid-column: 1; grid-row: 1 / span 2; }
   .woocommerce-checkout #customer_details .col-1, .woocommerce-checkout #customer_details .col-2 { float: none; width: 100%; }
@@ -19,9 +19,17 @@ body.woocommerce-checkout .tjt-content, body.woocommerce-cart .tjt-content, body
   .woocommerce-checkout #order_review_heading { grid-row: 1; margin: 0 0 12px; }
   .woocommerce-checkout #order_review { grid-row: 2; align-self: start; position: sticky; top: 100px; }
 }
-.woocommerce-checkout #customer_details, .woocommerce-checkout #order_review, .woocommerce-account .woocommerce-MyAccount-content, .woocommerce-order {
+.woocommerce-checkout .woocommerce-billing-fields__field-wrapper, .woocommerce-checkout .woocommerce-shipping-fields__field-wrapper, .woocommerce-checkout .woocommerce-additional-fields__field-wrapper, .woocommerce-checkout #order_review, .woocommerce-account .woocommerce-MyAccount-content, .woocommerce-order {
   background: var(--tjt-card); border: 1px solid var(--tjt-line); border-radius: var(--tjt-radius); padding: clamp(18px, 3vw, 28px); box-shadow: var(--tjt-shadow);
 }
+/* Section titles sit above their boxes ("Billing details" lines up with "Your order") */
+.woocommerce-checkout #customer_details { background: none; border: 0; box-shadow: none; padding: 0; }
+.woocommerce-checkout .woocommerce-billing-fields > h3, .woocommerce-checkout .woocommerce-additional-fields > h3, .woocommerce-checkout .woocommerce-shipping-fields > h3, .woocommerce-checkout #order_review_heading {
+  font-size: 1.3rem; font-weight: 800; line-height: 1.25; margin: 0 0 12px; padding: 0; color: var(--tjt-ink);
+}
+.woocommerce-checkout .woocommerce-additional-fields > h3, .woocommerce-checkout .woocommerce-shipping-fields > h3 { margin-top: 24px; }
+.woocommerce-checkout .woocommerce-additional-fields__field-wrapper .form-row:last-child { margin-bottom: 0; }
+@media (max-width: 959px) { .woocommerce-checkout #order_review_heading { margin-top: 24px; } }
 .woocommerce table.shop_table { border: 1px solid var(--tjt-line); border-radius: 12px; border-collapse: separate; }
 .woocommerce table.shop_table th, .woocommerce table.shop_table td { border-top-color: var(--tjt-line); color: var(--tjt-ink); }
 .woocommerce table.shop_table tfoot .order-total td, .woocommerce table.shop_table tfoot .order-total th { font-size: 1.1rem; }

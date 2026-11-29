@@ -22,6 +22,10 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.15 — checkout headings
+
+- **Secure Checkout:** the **Billing details** title now sits above its box, lined up with **Your order** (same size and position). **Additional information** gets the same look, and the gap under **Your order** is gone. This change is in the theme; the plugin only gets a new version number so the two stay matched.
+
 ## What's new in 2.0.14 — one clock everywhere, email campaigns, phone fixes
 
 - **One countdown clock everywhere:** the big blue-to-orange clock from the event page is now used on the home-page event cards, the calendar, the ticket types ("On sale in" / "Sales end in", replacing the small red and green ones) and My Tickets.

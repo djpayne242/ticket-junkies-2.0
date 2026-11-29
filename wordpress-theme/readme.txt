@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.15 =
+* Secure Checkout: "Billing details" (and "Additional information") now sit above their boxes, lined up with "Your order".
+
 = 2.0.14 =
 * With the TicketJunkies plugin on, the header is always the TicketJunkies header (no WordPress menu, no extra About link or second menu button).
 
