@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TicketJunkies – Event Ticketing for Elementor
  * Description: Complete event ticketing (events, ticket types, checkout, QR tickets, organizer & attendee dashboards, reports, admin panel) with drag-and-drop Elementor widgets.
- * Version: 2.0.22
+ * Version: 2.0.23
  * Author: Dj Payne Events
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -12,12 +12,12 @@
  */
 if (!defined('ABSPATH')) exit;
 
-define('TJ_VERSION', '2.0.22');
+define('TJ_VERSION', '2.0.23');
 define('TJ_FILE', __FILE__);
 define('TJ_DIR', plugin_dir_path(__FILE__));
 define('TJ_URL', plugin_dir_url(__FILE__));
 
-foreach (['class-tj-qr', 'class-tj-export', 'class-tj-store', 'class-tj-notify', 'class-tj-geo', 'class-tj-directory', 'class-tj-rest', 'class-tj-import', 'class-tj-frontend', 'class-tj-elementor', 'class-tj-admin', 'class-tj-updater', 'class-tj-woo', 'class-tj-campaigns', 'class-tj-checkout-trust', 'class-tj-coupons'] as $f) {
+foreach (['class-tj-qr', 'class-tj-export', 'class-tj-store', 'class-tj-notify', 'class-tj-geo', 'class-tj-directory', 'class-tj-rest', 'class-tj-import', 'class-tj-frontend', 'class-tj-elementor', 'class-tj-admin', 'class-tj-updater', 'class-tj-woo', 'class-tj-campaigns', 'class-tj-checkout-trust', 'class-tj-coupons', 'class-tj-pages'] as $f) {
   $p = TJ_DIR . 'includes/' . $f . '.php';
   if (file_exists($p)) require_once $p;
 }
@@ -41,6 +41,7 @@ add_action('plugins_loaded', function () {
   if (class_exists('TJ_Campaigns')) TJ_Campaigns::init();
   if (class_exists('TJ_Checkout_Trust')) TJ_Checkout_Trust::init();
   if (class_exists('TJ_Coupons')) TJ_Coupons::init();
+  if (class_exists('TJ_Pages')) TJ_Pages::init();
   if (class_exists('TJ_Store')) add_action('init', ['TJ_Store', 'restore_bundled_events'], 20);
   if (class_exists('TJ_Store')) add_action('init', ['TJ_Store', 'apply_bundled_flyers'], 21);
 });

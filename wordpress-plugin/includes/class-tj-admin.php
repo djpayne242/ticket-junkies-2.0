@@ -69,6 +69,7 @@ final class TJ_Admin {
     echo '<input type="hidden" name="action" value="tj_pages" /><button class="button" name="mode" value="missing">Re-create missing pages</button> ';
     echo '<button class="button" name="mode" value="force" onclick="return confirm(\'Reset ALL TicketJunkies pages to the original design? Your Elementor changes on those pages will be replaced.\')">Reset page designs</button></form>';
 
+    if (class_exists('TJ_Pages')) TJ_Pages::admin_box();
     echo '<h2 style="margin-top:28px">Header & footer</h2><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     if (function_exists('tjt_footer_part')) echo '<div class="notice notice-info inline"><p><strong>You are using the TicketJunkies theme:</strong> the footer (left, centre and right sections, footer menu and copyright) is edited in <a href="' . esc_url(admin_url('customize.php?autofocus[section]=tjt_footer_sec')) . '">Appearance → Customize → TicketJunkies Theme → Footer</a>.</p></div>';
     wp_nonce_field('tj_ui');

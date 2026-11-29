@@ -22,6 +22,17 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.23 — About, Contact, Terms & Privacy pages
+
+- **About Us, Contact Us, Terms & Conditions and Privacy Policy** pages now have full TicketJunkies text, written from how the site actually works: buying and selling tickets, QR tickets, the Door Scanner, refunds, coupon codes, organizer rules, the information we collect and who it's shared with. Bahamian law applies.
+- The text is filled in automatically, **only on pages that are empty**, the first time an admin opens the dashboard after updating. Pages with your own text are never replaced. Edit the text like any page (**Pages → All Pages**). **TicketJunkies → Start here** has a button to put the text back.
+- **Working contact form** on Contact Us (shortcode `[tj_contact]`): name, email, mobile (optional), topic, order number (for ticket and refund questions) and message.
+  - Each message is **saved in WordPress** under **TicketJunkies → Contact messages** (with a count of new ones), so nothing is lost even if email isn't working.
+  - It's **emailed to you**: the TicketJunkies admin email, or the site admins. Just hit Reply to answer the customer.
+  - The customer gets a copy confirming we received it.
+  - Spam protection: a hidden trap field, a speed check, and at most 5 messages an hour per visitor.
+- Works in day and night mode, on phones and with Elementor Canvas pages.
+
 ## What's new in 2.0.22 — footer back on every page
 
 - **Fixed:** after 2.0.21 the footer, with its footer menu, disappeared from pages built with Elementor's **Canvas** template, such as the **home page** and the **Organizer Dashboard**. It now shows on every page again, with the sections, menu and copyright you set in **Customize → TicketJunkies Theme → Footer**.

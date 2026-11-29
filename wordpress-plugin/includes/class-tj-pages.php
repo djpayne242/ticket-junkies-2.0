@@ -1,0 +1,605 @@
+<?php
+/**
+ * About Us, Contact Us, Terms & Conditions and Privacy Policy pages + the contact form.
+ *
+ * - [tj_contact]: contact form. Every message is saved in WordPress (TicketJunkies → Contact messages)
+ *   and emailed to the TicketJunkies admin address, with Reply-To set to the sender. The sender gets a copy.
+ * - The four pages are filled with TicketJunkies text once, when they are empty (your own text is never replaced).
+ *   TicketJunkies → Start here has a button to put the text back later.
+ * The text is normal WordPress content: edit it like any page.
+ */
+if (!defined('ABSPATH')) exit;
+
+class TJ_Pages {
+  const CPT = 'tj_contact';
+  const UPDATED = 'November 29, 2026';
+
+  public static function init() {
+    add_shortcode('tj_contact', array(__CLASS__, 'shortcode'));
+    add_action('init', array(__CLASS__, 'register_cpt'));
+    add_action('rest_api_init', function () {
+      register_rest_route('tj/v1', '/contact', array('methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => array(__CLASS__, 'r_contact')));
+    });
+    add_action('wp_head', array(__CLASS__, 'styles'), 30);
+    add_action('admin_init', array(__CLASS__, 'fill_once'));
+    add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
+    add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
+    add_action('manage_' . self::CPT . '_posts_custom_column', array(__CLASS__, 'column'), 10, 2);
+    add_action('add_meta_boxes_' . self::CPT, array(__CLASS__, 'meta_box'));
+    add_filter('post_row_actions', array(__CLASS__, 'row_actions'), 10, 2);
+    add_filter('display_post_states', function ($st, $p) { return $p->post_type === self::CPT ? array() : $st; }, 99, 2);
+    add_action('admin_menu', array(__CLASS__, 'menu_badge'), 99);
+  }
+
+  // =====================================================================
+  // Contact messages (saved in WordPress)
+  // =====================================================================
+  public static function register_cpt() {
+    register_post_type(self::CPT, array(
+      'labels' => array('name' => 'Contact messages', 'singular_name' => 'Contact message', 'menu_name' => 'Contact messages', 'all_items' => 'Contact messages',
+        'edit_item' => 'Contact message', 'search_items' => 'Search messages', 'not_found' => 'No messages yet', 'not_found_in_trash' => 'No messages in the bin'),
+      'public' => false, 'show_ui' => true, 'show_in_menu' => 'ticketjunkies', 'show_in_rest' => false, 'supports' => array('title'),
+      'capability_type' => 'post', 'capabilities' => array('create_posts' => 'do_not_allow', 'edit_posts' => 'manage_options', 'edit_others_posts' => 'manage_options',
+        'delete_posts' => 'manage_options', 'delete_others_posts' => 'manage_options', 'read_private_posts' => 'manage_options', 'publish_posts' => 'manage_options',
+        'edit_post' => 'manage_options', 'delete_post' => 'manage_options', 'read_post' => 'manage_options'),
+      'map_meta_cap' => false,
+    ));
+  }
+  public static function columns($c) {
+    return array('cb' => $c['cb'], 'title' => 'Subject', 'tj_from' => 'From', 'tj_topic' => 'Topic', 'tj_mail' => 'Emailed to you', 'date' => 'Received');
+  }
+  public static function column($col, $id) {
+    if ($col === 'tj_from') {
+      $e = get_post_meta($id, '_tj_email', true);
+      echo esc_html(get_post_meta($id, '_tj_name', true)) . '<br><a href="mailto:' . esc_attr($e) . '">' . esc_html($e) . '</a>';
+      $p = get_post_meta($id, '_tj_phone', true); if ($p) echo '<br>' . esc_html($p);
+      if (get_post_meta($id, '_tj_unread', true)) echo ' <strong style="color:#d63638">● new</strong>';
+    }
+    if ($col === 'tj_topic') echo esc_html(get_post_meta($id, '_tj_topic', true));
+    if ($col === 'tj_mail') { $s = get_post_meta($id, '_tj_mail', true); echo $s === 'sent' ? '<span class="dashicons dashicons-yes" style="color:#00a32a"></span> Yes' : '<span style="color:#d63638"><span class="dashicons dashicons-warning"></span> No, read it here</span>'; }
+  }
+  public static function row_actions($a, $post) {
+    if ($post->post_type !== self::CPT) return $a;
+    unset($a['inline hide-if-no-js']);
+    $e = get_post_meta($post->ID, '_tj_email', true);
+    $a = array('view' => '<a href="' . esc_url(get_edit_post_link($post->ID)) . '">Read</a>', 'reply' => '<a href="mailto:' . esc_attr($e) . '?subject=' . rawurlencode('Re: ' . $post->post_title) . '">Reply by email</a>') + $a;
+    return $a;
+  }
+  public static function meta_box($post) {
+    remove_meta_box('submitdiv', self::CPT, 'side');
+    update_post_meta($post->ID, '_tj_unread', '');
+    add_meta_box('tj_contact_msg', 'Message', function ($p) {
+      $rows = array('Name' => get_post_meta($p->ID, '_tj_name', true), 'Email' => get_post_meta($p->ID, '_tj_email', true), 'Phone' => get_post_meta($p->ID, '_tj_phone', true),
+        'Topic' => get_post_meta($p->ID, '_tj_topic', true), 'Order / ticket number' => get_post_meta($p->ID, '_tj_order', true), 'Received' => get_the_date('l, F j, Y g:i a', $p));
+      echo '<table class="form-table" role="presentation">';
+      foreach ($rows as $k => $v) if ($v !== '') echo '<tr><th>' . esc_html($k) . '</th><td>' . ($k === 'Email' ? '<a href="mailto:' . esc_attr($v) . '">' . esc_html($v) . '</a>' : esc_html($v)) . '</td></tr>';
+      echo '</table><div style="background:#f6f7f7;border:1px solid #dcdcde;border-radius:6px;padding:14px 16px;font-size:14px;line-height:1.6;white-space:pre-wrap">' . esc_html($p->post_content) . '</div>';
+      $e = get_post_meta($p->ID, '_tj_email', true);
+      echo '<p style="margin-top:14px"><a class="button button-primary" href="mailto:' . esc_attr($e) . '?subject=' . rawurlencode('Re: ' . $p->post_title) . '">Reply by email</a> ';
+      echo '<a class="button" href="' . esc_url(admin_url('edit.php?post_type=' . self::CPT)) . '">← All messages</a> ';
+      echo '<a class="button" style="color:#b32d2e" href="' . esc_url(get_delete_post_link($p->ID)) . '">Move to bin</a></p>';
+    }, self::CPT, 'normal', 'high');
+  }
+  public static function menu_badge() {
+    global $submenu;
+    if (empty($submenu['ticketjunkies'])) return;
+    $n = count(get_posts(array('post_type' => self::CPT, 'post_status' => 'private', 'posts_per_page' => 99, 'fields' => 'ids', 'meta_key' => '_tj_unread', 'meta_value' => '1')));
+    if (!$n) return;
+    foreach ($submenu['ticketjunkies'] as $i => $item) {
+      if (strpos($item[2], 'post_type=' . self::CPT) !== false) $submenu['ticketjunkies'][$i][0] .= ' <span class="awaiting-mod">' . $n . '</span>';
+    }
+  }
+
+  // =====================================================================
+  // Contact form
+  // =====================================================================
+  public static function topics() {
+    return array('General question', 'Buying tickets', 'My tickets or order', 'Refunds', 'Selling tickets (organizers)', 'Partnerships & sponsorship', 'Media & press', 'Website problem');
+  }
+  public static function shortcode($atts = array()) {
+    $u = wp_get_current_user();
+    $name = $u && $u->ID ? trim($u->first_name . ' ' . $u->last_name) : '';
+    if ($u && $u->ID && $name === '') $name = $u->display_name;
+    $email = $u && $u->ID ? $u->user_email : '';
+    $id = 'tjc' . wp_rand(1000, 9999);
+    $opts = '';
+    foreach (self::topics() as $t) $opts .= '<option>' . esc_html($t) . '</option>';
+    ob_start(); ?>
+<form class="tj-contact" id="<?php echo esc_attr($id); ?>" novalidate>
+  <div class="tj-contact-row">
+    <label>Your name<input type="text" name="name" autocomplete="name" maxlength="80" required value="<?php echo esc_attr($name); ?>" /></label>
+    <label>Email<input name="email" type="email" autocomplete="email" maxlength="160" required value="<?php echo esc_attr($email); ?>" /></label>
+  </div>
+  <div class="tj-contact-row">
+    <label>Mobile number <span>(optional)</span><input name="phone" type="tel" autocomplete="tel" maxlength="30" /></label>
+    <label>What's it about?<select name="topic"><?php echo $opts; ?></select></label>
+  </div>
+  <label class="tj-contact-order" hidden>Order or ticket number <span>(if you have one)</span><input type="text" name="order" maxlength="60" placeholder="e.g. TJ-1A2B3C4D" /></label>
+  <label>Message<textarea name="message" rows="6" maxlength="5000" required placeholder="How can we help?"></textarea></label>
+  <label class="tj-contact-hp" aria-hidden="true">Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
+  <button type="submit" class="tj-info-btn">Send message</button>
+  <p class="tj-contact-note">We usually reply within one business day. By sending this message you agree to our <a href="<?php echo esc_url(self::url('privacy')); ?>">Privacy Policy</a>.</p>
+  <div class="tj-contact-msg" role="status" aria-live="polite"></div>
+</form>
+<script>
+(function () {
+  var f = document.getElementById(<?php echo wp_json_encode($id); ?>); if (!f) return;
+  var t0 = Date.now(), url = <?php echo wp_json_encode(esc_url_raw(rest_url('tj/v1/contact'))); ?>;
+  var box = f.querySelector('.tj-contact-msg'), btn = f.querySelector('button[type=submit]'), ord = f.querySelector('.tj-contact-order');
+  var sync = function () { var v = f.topic.value; ord.hidden = !(v === 'My tickets or order' || v === 'Refunds'); };
+  f.topic.addEventListener('change', sync); sync();
+  var say = function (m, ok) { box.textContent = m; box.className = 'tj-contact-msg ' + (ok ? 'ok' : 'err'); };
+  f.addEventListener('submit', function (e) {
+    e.preventDefault();
+    if (!f.name.value.trim()) { say('Please enter your name.'); f.name.focus(); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.value.trim())) { say('Please enter a valid email address so we can reply.'); f.email.focus(); return; }
+    if (f.message.value.trim().length < 10) { say('Please write a little more in your message.'); f.message.focus(); return; }
+    btn.disabled = true; var label = btn.textContent; btn.textContent = 'Sending…'; say('', true);
+    var body = { name: f.name.value, email: f.email.value, phone: f.phone.value, topic: f.topic.value, order: ord.hidden ? '' : f.order.value, message: f.message.value, website: f.website.value, elapsed: Date.now() - t0, page: location.href };
+    fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify(body) })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (r) {
+        if (!r.ok) throw new Error((r.j && r.j.error) || 'Something went wrong. Please try again.');
+        f.reset(); sync();
+        f.innerHTML = '<div class="tj-contact-done"><div class="tj-contact-done-ico">✅</div><h3>Thanks, your message is on its way!</h3><p>We\u2019ve received it and will reply to <strong></strong> as soon as we can, usually within one business day.</p></div>';
+        f.querySelector('strong').textContent = body.email;
+      })
+      .catch(function (err) { say(err.message || 'Something went wrong. Please try again.'); btn.disabled = false; btn.textContent = label; });
+  });
+})();
+</script>
+<?php
+    return ob_get_clean();
+  }
+
+  private static function fail($code, $msg) { return new WP_REST_Response(array('error' => $msg), $code); }
+  public static function r_contact($req) {
+    $b = $req->get_json_params(); if (!is_array($b)) $b = array();
+    $g = function ($k, $max) use ($b) { $v = isset($b[$k]) && is_scalar($b[$k]) ? trim(wp_strip_all_tags((string) $b[$k])) : ''; return function_exists('mb_substr') ? mb_substr($v, 0, $max) : substr($v, 0, $max); };
+    // bots: filled the hidden field, or sent the form faster than a person can type → pretend it worked, keep nothing
+    if ($g('website', 200) !== '' || (isset($b['elapsed']) && (int) $b['elapsed'] < 2500)) return new WP_REST_Response(array('ok' => true), 200);
+    $name = $g('name', 80); $email = sanitize_email($g('email', 160)); $phone = $g('phone', 30); $order = $g('order', 60);
+    $topic = $g('topic', 60); if (!in_array($topic, self::topics(), true)) $topic = 'General question';
+    $msg = isset($b['message']) && is_string($b['message']) ? trim(sanitize_textarea_field($b['message'])) : '';
+    $msg = function_exists('mb_substr') ? mb_substr($msg, 0, 5000) : substr($msg, 0, 5000);
+    if ($name === '') return self::fail(400, 'Please enter your name.');
+    if (!$email || !is_email($email)) return self::fail(400, 'Please enter a valid email address so we can reply.');
+    if (strlen($msg) < 10) return self::fail(400, 'Please write a little more in your message.');
+    if (preg_match_all('~https?://~i', $msg) > 5) return self::fail(400, 'Please remove some of the links from your message.');
+    // at most 5 messages an hour from one visitor
+    $ip = isset($_SERVER['HTTP_X_FORWARDED_FOR']) ? trim(explode(',', (string) $_SERVER['HTTP_X_FORWARDED_FOR'])[0]) : (isset($_SERVER['REMOTE_ADDR']) ? (string) $_SERVER['REMOTE_ADDR'] : '');
+    $key = 'tj_rl_contact_' . md5($ip);
+    $hits = get_transient($key); $hits = is_array($hits) ? array_values(array_filter($hits, function ($t) { return time() - $t < HOUR_IN_SECONDS; })) : array();
+    if (count($hits) >= 5) return self::fail(429, 'You\'ve sent several messages already. Please wait a little while and try again.');
+    $hits[] = time(); set_transient($key, $hits, HOUR_IN_SECONDS);
+
+    $title = $topic . ' — ' . $name;
+    $id = wp_insert_post(array('post_type' => self::CPT, 'post_status' => 'private', 'post_title' => $title, 'post_content' => $msg), true);
+    if (is_wp_error($id) || !$id) return self::fail(500, 'Sorry, your message could not be sent. Please try again in a minute.');
+    foreach (array('_tj_name' => $name, '_tj_email' => $email, '_tj_phone' => $phone, '_tj_topic' => $topic, '_tj_order' => $order, '_tj_ip' => $ip, '_tj_unread' => '1',
+      '_tj_from_page' => esc_url_raw($g('page', 300))) as $k => $v) update_post_meta($id, $k, $v);
+
+    // email the team (Reply-To = the sender) and send the sender a copy
+    $to = class_exists('TJ_Notify') ? TJ_Notify::admin_recipients() : array();
+    if (!$to) $to = array(get_option('admin_email'));
+    $n = class_exists('TJ_Notify') ? TJ_Notify::N() : array();
+    $site = class_exists('TJ_Notify') ? TJ_Notify::site() : home_url();
+    $h = function ($s) { return esc_html($s); };
+    $rows = array(array('Name', $h($name)), array('Email', '<a href="mailto:' . esc_attr($email) . '">' . $h($email) . '</a>'));
+    if ($phone !== '') $rows[] = array('Phone', $h($phone));
+    $rows[] = array('Topic', $h($topic));
+    if ($order !== '') $rows[] = array('Order / ticket', $h($order));
+    $table = class_exists('TJ_Notify') ? TJ_Notify::detail_table($rows) : '';
+    $quote = '<div style="margin-top:16px;padding:14px 16px;background:#f6f7fb;border-radius:10px;white-space:pre-wrap">' . $h($msg) . '</div>';
+    $layout = function ($heading, $body, $cta = null) use ($site) {
+      return class_exists('TJ_Notify') ? TJ_Notify::email_layout(array('siteUrl' => $site, 'heading' => $heading, 'bodyHtml' => $body, 'cta' => $cta)) : '<h2>' . esc_html($heading) . '</h2>' . $body;
+    };
+    $from = !empty($n['emailFrom']) ? array('From: ' . $n['emailFrom']) : array();
+    $headers = array_merge(array('Content-Type: text/html; charset=UTF-8', 'Reply-To: ' . str_replace(array("\r", "\n", '<', '>', ','), '', $name) . ' <' . $email . '>'), $from);
+    $sent = wp_mail($to, '[Contact] ' . $topic . ' — ' . $name, $layout('New message from the Contact page', $table . $quote . '<p style="margin-top:14px">Just reply to this email to answer ' . $h($name) . '.</p>',
+      array('label' => 'Open in WordPress', 'url' => admin_url('post.php?post=' . $id . '&action=edit'))), $headers);
+    update_post_meta($id, '_tj_mail', $sent ? 'sent' : 'failed');
+    $copy = array_merge(array('Content-Type: text/html; charset=UTF-8'), $from, !empty($n['replyTo']) ? array('Reply-To: ' . $n['replyTo']) : array());
+    wp_mail($email, 'We got your message — TicketJunkies', $layout('Thanks for getting in touch, ' . $h(strtok($name, ' ')) . '!',
+      '<p>We\'ve received your message and a member of the TicketJunkies team will get back to you, usually within one business day.</p><p style="color:#6b7280;margin-bottom:4px">Your message (' . $h($topic) . '):</p>' . $quote,
+      array('label' => 'Browse events', 'url' => $site)), $copy);
+    return new WP_REST_Response(array('ok' => true), 200);
+  }
+
+  // =====================================================================
+  // Look of the pages (printed only on pages that use it; works with any theme)
+  // =====================================================================
+  public static function styles() {
+    if (!is_singular()) return;
+    $p = get_post();
+    if (!$p || (strpos($p->post_content, 'tj-info-page') === false && !has_shortcode($p->post_content, 'tj_contact'))) return;
+    echo '<style id="tj-info-pages">
+.tj-info-page{--ti-ink:var(--tjt-ink,#1b1f2a);--ti-muted:var(--tjt-muted,#5b6475);--ti-card:var(--tjt-card,#fff);--ti-line:var(--tjt-line,#e5e7eb);--ti-orange:var(--tjt-primary,#eb742a);--ti-blue:var(--tjt-secondary,#376eb8);
+  max-width:980px;margin:0 auto;padding:clamp(20px,4vw,40px) 20px 56px;color:var(--ti-ink);font-size:1.04rem;line-height:1.7;box-sizing:border-box}
+.tjt-content .tjt-container:has(.tj-info-page)>.tjt-page-title{display:none}
+.tjt-content .tj-info-page{padding-top:0}
+.tj-info-page *{box-sizing:border-box}
+.tj-info-page h2{font-size:clamp(1.35rem,2.4vw,1.7rem);line-height:1.25;margin:2.2em 0 .6em;color:var(--ti-ink)}
+.tj-info-page h3{font-size:1.12rem;margin:1.6em 0 .4em;color:var(--ti-ink)}
+.tj-info-page p,.tj-info-page ul,.tj-info-page ol{margin:0 0 1em}
+.tj-info-page ul,.tj-info-page ol{padding-left:1.3em}
+.tj-info-page li{margin:.3em 0}
+.tj-info-page a:not(.tj-info-btn){color:var(--ti-blue);font-weight:600}
+.tj-info-hero{border-radius:22px;padding:clamp(28px,5vw,56px);color:#fff;background:linear-gradient(120deg,#376eb8 0%,#7a6b8f 55%,#eb742a 100%);margin-bottom:28px}
+.tj-info-hero h1{font-family:Anton,Impact,"Arial Narrow",sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.5px;font-size:clamp(2.2rem,6vw,3.6rem);line-height:1.02;margin:.15em 0 .3em;color:#fff}
+.tj-info-hero p{font-size:clamp(1rem,1.6vw,1.15rem);max-width:720px;margin:0;color:rgba(255,255,255,.95)}
+.tj-info-kicker{display:inline-block;font-size:.78rem;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px}
+.tj-info-updated{margin-top:14px!important;font-size:.9rem!important;opacity:.85}
+.tj-info-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.tj-info-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;background:var(--ti-orange,#eb742a);color:#fff!important;font-weight:700;text-decoration:none!important;border:0;border-radius:12px;padding:12px 22px;font-size:1rem;cursor:pointer;font-family:inherit;line-height:1.2}
+.tj-info-btn:hover{filter:brightness(1.06)}
+.tj-info-btn.ghost{background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.55)}
+.tj-info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:18px 0 8px}
+.tj-info-grid.c4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:900px){.tj-info-grid,.tj-info-grid.c4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:560px){.tj-info-grid,.tj-info-grid.c4{grid-template-columns:1fr}}
+.tj-info-card{background:var(--ti-card);border:1px solid var(--ti-line);border-radius:16px;padding:20px;box-shadow:0 6px 20px rgba(20,30,60,.06)}
+.tj-info-card b{display:block;font-size:1.05rem;margin-bottom:4px}
+.tj-info-card span{display:block;color:var(--ti-muted);font-size:.95rem;line-height:1.55}
+.tj-info-card i{font-style:normal;font-size:1.6rem;display:block;margin-bottom:8px}
+.tj-info-card a{display:inline-block;margin-top:8px}
+.tj-info-toc{background:var(--ti-card);border:1px solid var(--ti-line);border-radius:16px;padding:18px 22px;margin:0 0 10px}
+.tj-info-toc strong{display:block;margin-bottom:6px}
+.tj-info-toc ol{columns:2;column-gap:28px;margin:0;font-size:.95rem}
+.tj-info-toc a{font-weight:600}
+.tj-info-page .tj-info-toc li{margin:0 0 .4em;break-inside:avoid}
+.tj-info-band{background:var(--ti-card);border:1px solid var(--ti-line);border-left:5px solid #84d65f;border-radius:14px;padding:18px 22px;margin:24px 0}
+.tj-info-band p:last-child{margin-bottom:0}
+.tj-contact{background:var(--ti-card);border:1px solid var(--ti-line);border-radius:18px;padding:clamp(18px,3vw,30px);box-shadow:0 6px 24px rgba(20,30,60,.08);margin-top:10px;display:grid;gap:14px}
+.tj-contact label{display:block;font-weight:700;font-size:.95rem;color:var(--ti-ink);margin:0}
+.tj-contact label span{font-weight:500;color:var(--ti-muted)}
+.tj-contact [hidden]{display:none!important}
+.tj-contact input,.tj-contact select,.tj-contact textarea{width:100%;font:inherit;font-weight:400;font-size:1rem;color:var(--ti-ink);background:var(--tjt-bg,#fff);border:1px solid var(--ti-line);border-radius:10px;padding:11px 13px;margin:6px 0 0;box-shadow:none;min-height:46px;display:block;line-height:1.4}
+.tj-contact input:focus,.tj-contact select:focus,.tj-contact textarea:focus{outline:2px solid var(--ti-blue);outline-offset:1px}
+.tj-contact textarea{resize:vertical;min-height:140px}
+.tj-contact-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.tj-contact-hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
+.tj-contact .tj-info-btn{justify-self:start;padding:13px 28px}
+.tj-contact .tj-info-btn:disabled{opacity:.7;cursor:wait}
+.tj-contact-note{font-size:.88rem;color:var(--ti-muted);margin:0}
+.tj-contact-msg:empty{display:none}
+.tj-contact-msg{padding:10px 14px;border-radius:10px;font-weight:600}
+.tj-contact-msg.err{background:#fde8e8;color:#b42318}
+.tj-contact-done{text-align:center;padding:26px 10px}
+.tj-contact-done-ico{font-size:2.4rem}
+.tj-contact-done h3{margin:.3em 0}
+.tj-contact-done p{color:var(--ti-muted);margin:0}
+:root[data-theme="dark"] .tj-info-page{--ti-ink:#e9ecf3;--ti-muted:#a3adbf;--ti-card:#161b26;--ti-line:#283042;--ti-blue:#7fb0f0}
+:root[data-theme="dark"] .tj-contact input,:root[data-theme="dark"] .tj-contact select,:root[data-theme="dark"] .tj-contact textarea{background:#0d1017}
+:root[data-theme="dark"] .tj-contact-msg.err{background:#3a1517;color:#ffb3b0}
+@media (max-width:640px){.tj-contact-row{grid-template-columns:1fr}.tj-info-toc ol{columns:1}.tj-contact .tj-info-btn{justify-self:stretch}}
+</style>' . "\n";
+  }
+
+  // =====================================================================
+  // Page text
+  // =====================================================================
+  public static function url($what) {
+    if ($what === 'home') return home_url('/');
+    if (function_exists('tj_route_url')) {
+      if ($what === 'sell') return tj_route_url('#/register?role=organizer');
+      if ($what === 'signup') return tj_route_url('#/register');
+      if ($what === 'tickets') return tj_route_url('#/tickets');
+    }
+    $p = self::find_page($what);
+    return $p ? get_permalink($p) : home_url('/' . (array('about' => 'about', 'contact' => 'contact-us', 'terms' => 'terms-conditions', 'privacy' => 'privacy-policy')[$what] ?? '') . '/');
+  }
+  private static function slugs() {
+    return array(
+      'about' => array('title' => 'About Us', 'slugs' => array('about', 'about-us', 'aboutus')),
+      'contact' => array('title' => 'Contact Us', 'slugs' => array('contact-us', 'contact', 'contactus')),
+      'terms' => array('title' => 'Terms & Conditions', 'slugs' => array('terms-conditions', 'terms-and-conditions', 'terms-of-service', 'terms-of-use', 'terms')),
+      'privacy' => array('title' => 'Privacy Policy', 'slugs' => array('privacy-policy', 'privacy')),
+    );
+  }
+  public static function find_page($what) {
+    $s = self::slugs();
+    if (!isset($s[$what])) return null;
+    if ($what === 'privacy') { $id = (int) get_option('wp_page_for_privacy_policy'); $p = $id ? get_post($id) : null; if ($p && $p->post_type === 'page' && $p->post_status !== 'trash') return $p; }
+    foreach ($s[$what]['slugs'] as $slug) { $p = get_page_by_path($slug, OBJECT, 'page'); if ($p && $p->post_status !== 'trash') return $p; }
+    return null;
+  }
+  /** Empty (or WordPress's sample privacy text) = safe to fill. Pages designed in Elementor are left alone. */
+  private static function is_blank($p) {
+    if (get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder') {
+      $d = get_post_meta($p->ID, '_elementor_data', true);
+      if (is_string($d) && strlen($d) > 10) return false;
+    }
+    $c = trim(wp_strip_all_tags(strip_shortcodes(preg_replace('/<!--.*?-->/s', '', $p->post_content))));
+    if ($c === '') return true;
+    return strpos($p->post_content, 'Suggested text:') !== false || strpos($p->post_content, 'wp-block-heading">Who we are') !== false;
+  }
+  /** Fill the four pages. $force = also replace text that is already there. Returns what was done per page. */
+  public static function fill($force = false) {
+    $out = array();
+    foreach (self::slugs() as $what => $info) {
+      $p = self::find_page($what);
+      $html = self::content($what);
+      if (!$p) {
+        $id = wp_insert_post(array('post_type' => 'page', 'post_status' => 'publish', 'post_title' => $info['title'], 'post_name' => $info['slugs'][0], 'post_content' => $html));
+        $out[$what] = $id && !is_wp_error($id) ? 'created' : 'failed';
+        if ($what === 'privacy' && $id && !is_wp_error($id) && !get_option('wp_page_for_privacy_policy')) update_option('wp_page_for_privacy_policy', $id);
+        continue;
+      }
+      if (!$force && !self::is_blank($p)) { $out[$what] = 'kept'; continue; }
+      if ($force && get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder') delete_post_meta($p->ID, '_elementor_edit_mode');
+      wp_update_post(array('ID' => $p->ID, 'post_content' => $html, 'post_status' => $p->post_status === 'draft' ? 'publish' : $p->post_status));
+      $out[$what] = 'filled';
+    }
+    if (class_exists('TJ_Frontend') && method_exists('TJ_Frontend', 'purge_cache')) TJ_Frontend::purge_cache();
+    do_action('litespeed_purge_all');
+    return $out;
+  }
+  public static function fill_once() {
+    if (get_option('tj_info_pages_v1') || !current_user_can('manage_options')) return;
+    update_option('tj_info_pages_v1', self::fill(false), false);
+  }
+  public static function fill_action() {
+    if (!current_user_can('manage_options') || !check_admin_referer('tj_fill_pages')) wp_die('Not allowed');
+    $r = self::fill(true);
+    wp_safe_redirect(add_query_arg(array('page' => 'ticketjunkies', 'tj_pages' => rawurlencode(wp_json_encode($r))), admin_url('admin.php')));
+    exit;
+  }
+  /** Box on TicketJunkies → Start here. */
+  public static function admin_box() {
+    echo '<h2 style="margin-top:28px">About, Contact, Terms &amp; Privacy pages</h2>';
+    if (isset($_GET['tj_pages'])) echo '<div class="notice notice-success inline"><p>Done. The TicketJunkies text is on your About Us, Contact Us, Terms &amp; Conditions and Privacy Policy pages.</p></div>';
+    echo '<p>These pages are filled with TicketJunkies text automatically when they are empty. Edit them like any page (Pages → All Pages). Messages sent from the contact form are saved under <a href="' . esc_url(admin_url('edit.php?post_type=' . self::CPT)) . '">TicketJunkies → Contact messages</a> and emailed to you.</p><ul style="list-style:disc;padding-left:20px">';
+    foreach (array('about', 'contact', 'terms', 'privacy') as $w) { $p = self::find_page($w); if ($p) echo '<li><a href="' . esc_url(get_permalink($p)) . '" target="_blank">' . esc_html(get_the_title($p)) . '</a> · <a href="' . esc_url(get_edit_post_link($p->ID)) . '">Edit</a></li>'; }
+    echo '</ul><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+    wp_nonce_field('tj_fill_pages');
+    echo '<input type="hidden" name="action" value="tj_fill_pages" /><button class="button" onclick="return confirm(\'Put the TicketJunkies text back on the About Us, Contact Us, Terms & Conditions and Privacy Policy pages? Any changes you made to those pages will be replaced.\')">Put the TicketJunkies text back on these pages</button></form>';
+  }
+
+  // ---------- block helpers (the text is normal, editable WordPress blocks) ----------
+  private static function h2($t, $id = '') { return '<!-- wp:heading' . ($id ? ' {"anchor":"' . $id . '"}' : '') . ' --><h2 class="wp-block-heading"' . ($id ? ' id="' . $id . '"' : '') . '>' . $t . "</h2><!-- /wp:heading -->\n"; }
+  private static function h3($t) { return '<!-- wp:heading {"level":3} --><h3 class="wp-block-heading">' . $t . "</h3><!-- /wp:heading -->\n"; }
+  private static function p($t) { return '<!-- wp:paragraph --><p>' . $t . "</p><!-- /wp:paragraph -->\n"; }
+  private static function ul($items) {
+    $o = '<!-- wp:list --><ul class="wp-block-list">';
+    foreach ($items as $i) $o .= '<!-- wp:list-item --><li>' . $i . '</li><!-- /wp:list-item -->';
+    return $o . "</ul><!-- /wp:list -->\n";
+  }
+  private static function html($h) { return "<!-- wp:html -->\n" . $h . "\n<!-- /wp:html -->\n"; }
+  private static function wrap($inner) {
+    return '<!-- wp:group {"className":"tj-info-page","layout":{"type":"default"}} --><div class="wp-block-group tj-info-page">' . "\n" . $inner . "</div><!-- /wp:group -->\n";
+  }
+  private static function hero($kicker, $title, $lead, $extra = '') {
+    return self::html('<div class="tj-info-hero"><span class="tj-info-kicker">' . $kicker . '</span><h1>' . $title . '</h1><p>' . $lead . '</p>' . $extra . '</div>');
+  }
+  private static function cards($cards) {
+    $o = '<div class="tj-info-grid' . (count($cards) === 4 ? ' c4' : '') . '">';
+    foreach ($cards as $c) $o .= '<div class="tj-info-card"><i>' . $c[0] . '</i><b>' . $c[1] . '</b><span>' . $c[2] . '</span>' . (isset($c[3]) ? $c[3] : '') . '</div>';
+    return self::html($o . '</div>');
+  }
+  private static function toc($items) {
+    $o = '<nav class="tj-info-toc" aria-label="On this page"><strong>On this page</strong><ol>';
+    foreach ($items as $id => $t) $o .= '<li><a href="#' . $id . '">' . $t . '</a></li>';
+    return self::html($o . '</ol></nav>');
+  }
+
+  public static function content($what) {
+    $u = array('home' => esc_url(self::url('home')), 'sell' => esc_url(self::url('sell')), 'signup' => esc_url(self::url('signup')), 'tickets' => esc_url(self::url('tickets')),
+      'contact' => esc_url(self::url('contact')), 'terms' => esc_url(self::url('terms')), 'privacy' => esc_url(self::url('privacy')));
+    $a = function ($k, $t) use ($u) { return '<a href="' . $u[$k] . '">' . $t . '</a>'; };
+    $date = self::UPDATED;
+    if ($what === 'about') return self::wrap(
+      self::hero('About TicketJunkies', 'Get your ticket fix.',
+        'TicketJunkies is The Bahamas\' home for live events: the parties, concerts, comedy nights, food festivals and Junkanoo rushes worth leaving the house for. Find what\'s on, grab your tickets in a minute and walk straight in with the QR code on your phone.',
+        '<div class="tj-info-cta"><a class="tj-info-btn" href="' . $u['home'] . '">Browse events</a><a class="tj-info-btn ghost" href="' . $u['sell'] . '">Start selling: it\'s free</a></div>')
+      . self::h2('Our story')
+      . self::p('TicketJunkies started with a simple idea: buying a ticket to a great night out should be as easy as sending a text, and selling tickets should be just as easy for the people who make those nights happen. No more cash-only gates, lost paper tickets or chasing payments over WhatsApp.')
+      . self::p('So we built one place where fans discover events and buy safely, and where promoters, DJs, venues, churches, schools and festival teams can sell tickets, check guests in at the door and see their sales live, all from their phone.')
+      . self::h2('For fans')
+      . self::cards(array(
+        array('🔎', 'Find what\'s on', 'Search by category, date, venue or organizer, see events near you on the map, and check the weather before you go.'),
+        array('🛒', 'One cart, many events', 'Add tickets for several events and pay once through our secure checkout. Visa, Mastercard and American Express are accepted.'),
+        array('📱', 'Tickets on your phone', 'Every guest gets their own QR ticket by email and text, and all your tickets are saved in My Dashboard. Download them as a PDF any time.'),
+        array('🎉', 'Bring your crew', 'Share an event with friends on WhatsApp, Facebook, X, Telegram, text or email in one tap.'),
+      ))
+      . self::h2('For organizers')
+      . self::cards(array(
+        array('🎟️', 'Free to start', 'Create your event page with photos, a map and your ticket types (paid, free or pay-what-you-want donation tickets), sale dates and per-person limits.'),
+        array('📷', 'Door Scanner', 'Turn any phone into a ticket scanner. Check guests in fast, catch copied tickets and see who has arrived in real time.'),
+        array('📈', 'Live sales reports', 'Track tickets sold, revenue, attendees and check-ins, and download your guest list whenever you need it.'),
+        array('✉️', 'Email your guests', 'Send updates, reminders and invitations to the people who bought tickets to your events.'),
+        array('🏷️', 'Coupon codes', 'Make one discount code or a whole batch for your event and share them in seconds.'),
+        array('🔒', 'Secure payments', 'Buyers pay through our secure checkout, and tickets are only issued once payment is confirmed.'),
+      ))
+      . self::h2('Our promise')
+      . self::ul(array(
+        '<strong>Clear pricing.</strong> Any service fee is shown before you pay. No surprises at checkout.',
+        '<strong>Real tickets.</strong> Every ticket has its own code that is checked at the door, so your ticket is yours.',
+        '<strong>Your information stays yours.</strong> We never sell your personal information. See our ' . $a('privacy', 'Privacy Policy') . '.',
+        '<strong>Real people, ready to help.</strong> Questions about an event or your tickets? ' . $a('contact', 'Contact us') . ' and we\'ll get back to you.',
+      ))
+      . self::html('<div class="tj-info-band"><p><strong>Throwing an event?</strong> Create your free organizer account and have your event on sale today.</p><div class="tj-info-cta" style="margin-top:10px"><a class="tj-info-btn" href="' . $u['sell'] . '">Start selling: it\'s free</a></div></div>')
+    );
+
+    if ($what === 'contact') return self::wrap(
+      self::hero('We\'re here to help', 'Contact us',
+        'Questions about an event, your tickets or selling with TicketJunkies? Send us a message and our team will get back to you, usually within one business day.')
+      . self::cards(array(
+        array('🎟️', 'Where are my tickets?', 'Your tickets are emailed and texted to you, and every ticket is saved in My Dashboard.', '<a href="' . $u['tickets'] . '">Open My Dashboard →</a>'),
+        array('📣', 'Selling tickets?', 'Create a free organizer account and put your event on sale in minutes.', '<a href="' . $u['sell'] . '">Start selling →</a>'),
+        array('↩️', 'Refunds', 'Refunds depend on the event and its organizer. See how refunds work in our Terms.', '<a href="' . $u['terms'] . '#refunds">Refund rules →</a>'),
+        array('❓', 'About a specific event?', 'Times, line-ups, age limits and dress codes are set by the organizer. Check the event page first.', '<a href="' . $u['home'] . '">Browse events →</a>'),
+      ))
+      . self::h2('Send us a message')
+      . "<!-- wp:shortcode -->\n[tj_contact]\n<!-- /wp:shortcode -->\n"
+    );
+
+    if ($what === 'terms') {
+      $toc = array('t-about' => 'About these Terms', 't-who' => 'Who can use TicketJunkies', 't-role' => 'Our role', 't-buy' => 'Buying tickets', 't-use' => 'Using your tickets',
+        'refunds' => 'Refunds, cancellations & changes', 't-coupons' => 'Coupon codes', 't-org' => 'Organizers', 't-conduct' => 'Acceptable use', 't-content' => 'Content & intellectual property',
+        't-third' => 'Third-party services', 't-liability' => 'Disclaimers & limitation of liability', 't-indemnity' => 'Indemnity', 't-end' => 'Suspension & closing accounts',
+        't-changes' => 'Changes to these Terms', 't-law' => 'Governing law', 't-contact' => 'Contact us');
+      return self::wrap(
+        self::hero('Legal', 'Terms &amp; Conditions', 'The rules for buying, selling and using tickets on TicketJunkies. Please read them carefully: by using TicketJunkies you agree to them.', '<p class="tj-info-updated">Last updated: ' . $date . '</p>')
+        . self::toc($toc)
+        . self::h2('1. About these Terms', 't-about')
+        . self::p('These Terms &amp; Conditions ("Terms") apply to the TicketJunkies website at ticketjunkies.com, the TicketJunkies app and the Door Scanner (together, "TicketJunkies", "we", "us" or "our"). They apply to everyone who uses TicketJunkies: people who browse events and buy tickets ("Buyers" or "you") and people who create events and sell tickets ("Organizers").')
+        . self::p('Our ' . $a('privacy', 'Privacy Policy') . ' explains how we handle personal information and forms part of these Terms. If you do not agree to these Terms, please do not use TicketJunkies.')
+        . self::h2('2. Who can use TicketJunkies', 't-who')
+        . self::ul(array(
+          'You must be at least 18 years old to create an account or buy tickets, or have the permission and supervision of a parent or guardian who accepts these Terms for you. Some events have their own age limits.',
+          'The information you give us (your name, email address and mobile number, and the names of your guests) must be true and up to date, so we can deliver your tickets and contact you about your events.',
+          'You are responsible for keeping your password safe and for everything done through your account. Tell us straight away if you think someone else has used it.',
+          'Each account is for one person or organization. You may not create accounts using someone else\'s details or by automated means.',
+        ))
+        . self::h2('3. Our role', 't-role')
+        . self::p('TicketJunkies is a ticketing platform. Unless an event page clearly says otherwise, events are created, run and managed by independent Organizers, not by TicketJunkies. The Organizer is responsible for the event itself, including the venue, line-up, timing, safety, age limits, entry rules and the information on the event page. We sell tickets on the Organizer\'s behalf and provide the tools to check tickets at the door.')
+        . self::h2('4. Buying tickets', 't-buy')
+        . self::ul(array(
+          '<strong>Prices and fees.</strong> Ticket prices are set by the Organizer. A ticket service fee may be added to each paid ticket. All prices and fees are shown in your cart and at checkout before you pay. Free tickets have no service fee.',
+          '<strong>Payment.</strong> Paid tickets are paid for through our secure checkout, which is run by our payment providers. Your order is only complete, and your tickets are only issued, once payment is confirmed. If a payment is declined, no tickets are issued.',
+          '<strong>Your tickets.</strong> Each guest receives their own ticket with a unique QR code by email, and by text message where available. All tickets are also saved in ' . $a('tickets', 'My Dashboard') . ', where you can view and download them.',
+          '<strong>Guest details.</strong> We ask for the name of each guest so the right person gets in. Organizers may ask guests to show ID that matches the name on the ticket.',
+          '<strong>Limits.</strong> Organizers may limit how many tickets one person can buy. We may cancel orders that go over these limits or that we reasonably believe are fraudulent, made with bots, or bought for unauthorized resale.',
+          '<strong>Availability.</strong> Tickets are sold on a first-come, first-served basis. A ticket is not reserved until your order is complete.',
+          '<strong>Pricing errors.</strong> If a ticket is clearly listed at the wrong price, we may cancel the order and refund what you paid.',
+        ))
+        . self::h2('5. Using your tickets', 't-use')
+        . self::ul(array(
+          'Each ticket code can be scanned for entry <strong>once</strong>. Keep your ticket private: if a copy of your ticket is scanned first, the original will not be accepted, and we cannot be responsible for that.',
+          'Tickets are for personal use. Selling tickets for more than their face value, or on websites or social media pages not approved by the Organizer, is not allowed. Such tickets may be cancelled without a refund.',
+          'The Organizer and venue may refuse entry or remove anyone who breaks the event\'s rules or the law, or who behaves in an unsafe way. This includes age, ID, dress-code and security rules. In those cases no refund is due.',
+          'Events can include loud music, lights, crowds and other risks. You attend at your own risk and must follow the instructions of the Organizer, venue staff and security.',
+        ))
+        . self::h2('6. Refunds, cancellations &amp; changes', 'refunds')
+        . self::ul(array(
+          '<strong>All sales are final</strong> unless the event page or the Organizer\'s refund policy says otherwise, or the event is cancelled.',
+          '<strong>Cancelled events.</strong> If an event is cancelled and not rescheduled, you will get a refund of the ticket price and the ticket service fee to your original payment method.',
+          '<strong>Postponed or rescheduled events.</strong> Your tickets stay valid for the new date. If you can\'t attend the new date, ' . $a('contact', 'contact us') . ' within 14 days of the announcement and we will pass your request to the Organizer. Refunds for rescheduled events are at the Organizer\'s discretion, unless the law requires otherwise.',
+          '<strong>Changes.</strong> Organizers may change line-ups, performers, start times or other details. Such changes do not entitle you to a refund unless the event is substantially different from what was advertised.',
+          '<strong>How refunds are paid.</strong> Approved refunds go back to the card or payment method used for the order. It can take 5 to 10 business days for your bank to show the refund. Once an order is refunded, its tickets are cancelled and can no longer be used.',
+          '<strong>Chargebacks.</strong> Please contact us before disputing a payment with your bank. Tickets on orders that are disputed or charged back are cancelled.',
+        ))
+        . self::h2('7. Coupon codes', 't-coupons')
+        . self::p('Organizers and TicketJunkies may offer coupon codes. A coupon only works for the event(s) it was made for, can only be used as many times as allowed and before its expiry date, has no cash value, and can\'t be combined with other coupons unless we say so. Coupons may be withdrawn at any time, and we may cancel orders that misuse coupons. Discounts apply to the ticket price; the service fee is not discounted.')
+        . self::h2('8. Organizers', 't-org')
+        . self::p('If you create events or sell tickets on TicketJunkies, you also agree that:')
+        . self::ul(array(
+          'Your event information is accurate and complete, and you will update it promptly if anything changes. You hold every licence, permit and permission needed for your event (including venue, music, liquor and capacity limits) and will run it safely and lawfully.',
+          'You will honour every valid ticket sold through TicketJunkies, and you are responsible for your event and for any claims arising from it.',
+          'You will set out any refund policy clearly on your event page. If you cancel an event, buyers are refunded as described in section 6, and you are responsible for the cost of those refunds.',
+          'TicketJunkies collects payment from buyers on your behalf. Ticket revenue is paid out to you, minus refunds, chargebacks and any fees agreed with you, on the schedule we agree with you. We may hold payouts if we reasonably suspect fraud, if there are many disputes, or until the event has taken place.',
+          'You are responsible for any taxes, levies and charges on your ticket sales and your event.',
+          'You may only use the details of your guests (such as names, emails and phone numbers) to run your event and to send them messages about your events, following the law and our ' . $a('privacy', 'Privacy Policy') . '. You must not sell or share guest details, or send messages to people who have unsubscribed.',
+          'We may review, edit for clarity, refuse, unpublish or remove any event, and suspend Organizer accounts, if an event breaks these Terms or the law, or puts buyers at risk.',
+        ))
+        . self::h2('9. Acceptable use', 't-conduct')
+        . self::p('You must not use TicketJunkies to break the law; post false, offensive, hateful or infringing content; impersonate anyone; buy tickets with stolen payment details; use bots, scripts or other automated tools to buy tickets or copy content; try to get around ticket limits; interfere with the security or operation of the site; or try to access accounts or data that are not yours.')
+        . self::h2('10. Content &amp; intellectual property', 't-content')
+        . self::p('The TicketJunkies name, logo, website, app and software belong to TicketJunkies or our licensors. You may not copy, change or reuse them without our written permission.')
+        . self::p('Organizers keep ownership of the content they upload (such as event descriptions, photos and logos), but give TicketJunkies a free, worldwide licence to show, copy and share that content to promote and sell tickets to their events, including on social media. Organizers confirm they have the right to use that content.')
+        . self::h2('11. Third-party services', 't-third')
+        . self::p('TicketJunkies uses trusted third parties for things like payments, email and text messages, maps, weather and security checks. Their services are covered by their own terms. Links to other websites are provided for convenience; we are not responsible for their content.')
+        . self::h2('12. Disclaimers &amp; limitation of liability', 't-liability')
+        . self::ul(array(
+          'We work hard to keep TicketJunkies running smoothly, but we provide it "as is" and cannot promise it will always be available, uninterrupted or error-free.',
+          'Because events are run by Organizers, we are not responsible for the event itself, the venue, the performance, or the acts or omissions of Organizers, venues, performers or other guests.',
+          'To the fullest extent the law allows, TicketJunkies will not be liable for any indirect, incidental or consequential loss (such as travel or accommodation costs, or loss of enjoyment), and our total liability for any claim relating to an order is limited to the amount you paid us for that order.',
+          'Nothing in these Terms limits any rights you have under consumer law that cannot be excluded.',
+        ))
+        . self::h2('13. Indemnity', 't-indemnity')
+        . self::p('You agree to compensate TicketJunkies for any claims, losses and reasonable costs (including legal fees) that arise from your breach of these Terms or your misuse of TicketJunkies. For Organizers, this also covers claims relating to your events.')
+        . self::h2('14. Suspension &amp; closing accounts', 't-end')
+        . self::p('You can stop using TicketJunkies at any time and ask us to close your account. We may suspend or close accounts, cancel orders or remove events if these Terms are broken, if we suspect fraud, or if the law requires it. Tickets for events that have not happened yet stay valid when an account is closed, unless they were cancelled for the reasons above.')
+        . self::h2('15. Changes to these Terms', 't-changes')
+        . self::p('We may update these Terms from time to time. When we do, we will change the "Last updated" date at the top of this page, and for important changes we will let account holders know. The Terms in force at the time of your purchase apply to that purchase.')
+        . self::h2('16. Governing law', 't-law')
+        . self::p('These Terms are governed by the laws of the Commonwealth of The Bahamas. Any dispute will be handled by the courts of The Bahamas, unless the law of the country where you live gives you the right to bring a claim there. We always prefer to sort out any problem with you directly first, so please ' . $a('contact', 'contact us') . '.')
+        . self::h2('17. Contact us', 't-contact')
+        . self::p('Questions about these Terms? Send us a message through our ' . $a('contact', 'Contact Us page') . ' and we\'ll be happy to help.')
+      );
+    }
+
+    if ($what === 'privacy') {
+      $toc = array('p-who' => 'Who we are', 'p-collect' => 'Information we collect', 'p-use' => 'How we use it', 'p-share' => 'Who we share it with', 'p-cookies' => 'Cookies & local storage',
+        'p-keep' => 'How long we keep it', 'p-secure' => 'How we protect it', 'p-rights' => 'Your choices & rights', 'p-kids' => 'Children', 'p-transfer' => 'International transfers',
+        'p-changes' => 'Changes to this policy', 'p-contact' => 'Contact us');
+      return self::wrap(
+        self::hero('Legal', 'Privacy Policy', 'Your privacy matters to us. This policy explains what information TicketJunkies collects, why we collect it, who we share it with and the choices you have.', '<p class="tj-info-updated">Last updated: ' . $date . '</p>')
+        . self::html('<div class="tj-info-band"><p><strong>The short version:</strong> we collect what we need to sell you tickets, deliver them and keep your account safe. We share your booking details with the organizer of the event you buy for. We never sell your personal information, and you can unsubscribe from event emails at any time.</p></div>')
+        . self::toc($toc)
+        . self::h2('1. Who we are', 'p-who')
+        . self::p('TicketJunkies ("we", "us", "our") runs the ticketing website at ticketjunkies.com, the TicketJunkies app and the Door Scanner, based in Nassau, The Bahamas. This policy applies to all of them. It should be read together with our ' . $a('terms', 'Terms &amp; Conditions') . '.')
+        . self::h2('2. Information we collect', 'p-collect')
+        . self::h3('Information you give us')
+        . self::ul(array(
+          '<strong>Account details:</strong> your name, email address, mobile number and password (stored only in a scrambled, encrypted form we can\'t read). Organizers also give us their organization name and contact details.',
+          '<strong>Ticket orders:</strong> the events and tickets you buy, the name and email of each guest, and the mobile number used to text tickets.',
+          '<strong>Payments:</strong> card payments are handled by our payment providers through our secure checkout. TicketJunkies never sees or stores your full card number or security code; we only receive limited details such as the card type, the last four digits and whether the payment went through.',
+          '<strong>Events:</strong> for Organizers, the event details, photos and ticket settings you upload.',
+          '<strong>Messages:</strong> what you send us through the Contact Us page or by email.',
+        ))
+        . self::h3('Information collected automatically')
+        . self::ul(array(
+          '<strong>Check-ins:</strong> when a ticket is scanned at the door, we record that it was used and when.',
+          '<strong>Location:</strong> we show events near the area you choose. If you tap "Use my exact location", your device\'s location is used to show nearby events; we don\'t keep a history of where you have been.',
+          '<strong>Device and usage information:</strong> your IP address, browser type, device type, the pages you visit and the time of your visit. We use these to keep the site secure, block abuse and fix problems.',
+        ))
+        . self::h2('3. How we use your information', 'p-use')
+        . self::ul(array(
+          'To create and manage your account and let you log in securely.',
+          'To process your orders, take payments and deliver your tickets by email, text message and in My Dashboard.',
+          'To let Organizers check tickets at the door and manage their guest lists.',
+          'To send you important messages about your orders and events, such as receipts, reminders, changes, cancellations and refunds.',
+          'To send you news about events. The Organizers of events you bought tickets for, and TicketJunkies, may email you about their upcoming events and similar events you may like. Every one of these emails has an unsubscribe link.',
+          'To answer your questions and give you support.',
+          'To prevent fraud, abuse and ticket touting, and to keep TicketJunkies secure.',
+          'To understand how TicketJunkies is used so we can improve it.',
+          'To meet our legal, tax and accounting obligations.',
+        ))
+        . self::h2('4. Who we share your information with', 'p-share')
+        . self::p('We <strong>never sell</strong> your personal information. We only share it in these situations:')
+        . self::ul(array(
+          '<strong>The Organizer of your event.</strong> When you buy tickets, the Organizer receives the booking details they need to run the event: your name, email address and mobile number, your guests\' names, the tickets bought and check-in status. Organizers use this information under their own responsibility and must follow the law and our Terms.',
+          '<strong>Service providers who help us run TicketJunkies</strong>, only for that purpose: payment processing (through our secure WooCommerce checkout and its payment gateway), website hosting, email delivery, text messages (Twilio), security checks against bots (Google reCAPTCHA), maps (OpenStreetMap), weather forecasts (Open-Meteo, which only receives the venue\'s location) and web fonts (Google Fonts).',
+          '<strong>When the law requires it</strong>, or to protect the rights, property or safety of TicketJunkies, our users or the public, for example to prevent fraud.',
+          '<strong>If our business changes hands</strong>, for example in a merger or sale, your information may be transferred to the new owner under this same policy.',
+        ))
+        . self::h2('5. Cookies &amp; local storage', 'p-cookies')
+        . self::p('We use a small number of cookies and similar browser storage to make TicketJunkies work:')
+        . self::ul(array(
+          '<strong>Essential:</strong> keeping you logged in, keeping your checkout secure, and protecting forms from abuse.',
+          '<strong>Your preferences:</strong> your ticket cart, the area you browse events in and your day/night display setting are stored in your own browser.',
+          '<strong>Third parties:</strong> services such as Google reCAPTCHA may set their own cookies when you use a protected form.',
+        ))
+        . self::p('You can block or delete cookies in your browser settings, but parts of TicketJunkies, such as logging in and checkout, may then stop working.')
+        . self::h2('6. How long we keep your information', 'p-keep')
+        . self::ul(array(
+          'Account information: for as long as your account is open. If you close your account, we delete or anonymize your details, except what we must keep for the reasons below.',
+          'Orders, tickets and payment records: for up to 7 years, to meet accounting and tax rules and to handle refunds and disputes.',
+          'Messages to our support team: for up to 2 years.',
+          'Security and technical logs: for a short time, usually no more than 12 months.',
+        ))
+        . self::h2('7. How we protect your information', 'p-secure')
+        . self::p('TicketJunkies uses encrypted HTTPS connections, scrambled (hashed) passwords, limited staff access and automatic protection against repeated login attempts and bots. Card details are handled by our payment providers and never touch our servers. No system is 100% secure, so please use a strong password that you don\'t use anywhere else, and ' . $a('contact', 'tell us') . ' straight away if you think your account has been misused.')
+        . self::h2('8. Your choices &amp; rights', 'p-rights')
+        . self::ul(array(
+          '<strong>See and update your details:</strong> you can view and change your profile and see all your orders and tickets in ' . $a('tickets', 'My Dashboard') . '.',
+          '<strong>Unsubscribe:</strong> click "unsubscribe" in any event news email to stop receiving them. You will still get messages about tickets you have bought.',
+          '<strong>Access, correction and deletion:</strong> you can ask for a copy of the personal information we hold about you, ask us to correct it, or ask us to delete it.',
+          '<strong>Objection:</strong> you can object to us using your information in certain ways.',
+        ))
+        . self::p('To make a request, ' . $a('contact', 'contact us') . '. We may need to confirm your identity first, and we will reply within 30 days. These rights are protected by the Data Protection (Privacy of Personal Information) Act of The Bahamas. If you live elsewhere, such as the European Union, the United Kingdom or California, you may have additional rights under your local law, and we will honour them.')
+        . self::h2('9. Children', 'p-kids')
+        . self::p('TicketJunkies is not intended for children under 13, and we do not knowingly collect their personal information. Anyone under 18 must have permission from a parent or guardian to buy tickets. If you believe a child has given us personal information, please ' . $a('contact', 'contact us') . ' and we will delete it.')
+        . self::h2('10. International transfers', 'p-transfer')
+        . self::p('Some of our service providers store or process information outside The Bahamas, for example in the United States. When they do, we take steps to make sure your information stays protected as described in this policy.')
+        . self::h2('11. Changes to this policy', 'p-changes')
+        . self::p('We may update this policy from time to time. We will change the "Last updated" date at the top of this page, and if the changes are important we will let account holders know.')
+        . self::h2('12. Contact us', 'p-contact')
+        . self::p('Questions about your privacy, or want to make a request? Send us a message through our ' . $a('contact', 'Contact Us page') . ' (choose "General question") and our team will reply.')
+      );
+    }
+    return '';
+  }
+}

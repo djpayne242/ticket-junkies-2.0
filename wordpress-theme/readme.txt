@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.23 =
+* Released with plugin 2.0.23 (About Us, Contact Us, Terms & Conditions and Privacy Policy pages, working contact form). No theme changes.
+
 = 2.0.22 =
 * Fixed: the footer (and its footer menu) was missing on pages that use Elementor's "Canvas" template, such as the home page and the Organizer Dashboard. It now shows on every page.
 
