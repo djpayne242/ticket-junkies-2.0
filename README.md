@@ -22,6 +22,10 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.22 — footer back on every page
+
+- **Fixed:** after 2.0.21 the footer, with its footer menu, disappeared from pages built with Elementor's **Canvas** template, such as the **home page** and the **Organizer Dashboard**. It now shows on every page again, with the sections, menu and copyright you set in **Customize → TicketJunkies Theme → Footer**.
+
 ## What's new in 2.0.21 — a footer you can edit
 
 - **Fixed:** a footer menu set in **Appearance → Customize → Menus** (or **Appearance → Menus**) didn't show on the site, and neither did the Customizer footer text. With the TicketJunkies plugin on, the plugin's fixed footer was shown instead. The theme's footer is now always the one shown, so your changes take effect when you click **Publish**.

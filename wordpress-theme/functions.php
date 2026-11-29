@@ -148,3 +148,13 @@ function tjt_pagination() {
 }
 
 /* Header menu: mark items with the CSS class "tjt-cta" (Appearance → Menus → Screen Options → CSS Classes) to show them as an orange button. */
+
+/* Pages built with Elementor's "Canvas" template (e.g. the home page) skip footer.php,
+   so the footer is printed here instead. That way every page shows your footer. */
+add_action('wp_footer', function () {
+  if (!empty($GLOBALS['tjt_footer_done']) || tjt_header_mode('footer') !== 'theme') return;
+  if (is_admin()) return;
+  if (tjt_plugin_active() && method_exists('TJ_Frontend', 'is_editor') && TJ_Frontend::is_editor() && !is_singular()) return;
+  $GLOBALS['tjt_footer_done'] = true;
+  get_template_part('template-parts/site-footer');
+}, 0);

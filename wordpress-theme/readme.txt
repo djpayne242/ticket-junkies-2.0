@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.22 =
+* Fixed: the footer (and its footer menu) was missing on pages that use Elementor's "Canvas" template, such as the home page and the Organizer Dashboard. It now shows on every page.
+
 = 2.0.21 =
 * Fixed: the footer menu and footer text set in the Customizer now show on the site when the TicketJunkies plugin is on (before, the plugin's fixed footer was shown instead).
 * New: Customize → TicketJunkies Theme → Footer: left, centre and right sections (logo, footer menu, copyright, your own text or nothing), copyright text with {year}, live preview.
