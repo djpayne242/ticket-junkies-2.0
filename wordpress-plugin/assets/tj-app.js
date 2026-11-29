@@ -1378,6 +1378,8 @@ async function pageCart() {
           <div><span class="muted">Service fees</span><span>${money(t.fees)}</span></div>
           <div class="total"><span>Total</span><span>${money(t.total)}</span></div>
         </div>
+        ${t.count && !problems && me && META.captcha?.checkout ? '<div class="captcha-box" id="cartCaptcha" style="margin-top:12px"></div>' : ''}
+        ${errBox('cartErr')}
         <button class="btn btn-primary btn-block btn-lg" id="cartGo" style="margin-top:12px" ${t.count && !problems ? '' : 'disabled'}>🔒 Checkout · ${t.count} ticket${t.count === 1 ? '' : 's'}</button>
         <div class="att-hint" id="cartHint" aria-live="polite"></div>
         ${problems ? '<p class="muted small" style="text-align:center">Remove the events that are no longer available to continue.</p>' : ''}
@@ -1397,6 +1399,7 @@ async function pageCart() {
   };
   // attendee edits are saved as you type
   const binder = bindAttInputs($app, findRow, () => { cartStoreGroups(groups); refresh(); });
+  const cap = document.getElementById('cartCaptcha') ? Captcha.mount(document.getElementById('cartCaptcha')) : null;
   refresh();
   $app.querySelectorAll('[data-cart-remove]').forEach((b) => (b.onclick = () => { const c = cartLoad(); delete c[b.dataset.cartRemove]; cartSave(c); toast('Event removed from your cart'); pageCart(); }));
   // remove one ticket together with its attendee
@@ -1426,16 +1429,33 @@ async function pageCart() {
     if (!t.count || problems) return;
     if (!refresh()) { binder.showAll(); toast('Please fill in every attendee field', true); return; }
     cartStoreGroups(groups);
-    if (!me) { go('#/register?role=user&from=checkout&next=' + encodeURIComponent('#/cart/checkout')); return; }
-    // WordPress + WooCommerce: go straight to the store's secure checkout page to pay
-    if (t.total > 0 && payProvider() === 'woocommerce' && !META.captcha?.checkout) {
+    if (!me) { go('#/register?role=user&from=checkout&next=' + encodeURIComponent('#/cart?checkout=1')); return; }
+    const captcha = cap ? cap.token() : '';
+    if (cap && !captcha) { showErr('cartErr', 'Please tick "I\'m not a robot" to continue to checkout.'); return; }
+    const label = goBtn.textContent;
+    // Paid tickets on WordPress + WooCommerce: straight to the store's secure checkout page to pay
+    if (t.total > 0 && payProvider() === 'woocommerce') {
       goBtn.disabled = true; goBtn.textContent = 'Opening secure checkout…';
-      try { await wooCheckout(checkoutBody(groups)); }
-      catch (err) { toast(err.message, true); goBtn.disabled = false; goBtn.textContent = '🔒 Checkout'; }
+      try { await wooCheckout({ ...checkoutBody(groups), captcha }); }
+      catch (err) { showErr('cartErr', err.message); goBtn.disabled = false; goBtn.textContent = label; if (cap) cap.reset(); }
       return;
     }
+    // Free tickets: nothing to pay, so they are issued right here
+    if (t.total <= 0) {
+      goBtn.disabled = true; goBtn.textContent = 'Getting your tickets…';
+      try {
+        const r = await api('/api/cart/checkout', { method: 'POST', body: { ...checkoutBody(groups), captcha } });
+        cartSave({});
+        sessionStorage.removeItem('tj_cart');
+        showCartDone(r);
+      } catch (err) { showErr('cartErr', err.message); goBtn.disabled = false; goBtn.textContent = label; if (cap) cap.reset(); }
+      return;
+    }
+    // Stand-alone site without WooCommerce: its own card form
     go('#/cart/checkout');
   };
+  // back from logging in / creating an account: continue to checkout by itself (unless the robot check needs a tick)
+  if (/[?&]checkout=1/.test(location.hash) && me && !cap && t.count && !problems && refresh()) goBtn.onclick();
 }
 
 const orderPdfHref = (id) => (typeof TJ !== 'undefined' && TJ.rest ? `${TJ.rest}orders/${encodeURIComponent(id)}/tickets.pdf?_wpnonce=${TJ.nonce}` : `/api/orders/${encodeURIComponent(id)}/tickets.pdf`);
@@ -1487,16 +1507,37 @@ function secureCheckoutHtml() {
   </section>`;
 }
 
+// Order placed: the "You're going!" screen
+function showCartDone(r) {
+  const n = r.orders.reduce((a, o) => a + o.tickets.length, 0);
+  toast(`You're going! 🎉 ${n} ticket${n === 1 ? '' : 's'} saved to your dashboard`);
+  window.scrollTo(0, 0);
+  $app.innerHTML = `
+    <div class="checkout-steps"><span class="done">1 · Tickets ✓</span><span class="done">2 · Attendees ✓</span><span class="done">3 · Cart ✓</span><span class="done">4 · Checkout ✓</span><span class="on">🎟️ Your tickets</span></div>
+    <div class="form-page"><div class="form-card" style="max-width:720px">
+      <h1 class="display" style="font-size:2.2rem">🎉 You're going!</h1>
+      <p>${n} ticket${n === 1 ? '' : 's'} for ${r.orders.length} event${r.orders.length === 1 ? '' : 's'}. We've emailed your QR tickets${r.orders.some((o) => o.tickets.some((x) => x.holderEmail)) ? ' and sent each guest their own ticket' : ''}. Total paid: <strong>${money(round2(r.orders.reduce((a, o) => a + o.total, 0)))}</strong>.</p>
+      <div class="cart-done">${r.orders.map((o) => `
+        <div class="cart-done-row">
+          <div><strong>${esc(o.event ? o.event.title : 'Event')}</strong><div class="muted small">${o.tickets.length} ticket${o.tickets.length === 1 ? '' : 's'} · Order ${esc(o.id.slice(-8).toUpperCase())}${o.event ? ' · ' + esc(fmtLong(o.event.startsAt)) : ''}</div></div>
+          <div class="actions"><a class="btn btn-blue btn-sm" href="#/order/${esc(o.id)}">View tickets</a><a class="btn btn-ghost btn-sm" href="${orderPdfHref(o.id)}" download>⬇ PDF</a></div>
+        </div>`).join('')}</div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><a class="btn btn-primary" href="#/tickets">Go to My Dashboard</a><a class="btn btn-ghost" href="#/">Find more events</a></div>
+    </div></div>`;
+}
+
 // Step 5: checkout = payment only (attendee details were entered before the cart)
 async function pageCartCheckout() {
-  if (!me) { go('#/register?role=user&from=checkout&next=' + encodeURIComponent('#/cart/checkout')); return; }
+  if (!me) { go('#/register?role=user&from=checkout&next=' + encodeURIComponent('#/cart?checkout=1')); return; }
   loading();
   const groups = (await cartGroups()).filter((g) => !g.problem && g.lines.some((l) => l.qty));
   const t = cartTotals(groups);
   if (!t.count) { go('#/cart'); return; }
   if (groups.some((g) => groupAttMissing(g))) { toast('Please complete the attendee details for every ticket', true); go('#/cart'); return; }
+  // paying through WooCommerce, or free tickets: there's no separate checkout page any more, the cart continues straight on
+  if (t.total <= 0 || payProvider() === 'woocommerce') { go('#/cart?checkout=1'); return; }
   const body = checkoutBody(groups);
-  const woo = t.total > 0 && payProvider() === 'woocommerce';
+  const woo = false;
   $app.innerHTML = `
     <div class="checkout-steps"><span class="done">1 · Tickets ✓</span><span class="done">2 · Attendees ✓</span><span class="done">3 · Cart ✓</span><span class="on">4 · Checkout</span></div>
     <div class="section-head"><div><a href="#/cart" class="small">← Back to cart</a><h1>Checkout</h1><div class="muted">Signed in as <strong>${esc(me.name)}</strong> (${esc(me.email)}) · your tickets will be saved to <a href="#/tickets">My Dashboard</a></div></div></div>
@@ -1540,21 +1581,7 @@ async function pageCartCheckout() {
       } });
       cartSave({});
       sessionStorage.removeItem('tj_cart');
-      const n = r.orders.reduce((a, o) => a + o.tickets.length, 0);
-      toast(`You're going! 🎉 ${n} ticket${n === 1 ? '' : 's'} saved to your dashboard`);
-      window.scrollTo(0, 0);
-      $app.innerHTML = `
-        <div class="checkout-steps"><span class="done">1 · Tickets ✓</span><span class="done">2 · Attendees ✓</span><span class="done">3 · Cart ✓</span><span class="done">4 · Checkout ✓</span><span class="on">🎟️ Your tickets</span></div>
-        <div class="form-page"><div class="form-card" style="max-width:720px">
-          <h1 class="display" style="font-size:2.2rem">🎉 You're going!</h1>
-          <p>${n} ticket${n === 1 ? '' : 's'} for ${r.orders.length} event${r.orders.length === 1 ? '' : 's'}. We've emailed your QR tickets${r.orders.some((o) => o.tickets.some((x) => x.holderEmail)) ? ' and sent each guest their own ticket' : ''}. Total paid: <strong>${money(round2(r.orders.reduce((a, o) => a + o.total, 0)))}</strong>.</p>
-          <div class="cart-done">${r.orders.map((o) => `
-            <div class="cart-done-row">
-              <div><strong>${esc(o.event ? o.event.title : 'Event')}</strong><div class="muted small">${o.tickets.length} ticket${o.tickets.length === 1 ? '' : 's'} · Order ${esc(o.id.slice(-8).toUpperCase())}${o.event ? ' · ' + esc(fmtLong(o.event.startsAt)) : ''}</div></div>
-              <div class="actions"><a class="btn btn-blue btn-sm" href="#/order/${esc(o.id)}">View tickets</a><a class="btn btn-ghost btn-sm" href="${orderPdfHref(o.id)}" download>⬇ PDF</a></div>
-            </div>`).join('')}</div>
-          <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><a class="btn btn-primary" href="#/tickets">Go to My Dashboard</a><a class="btn btn-ghost" href="#/">Find more events</a></div>
-        </div></div>`;
+      showCartDone(r);
     } catch (err) { showErr('coErr', err.message); btn.disabled = false; btn.textContent = 'Try again'; if (cap) cap.reset(); window.scrollTo({ top: 0, behavior: 'smooth' }); }
   };
   // paying through WooCommerce with no robot check: continue straight to the store's secure payment page

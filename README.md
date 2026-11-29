@@ -20,6 +20,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.10 — no extra Checkout page before payment
+- **Buyers now go straight from the cart to the secure checkout.** The steps are: pick tickets and add the attendee details → **Go to Cart** → **🔒 Checkout** → the WooCommerce **Secure Checkout** page, where the card is entered. The in-between TicketJunkies "Checkout" page that only had a "Continue" button is gone.
+- **The "I'm not a robot" check moved into the cart**, just above the **Checkout** button. That check was the reason for the extra page. Without the tick, the cart says so and stays put.
+- **Free tickets are issued right from the cart.** There's nothing to pay, so the "You're going!" screen appears straight away.
+- After logging in or creating an account from the cart, the buyer continues straight on to checkout.
+- Old links to the removed page send buyers back to the cart.
+
 ## What's new in 2.0.9 — Elementor stays on the page you're editing
 - **Editing a page with Elementor no longer jumps to the Event page.** In the editor's preview, the TicketJunkies screen on a page could send the preview somewhere else. The Ticket Cart page, for example, opened a sample event and ended up on the Event page, so Elementor showed the wrong page. While Elementor is editing, TicketJunkies now never leaves the page. If a step would normally open another page, the preview shows a short note instead (for example "On the live site this step opens the Event page").
 - **The Ticket Cart page opens the cart.** Visiting `/ticket-cart/` directly now shows the cart instead of forwarding to an event.
