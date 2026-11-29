@@ -1606,6 +1606,13 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
   .tj-root .fs-prev { left: 8px; } .tj-root .fs-next { right: 8px; }
 }
 
+.tj-root .sld-code { margin-top: 22px; padding: 18px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.tj-root .sld-code h4 { margin: 0 0 4px; }
+.tj-root .sld-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tj-root .sld-code-row code { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: .9rem; word-break: break-all; }
+.tj-root .sld-code-help { margin: 6px 0 0; padding-left: 18px; }
+.tj-root .sld-code-help code { font-size: .85em; }
+
 
 /* =========================================================
    WordPress / Elementor integration

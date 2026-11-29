@@ -1605,3 +1605,10 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
   .fs-arrow { width: 38px; height: 38px; font-size: 1.5rem; top: 150px; }
   .fs-prev { left: 8px; } .fs-next { right: 8px; }
 }
+
+.sld-code { margin-top: 22px; padding: 18px; border-radius: 14px; background: var(--bg); border: 1px solid var(--line); }
+.sld-code h4 { margin: 0 0 4px; }
+.sld-code-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.sld-code-row code { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: .9rem; word-break: break-all; }
+.sld-code-help { margin: 6px 0 0; padding-left: 18px; }
+.sld-code-help code { font-size: .85em; }

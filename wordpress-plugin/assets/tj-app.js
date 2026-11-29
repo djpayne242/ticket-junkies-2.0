@@ -3589,23 +3589,43 @@ function bindFlyerSlider(root, cfg) {
   if (calm && playing) setPlaying(false); else sec.classList.toggle('paused', !playing);
   show(0); start();
 }
-/** Puts the slider in `el` (removed when it's switched off or has no flyers). preview = try settings before saving. */
-async function mountFlyerSlider(el, excludeId = '', preview = null) {
+/**
+ * Puts the slider in `el`. mode: 'page' (bottom of an event page: removed when switched off or empty),
+ * 'preview' (Admin → Settings: tries settings before saving), 'widget' (the [tj_flyer_slider] shortcode / Elementor widget).
+ * `over` = settings that replace the saved ones for this slider only.
+ */
+async function mountFlyerSlider(el, excludeId = '', over = null, mode = 'page') {
   if (!el) return;
-  const cfg = { ...sliderCfg(), ...(preview || {}) };
-  if (!preview && !cfg.enabled) { el.remove(); return; }
+  const cfg = { ...sliderCfg(), ...(over || {}) };
+  if (mode === 'page' && !cfg.enabled) { el.remove(); return; }
   let slides = [];
-  try { ({ slides } = await api(`/api/slider?exclude=${encodeURIComponent(excludeId)}${preview ? `&source=${encodeURIComponent(cfg.source)}&limit=${encodeURIComponent(cfg.limit)}` : ''}`)); }
-  catch { if (!preview) el.remove(); return; }
+  try { ({ slides } = await api(`/api/slider?exclude=${encodeURIComponent(excludeId)}${over ? `&source=${encodeURIComponent(cfg.source)}&limit=${encodeURIComponent(cfg.limit)}` : ''}`)); }
+  catch { if (mode === 'page') el.remove(); return; }
   if (!el.isConnected) return;
   if (!slides.length) {
-    if (preview) el.innerHTML = `<div class="fs-empty">${cfg.source === 'featured' ? '⭐ No featured events with a flyer yet. Feature events in <a href="#/admin/events">Admin → Events</a> (★ Feature), or choose <strong>All upcoming events</strong>.' : 'No upcoming events with a flyer yet.'}</div>`;
+    if (mode === 'widget') { el.innerHTML = typeof TJ_EDITING !== 'undefined' && TJ_EDITING ? '<div class="fs-empty">🎞️ Flyer slider: no flyers to show yet. Feature events in Admin → Events, or set it to show all upcoming events.</div>' : ''; return; }
+    if (mode === 'preview') el.innerHTML = `<div class="fs-empty">${cfg.source === 'featured' ? '⭐ No featured events with a flyer yet. Feature events in <a href="#/admin/events">Admin → Events</a> (★ Feature), or choose <strong>All upcoming events</strong>.' : 'No upcoming events with a flyer yet.'}</div>`;
     else el.remove();
     return;
   }
   el.innerHTML = flyerSliderHtml(slides, cfg);
   bindFlyerSlider(el, cfg);
 }
+/** Shortcode / Elementor options → slider settings (anything left out uses Admin → Settings → Flyer slider). */
+function sliderWidgetCfg(o = {}) {
+  const c = {};
+  if (['featured', 'all'].includes(o.source)) c.source = o.source;
+  const sec = Number(o.seconds); if (o.seconds !== undefined && o.seconds !== '' && sec >= 2 && sec <= 30) c.seconds = sec;
+  const lim = Number(o.limit); if (o.limit !== undefined && o.limit !== '' && Number.isInteger(lim) && lim >= 1 && lim <= 30) c.limit = lim;
+  if (typeof o.title === 'string') c.title = o.title;
+  else if (o.title === false) c.title = '';
+  const flag = (v) => (v === true || v === 'true' || v === 'yes' || v === '1' ? true : v === false || v === 'false' || v === 'no' || v === '0' ? false : undefined);
+  for (const [a, b] of [['autoplay', 'autoplay'], ['play', 'playButton'], ['playbutton', 'playButton'], ['playButton', 'playButton'], ['arrows', 'arrows'], ['dots', 'dots'], ['info', 'showInfo'], ['showinfo', 'showInfo'], ['showInfo', 'showInfo']]) {
+    const v = flag(o[a]); if (v !== undefined) c[b] = v;
+  }
+  return c;
+}
+const SLIDER_SHORTCODE = '[tj_flyer_slider]';
 function sliderSettingsHtml(settings) {
   const c = { ...SLIDER_DEFAULTS, ...(settings.slider || {}) };
   const chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''} /> <span>${label}</span></label>`;
@@ -3637,6 +3657,17 @@ function sliderSettingsHtml(settings) {
       <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary">Save slider</button><span class="muted small">The preview below updates as you change things.</span></div>
     </form>
     <div class="sld-preview" id="sldPreview"></div>
+    ${typeof TJ !== 'undefined' && TJ.rest ? `<div class="sld-code">
+      <h4>🧩 Put the slider on any page</h4>
+      <p class="muted small">Paste this shortcode into any page or post (or a <strong>Shortcode</strong> block / widget). In Elementor you can also drag in the <strong>TJ Flyer Slider</strong> widget. It uses the settings above.</p>
+      <div class="sld-code-row"><code id="sldCode">${SLIDER_SHORTCODE}</code><button type="button" class="btn btn-blue btn-sm" id="sldCopy">Copy shortcode</button></div>
+      <p class="muted small" style="margin:10px 0 4px">Want this slider to be different from the others? Add any of these (anything you leave out uses the settings above):</p>
+      <div class="sld-code-row"><code>[tj_flyer_slider source="all" seconds="6" limit="8" title="Don't miss these" play="yes" arrows="yes" dots="yes" info="yes" autoplay="yes"]</code></div>
+      <ul class="muted small sld-code-help">
+        <li><code>source</code>: <code>featured</code> or <code>all</code></li><li><code>seconds</code>: 2 to 30 seconds per flyer</li><li><code>limit</code>: most flyers to show (1–30)</li>
+        <li><code>title</code>: the title above it (<code>title=""</code> for none)</li><li><code>play</code>, <code>arrows</code>, <code>dots</code>, <code>info</code>, <code>autoplay</code>: <code>yes</code> or <code>no</code></li>
+      </ul>
+    </div>` : ''}
   </div>`;
 }
 function bindSliderSettings() {
@@ -3646,11 +3677,13 @@ function bindSliderSettings() {
     autoplay: f.autoplay.checked, playButton: f.playButton.checked, arrows: f.arrows.checked, dots: f.dots.checked, showInfo: f.showInfo.checked });
   const pv = document.getElementById('sldPreview');
   let t = null;
-  const preview = () => { clearTimeout(t); t = setTimeout(() => mountFlyerSlider(pv, '', val()), 250); };
+  const preview = () => { clearTimeout(t); t = setTimeout(() => mountFlyerSlider(pv, '', val(), 'preview'), 250); };
   f.seconds.oninput = () => { document.getElementById('sldSecOut').textContent = f.seconds.value; preview(); };
   f.oninput = (e) => { if (e.target !== f.seconds) preview(); };
   f.onchange = preview;
   preview();
+  const cp = document.getElementById('sldCopy');
+  if (cp) cp.onclick = async () => { await copyText(SLIDER_SHORTCODE); toast('Shortcode copied: paste it into any page'); };
   f.onsubmit = async (e) => {
     e.preventDefault();
     try { const r = await api('/api/admin/slider', { method: 'PUT', body: val() }); META.slider = r.settings.slider; toast('Flyer slider saved'); }
@@ -4656,6 +4689,8 @@ const tjHomeUrl = (params) => { const s = searchParams(searchValues(params)).toS
 const tjGoSearch = (p) => { if (TJ_EDITING) return; const s = p.toString(); location.href = (TJ.pages.home || TJ.home) + (s ? '?' + s : ''); };
 
 const TJ_WIDGETS = {
+  // [tj_flyer_slider] shortcode / "TJ Flyer Slider" Elementor widget
+  slider(el, o) { return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget'); },
   // Full routed screens (event page, checkout, dashboards, admin …)
   screen(el, o) {
     if (TJ_SCREEN) { el.innerHTML = '<div class="notice">Only one TicketJunkies screen can be used per page.</div>'; return; }

@@ -212,6 +212,33 @@ class TJ_W_Cta extends TJ_Widget_Base { protected $tj_type = 'cta';
   protected function tj_opts(array $s) { return ['text' => $s['text'] ?? '', 'link' => $s['link'] ?? '', 'hideForOrganizers' => ($s['hide_org'] ?? 'yes') === 'yes']; }
 }
 
+class TJ_W_Slider extends TJ_Widget_Base { protected $tj_type = 'slider';
+  public function get_name() { return 'tj_slider'; } public function get_title() { return 'TJ Flyer Slider'; } public function get_icon() { return 'eicon-slides'; }
+  public function get_keywords() { return ['slider', 'slideshow', 'carousel', 'flyer', 'featured', 'event', 'ticketjunkies']; }
+  protected function tj_content_controls() {
+    $yes = ['type' => Controls_Manager::SWITCHER, 'default' => 'yes'];
+    $this->add_control('use_site', ['label' => 'Use the settings from Admin → Settings → Flyer slider', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $own = ['use_site' => ''];
+    $this->add_control('source', ['label' => 'Which flyers?', 'type' => Controls_Manager::SELECT, 'default' => 'featured', 'options' => ['featured' => 'Featured events only', 'all' => 'All upcoming events'], 'condition' => $own]);
+    $this->add_control('show_title', ['label' => 'Show a title', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'condition' => $own]);
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => 'Featured events', 'condition' => $own + ['show_title' => 'yes']]);
+    $this->add_control('seconds', ['label' => 'Seconds on screen per flyer', 'type' => Controls_Manager::NUMBER, 'default' => 5, 'min' => 2, 'max' => 30, 'step' => 0.5, 'condition' => $own]);
+    $this->add_control('limit', ['label' => 'Most flyers to show', 'type' => Controls_Manager::NUMBER, 'default' => 12, 'min' => 1, 'max' => 30, 'condition' => $own]);
+    $this->add_control('autoplay', ['label' => 'Play automatically'] + $yes + ['condition' => $own]);
+    $this->add_control('play', ['label' => 'Play / pause button'] + $yes + ['condition' => $own]);
+    $this->add_control('arrows', ['label' => 'Arrows'] + $yes + ['condition' => $own]);
+    $this->add_control('dots', ['label' => 'Dots'] + $yes + ['condition' => $own]);
+    $this->add_control('info', ['label' => 'Event name, date & Get tickets on each flyer'] + $yes + ['condition' => $own]);
+    $this->add_control('slider_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Only upcoming, published events with a flyer are shown. Feature events in the Admin Panel → Events (☆ Feature).</small>']);
+  }
+  protected function tj_opts(array $s) {
+    if (($s['use_site'] ?? 'yes') === 'yes') return [];
+    $b = function ($k) use ($s) { return ($s[$k] ?? 'yes') === 'yes'; };
+    return ['source' => $s['source'] ?? 'featured', 'title' => $b('show_title') ? (string) ($s['title'] ?? '') : false, 'seconds' => (float) ($s['seconds'] ?? 5), 'limit' => (int) ($s['limit'] ?? 12),
+      'autoplay' => $b('autoplay'), 'play' => $b('play'), 'arrows' => $b('arrows'), 'dots' => $b('dots'), 'info' => $b('info')];
+  }
+}
+
 function tj_elementor_widget_classes() {
-  return ['TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
+  return ['TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
 }

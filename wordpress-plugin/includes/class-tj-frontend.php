@@ -63,6 +63,8 @@ final class TJ_Frontend {
     add_filter('body_class', function ($c) { $c[] = 'tj-page'; return $c; });
     self::hardening();
     add_shortcode('ticketjunkies', [__CLASS__, 'shortcode']);
+    // [tj_flyer_slider source="all" seconds="6" limit="8" title="…" play="yes" arrows="yes" dots="yes" info="yes" autoplay="yes"]
+    add_shortcode('tj_flyer_slider', function ($atts) { $atts = (array) $atts; $atts['widget'] = 'slider'; return self::shortcode($atts); });
     // Attendees & organizers use the TicketJunkies dashboards, not the WordPress back office
     add_filter('show_admin_bar', function ($show) { return $show && current_user_can('edit_posts'); });
     add_action('admin_init', function () {

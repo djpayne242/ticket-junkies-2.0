@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.26 — flyer slider shortcode
+
+- **`[tj_flyer_slider]`**: paste it into any page, post, Shortcode block or widget area to show the flyer slider there. It uses the settings from **Admin → Settings → 🎞️ Flyer slider**, which now has a **Copy shortcode** button.
+- **Options per slider** (anything left out uses the Admin settings):
+  `[tj_flyer_slider source="all" seconds="6" limit="8" title="Don't miss these" play="yes" arrows="yes" dots="yes" info="yes" autoplay="yes"]`
+  - `source`: `featured` or `all`
+  - `seconds`: 2 to 30 seconds per flyer
+  - `limit`: 1 to 30 flyers
+  - `title`: the title above it (`title=""` for none)
+  - `play` / `arrows` / `dots` / `info` / `autoplay`: `yes` or `no`
+- **Elementor:** a **TJ Flyer Slider** widget in the TicketJunkies group. It uses the Admin settings by default, or switch that off to set its own options.
+
 ## What's new in 2.0.25 — flyer slider on event pages
 
 - **Flyer slider at the bottom of every event page:** a slideshow of event flyers, each with the event name, date, venue and a **Get tickets** button. Tap a flyer to open that event. Only upcoming, published events with a flyer are shown, soonest first, and never the event you're already looking at. It pauses while the mouse is over it and can be swiped on phones.
