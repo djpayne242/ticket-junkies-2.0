@@ -11,6 +11,7 @@ $tjt_parts = ['left' => tjt_footer_part('left'), 'center' => tjt_footer_part('ce
         <?php endfor; ?>
       </div>
     <?php endif; ?>
+    <?php echo tjt_footer_social(); // built and escaped in tjt_footer_social() ?>
     <div class="tjt-footer-bottom">
       <?php foreach ($tjt_parts as $tjt_pos => $tjt_html) : ?>
         <div class="tjt-footer-<?php echo esc_attr($tjt_pos); ?><?php echo $tjt_html === '' ? ' is-empty' : ''; ?>"><?php echo $tjt_html; // built and escaped in tjt_footer_part() ?></div>

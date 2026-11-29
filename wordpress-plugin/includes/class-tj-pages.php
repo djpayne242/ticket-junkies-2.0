@@ -212,7 +212,7 @@ class TJ_Pages {
   public static function styles() {
     if (!is_singular()) return;
     $p = get_post();
-    if (!$p || (strpos($p->post_content, 'tj-info-page') === false && !has_shortcode($p->post_content, 'tj_contact'))) return;
+    if (!$p || (strpos($p->post_content, 'tj-info-page') === false && !has_shortcode($p->post_content, 'tj_contact') && !has_shortcode($p->post_content, 'tj_blog') && !is_singular('post'))) return;
     echo '<style id="tj-info-pages">
 .tj-info-page{--ti-ink:var(--tjt-ink,#1b1f2a);--ti-muted:var(--tjt-muted,#5b6475);--ti-card:var(--tjt-card,#fff);--ti-line:var(--tjt-line,#e5e7eb);--ti-orange:var(--tjt-primary,#eb742a);--ti-blue:var(--tjt-secondary,#376eb8);
   max-width:980px;margin:0 auto;padding:clamp(20px,4vw,40px) 20px 56px;color:var(--ti-ink);font-size:1.04rem;line-height:1.7;box-sizing:border-box}
@@ -272,6 +272,48 @@ class TJ_Pages {
 :root[data-theme="dark"] .tj-info-page{--ti-ink:#e9ecf3;--ti-muted:#a3adbf;--ti-card:#161b26;--ti-line:#283042;--ti-blue:#7fb0f0}
 :root[data-theme="dark"] .tj-contact input,:root[data-theme="dark"] .tj-contact select,:root[data-theme="dark"] .tj-contact textarea{background:#0d1017}
 :root[data-theme="dark"] .tj-contact-msg.err{background:#3a1517;color:#ffb3b0}
+.tj-blog-topics{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 22px}
+.tj-blog-topics a{padding:8px 16px;border-radius:999px;border:1px solid var(--ti-line);background:var(--ti-card);color:var(--ti-ink)!important;font-weight:600;font-size:.92rem;text-decoration:none}
+.tj-blog-topics a:hover{border-color:var(--ti-orange)}
+.tj-blog-topics a.on{background:var(--ti-ink);border-color:var(--ti-ink);color:var(--ti-card)!important}
+.tj-blog-card{background:var(--ti-card);border:1px solid var(--ti-line);border-radius:18px;overflow:hidden;box-shadow:0 6px 20px rgba(20,30,60,.06);transition:transform .15s,box-shadow .15s}
+.tj-blog-card:hover{transform:translateY(-3px);box-shadow:0 14px 30px rgba(20,30,60,.12)}
+.tj-blog-link{display:flex;flex-direction:column;height:100%;color:inherit!important;text-decoration:none!important;font-weight:400!important}
+.tj-blog-img{display:block;aspect-ratio:16/9;overflow:hidden;background:#eef1f6}
+.tj-blog-img img{width:100%;height:100%;object-fit:cover;display:block}
+.tj-blog-art{display:flex!important;align-items:center;justify-content:center}
+.tj-blog-art i{font-style:normal;font-size:clamp(3rem,7vw,4.6rem);filter:drop-shadow(0 6px 14px rgba(0,0,0,.25))}
+.tj-blog-art.g0{background:linear-gradient(135deg,#376eb8,#7a6b8f 60%,#eb742a)}
+.tj-blog-art.g1{background:linear-gradient(135deg,#eb742a,#f2a65a 55%,#84d65f)}
+.tj-blog-art.g2{background:linear-gradient(135deg,#12161f,#376eb8 70%,#5aa0e0)}
+.tj-blog-art.g3{background:linear-gradient(135deg,#84d65f,#3aa67a 55%,#376eb8)}
+.tj-blog-body{display:flex;flex-direction:column;gap:8px;padding:18px 20px 20px;flex:1}
+.tj-blog-cat{align-self:flex-start;font-size:.75rem;font-weight:800;letter-spacing:.8px;text-transform:uppercase;color:var(--ti-orange)}
+.tj-blog-card h3{margin:0;font-size:1.15rem;line-height:1.3;color:var(--ti-ink)}
+.tj-blog-ex{color:var(--ti-muted);font-size:.95rem;line-height:1.55}
+.tj-blog-meta{color:var(--ti-muted);font-size:.85rem;margin-top:auto;padding-top:6px}
+.tj-blog-more{font-weight:700;color:var(--ti-blue);font-size:.92rem}
+.tj-blog-card.big{margin-bottom:22px}
+.tj-blog-card.big .tj-blog-link{flex-direction:row}
+.tj-blog-card.big .tj-blog-img{flex:0 0 52%;aspect-ratio:auto;min-height:300px}
+.tj-blog-card.big .tj-blog-body{padding:clamp(20px,3vw,36px);justify-content:center}
+.tj-blog-card.big h3{font-size:clamp(1.4rem,2.6vw,1.9rem)}
+.tj-blog-card.big .tj-blog-meta{margin-top:6px}
+.tj-blog-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.tj-blog-pages{display:flex;justify-content:center;align-items:center;gap:18px;margin-top:28px;font-weight:600}
+.tj-blog-pages span{color:var(--ti-muted)}
+.tj-post-cta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;margin:36px 0 10px;padding:22px 24px;border-radius:18px;color:#fff;background:linear-gradient(120deg,#376eb8 0%,#7a6b8f 55%,#eb742a 100%)}
+.tj-post-cta strong{display:block;font-size:1.2rem;color:#fff}
+.tj-post-cta span{color:rgba(255,255,255,.92)}
+.tj-post-cta-btns{display:flex;flex-wrap:wrap;gap:10px}
+.tj-post-cta .tj-info-btn{background:#fff;color:#12161f!important}
+.tj-post-cta .tj-info-btn.alt{background:rgba(255,255,255,.14);color:#fff!important;border:1px solid rgba(255,255,255,.6)}
+.tj-post-back{margin:14px 0 0}
+.tj-post-back a{font-weight:700}
+:root[data-theme="dark"] .tj-blog,:root[data-theme="dark"] .single-post{--ti-ink:#e9ecf3;--ti-muted:#a3adbf;--ti-card:#161b26;--ti-line:#283042;--ti-blue:#7fb0f0}
+:root[data-theme="dark"] .tj-blog-img{background:#1d2330}
+@media (max-width:900px){.tj-blog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.tj-blog-card.big .tj-blog-link{flex-direction:column}.tj-blog-card.big .tj-blog-img{aspect-ratio:16/9;min-height:0}}
+@media (max-width:560px){.tj-blog-grid{grid-template-columns:1fr}}
 @media (max-width:640px){.tj-contact-row{grid-template-columns:1fr}.tj-info-toc ol{columns:1}.tj-contact .tj-info-btn{justify-self:stretch}}
 </style>' . "\n";
   }
@@ -295,6 +337,7 @@ class TJ_Pages {
       'contact' => array('title' => 'Contact Us', 'slugs' => array('contact-us', 'contact', 'contactus')),
       'terms' => array('title' => 'Terms & Conditions', 'slugs' => array('terms-conditions', 'terms-and-conditions', 'terms-of-service', 'terms-of-use', 'terms')),
       'privacy' => array('title' => 'Privacy Policy', 'slugs' => array('privacy-policy', 'privacy')),
+      'blog' => array('title' => 'Blogs', 'slugs' => array('blogs', 'blog')),
     );
   }
   public static function find_page($what) {
@@ -305,7 +348,7 @@ class TJ_Pages {
     return null;
   }
   /** Empty (or WordPress's sample privacy text) = safe to fill. Pages designed in Elementor are left alone. */
-  private static function is_blank($p) {
+  public static function is_blank($p) {
     if (get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder') {
       $d = get_post_meta($p->ID, '_elementor_data', true);
       if (is_string($d) && strlen($d) > 10) return false;
@@ -315,9 +358,10 @@ class TJ_Pages {
     return strpos($p->post_content, 'Suggested text:') !== false || strpos($p->post_content, 'wp-block-heading">Who we are') !== false;
   }
   /** Fill the four pages. $force = also replace text that is already there. Returns what was done per page. */
-  public static function fill($force = false) {
+  public static function fill($force = false, $only = null) {
     $out = array();
     foreach (self::slugs() as $what => $info) {
+      if ($only !== null && !in_array($what, $only, true)) continue;
       $p = self::find_page($what);
       $html = self::content($what);
       if (!$p) {
@@ -347,13 +391,13 @@ class TJ_Pages {
   }
   /** Box on TicketJunkies → Start here. */
   public static function admin_box() {
-    echo '<h2 style="margin-top:28px">About, Contact, Terms &amp; Privacy pages</h2>';
+    echo '<h2 style="margin-top:28px">About, Contact, Terms &amp; Privacy and Blog pages</h2>';
     if (isset($_GET['tj_pages'])) echo '<div class="notice notice-success inline"><p>Done. The TicketJunkies text is on your About Us, Contact Us, Terms &amp; Conditions and Privacy Policy pages.</p></div>';
     echo '<p>These pages are filled with TicketJunkies text automatically when they are empty. Edit them like any page (Pages → All Pages). Messages sent from the contact form are saved under <a href="' . esc_url(admin_url('edit.php?post_type=' . self::CPT)) . '">TicketJunkies → Contact messages</a> and emailed to you.</p><ul style="list-style:disc;padding-left:20px">';
-    foreach (array('about', 'contact', 'terms', 'privacy') as $w) { $p = self::find_page($w); if ($p) echo '<li><a href="' . esc_url(get_permalink($p)) . '" target="_blank">' . esc_html(get_the_title($p)) . '</a> · <a href="' . esc_url(get_edit_post_link($p->ID)) . '">Edit</a></li>'; }
+    foreach (array('about', 'contact', 'terms', 'privacy', 'blog') as $w) { $p = self::find_page($w); if ($p) echo '<li><a href="' . esc_url(get_permalink($p)) . '" target="_blank">' . esc_html(get_the_title($p)) . '</a> · <a href="' . esc_url(get_edit_post_link($p->ID)) . '">Edit</a></li>'; }
     echo '</ul><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     wp_nonce_field('tj_fill_pages');
-    echo '<input type="hidden" name="action" value="tj_fill_pages" /><button class="button" onclick="return confirm(\'Put the TicketJunkies text back on the About Us, Contact Us, Terms & Conditions and Privacy Policy pages? Any changes you made to those pages will be replaced.\')">Put the TicketJunkies text back on these pages</button></form>';
+    echo '<input type="hidden" name="action" value="tj_fill_pages" /><button class="button" onclick="return confirm(\'Put the TicketJunkies text back on the About Us, Contact Us, Terms & Conditions, Privacy Policy and Blogs pages? Any changes you made to those pages will be replaced.\')">Put the TicketJunkies text back on these pages</button></form>';
   }
 
   // ---------- block helpers (the text is normal, editable WordPress blocks) ----------
@@ -420,6 +464,8 @@ class TJ_Pages {
       ))
       . self::html('<div class="tj-info-band"><p><strong>Throwing an event?</strong> Create your free organizer account and have your event on sale today.</p><div class="tj-info-cta" style="margin-top:10px"><a class="tj-info-btn" href="' . $u['sell'] . '">Start selling: it\'s free</a></div></div>')
     );
+
+    if ($what === 'blog') return self::wrap("<!-- wp:shortcode -->\n[tj_blog]\n<!-- /wp:shortcode -->\n");
 
     if ($what === 'contact') return self::wrap(
       self::hero('We\'re here to help', 'Contact us',

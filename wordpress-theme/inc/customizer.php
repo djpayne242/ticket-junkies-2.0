@@ -265,3 +265,55 @@ add_action('admin_init', function () {
 add_action('customize_controls_enqueue_scripts', function () {
   wp_add_inline_script('customize-controls', "wp.customize.bind('ready',function(){['left','center','right'].forEach(function(p){wp.customize('tjt_footer_'+p,function(s){wp.customize.control('tjt_footer_'+p+'_text',function(c){var t=function(){c.active.set(s.get()==='text');};c.active.validate=function(){return s.get()==='text';};t();s.bind(t);});});});});");
 });
+
+/* ===========================================================================
+   Social media (v2.0.24): Customize → TicketJunkies Theme → Footer → "Follow us"
+   Centred above the footer menu. Each icon shows once you add its link
+   (a full link, or just your @username).
+   =========================================================================== */
+function tjt_social_networks() {
+  return [
+    'facebook' => ['Facebook', 'https://www.facebook.com/', '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M24 12.07C24 5.4 18.63 0 12 0S0 5.4 0 12.07C0 18.1 4.39 23.1 10.13 24v-8.44H7.08v-3.49h3.04V9.41c0-3.02 1.8-4.7 4.54-4.7 1.31 0 2.68.24 2.68.24v2.97h-1.5c-1.5 0-1.96.93-1.96 1.89v2.26h3.33l-.53 3.49h-2.8V24C19.62 23.1 24 18.1 24 12.07z"/></svg>'],
+    'instagram' => ['Instagram', 'https://www.instagram.com/', '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5"/><circle cx="12" cy="12" r="4.3"/><circle cx="17.6" cy="6.4" r="1.2" fill="currentColor" stroke="none"/></svg>'],
+    'x' => ['X (Twitter)', 'https://x.com/', '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M18.24 2.25h3.31l-7.23 8.26 8.5 11.24h-6.66l-5.21-6.82-5.97 6.82H1.67l7.73-8.84L1.25 2.25h6.83l4.71 6.23 5.45-6.23zm-1.16 17.52h1.83L7.08 4.13H5.12l11.96 15.64z"/></svg>'],
+    'tiktok' => ['TikTok', 'https://www.tiktok.com/@', '<svg viewBox="0 0 24 24" width="19" height="19" fill="currentColor" aria-hidden="true"><path d="M16.6 5.82A4.28 4.28 0 0 1 15.54 3h-3.09v12.4a2.59 2.59 0 0 1-2.59 2.5 2.6 2.6 0 0 1-2.6-2.6 2.6 2.6 0 0 1 3.35-2.49V9.66a5.73 5.73 0 0 0-.75-.05 5.68 5.68 0 0 0-5.68 5.68A5.68 5.68 0 0 0 9.86 21a5.68 5.68 0 0 0 5.68-5.68V9.01a7.35 7.35 0 0 0 4.3 1.38V7.3a4.3 4.3 0 0 1-3.24-1.48z"/></svg>'],
+  ];
+}
+/** A full link stays as it is; "@name" or "name" becomes the network's profile link. */
+function tjt_social_url($net, $v) {
+  $v = trim((string) $v);
+  if ($v === '') return '';
+  if (preg_match('~^https?://~i', $v)) return esc_url_raw($v);
+  if (preg_match('~^(www\.)?[a-z0-9.-]+\.[a-z]{2,}/~i', $v)) return esc_url_raw('https://' . $v);
+  $nets = tjt_social_networks();
+  $h = preg_replace('~[^A-Za-z0-9._-]~', '', ltrim($v, '@'));
+  return $h !== '' && isset($nets[$net]) ? esc_url_raw($nets[$net][1] . $h) : '';
+}
+function tjt_footer_social() {
+  $links = '';
+  foreach (tjt_social_networks() as $k => $n) {
+    $u = tjt_social_url($k, get_theme_mod('tjt_social_' . $k, ''));
+    if ($u === '') continue;
+    $links .= '<a class="tjt-social-' . esc_attr($k) . '" href="' . esc_url($u) . '" target="_blank" rel="noopener me" aria-label="' . esc_attr(sprintf(__('Follow us on %s', 'ticketjunkies-theme'), $n[0])) . '" title="' . esc_attr($n[0]) . '">' . $n[2] . '</a>';
+  }
+  if ($links === '') {
+    return is_customize_preview() ? '<div class="tjt-footer-social is-empty-preview"><span class="tjt-social-title">' . esc_html__('Add your Facebook, Instagram, X and TikTok links in Customize → TicketJunkies Theme → Footer', 'ticketjunkies-theme') . '</span></div>' : '';
+  }
+  $title = trim((string) get_theme_mod('tjt_social_title', __('Follow us', 'ticketjunkies-theme')));
+  return '<div class="tjt-footer-social">' . ($title !== '' ? '<span class="tjt-social-title">' . esc_html($title) . '</span>' : '') . '<div class="tjt-social-icons">' . $links . '</div></div>';
+}
+add_action('customize_register', function ($wp) {
+  $wp->add_setting('tjt_social_title', ['default' => __('Follow us', 'ticketjunkies-theme'), 'sanitize_callback' => 'sanitize_text_field', 'transport' => 'postMessage']);
+  $wp->add_control('tjt_social_title', ['label' => __('Social media: title above the icons', 'ticketjunkies-theme'), 'section' => 'tjt_footer_sec', 'type' => 'text', 'priority' => 3,
+    'description' => __('The icons sit in the middle of the footer, above the menu. Each one shows once you add its link below (a full link, or just your @username). Leave the title empty to show the icons only.', 'ticketjunkies-theme')]);
+  $p = 4;
+  foreach (tjt_social_networks() as $k => $n) {
+    $wp->add_setting('tjt_social_' . $k, ['default' => '', 'sanitize_callback' => 'sanitize_text_field', 'transport' => 'postMessage']);
+    $wp->add_control('tjt_social_' . $k, ['label' => $n[0], 'section' => 'tjt_footer_sec', 'type' => 'text', 'priority' => $p++,
+      'input_attrs' => ['placeholder' => $n[1] . 'ticketjunkies']]);
+  }
+  if (isset($wp->selective_refresh)) {
+    $part = $wp->selective_refresh->get_partial('tjt_footer');
+    if ($part) $part->settings = array_merge($part->settings, ['tjt_social_title', 'tjt_social_facebook', 'tjt_social_instagram', 'tjt_social_x', 'tjt_social_tiktok']);
+  }
+}, 30);

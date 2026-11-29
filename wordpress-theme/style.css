@@ -4,7 +4,7 @@ Theme URI: https://github.com/djpayne242/ticket-junkies-2.0
 Author: Dj Payne Events
 Author URI: https://ticketjunkies.com
 Description: The official theme for the TicketJunkies event ticketing plugin. Light and fast, built for Elementor and WooCommerce, with day/night mode, your brand colours and fonts in Appearance → Customize → TicketJunkies Theme. Updates arrive from GitHub together with the plugin. Put your own changes in the "TicketJunkies Child" theme so updates never overwrite them.
-Version: 2.0.23
+Version: 2.0.24
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
@@ -193,3 +193,23 @@ html[data-tj-app] .tjt-footer { display: none; }
 
 /* with the TicketJunkies plugin: the footer lines up with the ticket pages, like the TicketJunkies header */
 body.tjt-header-plugin .tjt-footer .tjt-container { max-width: 1640px; }
+
+/* social media icons: centred above the footer menu (Customize → TicketJunkies Theme → Footer) */
+.tjt-footer-social { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 30px 0 22px; border-bottom: 1px solid rgba(127, 127, 127, .18); text-align: center; }
+.tjt-footer-social + .tjt-footer-bottom { padding-top: 24px; }
+.tjt-social-title { font-weight: 800; font-size: .82rem; letter-spacing: 1.6px; text-transform: uppercase; color: var(--tjt-footer-ink); }
+.tjt-social-icons { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.tjt-social-icons a { width: 44px; height: 44px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; color: var(--tjt-footer-ink); background: rgba(127, 127, 127, .14); border: 1px solid rgba(127, 127, 127, .22); transition: transform .15s, background .15s; }
+.tjt-social-icons a:hover { transform: translateY(-2px); color: #fff; }
+.tjt-social-icons .tjt-social-facebook:hover { background: #1877f2; border-color: #1877f2; }
+.tjt-social-icons .tjt-social-instagram:hover { background: radial-gradient(circle at 30% 107%, #fdf497 0%, #fd5949 45%, #d6249f 60%, #285aeb 90%); border-color: #d6249f; }
+.tjt-social-icons .tjt-social-x:hover { background: #000; border-color: #444; }
+.tjt-social-icons .tjt-social-tiktok:hover { background: #111; border-color: #25f4ee; box-shadow: 2px 2px 0 #fe2c55; }
+.tjt-footer-social.is-empty-preview .tjt-social-title { text-transform: none; letter-spacing: 0; font-weight: 600; opacity: .7; }
+
+/* blog posts without a featured image: a colourful cover with the post's emoji */
+.tjt-post-art { border-radius: var(--tjt-radius); aspect-ratio: 21 / 8; display: flex; align-items: center; justify-content: center; margin-bottom: 22px; background: linear-gradient(135deg, #376eb8, #7a6b8f 60%, #eb742a); }
+.tjt-post-art.g1 { background: linear-gradient(135deg, #eb742a, #f2a65a 55%, #84d65f); }
+.tjt-post-art.g2 { background: linear-gradient(135deg, #12161f, #376eb8 70%, #5aa0e0); }
+.tjt-post-art.g3 { background: linear-gradient(135deg, #84d65f, #3aa67a 55%, #376eb8); }
+.tjt-post-art span { font-size: clamp(3.4rem, 9vw, 5.5rem); filter: drop-shadow(0 6px 14px rgba(0, 0, 0, .25)); }

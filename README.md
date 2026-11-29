@@ -22,6 +22,19 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.24 — blog + social media icons
+
+- **The TicketJunkies Blog** on your **Blogs** page: a branded header, topic buttons (**Guides**, **For organizers**, **Things to do**), the newest post as a big featured card, then a grid of post cards with cover, topic, excerpt, date and reading time. Pages of 9 posts.
+- **Six starter posts**, published once:
+  - How to buy tickets on TicketJunkies in under a minute
+  - Your ticket is on your phone: how QR tickets work at the door
+  - Sell tickets to your event: a step-by-step guide for organizers
+  - 10 ways to sell out your next event
+  - Coupon codes: how to reward your biggest fans
+  - How to plan the perfect night out in Nassau
+- Write new posts in **Posts → Add New** and they appear on the blog automatically. Add a **featured image** for a photo cover; otherwise the post gets a colourful cover with its emoji (custom field `tj_emoji`). Each post ends with **Browse events / Sell tickets** buttons and **Back to the blog**.
+- **Social media icons in the footer:** a **Follow us** title with round Facebook, Instagram, X and TikTok icons, centred above the footer menu. Add your links in **Customize → TicketJunkies Theme → Footer**: a full link or just your @username. Each icon shows once its link is filled in. You can also change or remove the title.
+
 ## What's new in 2.0.23 — About, Contact, Terms & Privacy pages
 
 - **About Us, Contact Us, Terms & Conditions and Privacy Policy** pages now have full TicketJunkies text, written from how the site actually works: buying and selling tickets, QR tickets, the Door Scanner, refunds, coupon codes, organizer rules, the information we collect and who it's shared with. Bahamian law applies.
