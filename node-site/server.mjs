@@ -1867,7 +1867,7 @@ const SECRET_KEYS = ['resendApiKey', 'twilioToken'];
 function settingsView() {
   const n = { ...N() };
   for (const k of SECRET_KEYS) n[k] = n[k] ? '••••' + n[k].slice(-4) : '';
-  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
+  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
 }
 
 route('GET', '/api/admin/settings', ({ req }) => { requireAdmin(req); return { settings: settingsView() }; });
@@ -1932,47 +1932,77 @@ route('PUT', '/api/admin/preloader', ({ req, body }) => {
 });
 
 // ==================== Email campaigns ====================
-// Admin: email all organizers, all attendees, everyone, or the guests of one event.
-// Organizers: email the guests of their own events.
+// Admin: email all organizers, all attendees, everyone, or the guests of chosen events.
+// Organizers: email the guests of their own events (current or past), or people who might like an event.
 // "People who might like it": guests of similar events (same category and/or organizer) who don't have tickets yet.
-// Send now or schedule for later; a timer sends scheduled emails. Every email carries an unsubscribe link.
+// Send now or schedule; big lists go out in small batches in the background. Every email carries an unsubscribe link.
+// Admin → Settings → Email contacts decides whose addresses are collected into the contacts list.
 const CAMP_MATCH = ['category', 'organizer', 'either'];
+const CAMP_SOURCES = ['attendeeAccounts', 'buyers', 'holders', 'organizerAccounts', 'organizerDirectory'];
+const CAMP_BATCH = 8; // emails per tick (every 5 s) — stays under email providers' rate limits
 function campInit() {
   db.campaigns ||= [];
   db.unsubscribed ||= {};
-  db.settings.campaigns = { autoSuggest: false, autoMatch: 'either', autoDelayHours: 1, autoSince: '', ...(db.settings.campaigns || {}) };
+  const S = { autoSuggest: false, autoMatch: 'either', autoDelayHours: 1, autoSince: '', organizerEmails: true, orgDailyLimit: 10, ...(db.settings.campaigns || {}) };
+  S.sources = { attendeeAccounts: true, buyers: true, holders: true, organizerAccounts: true, organizerDirectory: true, ...(S.sources || {}) };
+  db.settings.campaigns = S;
   if (!db.settings.unsubKey) { db.settings.unsubKey = crypto.randomBytes(24).toString('hex'); saveDb(); }
+  return S;
 }
+const CS = () => campInit();
 const lcMail = (e) => String(e || '').trim().toLowerCase();
+const okMail = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
 const unsubToken = (email) => crypto.createHmac('sha256', db.settings.unsubKey).update(lcMail(email)).digest('hex').slice(0, 24);
 const unsubLink = (email) => `${site()}/api/unsubscribe?e=${encodeURIComponent(lcMail(email))}&t=${unsubToken(email)}`;
 function eventGuests(evId) {
-  const out = new Map();
-  const add = (email, name) => { const k = lcMail(email); if (k && k.includes('@') && !out.has(k)) out.set(k, { email: k, name: name || '' }); };
+  const src = CS().sources, out = new Map();
+  const add = (email, name) => { const k = lcMail(email); if (okMail(k) && !out.has(k)) out.set(k, { email: k, name: name || '' }); };
   for (const o of db.orders) {
     if (o.eventId !== evId || o.status === 'refunded') continue;
-    add(o.buyerEmail, o.buyerName);
-    for (const t of o.tickets || []) add(t.holderEmail, t.holderName);
+    if (src.buyers) add(o.buyerEmail, o.buyerName);
+    if (src.holders) for (const t of o.tickets || []) add(t.holderEmail, t.holderName);
   }
   return out;
 }
+function contactGroups() {
+  const src = CS().sources;
+  const att = new Map(), org = new Map();
+  const put = (m, email, name, from) => { const k = lcMail(email); if (!okMail(k)) return; const c = m.get(k); if (c) { if (!c.name && name) c.name = name; c.from.add(from); } else m.set(k, { email: k, name: name || '', from: new Set([from]) }); };
+  for (const u of db.users) {
+    if (u.suspended) continue;
+    if (u.role === 'user' && src.attendeeAccounts) put(att, u.email, u.name, 'Attendee account');
+    if (u.role === 'organizer' && src.organizerAccounts) put(org, u.email, u.organization || u.name, 'Organizer account');
+  }
+  if (src.organizerDirectory) for (const o of db.organizers || []) put(org, o.email, o.name, 'Organizer directory');
+  for (const o of db.orders) {
+    if (o.status === 'refunded') continue;
+    if (src.buyers) put(att, o.buyerEmail, o.buyerName, 'Ticket buyer');
+    if (src.holders) for (const t of o.tickets || []) put(att, t.holderEmail, t.holderName, 'Guest on a ticket');
+  }
+  // admins are never in the lists; organizers aren't counted twice as attendees
+  for (const u of db.users) if (u.role === 'admin') { att.delete(lcMail(u.email)); org.delete(lcMail(u.email)); }
+  for (const k of org.keys()) att.delete(k);
+  return { att, org };
+}
 function campAudience(audience, owner, eventId, match) {
   const out = new Map();
-  const merge = (m) => { for (const [k, v] of m) if (!out.has(k)) out.set(k, v); };
+  const merge = (m) => { for (const [k, v] of m) if (!out.has(k)) out.set(k, { email: v.email, name: v.name }); };
   const isAdmin = owner.role === 'admin';
   const adminOnly = () => { if (!isAdmin) fail(403, 'Only administrators can email that group'); };
   const mine = db.events.filter((e) => isAdmin || e.organizerId === owner.id);
-  const usersWhere = (pred) => new Map(db.users.filter((u) => !u.suspended && pred(u)).map((u) => [lcMail(u.email), { email: lcMail(u.email), name: u.name }]));
   const a = String(audience || '');
-  if (a === 'organizers') { adminOnly(); merge(usersWhere((u) => u.role === 'organizer')); }
-  else if (a === 'attendees') { adminOnly(); merge(usersWhere((u) => u.role === 'user')); for (const e of db.events) merge(eventGuests(e.id)); }
-  else if (a === 'everyone') { adminOnly(); merge(usersWhere((u) => u.role !== 'admin')); for (const e of db.events) merge(eventGuests(e.id)); }
+  if (a === 'organizers') { adminOnly(); merge(contactGroups().org); }
+  else if (a === 'attendees') { adminOnly(); merge(contactGroups().att); }
+  else if (a === 'everyone') { adminOnly(); const g = contactGroups(); merge(g.org); merge(g.att); }
   else if (a === 'myGuests') { for (const e of mine) merge(eventGuests(e.id)); }
-  else if (a.startsWith('event:')) { const ev = mine.find((e) => e.id === a.slice(6)) || fail(400, 'Pick one of your events'); merge(eventGuests(ev.id)); }
-  else if (a === 'similar') {
+  else if (a.startsWith('event:') || a.startsWith('events:')) {
+    const ids = [...new Set(a.slice(a.indexOf(':') + 1).split(',').filter(Boolean))];
+    if (!ids.length) fail(400, 'Pick at least one event');
+    for (const id of ids) { const ev = mine.find((e) => e.id === id) || fail(400, 'Pick one of your events'); merge(eventGuests(ev.id)); }
+  } else if (a === 'similar') {
     const ev = db.events.find((e) => e.id === eventId) || fail(400, 'Pick the event you want to promote');
     if (!isAdmin && ev.organizerId !== owner.id) fail(403, 'You can only promote your own events');
-    const how = CAMP_MATCH.includes(match) ? match : db.settings.campaigns.autoMatch;
+    const how = CAMP_MATCH.includes(match) ? match : CS().autoMatch;
     for (const e of mine) {
       if (e.id === ev.id) continue;
       const cat = e.category === ev.category, org = e.organizerId === ev.organizerId;
@@ -2004,27 +2034,35 @@ function campEmailHtml(c, r, ev) {
   });
 }
 function campOwner(c) { return db.users.find((u) => u.id === c.ownerId) || (c.ownerRole === 'admin' ? { id: null, role: 'admin' } : null); }
-function campSend(c) {
+// Starts a campaign: works out who gets it, then the queue is sent in batches.
+function campStart(c) {
   const owner = campOwner(c);
   const ev = c.eventId ? db.events.find((e) => e.id === c.eventId) : null;
-  if (c.eventId && (!ev || ev.status === 'cancelled')) { Object.assign(c, { status: 'cancelled', detail: 'The event was removed or cancelled, so nothing was sent.' }); saveDb(); return 0; }
-  if (!owner || owner.suspended) { Object.assign(c, { status: 'cancelled', detail: 'The sender account no longer exists or is suspended.' }); saveDb(); return 0; }
+  if (c.eventId && (!ev || ev.status === 'cancelled')) { Object.assign(c, { status: 'cancelled', detail: 'The event was removed or cancelled, so nothing was sent.' }); return 0; }
+  if (!owner || owner.suspended) { Object.assign(c, { status: 'cancelled', detail: 'The sender account no longer exists or is suspended.' }); return 0; }
+  if (owner.role === 'organizer' && !CS().organizerEmails) { Object.assign(c, { status: 'cancelled', detail: 'Guest emails from organizers are turned off in Admin → Settings.' }); return 0; }
   let list;
   try { list = [...campAudience(c.audience, owner, c.eventId, c.match).values()]; }
-  catch (e) { Object.assign(c, { status: 'failed', detail: e.message }); saveDb(); return 0; }
-  for (const r of list) {
+  catch (e) { Object.assign(c, { status: 'failed', detail: e.message }); return 0; }
+  const total = list.length;
+  Object.assign(c, { status: 'sending', queue: [...list], total, sentCount: 0, startedAt: new Date().toISOString() });
+  campPump(c, CAMP_BATCH);
+  return total;
+}
+function campPump(c, n) {
+  const ev = c.eventId ? db.events.find((e) => e.id === c.eventId) : null;
+  for (const r of (c.queue || []).splice(0, n)) {
+    if (db.unsubscribed[r.email]) { c.total = Math.max(0, (c.total || 1) - 1); continue; }
     notifier.email({ to: r.email, subject: c.subject, tag: 'campaign', ref: c.id, html: campEmailHtml(c, r, ev),
       text: `${c.subject}\n\n${c.message}\n\n${ev ? `Get tickets: ${eventLink(ev)}\n\n` : ''}Unsubscribe: ${unsubLink(r.email)}` });
+    c.sentCount = (c.sentCount || 0) + 1;
   }
-  Object.assign(c, { status: 'sent', sentAt: new Date().toISOString(), sentCount: list.length });
-  saveDb();
-  return list.length;
+  if (!(c.queue || []).length) { delete c.queue; c.status = 'sent'; c.sentAt = new Date().toISOString(); }
 }
 function campTick() {
   if (!db) return;
-  campInit();
+  const S = CS();
   const now = Date.now();
-  const S = db.settings.campaigns;
   let changed = false;
   // remember when each event first went live, so turning on auto-suggest never emails about older events
   for (const ev of db.events) if (ev.status === 'published' && !ev.publishedAt) { ev.publishedAt = new Date(now).toISOString(); changed = true; }
@@ -2039,22 +2077,29 @@ function campTick() {
       changed = true;
     }
   }
-  for (const c of db.campaigns) if (c.status === 'scheduled' && new Date(c.sendAt).getTime() <= now) { campSend(c); changed = true; }
+  for (const c of db.campaigns) if (c.status === 'scheduled' && new Date(c.sendAt).getTime() <= now) { campStart(c); changed = true; }
+  let budget = CAMP_BATCH;
+  for (const c of [...db.campaigns].reverse()) if (c.status === 'sending' && budget > 0) { const before = c.sentCount; campPump(c, budget); budget -= Math.max(1, c.sentCount - before); changed = true; }
   if (db.campaigns.length > 300) { db.campaigns.length = 300; changed = true; }
   if (changed) saveDb();
 }
 setTimeout(() => { try { campTick(); } catch (e) { console.error('[campaigns]', e); } }, 5000).unref();
-setInterval(() => { try { campTick(); } catch (e) { console.error('[campaigns]', e); } }, 30000).unref();
+setInterval(() => { try { campTick(); } catch (e) { console.error('[campaigns]', e); } }, 5000).unref();
 
 const AUD_LABEL = { organizers: 'All organizers', attendees: 'All attendees', everyone: 'Everyone (organizers + attendees)', myGuests: 'All my past guests', similar: 'People who might like the event' };
+function campAudLabel(a) {
+  const m = /^events?:(.*)$/.exec(String(a));
+  if (!m) return AUD_LABEL[a] || a;
+  const t = m[1].split(',').map((id) => (db.events.find((e) => e.id === id) || {}).title).filter(Boolean);
+  return t.length ? `Guests of ${t.length > 2 ? `${t.slice(0, 2).join(', ')} + ${t.length - 2} more` : t.join(' & ')}` : 'Guests of removed events';
+}
 function campView(c) {
   const ev = c.eventId ? db.events.find((e) => e.id === c.eventId) : null;
-  const gEv = String(c.audience).startsWith('event:') ? db.events.find((e) => e.id === c.audience.slice(6)) : null;
   const owner = db.users.find((u) => u.id === c.ownerId);
   return {
-    id: c.id, audience: c.audience, audienceLabel: gEv ? `Guests of ${gEv.title}` : AUD_LABEL[c.audience] || c.audience,
+    id: c.id, audience: c.audience, audienceLabel: campAudLabel(c.audience),
     eventId: c.eventId || '', eventTitle: ev ? ev.title : '', subject: c.subject, message: c.message, sendAt: c.sendAt, status: c.status,
-    sentAt: c.sentAt || null, sentCount: c.sentCount || 0, auto: !!c.auto, detail: c.detail || '', createdAt: c.createdAt,
+    sentAt: c.sentAt || null, sentCount: c.sentCount || 0, total: c.total || c.sentCount || 0, auto: !!c.auto, detail: c.detail || '', createdAt: c.createdAt,
     from: c.auto ? 'Automatic suggestion' : owner ? (owner.role === 'organizer' ? owner.organization || owner.name : owner.name) : 'Admin',
   };
 }
@@ -2065,33 +2110,38 @@ function campEvents(user) {
     .sort((a, b) => String(b.startsAt).localeCompare(String(a.startsAt)))
     .map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, status: e.status, category: e.category, upcoming: new Date(e.endsAt || e.startsAt).getTime() > now, guests: eventGuests(e.id).size }));
 }
-route('GET', '/api/campaigns', ({ req }) => {
+function campGate(req) {
   const user = requireOrganizer(req);
-  campInit();
+  if (user.role === 'organizer' && !CS().organizerEmails) fail(403, 'Guest emails are turned off by the TicketJunkies administrator.');
+  return user;
+}
+const emailOn = () => !!(N().emailEnabled && N().resendApiKey);
+route('GET', '/api/campaigns', ({ req }) => {
+  const user = campGate(req);
+  const S = CS();
   const list = db.campaigns.filter((c) => user.role === 'admin' || c.ownerId === user.id).slice(0, 100).map(campView);
-  return { campaigns: list, events: campEvents(user), isAdmin: user.role === 'admin', settings: user.role === 'admin' ? db.settings.campaigns : null };
+  return { campaigns: list, events: campEvents(user), isAdmin: user.role === 'admin', settings: user.role === 'admin' ? S : null, emailOn: emailOn(), dailyLimit: S.orgDailyLimit };
 });
 route('GET', '/api/campaigns/count', ({ req, query }) => {
-  const user = requireOrganizer(req);
-  campInit();
+  const user = campGate(req);
   return { count: campAudience(query.get('audience'), user, query.get('eventId') || '', query.get('match') || '').size };
 });
 route('POST', '/api/campaigns/draft', ({ req, body }) => {
-  const user = requireOrganizer(req);
+  const user = campGate(req);
   const ev = db.events.find((e) => e.id === body.eventId);
   if (!ev || (user.role !== 'admin' && ev.organizerId !== user.id)) fail(400, 'Pick one of your events first');
   return campDraft(ev);
 });
 route('POST', '/api/campaigns', ({ req, body }) => {
-  const user = requireOrganizer(req);
-  campInit();
+  const user = campGate(req);
+  const S = CS();
   const subject = String(body.subject || '').trim(), message = String(body.message || '').trim();
   if (!subject) fail(400, 'Add a subject line');
   if (subject.length > 150) fail(400, 'The subject is too long (150 characters max)');
   if (!message) fail(400, 'Write your message');
   if (message.length > 5000) fail(400, 'The message is too long (5,000 characters max)');
   const eventId = String(body.eventId || '');
-  if (eventId) { const ev = db.events.find((e) => e.id === eventId); if (!ev || (user.role !== 'admin' && ev.organizerId !== user.id)) fail(400, 'Pick one of your events to promote'); }
+  if (eventId) { const ev = db.events.find((e) => e.id === eventId); if (!ev || (user.role !== 'admin' && ev.organizerId !== user.id)) fail(400, 'Pick one of your events to link'); }
   const match = CAMP_MATCH.includes(body.match) ? body.match : '';
   const count = campAudience(body.audience, user, eventId, match).size; // also checks the audience is allowed
   const fromName = user.role === 'organizer' ? user.organization || user.name : '';
@@ -2104,7 +2154,7 @@ route('POST', '/api/campaigns', ({ req, body }) => {
   if (!count) fail(400, 'Nobody is in that group yet, so there is no one to email');
   if (user.role !== 'admin') {
     const day = Date.now() - 86400e3;
-    if (db.campaigns.filter((c) => c.ownerId === user.id && new Date(c.createdAt).getTime() > day).length >= 10) fail(429, 'You can create up to 10 email campaigns a day');
+    if (db.campaigns.filter((c) => c.ownerId === user.id && new Date(c.createdAt).getTime() > day).length >= S.orgDailyLimit) fail(429, `You can create up to ${S.orgDailyLimit} email campaigns a day`);
   }
   let sendAt = new Date();
   if (body.sendAt) {
@@ -2117,34 +2167,58 @@ route('POST', '/api/campaigns', ({ req, body }) => {
   const c = { id: newId('cmp'), ownerId: user.id, ownerRole: user.role, fromName, audience: String(body.audience), match, eventId, subject, message,
     sendAt: sendAt.toISOString(), status: 'scheduled', auto: false, createdAt: new Date().toISOString() };
   db.campaigns.unshift(c);
-  const sent = sendAt.getTime() <= Date.now() + 1000 ? campSend(c) : null;
+  const n = sendAt.getTime() <= Date.now() + 1000 ? campStart(c) : null;
   saveDb();
-  return { campaign: campView(c), count: sent ?? count };
+  return { campaign: campView(c), count: n ?? count };
 });
 route('POST', '/api/campaigns/:id/cancel', ({ req, params }) => {
   const user = requireOrganizer(req);
-  campInit();
+  CS();
   const c = db.campaigns.find((x) => x.id === params.id);
   if (!c || (user.role !== 'admin' && c.ownerId !== user.id)) fail(404, 'Campaign not found');
-  if (c.status !== 'scheduled') fail(400, 'Only scheduled emails can be cancelled');
+  if (c.status !== 'scheduled' && c.status !== 'sending') fail(400, 'Only scheduled emails can be cancelled');
+  const left = (c.queue || []).length;
+  delete c.queue;
+  c.detail = c.status === 'sending' ? `Stopped by ${user.name} after ${c.sentCount} emails (${left} not sent)` : `Cancelled by ${user.name}`;
   c.status = 'cancelled';
-  c.detail = `Cancelled by ${user.name}`;
   saveDb();
   return { campaign: campView(c) };
 });
 route('PUT', '/api/admin/campaign-settings', ({ req, body }) => {
   requireAdmin(req);
-  campInit();
-  const S = { ...db.settings.campaigns };
+  const S = { ...CS(), sources: { ...CS().sources } };
   if (body.autoSuggest !== undefined) { const on = !!body.autoSuggest; if (on && !S.autoSuggest) S.autoSince = new Date().toISOString(); S.autoSuggest = on; }
   if (body.autoMatch !== undefined) { if (!CAMP_MATCH.includes(body.autoMatch)) fail(400, 'Pick how events are matched'); S.autoMatch = body.autoMatch; }
   if (body.autoDelayHours !== undefined) { const n = Number(body.autoDelayHours); if (![0, 1, 6, 24, 48].includes(n)) fail(400, 'Pick when to send'); S.autoDelayHours = n; }
+  if (body.organizerEmails !== undefined) S.organizerEmails = !!body.organizerEmails;
+  if (body.orgDailyLimit !== undefined) { const n = Number(body.orgDailyLimit); if (!Number.isInteger(n) || n < 1 || n > 100) fail(400, 'The daily limit must be between 1 and 100'); S.orgDailyLimit = n; }
+  if (body.sources && typeof body.sources === 'object') for (const k of CAMP_SOURCES) if (body.sources[k] !== undefined) S.sources[k] = !!body.sources[k];
   db.settings.campaigns = S;
   saveDb();
-  return { settings: S };
+  return { settings: S, contacts: contactsSummary() };
+});
+function contactsSummary() {
+  const g = contactGroups();
+  const un = (m) => [...m.keys()].filter((k) => db.unsubscribed[k]).length;
+  const by = {};
+  for (const m of [g.att, g.org]) for (const c of m.values()) for (const f of c.from) by[f] = (by[f] || 0) + 1;
+  return { attendees: g.att.size, organizers: g.org.size, unsubscribed: un(g.att) + un(g.org), bySource: by, emailOn: emailOn() };
+}
+route('GET', '/api/admin/contacts', ({ req }) => { requireAdmin(req); CS(); return contactsSummary(); });
+route('GET', '/api/admin/contacts.csv', ({ req, res }) => {
+  requireAdmin(req);
+  CS();
+  const g = contactGroups();
+  const rows = [['Email', 'Name', 'Type', 'Collected from', 'Unsubscribed']];
+  for (const [m, type] of [[g.org, 'Organizer'], [g.att, 'Attendee']]) for (const c of m.values()) rows.push([c.email, c.name, type, [...c.from].join('; '), db.unsubscribed[c.email] ? 'Yes' : '']);
+  const esc = (v) => /[",\n]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  const buf = Buffer.from('\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\r\n'), 'utf8');
+  res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': buf.length, 'Content-Disposition': 'attachment; filename="TicketJunkies-contacts.csv"', 'Cache-Control': 'no-store' });
+  res.end(buf);
+  return RAW_SENT;
 });
 route('GET', '/api/unsubscribe', ({ res, query }) => {
-  campInit();
+  CS();
   const e = lcMail(query.get('e')), t = String(query.get('t') || '');
   const ok = e && t.length === 24 && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(unsubToken(e)));
   if (ok) { db.unsubscribed[e] = new Date().toISOString(); saveDb(); }

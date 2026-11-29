@@ -16,7 +16,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -601,7 +601,7 @@ async function routePage() {
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
     if (a === 'scan') return needLogin('organizer') || (await pageScan(b));
-    if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns());
+    if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
     if (a === 'app') return pageApp();
     if (a === 'admin') return needLogin('admin') || (await pageAdmin(b || 'overview', c, params));
     $app.innerHTML = `<div class="empty"><div class="big">🎟️</div><h2>Page not found</h2><a class="btn btn-primary" href="#/">Go home</a></div>`;
@@ -1877,6 +1877,7 @@ async function pageDashboard() {
       <td><div class="actions">
         <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+        ${e.status !== 'draft' ? `<a class="btn btn-ghost btn-sm" href="#/campaigns?event=${esc(e.id)}">✉️ Email guests</a>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-share="${esc(e.id)}" title="${e.stats.shareViews} visits from shared links">${SHARE_ICON} Share</button>` : ''}
         ${e.status === 'draft' ? `<button class="btn btn-green btn-sm" data-pub="${esc(e.id)}">Publish</button>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-unpub="${esc(e.id)}">Unpublish</button>` : ''}
@@ -2407,7 +2408,7 @@ async function pageAttendees(id) {
   const s = ev.stats;
   $app.innerHTML = `
     <div class="section-head"><div><a href="${me.role === 'admin' ? '#/admin/events' : '#/dashboard'}" class="small">← ${me.role === 'admin' ? 'Admin · Events' : 'Dashboard'}</a><h1>${esc(ev.title)}</h1><div class="muted">${esc(fmtLong(ev.startsAt))} · ${esc(ev.venue)}</div></div>
-      <div class="actions"><a class="btn btn-blue" href="#/scan/${esc(ev.id)}">📷 Door scanner</a><button class="btn btn-ghost" id="csvBtn" ${attendees.length ? '' : 'disabled'}>⬇ Export CSV</button></div></div>
+      <div class="actions"><a class="btn btn-blue" href="#/scan/${esc(ev.id)}">📷 Door scanner</a><a class="btn btn-ghost" href="#/campaigns?event=${esc(ev.id)}">✉️ Email these guests</a><button class="btn btn-ghost" id="csvBtn" ${attendees.length ? '' : 'disabled'}>⬇ Export CSV</button></div></div>
     <div class="stats">
       <div class="stat"><div class="muted small">Tickets sold</div><div class="num">${s.paidSold ?? s.sold} / ${s.capacity}</div>${s.comped ? `<div class="muted small">+ ${s.comped} complimentary</div>` : ''}</div>
       <div class="stat"><div class="muted small">Orders</div><div class="num">${s.orders}</div></div>
@@ -2473,43 +2474,54 @@ const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { mo
 
 // ---------- Email campaigns (Admin → Email campaigns, and the organizer's "Email your guests" page) ----------
 const campLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-async function pageCampaigns() {
+async function pageCampaigns(params) {
   loading();
-  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← Dashboard</a><h1>📣 Email your guests</h1><div class="muted">Send an email now or schedule it for later. Promote an event and everyone gets its flyer and a Get tickets button.</div></div></div><div id="campBody">${loadingHtml()}</div>`;
-  await renderCampaigns(document.getElementById('campBody'));
+  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← My Events</a><h1>📣 Email your guests</h1><div class="muted">Tell your guests about changes to an event, remind them it's coming up, or invite past guests to your next event. Send now or schedule it.</div></div></div><div id="campBody">${loadingHtml()}</div>`;
+  const el = document.getElementById('campBody');
+  try { await renderCampaigns(el, params); }
+  catch (err) { el.innerHTML = `<div class="empty"><div class="big">📭</div><h2>Email isn't available</h2><p class="muted">${esc(err.message)}</p><a class="btn btn-primary" href="#/dashboard">Back to My Events</a></div>`; }
 }
-async function renderCampaigns(el) {
+async function renderCampaigns(el, params) {
   const data = await api('/api/campaigns');
   const admin = data.isAdmin, evs = data.events, S = data.settings;
-  const live = evs.filter((e) => e.upcoming && e.status === 'published');
-  const evOpts = (list, first) => `<option value="">${first}</option>` + list.map((e) => `<option value="${esc(e.id)}">${esc(e.title)} · ${esc(fmtShort(e.startsAt))}${e.guests !== undefined ? ` · ${e.guests} guest${e.guests === 1 ? '' : 's'}` : ''}</option>`).join('');
+  const pre = params && params.get ? params.get('event') || '' : '';
+  const evLabel = (e) => `${esc(e.title)} · ${esc(fmtShort(e.startsAt))}`;
+  const linkable = evs.filter((e) => e.status !== 'draft');
+  const linkOpts = `<option value="">Don't show an event</option>` + linkable.map((e) => `<option value="${esc(e.id)}" ${e.id === pre ? 'selected' : ''}>${evLabel(e)}${e.upcoming ? '' : ' (past)'}</option>`).join('');
+  const pickList = (list, title) => list.length ? `<div class="camp-evgroup"><div class="camp-evhead">${title}</div>${list.map((e) => `<label class="camp-ev"><input type="checkbox" name="evPick" value="${esc(e.id)}" ${e.id === pre ? 'checked' : ''} /><span><strong>${esc(e.title)}</strong><small>${esc(fmtShort(e.startsAt))} · ${e.guests} guest${e.guests === 1 ? '' : 's'}</small></span></label>`).join('')}</div>` : '';
   const audiences = admin
-    ? [['attendees', '👥 All attendees'], ['organizers', '📣 All organizers'], ['everyone', '🌍 Everyone (organizers + attendees)'], ['event', '🎟️ Guests of one event'], ['similar', '✨ People who might like an event (suggested for you)']]
-    : [['myGuests', '👥 All my past guests'], ['event', '🎟️ Guests of one of my events'], ['similar', '✨ People who might like my event (suggested for you)']];
-  const matchOpts = (v) => [['either', 'Same category or same organizer'], ['category', 'Same category'], ['organizer', 'Same organizer']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('');
-  const badge = (c) => c.status === 'scheduled' ? '<span class="badge draft">Scheduled</span>' : c.status === 'sent' ? `<span class="badge published">Sent to ${c.sentCount}</span>` : c.status === 'failed' ? '<span class="badge cancelled">Failed</span>' : '<span class="badge">Cancelled</span>';
+    ? [['events', '🎟️ Guests of events I pick'], ['attendees', '👥 All attendees'], ['organizers', '📣 All organizers'], ['everyone', '🌍 Everyone (organizers + attendees)'], ['similar', '✨ People who might like an event']]
+    : [['events', '🎟️ Guests of events I pick (current or past)'], ['myGuests', '👥 Everyone who came to any of my events'], ['similar', '✨ People who might like an event (guests of similar events)']];
+  const firstAud = pre || !admin ? 'events' : 'attendees';
+  const matchOpts = (v) => [['either', 'Same category or same organizer'], ['category', 'Same category (same kind of event)'], ['organizer', 'Same organizer']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('');
+  const badge = (c) => c.status === 'scheduled' ? '<span class="badge draft">Scheduled</span>' : c.status === 'sending' ? `<span class="badge soon">Sending ${c.sentCount}/${c.total}</span>` : c.status === 'sent' ? `<span class="badge published">Sent to ${c.sentCount}</span>` : c.status === 'failed' ? '<span class="badge cancelled">Failed</span>' : '<span class="badge">Cancelled</span>';
   const rows = data.campaigns.map((c) => `<tr>
       <td>${badge(c)}${c.auto ? '<div class="muted small">🤖 Automatic</div>' : ''}</td>
       <td class="small">${esc(fmtShort(c.status === 'sent' ? c.sentAt : c.sendAt))}</td>
       <td><strong>${esc(c.subject)}</strong><div class="muted small">${esc(c.message.slice(0, 90))}${c.message.length > 90 ? '…' : ''}</div>${c.detail ? `<div class="muted small">${esc(c.detail)}</div>` : ''}</td>
-      <td class="small">${esc(c.audienceLabel)}${c.eventTitle ? `<div class="muted">Promotes: ${esc(c.eventTitle)}</div>` : ''}</td>
+      <td class="small">${esc(c.audienceLabel)}${c.eventTitle ? `<div class="muted">Shows: ${esc(c.eventTitle)}</div>` : ''}</td>
       ${admin ? `<td class="small">${esc(c.from)}</td>` : ''}
-      <td>${c.status === 'scheduled' ? `<button class="btn btn-ghost btn-sm" data-camp-cancel="${esc(c.id)}">Cancel</button>` : ''}</td></tr>`).join('');
+      <td>${c.status === 'scheduled' || c.status === 'sending' ? `<button class="btn btn-ghost btn-sm" data-camp-cancel="${esc(c.id)}">${c.status === 'sending' ? 'Stop' : 'Cancel'}</button>` : ''}</td></tr>`).join('');
+  const offNote = data.emailOn ? '' : `<div class="notice camp-off">⚠️ <strong>Email sending isn't connected yet</strong>, so emails are saved for preview only and nobody receives them. ${admin ? 'Connect it in <a href="#/admin/settings">Settings → Email &amp; text notifications</a> (turn on <strong>Send real emails</strong>). You can read every saved email in <a href="#/admin/messages">Emails &amp; Texts</a>.' : 'Ask the TicketJunkies administrator to connect email sending.'}</div>`;
   el.innerHTML = `<div class="settings-page camp-page">
+    ${offNote}
     <div class="form-card">
       <h3>✉️ New email</h3>
       <p class="muted small">Each person is greeted by their first name. People who unsubscribed are always left out, and every email has an unsubscribe link.</p>
       ${errBox('campErr')}
       <form id="campForm">
         <div class="row">
-          <div class="field"><label>Who should get it?</label><select name="audience">${audiences.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
-          <div class="field camp-guests hidden"><label>Guests of which event?</label><select name="guestsOf">${evOpts(evs, 'Pick an event')}</select></div>
-          <div class="field camp-match hidden"><label>Match people by</label><select name="match">${matchOpts(S ? S.autoMatch : 'either')}</select></div>
-          <div class="field"><label>Promote an event <span class="muted">(optional)</span></label><select name="eventId">${evOpts(live, 'No event: just a message')}</select></div>
+          <div class="field"><label>Who should get it?</label><select name="audience">${audiences.map(([k, l]) => `<option value="${k}" ${k === firstAud ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="field camp-match hidden"><label>Find people from events with</label><select name="match">${matchOpts(S ? S.autoMatch : 'either')}</select></div>
+          <div class="field"><label><span class="camp-ev-label">Show an event in the email</span> <span class="muted camp-ev-opt">(optional)</span></label><select name="eventId">${linkOpts}</select></div>
+        </div>
+        <div class="camp-events hidden">
+          <div class="camp-evtools"><strong>Pick the events</strong><span><button type="button" class="btn btn-ghost btn-sm" data-pick="upcoming">Current events</button><button type="button" class="btn btn-ghost btn-sm" data-pick="all">All</button><button type="button" class="btn btn-ghost btn-sm" data-pick="none">None</button></span></div>
+          ${evs.length ? pickList(evs.filter((e) => e.upcoming), '📅 Current & upcoming') + pickList(evs.filter((e) => !e.upcoming), '🕘 Past events') : '<p class="muted">No events yet.</p>'}
         </div>
         <p class="camp-count" id="campCount"></p>
-        <div class="field"><label>Subject</label><input name="subject" maxlength="150" placeholder="e.g. Don't miss Friday Night Afrobeats!" /></div>
-        <div class="field"><label>Message</label><textarea name="message" rows="7" maxlength="5000" placeholder="Write your message here, or pick an event above and tap ✨ Write it for me."></textarea></div>
+        <div class="field"><label>Subject</label><input name="subject" maxlength="150" placeholder="e.g. Update: doors now open at 9 PM" /></div>
+        <div class="field"><label>Message</label><textarea name="message" rows="7" maxlength="5000" placeholder="Write your update or invitation here. Pick an event above and tap ✨ Write it for me for a ready-made invitation."></textarea></div>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="campWrite">✨ Write it for me</button></div>
         <div class="camp-when">
           <label class="check"><input type="radio" name="when" value="now" checked /> Send now</label>
@@ -2521,7 +2533,7 @@ async function renderCampaigns(el) {
     </div>
     ${admin ? `<div class="form-card">
       <h3>🤖 Automatic suggestions</h3>
-      <p class="muted small">When a new event goes live, TicketJunkies writes an email about it and sends it to guests of similar past events who don't have tickets yet. It appears in the list below as Scheduled, so you can cancel it before it goes out. Only events that go live after you turn this on are included.</p>
+      <p class="muted small">When a new event goes live, TicketJunkies writes an email about it and sends it to guests of similar past events who don't have tickets yet. It shows below as Scheduled, so you can cancel it before it goes out. Only events that go live after you turn this on are included.</p>
       ${errBox('autoErr')}
       <form id="campAuto">
         <label class="check"><input type="checkbox" name="autoSuggest" ${S.autoSuggest ? 'checked' : ''} /> Turn on automatic suggestions</label>
@@ -2531,27 +2543,32 @@ async function renderCampaigns(el) {
         </div>
         <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary">Save automatic suggestions</button></div>
       </form>
+      <p class="muted small">Whose email addresses are collected is set in <a href="#/admin/settings">Settings → 📇 Email contacts</a>.</p>
     </div>` : ''}
     <div class="form-card">
       <h3>📬 Scheduled & sent</h3>
       ${rows ? `<div class="table-wrap"><table><thead><tr><th>Status</th><th>When</th><th>Email</th><th>To</th>${admin ? '<th>From</th>' : ''}<th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No emails yet. Your sent and scheduled emails will show up here.</p>'}
-      ${admin ? '<p class="muted small">The emails themselves are in <a href="#/admin/messages">Emails & Texts</a>.</p>' : ''}
+      ${admin ? '<p class="muted small">The emails themselves are in <a href="#/admin/messages">Emails & Texts</a>.</p>' : `<p class="muted small">You can send up to ${data.dailyLimit} emails a day.</p>`}
     </div>
   </div>`;
   const f = document.getElementById('campForm');
   const later = () => f.querySelector('input[name="when"]:checked').value === 'later';
-  const aud = () => (f.audience.value === 'event' ? (f.guestsOf.value ? 'event:' + f.guestsOf.value : '') : f.audience.value);
+  const picked = () => [...f.querySelectorAll('input[name="evPick"]:checked')].map((i) => i.value);
+  const aud = () => (f.audience.value === 'events' ? (picked().length ? 'events:' + picked().join(',') : '') : f.audience.value);
   const body = () => ({ audience: aud(), eventId: f.eventId.value, match: f.audience.value === 'similar' ? f.match.value : '', subject: f.subject.value, message: f.message.value, sendAt: later() && f.sendAt.value ? new Date(f.sendAt.value).toISOString() : null });
   const countEl = document.getElementById('campCount');
   let seq = 0;
   const refresh = async () => {
-    f.querySelector('.camp-guests').classList.toggle('hidden', f.audience.value !== 'event');
-    f.querySelector('.camp-match').classList.toggle('hidden', f.audience.value !== 'similar');
+    const sim = f.audience.value === 'similar';
+    f.querySelector('.camp-events').classList.toggle('hidden', f.audience.value !== 'events');
+    f.querySelector('.camp-match').classList.toggle('hidden', !sim);
+    f.querySelector('.camp-ev-label').textContent = sim ? 'Event to promote' : 'Show an event in the email';
+    f.querySelector('.camp-ev-opt').classList.toggle('hidden', sim);
     f.sendAt.disabled = !later();
     document.getElementById('campGo').textContent = later() ? 'Schedule email' : 'Send now';
     const a = aud();
-    if (!a) { countEl.textContent = 'Pick an event to see how many guests it has.'; return; }
-    if (f.audience.value === 'similar' && !f.eventId.value) { countEl.textContent = 'Pick the event to promote, and we\'ll find guests of similar events who don\'t have tickets yet.'; return; }
+    if (!a) { countEl.textContent = 'Tick one or more events to see how many guests will get it.'; return; }
+    if (sim && !f.eventId.value) { countEl.textContent = 'Pick the event to promote, and we\'ll find guests of similar events who don\'t have tickets yet.'; return; }
     const my = ++seq;
     try {
       const r = await api(`/api/campaigns/count?audience=${encodeURIComponent(a)}&eventId=${encodeURIComponent(f.eventId.value)}&match=${encodeURIComponent(body().match)}`);
@@ -2559,9 +2576,14 @@ async function renderCampaigns(el) {
     } catch (err) { if (my === seq) countEl.textContent = err.message; }
   };
   f.onchange = (e) => { if (e.target.name !== 'subject' && e.target.name !== 'message') refresh(); };
+  f.querySelectorAll('[data-pick]').forEach((b) => (b.onclick = () => {
+    const upcoming = new Set(evs.filter((e) => e.upcoming).map((e) => e.id));
+    f.querySelectorAll('input[name="evPick"]').forEach((i) => { i.checked = b.dataset.pick === 'all' || (b.dataset.pick === 'upcoming' && upcoming.has(i.value)); });
+    refresh();
+  }));
   refresh();
   document.getElementById('campWrite').onclick = async () => {
-    if (!f.eventId.value) return showErr('campErr', 'Pick the event to promote first, then tap ✨ Write it for me.');
+    if (!f.eventId.value) return showErr('campErr', 'Pick the event first (under "Show an event in the email"), then tap ✨ Write it for me.');
     if ((f.subject.value || f.message.value) && !confirm('Replace your subject and message with a suggested one?')) return;
     try { const d = await api('/api/campaigns/draft', { method: 'POST', body: { eventId: f.eventId.value } }); f.subject.value = d.subject; f.message.value = d.message; }
     catch (err) { showErr('campErr', err.message); }
@@ -2578,13 +2600,14 @@ async function renderCampaigns(el) {
     btn.disabled = true;
     try {
       const r = await api('/api/campaigns', { method: 'POST', body: b });
-      toast(r.campaign.status === 'scheduled' ? `Scheduled for ${fmtShort(r.campaign.sendAt)}` : `Email sent to ${r.count} ${r.count === 1 ? 'person' : 'people'}`);
-      await renderCampaigns(el);
+      const st = r.campaign.status;
+      toast(st === 'scheduled' ? `Scheduled for ${fmtShort(r.campaign.sendAt)}` : st === 'sending' ? `Sending to ${r.count} people in the background` : `Email sent to ${r.count} ${r.count === 1 ? 'person' : 'people'}`);
+      await renderCampaigns(el, params);
     } catch (err) { showErr('campErr', err.message); btn.disabled = false; }
   };
   el.querySelectorAll('[data-camp-cancel]').forEach((b) => (b.onclick = async () => {
-    if (!confirm('Cancel this scheduled email? It will not be sent.')) return;
-    try { await api(`/api/campaigns/${b.dataset.campCancel}/cancel`, { method: 'POST' }); toast('Scheduled email cancelled'); await renderCampaigns(el); }
+    if (!confirm('Stop this email? People who haven\'t been sent it yet won\'t get it.')) return;
+    try { await api(`/api/campaigns/${b.dataset.campCancel}/cancel`, { method: 'POST' }); toast('Email cancelled'); await renderCampaigns(el, params); }
     catch (err) { toast(err.message); }
   }));
   const fa = document.getElementById('campAuto');
@@ -2594,6 +2617,64 @@ async function renderCampaigns(el) {
       await api('/api/admin/campaign-settings', { method: 'PUT', body: { autoSuggest: fa.autoSuggest.checked, autoMatch: fa.autoMatch.value, autoDelayHours: Number(fa.autoDelayHours.value) } });
       toast(fa.autoSuggest.checked ? 'Automatic suggestions are on' : 'Automatic suggestions are off');
     } catch (err) { showErr('autoErr', err.message); }
+  };
+  // keep "Sending x/y" up to date while a big list is going out
+  if (data.campaigns.some((c) => c.status === 'sending')) setTimeout(() => { if (el.isConnected && !f.subject.value && !f.message.value) renderCampaigns(el, params).catch(() => {}); }, 6000);
+}
+
+// ---------- Settings → Email contacts (the contacts database used by email campaigns) ----------
+function contactsSettingsHtml(settings) {
+  const S = settings.campaigns || {};
+  const src = S.sources || {};
+  const chk = (k, label) => `<label class="check"><input type="checkbox" name="src_${k}" ${src[k] !== false ? 'checked' : ''} /> ${label}</label>`;
+  return `
+  <div class="form-card" style="max-width:820px;margin-top:20px" id="contactsCard">
+    <h3>📇 Email contacts</h3>
+    <p class="muted small">Every email address TicketJunkies collects goes into one contacts list that <a href="#/admin/campaigns">Email campaigns</a> uses. Choose where addresses are collected from. People who unsubscribe are always left out.</p>
+    <div class="contact-stats" id="contactStats"><span class="muted small">Counting contacts…</span></div>
+    ${errBox('ctErr')}
+    <form id="ctForm">
+      <h4 class="sec-sub">Collect attendee emails from</h4>
+      <div class="checks">${chk('attendeeAccounts', 'Attendee accounts (people who signed up)')}${chk('buyers', 'Ticket buyers')}${chk('holders', 'Guests named on tickets')}</div>
+      <h4 class="sec-sub">Collect organizer emails from</h4>
+      <div class="checks">${chk('organizerAccounts', 'Organizer accounts')}${chk('organizerDirectory', 'Organizers in Admin → Organizers')}</div>
+      <h4 class="sec-sub">Organizers</h4>
+      <div class="checks"><label class="check"><input type="checkbox" name="organizerEmails" ${S.organizerEmails !== false ? 'checked' : ''} /> Let organizers email the guests of their own events</label></div>
+      <div class="row"><div class="field"><label>Emails each organizer can send a day</label><input type="number" name="orgDailyLimit" min="1" max="100" value="${Number(S.orgDailyLimit) || 10}" /></div></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary">Save email contacts</button><a class="btn btn-ghost" href="${esc(tjApiUrl('/api/admin/contacts.csv'))}" id="ctCsv">⬇ Download contacts (CSV)</a><a class="btn btn-ghost" href="#/admin/campaigns">📣 Open Email campaigns</a></div>
+    </form>
+  </div>`;
+}
+function tjApiUrl(u) { return typeof tjApi === 'function' ? tjApi(u) : u; }
+function contactStatsHtml(c) {
+  const src = Object.entries(c.bySource || {}).map(([k, v]) => `${esc(k)}: ${v}`).join(' · ');
+  return `<div class="contact-nums"><div><b>${c.attendees}</b><span>Attendees</span></div><div><b>${c.organizers}</b><span>Organizers</span></div><div><b>${c.unsubscribed}</b><span>Unsubscribed</span></div></div>
+    ${src ? `<p class="muted small">${src}</p>` : ''}
+    ${c.emailOn ? '' : '<p class="notice">⚠️ Email sending isn\'t connected yet, so campaign emails are only saved for preview. Turn on <strong>Send real emails</strong> in <strong>Email &amp; text notifications</strong> below.</p>'}`;
+}
+async function bindContactsSettings() {
+  const f = document.getElementById('ctForm'), box = document.getElementById('contactStats');
+  if (!f) return;
+  try { box.innerHTML = contactStatsHtml(await api('/api/admin/contacts')); } catch (err) { box.textContent = err.message; }
+  const csv = document.getElementById('ctCsv');
+  if (csv && window.TJ_CONFIG) csv.onclick = async (e) => {
+    // WordPress needs the security token, so download through fetch
+    e.preventDefault();
+    try {
+      const r = await fetch(tjApiUrl('/api/admin/contacts.csv'), { credentials: 'same-origin', headers: { 'X-WP-Nonce': (window.TJ_CONFIG || {}).nonce || '' } });
+      if (!r.ok) throw new Error('Download failed');
+      const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = 'TicketJunkies-contacts.csv'; document.body.appendChild(a); a.click(); a.remove();
+    } catch (err) { showErr('ctErr', err.message); }
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const sources = {};
+    for (const k of ['attendeeAccounts', 'buyers', 'holders', 'organizerAccounts', 'organizerDirectory']) sources[k] = f['src_' + k].checked;
+    try {
+      const r = await api('/api/admin/campaign-settings', { method: 'PUT', body: { sources, organizerEmails: f.organizerEmails.checked, orgDailyLimit: Number(f.orgDailyLimit.value) } });
+      box.innerHTML = contactStatsHtml(r.contacts);
+      toast('Email contacts saved');
+    } catch (err) { showErr('ctErr', err.message); }
   };
 }
 
@@ -2735,6 +2816,7 @@ async function pageAdmin(tab, sub, params) {
       </div>
       ${captchaSettingsHtml(settings)}
       ${mapsSettingsHtml(settings)}
+      ${contactsSettingsHtml(settings)}
       ${clockSettingsHtml(settings)}
       ${preloaderSettingsHtml(settings)}
       ${securitySettingsHtml(settings)}
@@ -2757,6 +2839,7 @@ async function pageAdmin(tab, sub, params) {
     bindCaptchaSettings();
     bindPreloaderSettings(settings);
     bindClockSettings(settings);
+    bindContactsSettings();
     bindSecuritySettings(settings);
     return;
   }

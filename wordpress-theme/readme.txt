@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.16 =
+* Released with plugin 2.0.16 (working guest emails + Email contacts setting). No theme changes.
+
 = 2.0.15 =
 * Secure Checkout: "Billing details" (and "Additional information") now sit above their boxes, lined up with "Your order".
 

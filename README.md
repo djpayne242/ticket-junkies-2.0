@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.16 — guest emails that work, and an Email contacts setting
+
+- **Fixed:** **Email your guests** on the organizer's **My Events** page opened the home page on WordPress sites. It now opens the email screen.
+- **Organizers** can email the guests of **any events they pick**: current or past, one or several at once (with **Current events / All / None** shortcuts), everyone who came to any of their events, or **people who might like an event** (guests of similar events: same category or same organizer). Good for event updates, reminders and invitations. Send now, schedule, or send yourself a test first.
+- **✉️ Email guests** buttons on each event in **My Events** and on each event's **Attendees** page open the email screen with that event already picked.
+- **Admin → 📣 Email campaigns:** email all attendees, all organizers, everyone, or the guests of events you pick.
+- **New setting: Admin → Settings → 📇 Email contacts.** Shows how many attendee and organizer email addresses you have, where they came from and how many unsubscribed. Choose which addresses go into the contacts list: attendee accounts, ticket buyers, guests named on tickets, organizer accounts, organizers in Admin → Organizers. Turn organizer guest emails on or off, set how many emails each organizer can send a day, and **download all contacts as a CSV**.
+- **Big lists** are sent in batches in the background (WordPress: 40 a minute) with a live **Sending x/y** status and a **Stop** button, so the site never slows down.
+- A clear warning shows when email sending isn't connected yet (emails are only saved for preview until **Send real emails** is on).
+
 ## What's new in 2.0.15 — checkout headings
 
 - **Secure Checkout:** the **Billing details** title now sits above its box, lined up with **Your order** (same size and position). **Additional information** gets the same look, and the gap under **Your order** is gone. This change is in the theme; the plugin only gets a new version number so the two stay matched.
