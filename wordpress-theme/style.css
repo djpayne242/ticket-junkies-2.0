@@ -4,7 +4,7 @@ Theme URI: https://github.com/djpayne242/ticket-junkies-2.0
 Author: Dj Payne Events
 Author URI: https://ticketjunkies.com
 Description: The official theme for the TicketJunkies event ticketing plugin. Light and fast, built for Elementor and WooCommerce, with day/night mode, your brand colours and fonts in Appearance → Customize → TicketJunkies Theme. Updates arrive from GitHub together with the plugin. Put your own changes in the "TicketJunkies Child" theme so updates never overwrite them.
-Version: 2.0.20
+Version: 2.0.21
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
@@ -27,7 +27,9 @@ Tags: one-column, custom-logo, custom-menu, custom-colors, featured-images, full
   --tjt-bg: #f6f7fb;
   --tjt-card: #ffffff;
   --tjt-header-bg: #ffffff;
-  --tjt-footer-bg: #ffffff;
+  --tjt-footer-bg: #12161f;
+  --tjt-footer-ink: #cfd5df;
+  --tjt-footer-muted: #9aa4b5;
   --tjt-width: 1180px;
   --tjt-radius: 14px;
   --tjt-font: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -42,7 +44,7 @@ Tags: one-column, custom-logo, custom-menu, custom-colors, featured-images, full
   --tjt-bg: #0d1017;
   --tjt-card: #161b26;
   --tjt-header-bg: rgba(18, 22, 31, .92);
-  --tjt-footer-bg: #12161f;
+  --tjt-footer-bg: #07090d;
   --tjt-shadow: 0 6px 24px rgba(0, 0, 0, .45);
   color-scheme: dark;
 }
@@ -148,10 +150,30 @@ th, td { padding: .6em .8em; border-bottom: 1px solid var(--tjt-line); text-alig
 .tjt-footer-widgets { display: grid; gap: 28px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); padding: 40px 0 10px; }
 .tjt-footer .widget-title, .tjt-footer .widget h2, .tjt-footer .widget h3 { font-size: 1.02rem; color: var(--tjt-ink); margin-bottom: .6em; }
 .tjt-footer ul { list-style: none; padding: 0; }
-.tjt-footer-bottom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; padding: 22px 0; }
-.tjt-footer-bottom img { height: 34px; width: auto; display: block; }
-.tjt-footer-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; }
-.tjt-footer-menu a { color: var(--tjt-muted); font-weight: 600; }
+/* small footer: left / centre / right sections (Customize → TicketJunkies Theme → Footer) */
+.tjt-footer { background: var(--tjt-footer-bg); color: var(--tjt-footer-ink); border-top-color: transparent; }
+.tjt-footer a, .tjt-footer .widget-title, .tjt-footer .widget h2, .tjt-footer .widget h3 { color: var(--tjt-footer-ink); }
+.tjt-footer-bottom { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 14px 28px; padding: 30px 0; }
+.tjt-footer-left { justify-self: start; text-align: left; }
+.tjt-footer-center { justify-self: center; text-align: center; }
+.tjt-footer-right { justify-self: end; text-align: right; }
+.tjt-footer-logo img, .tjt-footer-bottom img { height: 34px; width: auto; display: block; }
+.tjt-footer-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: inherit; gap: 4px 18px; }
+.tjt-footer-center .tjt-footer-menu ul { justify-content: center; }
+.tjt-footer-right .tjt-footer-menu ul { justify-content: flex-end; }
+.tjt-footer-menu a { color: var(--tjt-footer-ink); font-weight: 600; }
+.tjt-footer-menu a:hover, .tjt-footer-text a:hover { color: var(--tjt-primary); text-decoration: none; }
+.tjt-copy { margin: 0; color: var(--tjt-footer-muted); font-size: .9rem; }
+.tjt-footer-text { color: var(--tjt-footer-muted); font-size: .92rem; }
+.tjt-footer-text p { margin: 0 0 .3em; }
+.tjt-footer-text p:last-child { margin-bottom: 0; }
+@media (max-width: 760px) {
+  .tjt-footer-bottom { grid-template-columns: 1fr; justify-items: center; text-align: center; padding: 26px 0; }
+  .tjt-footer-bottom > div { justify-self: center; text-align: center; }
+  .tjt-footer-bottom > .is-empty { display: none; }
+  .tjt-footer-bottom .tjt-footer-menu ul { justify-content: center; }
+}
+html[data-tj-app] .tjt-footer { display: none; }
 
 /* ---------- posts, pagination, comments, widgets ---------- */
 .tjt-pagination { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 32px; }
@@ -168,3 +190,6 @@ th, td { padding: .6em .8em; border-bottom: 1px solid var(--tjt-line); text-alig
 .sticky .tjt-entry { border-color: var(--tjt-primary); }
 .bypostauthor { }
 .gallery-caption { }
+
+/* with the TicketJunkies plugin: the footer lines up with the ticket pages, like the TicketJunkies header */
+body.tjt-header-plugin .tjt-footer .tjt-container { max-width: 1640px; }

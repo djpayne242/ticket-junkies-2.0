@@ -70,6 +70,7 @@ final class TJ_Admin {
     echo '<button class="button" name="mode" value="force" onclick="return confirm(\'Reset ALL TicketJunkies pages to the original design? Your Elementor changes on those pages will be replaced.\')">Reset page designs</button></form>';
 
     echo '<h2 style="margin-top:28px">Header & footer</h2><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
+    if (function_exists('tjt_footer_part')) echo '<div class="notice notice-info inline"><p><strong>You are using the TicketJunkies theme:</strong> the footer (left, centre and right sections, footer menu and copyright) is edited in <a href="' . esc_url(admin_url('customize.php?autofocus[section]=tjt_footer_sec')) . '">Appearance → Customize → TicketJunkies Theme → Footer</a>.</p></div>';
     wp_nonce_field('tj_ui');
     echo '<input type="hidden" name="action" value="tj_ui" /><table class="form-table" role="presentation">';
     echo '<tr><th>TicketJunkies header</th><td><label><input type="checkbox" name="header" value="1" ' . checked($ui['header'], 1, false) . '> Show the TicketJunkies header (logo, menu with log in / dashboards, light/dark switch)</label><p class="description">Turn off if you build your own header with Elementor Pro\'s Theme Builder.</p></td></tr>';

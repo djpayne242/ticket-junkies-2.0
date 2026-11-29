@@ -1,4 +1,7 @@
-<?php if (!defined('ABSPATH')) exit; ?>
+<?php if (!defined('ABSPATH')) exit;
+// Appearance → Customize → TicketJunkies Theme → Footer: left / centre / right sections, copyright and footer menu.
+$tjt_parts = ['left' => tjt_footer_part('left'), 'center' => tjt_footer_part('center'), 'right' => tjt_footer_part('right')];
+?>
 <footer class="tjt-footer">
   <div class="tjt-container">
     <?php if (get_theme_mod('tjt_footer_widgets', false) && (is_active_sidebar('footer-1') || is_active_sidebar('footer-2') || is_active_sidebar('footer-3'))) : ?>
@@ -9,13 +12,9 @@
       </div>
     <?php endif; ?>
     <div class="tjt-footer-bottom">
-      <a href="<?php echo esc_url(home_url('/')); ?>"><img src="<?php echo esc_url(tjt_logo_url()); ?>" alt="<?php echo esc_attr(get_bloginfo('name')); ?>" /></a>
-      <?php if (has_nav_menu('footer')) : ?>
-        <nav class="tjt-footer-menu" aria-label="<?php esc_attr_e('Footer menu', 'ticketjunkies-theme'); ?>">
-          <?php wp_nav_menu(['theme_location' => 'footer', 'container' => false, 'depth' => 1, 'fallback_cb' => false]); ?>
-        </nav>
-      <?php endif; ?>
-      <p class="tjt-copy" style="margin:0"><?php echo tjt_footer_copy(); // already escaped ?></p>
+      <?php foreach ($tjt_parts as $tjt_pos => $tjt_html) : ?>
+        <div class="tjt-footer-<?php echo esc_attr($tjt_pos); ?><?php echo $tjt_html === '' ? ' is-empty' : ''; ?>"><?php echo $tjt_html; // built and escaped in tjt_footer_part() ?></div>
+      <?php endforeach; ?>
     </div>
   </div>
 </footer>

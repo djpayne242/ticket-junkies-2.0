@@ -22,6 +22,11 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.21 =
+* Fixed: the footer menu and footer text set in the Customizer now show on the site when the TicketJunkies plugin is on (before, the plugin's fixed footer was shown instead).
+* New: Customize → TicketJunkies Theme → Footer: left, centre and right sections (logo, footer menu, copyright, your own text or nothing), copyright text with {year}, live preview.
+* The footer's built-in links (Browse events, Sell tickets, Create account) are now a real menu you can edit in Appearance → Menus.
+
 = 2.0.20 =
 * Released with plugin 2.0.20 (organizer header back to the original links). No theme changes.
 

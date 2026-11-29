@@ -102,8 +102,13 @@ add_action('customize_register', function ($wp) {
 function tjt_sanitize_choice($v) { return in_array($v, ['auto', 'theme', 'plugin', 'none'], true) ? $v : 'auto'; }
 function tjt_sanitize_font($v) { return $v === 'inherit' || isset(tjt_fonts()[$v]) ? $v : 'inter'; }
 function tjt_footer_copy() {
-  $t = get_theme_mod('tjt_footer_text', '');
-  return $t !== '' ? esc_html($t) : '© ' . esc_html(wp_date('Y')) . ' ' . esc_html(get_bloginfo('name')) . '. ' . esc_html__('All rights reserved.', 'ticketjunkies-theme');
+  $t = trim((string) get_theme_mod('tjt_footer_text', ''));
+  $year = wp_date('Y');
+  if ($t !== '') return esc_html(str_replace('{year}', $year, $t));
+  // the footer text from TicketJunkies → Settings (plugin) still counts when the theme one is empty
+  $ui = get_option('tj_ui', []);
+  $p = is_array($ui) && !empty($ui['footer_text']) ? trim((string) $ui['footer_text']) : '';
+  return '© ' . esc_html($year) . ' ' . ($p !== '' ? esc_html($p) : esc_html(get_bloginfo('name')) . '. ' . esc_html__('All rights reserved.', 'ticketjunkies-theme'));
 }
 
 /* The chosen settings as CSS variables (and the same brand colours for the TicketJunkies plugin screens) */
@@ -122,6 +127,13 @@ add_action('wp_head', function () {
   $css = ':root{';
   foreach ($vars as $k => $v) $css .= $k . ':' . $v . ';';
   $css .= '}';
+  // footer text stays readable on the footer colour you pick (dark text on a light footer, light text on a dark one)
+  $fb = sanitize_hex_color(get_theme_mod('tjt_footer_bg', ''));
+  if ($fb) {
+    $h = ltrim($fb, '#'); if (strlen($h) === 3) $h = $h[0] . $h[0] . $h[1] . $h[1] . $h[2] . $h[2];
+    $lum = (0.299 * hexdec(substr($h, 0, 2)) + 0.587 * hexdec(substr($h, 2, 2)) + 0.114 * hexdec(substr($h, 4, 2))) / 255;
+    $css .= $lum > 0.6 ? ':root:not([data-theme="dark"]){--tjt-footer-ink:#12161f;--tjt-footer-muted:#4b5563;}' : '';
+  }
   $dark = sanitize_hex_color(get_theme_mod('tjt_bg_dark', ''));
   if ($dark) $css .= ':root[data-theme="dark"]{--tjt-bg:' . $dark . ';}';
   // plugin screens: same brand colours as the theme
@@ -131,3 +143,125 @@ add_action('wp_head', function () {
   if ($dark) $css .= ':root[data-theme="dark"] .tj-root{--bg:' . $dark . ';}';
   echo '<style id="tjt-custom">' . wp_strip_all_tags($css) . "</style>\n";
 }, 20);
+
+/* ===========================================================================
+   Footer (v2.0.21): Appearance → Customize → TicketJunkies Theme → Footer
+   Three sections (left / centre / right). Each one shows the logo, the footer
+   menu (Appearance → Menus → "Footer menu"), the copyright line, your own text,
+   or nothing. Works with the TicketJunkies plugin on or off.
+   =========================================================================== */
+function tjt_footer_parts() {
+  return [
+    'logo' => __('Logo', 'ticketjunkies-theme'),
+    'menu' => __('Footer menu', 'ticketjunkies-theme'),
+    'copyright' => __('Copyright', 'ticketjunkies-theme'),
+    'text' => __('My own text (type it below)', 'ticketjunkies-theme'),
+    'none' => __('Nothing', 'ticketjunkies-theme'),
+  ];
+}
+function tjt_footer_defaults() { return ['left' => 'logo', 'center' => 'menu', 'right' => 'copyright']; }
+function tjt_sanitize_footer_part($v) { return isset(tjt_footer_parts()[$v]) ? $v : 'none'; }
+
+add_action('customize_register', function ($wp) {
+  $wp->add_section('tjt_footer_sec', ['title' => __('Footer', 'ticketjunkies-theme'), 'panel' => 'tjt', 'priority' => 5,
+    'description' => __('Your footer has three sections: left, centre and right. Pick what each one shows. On phones they stack in the middle.', 'ticketjunkies-theme')]);
+  // the old Header & footer controls move here
+  foreach (['tjt_footer', 'tjt_footer_widgets'] as $id) { $c = $wp->get_control($id); if ($c) $c->section = 'tjt_footer_sec'; }
+  $fc = $wp->get_control('tjt_footer');
+  if ($fc) {
+    $fc->choices = ['auto' => __('Show my footer', 'ticketjunkies-theme'), 'none' => __('No footer (I build it with Elementor)', 'ticketjunkies-theme')];
+    $fc->priority = 1;
+  }
+  $labels = ['left' => __('Left section', 'ticketjunkies-theme'), 'center' => __('Centre section', 'ticketjunkies-theme'), 'right' => __('Right section', 'ticketjunkies-theme')];
+  $p = 10;
+  foreach (tjt_footer_defaults() as $pos => $def) {
+    $wp->add_setting('tjt_footer_' . $pos, ['default' => $def, 'sanitize_callback' => 'tjt_sanitize_footer_part', 'transport' => 'postMessage']);
+    $wp->add_control('tjt_footer_' . $pos, ['label' => $labels[$pos], 'section' => 'tjt_footer_sec', 'type' => 'select', 'choices' => tjt_footer_parts(), 'priority' => $p++]);
+    $wp->add_setting('tjt_footer_' . $pos . '_text', ['default' => '', 'sanitize_callback' => 'wp_kses_post', 'transport' => 'postMessage']);
+    $wp->add_control('tjt_footer_' . $pos . '_text', ['label' => sprintf(__('%s: my own text', 'ticketjunkies-theme'), $labels[$pos]), 'section' => 'tjt_footer_sec', 'type' => 'textarea', 'priority' => $p++,
+      'description' => __('Shown when this section is set to "My own text". Links are allowed, e.g. <code>&lt;a href=&quot;tel:+12425551234&quot;&gt;Call us&lt;/a&gt;</code>', 'ticketjunkies-theme'),
+      'active_callback' => function () use ($wp, $pos) { $s = $wp->get_setting('tjt_footer_' . $pos); return $s && $s->value() === 'text'; }]);
+  }
+  // copyright line
+  $ft = $wp->get_control('tjt_footer_text');
+  if ($ft) {
+    $ft->section = 'tjt_footer_sec'; $ft->priority = 30;
+    $ft->label = __('Copyright text', 'ticketjunkies-theme');
+    $ft->description = __('Type {year} for the current year, e.g. "© {year} Ticket Junkies · Nassau, Bahamas". Leave empty for "© year Site name. All rights reserved."', 'ticketjunkies-theme');
+  }
+  // the footer menu: straight to the menu editor
+  $wp->add_setting('tjt_footer_menu_help', ['sanitize_callback' => '__return_empty_string']);
+  $wp->add_control('tjt_footer_menu_help', ['section' => 'tjt_footer_sec', 'type' => 'hidden', 'priority' => 40, 'label' => __('Footer menu', 'ticketjunkies-theme'),
+    'description' => __('To add, remove or rename the footer links: <a href="javascript:wp.customize.panel(\'nav_menus\').focus()">Menus</a> → your footer menu (it must be ticked for "Footer menu" under Menu Locations). Then click Publish.', 'ticketjunkies-theme')]);
+  $wc = $wp->get_control('tjt_footer_widgets'); if ($wc) $wc->priority = 50;
+  // live preview: redraw the footer when any footer setting changes
+  if (isset($wp->selective_refresh)) {
+    $wp->selective_refresh->remove_partial('tjt_footer_text');
+    $wp->selective_refresh->add_partial('tjt_footer', ['selector' => '.tjt-footer', 'container_inclusive' => true,
+      'settings' => ['tjt_footer_left', 'tjt_footer_center', 'tjt_footer_right', 'tjt_footer_left_text', 'tjt_footer_center_text', 'tjt_footer_right_text', 'tjt_footer_text'],
+      'render_callback' => function () { get_template_part('template-parts/site-footer'); }]);
+  }
+}, 20);
+
+/** One footer section's HTML. */
+function tjt_footer_part($pos) {
+  $what = tjt_sanitize_footer_part(get_theme_mod('tjt_footer_' . $pos, tjt_footer_defaults()[$pos]));
+  if ($what === 'logo') return '<a href="' . esc_url(home_url('/')) . '" class="tjt-footer-logo"><img src="' . esc_url(tjt_logo_url()) . '" alt="' . esc_attr(get_bloginfo('name')) . '" /></a>';
+  if ($what === 'copyright') return '<p class="tjt-copy">' . tjt_footer_copy() . '</p>';
+  if ($what === 'text') { $t = get_theme_mod('tjt_footer_' . $pos . '_text', ''); return $t !== '' ? '<div class="tjt-footer-text">' . wpautop(wp_kses_post($t)) . '</div>' : ''; }
+  if ($what === 'menu') {
+    $menu = has_nav_menu('footer')
+      ? wp_nav_menu(['theme_location' => 'footer', 'container' => false, 'depth' => 1, 'fallback_cb' => false, 'echo' => false])
+      : tjt_footer_default_links();
+    return $menu ? '<nav class="tjt-footer-menu" aria-label="' . esc_attr__('Footer menu', 'ticketjunkies-theme') . '">' . $menu . '</nav>' : '';
+  }
+  return '';
+}
+
+/** The links the footer always had (used until a footer menu is set up). */
+function tjt_footer_link_list() {
+  if (!function_exists('tj_route_url')) return [];
+  return [
+    [__('Browse events', 'ticketjunkies-theme'), home_url('/')],
+    [__('Sell tickets', 'ticketjunkies-theme'), tj_route_url('#/register?role=organizer')],
+    [__('Create account', 'ticketjunkies-theme'), tj_route_url('#/register')],
+  ];
+}
+function tjt_footer_default_links() {
+  $l = tjt_footer_link_list();
+  if (!$l) return '';
+  $h = '<ul class="menu">';
+  foreach ($l as $x) $h .= '<li><a href="' . esc_url($x[1]) . '">' . esc_html($x[0]) . '</a></li>';
+  return $h . '</ul>';
+}
+
+/**
+ * Once: turn the footer's built-in links into a real WordPress menu you can edit.
+ * - No footer menu yet: a "Footer menu" is made with Browse events / Sell tickets / Create account and set as the footer menu.
+ * - You already have a footer menu: those three links are added to the end of it (any link already there is skipped).
+ */
+add_action('admin_init', function () {
+  if (get_option('tjt_footer_menu_v1') || !function_exists('tj_route_url') || !current_user_can('edit_theme_options')) return;
+  update_option('tjt_footer_menu_v1', 1, false);
+  $locs = get_nav_menu_locations();
+  $menu_id = !empty($locs['footer']) && wp_get_nav_menu_object($locs['footer']) ? (int) $locs['footer'] : 0;
+  if (!$menu_id) {
+    $name = __('Footer menu', 'ticketjunkies-theme');
+    $obj = wp_get_nav_menu_object($name);
+    $menu_id = $obj ? (int) $obj->term_id : (int) wp_create_nav_menu($name);
+    if (!$menu_id || is_wp_error($menu_id)) return;
+    $locs['footer'] = $menu_id;
+    set_theme_mod('nav_menu_locations', $locs);
+  }
+  $have = [];
+  foreach ((array) wp_get_nav_menu_items($menu_id) as $it) { $have[untrailingslashit($it->url)] = 1; $have[strtolower(trim($it->title))] = 1; }
+  foreach (tjt_footer_link_list() as $x) {
+    if (isset($have[untrailingslashit($x[1])]) || isset($have[strtolower($x[0])])) continue;
+    wp_update_nav_menu_item($menu_id, 0, ['menu-item-title' => $x[0], 'menu-item-url' => $x[1], 'menu-item-type' => 'custom', 'menu-item-status' => 'publish']);
+  }
+});
+
+/* Customizer: show each section's "my own text" box as soon as "My own text" is picked */
+add_action('customize_controls_enqueue_scripts', function () {
+  wp_add_inline_script('customize-controls', "wp.customize.bind('ready',function(){['left','center','right'].forEach(function(p){wp.customize('tjt_footer_'+p,function(s){wp.customize.control('tjt_footer_'+p+'_text',function(c){var t=function(){c.active.set(s.get()==='text');};c.active.validate=function(){return s.get()==='text';};t();s.bind(t);});});});});");
+});

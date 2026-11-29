@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.21 — a footer you can edit
+
+- **Fixed:** a footer menu set in **Appearance → Customize → Menus** (or **Appearance → Menus**) didn't show on the site, and neither did the Customizer footer text. With the TicketJunkies plugin on, the plugin's fixed footer was shown instead. The theme's footer is now always the one shown, so your changes take effect when you click **Publish**.
+- **New: Customize → TicketJunkies Theme → Footer.** The footer has three sections, **Left**, **Centre** and **Right**. Each one can show the **Logo**, the **Footer menu**, the **Copyright**, **My own text** (links allowed) or **Nothing**. Default: logo · menu · copyright, the same as before. On phones the sections stack in the middle. Changes show live in the preview.
+- **Copyright text:** type your own, with **{year}** for the current year (e.g. "© {year} Ticket Junkies · Nassau, Bahamas").
+- **The footer links are now a real menu:** **Browse events**, **Sell tickets** and **Create account** were added to your footer menu (after your own items) the first time an admin opens the dashboard after updating. Rename, reorder or remove any of them in **Menus**. If you had no footer menu, one called "Footer menu" is made for you.
+- Same dark look as before. If you pick a light **Footer background** under **Colours**, the footer text turns dark so it stays readable.
+
 ## What's new in 2.0.20 — original organizer header is back
 
 - The **Organizer Dashboard ▾** drop-down menu from 2.0.19 has been removed. Organizers see the original header links again: **My Events**, **📷 Ticket Scanner**, **+ Create Event** and **📈 Reports**.

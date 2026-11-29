@@ -71,6 +71,8 @@ function tjt_elementor_location($location) {
 function tjt_header_mode($part = 'header') {
   if (tjt_elementor_location($part)) return 'elementor';
   $mode = get_theme_mod('tjt_' . $part, 'auto');
+  // Footer: always the theme footer (Customize → TicketJunkies Theme → Footer), so the footer menu, copyright and sections you set are what shows
+  if ($part === 'footer') return $mode === 'none' ? 'none' : 'theme';
   if ($mode === 'auto') return tjt_plugin_active() ? 'plugin' : 'theme';
   // With the TicketJunkies plugin on, the header is always the TicketJunkies header (logo, account menu, cart, day/night switch):
   // never the WordPress menu (no extra About link or second menu button).
