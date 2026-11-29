@@ -1047,12 +1047,14 @@ async function pageEvent(id) {
         </div>` : ''}
       </div>
     </div>
+    <div id="evSlider" class="fs-wrap"></div>
     ${ev.status !== 'draft' ? `<button class="fab-share" id="fabShare" aria-label="Share this event">${SHARE_ICON.replace(/16/g, '22')}</button>` : ''}`;
 
   ['shareBtn', 'shareBtn2', 'fabShare'].forEach((id) => { const b = document.getElementById(id); if (b) b.onclick = () => openShare(ev); });
   bindQuickShare($app, ev);
   TJGeo.venueMap(document.getElementById('venueMap'), ev);
   TJGeo.eventWeather(document.getElementById('eventWx'), ev);
+  mountFlyerSlider(document.getElementById('evSlider'), ev.id);
   document.getElementById('toMap').onclick = (e) => { e.preventDefault(); document.getElementById('venue').scrollIntoView({ behavior: 'smooth' }); };
 
   const panel = document.getElementById('buyPanel');
@@ -2977,13 +2979,13 @@ async function pageAdmin(tab, sub, params) {
     body.innerHTML = `
       <form class="toolbar" id="ef">
         <input name="q" placeholder="Search title, venue, organizer…" value="${esc(q)}" />
-        <select name="status">${[['', 'All statuses'], ['published', 'Published'], ['draft', 'Draft'], ['cancelled', 'Cancelled']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select name="status">${[['', 'All statuses'], ['published', 'Published'], ['draft', 'Draft'], ['cancelled', 'Cancelled'], ['featured', '★ Featured']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="btn btn-blue">Filter</button>
         <a class="btn btn-primary" href="#/create" style="margin-left:auto">+ Create event</a>
       </form>
       ${events.length ? `<div class="table-wrap"><table><thead><tr><th>Event</th><th>Organizer</th><th>Status</th><th>Sold</th><th>Revenue</th><th></th></tr></thead><tbody>
       ${events.map((e) => `<tr>
-        <td><a href="#/event/${esc(e.id)}"><strong>${esc(e.title)}</strong></a><div class="muted small">${esc(fmtShort(e.startsAt))} · ${esc(e.venue)}, ${esc(e.city)}</div></td>
+        <td><a href="#/event/${esc(e.id)}"><strong>${esc(e.title)}</strong></a>${e.featured ? ' <span class="badge feat-badge" title="Shown in the flyer slider">★ Featured</span>' : ''}<div class="muted small">${esc(fmtShort(e.startsAt))} · ${esc(e.venue)}, ${esc(e.city)}</div></td>
         <td><a href="#/admin/user/${esc(e.organizerId)}">${esc(e.organizer)}</a><div class="muted small">${esc(e.organizerEmail)}</div></td>
         <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span></td>
         <td>${e.stats.sold} / ${e.stats.capacity}</td>
@@ -2991,12 +2993,17 @@ async function pageAdmin(tab, sub, params) {
         <td><div class="actions">
           <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
           <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+          ${e.status !== 'cancelled' ? `<button class="btn btn-sm ${e.featured ? 'btn-feat on' : 'btn-ghost btn-feat'}" data-feat="${esc(e.id)}" data-on="${e.featured ? 1 : 0}" title="${e.featured ? 'Remove from the flyer slider' : 'Show this flyer in the flyer slider'}">${e.featured ? '★ Featured' : '☆ Feature'}</button>` : ''}
           ${e.status !== 'published' ? `<button class="btn btn-green btn-sm" data-st="published" data-id="${esc(e.id)}">Publish</button>` : `<button class="btn btn-ghost btn-sm" data-st="draft" data-id="${esc(e.id)}">Unpublish</button>`}
           ${e.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-del="${esc(e.id)}" data-sold="${e.stats.orders}">${e.stats.orders ? 'Cancel' : 'Delete'}</button>` : ''}
         </div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><div class="big">🎪</div><h3>No events found</h3></div>'}`;
     document.getElementById('ef').onsubmit = (e) => { e.preventDefault(); go('#/admin/events?' + new URLSearchParams(new FormData(e.target))); };
     body.querySelectorAll('[data-st]').forEach((b) => (b.onclick = async () => {
       try { await api('/api/events/' + b.dataset.id, { method: 'PUT', body: { status: b.dataset.st } }); toast('Event updated'); reload(); } catch (e) { toast(e.message, true); }
+    }));
+    body.querySelectorAll('[data-feat]').forEach((b) => (b.onclick = async () => {
+      const on = b.dataset.on !== '1';
+      try { const r = await api(`/api/admin/events/${encodeURIComponent(b.dataset.feat)}/feature`, { method: 'POST', body: { featured: on } }); toast(on ? `★ Featured: this flyer is now in the slider (${r.count} featured)` : 'Removed from the flyer slider'); reload(); } catch (e) { toast(e.message, true); }
     }));
     body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
       if (!confirm(b.dataset.sold !== '0' ? 'This event has sales. Cancel it?' : 'Delete this event permanently?')) return;
@@ -3040,6 +3047,7 @@ async function pageAdmin(tab, sub, params) {
       ${mapsSettingsHtml(settings)}
       ${contactsSettingsHtml(settings)}
       ${clockSettingsHtml(settings)}
+      ${sliderSettingsHtml(settings)}
       ${preloaderSettingsHtml(settings)}
       ${securitySettingsHtml(settings)}
       ${notifSettingsHtml(settings)}
@@ -3061,6 +3069,7 @@ async function pageAdmin(tab, sub, params) {
     bindCaptchaSettings();
     bindPreloaderSettings(settings);
     bindClockSettings(settings);
+    bindSliderSettings();
     bindContactsSettings();
     bindSecuritySettings(settings);
     return;
@@ -3502,6 +3511,153 @@ const PRE_ICON_LIST = [['logo', 'TicketJunkies'], ['ticket', 'Ticket'], ['vinyl'
 const PRE_ANIM_LIST = [['spin', '🔄 Spin'], ['pulse', '💓 Pulse (grow & shrink)'], ['rumble', '📳 Rumble (shake)'], ['flash', '⚡ Flash (blink)'], ['bounce', '🏀 Bounce'], ['flip', '🪙 Flip'], ['still', '⏸️ Stand still']];
 const PRE_SPEED_LIST = [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']];
 const PRE_BG_LIST = [['page', 'Cover the page while it loads'], ['dim', 'See-through dim'], ['clear', 'Icon only (no background)']];
+// ---------- Flyer slider (bottom of every event page; Admin → Settings → Flyer slider) ----------
+const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12 };
+const sliderCfg = () => ({ ...SLIDER_DEFAULTS, ...(META.slider || {}) });
+function flyerSliderHtml(slides, cfg) {
+  const n = slides.length;
+  return `<section class="fs" aria-roledescription="carousel" aria-label="${esc(cfg.title || 'Featured events')}">
+    ${cfg.title ? `<h2 class="fs-title">${esc(cfg.title)}</h2>` : ''}
+    <div class="fs-stage">
+      <div class="fs-track" aria-live="off">
+        ${slides.map((s, i) => `<a class="fs-slide" href="#/event/${esc(s.id)}" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${n}: ${esc(s.title)}" ${i ? 'tabindex="-1"' : ''}>
+          <img class="fs-bg" src="${esc(s.imageUrl)}" alt="" aria-hidden="true" ${i ? 'loading="lazy"' : ''} decoding="async" />
+          <img class="fs-img" src="${esc(s.imageUrl)}" alt="${esc(s.title)} flyer" ${i ? 'loading="lazy"' : ''} decoding="async" />
+          ${cfg.showInfo ? `<span class="fs-info"><span class="fs-date">${esc(fmtShort(s.startsAt))}</span><strong>${esc(s.title)}</strong><span class="fs-where">${esc([s.venue, s.city].filter(Boolean).join(', '))}</span><span class="fs-cta">Get tickets →</span></span>` : ''}
+        </a>`).join('')}
+      </div>
+      ${n > 1 && cfg.arrows ? `<button type="button" class="fs-arrow fs-prev" aria-label="Previous flyer">‹</button><button type="button" class="fs-arrow fs-next" aria-label="Next flyer">›</button>` : ''}
+      ${n > 1 && cfg.playButton ? `<button type="button" class="fs-play" aria-label="Pause slideshow" title="Pause"><span class="fs-ico-pause" aria-hidden="true">❚❚</span><span class="fs-ico-play" aria-hidden="true">▶</span></button>` : ''}
+      ${n > 1 && cfg.autoplay ? '<span class="fs-progress" aria-hidden="true"><i></i></span>' : ''}
+    </div>
+    ${n > 1 && cfg.dots ? `<div class="fs-dots" role="tablist" aria-label="Choose a flyer">${slides.map((s, i) => `<button type="button" role="tab" aria-label="Show ${esc(s.title)}" data-i="${i}"></button>`).join('')}</div>` : ''}
+  </section>`;
+}
+function bindFlyerSlider(root, cfg) {
+  const sec = root.querySelector('.fs'); if (!sec) return;
+  const track = sec.querySelector('.fs-track'), slides = [...sec.querySelectorAll('.fs-slide')], dots = [...sec.querySelectorAll('.fs-dots button')];
+  const bar = sec.querySelector('.fs-progress i'), playBtn = sec.querySelector('.fs-play');
+  const n = slides.length, ms = Math.max(2, Number(cfg.seconds) || 5) * 1000;
+  const calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let i = 0, timer = null, playing = n > 1 && cfg.autoplay, hold = false;
+  const show = (k) => {
+    i = (k + n) % n;
+    track.style.transform = `translateX(-${i * 100}%)`;
+    slides.forEach((s, j) => { s.tabIndex = j === i ? 0 : -1; s.setAttribute('aria-hidden', j === i ? 'false' : 'true'); });
+    dots.forEach((d, j) => d.setAttribute('aria-selected', j === i ? 'true' : 'false'));
+    restartBar();
+  };
+  const restartBar = () => {
+    if (!bar) return;
+    bar.style.transition = 'none'; bar.style.width = '0';
+    if (!playing || hold) return;
+    void bar.offsetWidth; bar.style.transition = `width ${ms}ms linear`; bar.style.width = '100%';
+  };
+  const stop = () => { clearInterval(timer); timer = null; };
+  const start = () => {
+    stop();
+    if (!playing || hold || n < 2) { restartBar(); return; }
+    restartBar();
+    timer = setInterval(() => { if (!sec.isConnected) { stop(); return; } if (!document.hidden) show(i + 1); }, ms);
+  };
+  const setPlaying = (p) => {
+    playing = p;
+    sec.classList.toggle('paused', !p);
+    if (playBtn) { playBtn.setAttribute('aria-label', p ? 'Pause slideshow' : 'Play slideshow'); playBtn.title = p ? 'Pause' : 'Play'; }
+    start();
+  };
+  sec.querySelector('.fs-prev')?.addEventListener('click', () => { show(i - 1); start(); });
+  sec.querySelector('.fs-next')?.addEventListener('click', () => { show(i + 1); start(); });
+  dots.forEach((d) => d.addEventListener('click', () => { show(Number(d.dataset.i)); start(); }));
+  playBtn?.addEventListener('click', () => setPlaying(!playing));
+  // pause while the mouse is over it or it has keyboard focus
+  sec.addEventListener('mouseenter', () => { hold = true; start(); });
+  sec.addEventListener('mouseleave', () => { hold = false; start(); });
+  sec.addEventListener('focusin', () => { hold = true; start(); });
+  sec.addEventListener('focusout', (e) => { if (!sec.contains(e.relatedTarget)) { hold = false; start(); } });
+  sec.addEventListener('keydown', (e) => { if (e.key === 'ArrowLeft') { show(i - 1); start(); } if (e.key === 'ArrowRight') { show(i + 1); start(); } });
+  // swipe on phones
+  let x0 = null, moved = false;
+  track.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; moved = false; hold = true; stop(); }, { passive: true });
+  track.addEventListener('touchmove', (e) => { if (x0 !== null && Math.abs(e.touches[0].clientX - x0) > 10) moved = true; }, { passive: true });
+  track.addEventListener('touchend', (e) => {
+    const dx = (e.changedTouches[0]?.clientX ?? x0) - x0; x0 = null; hold = false;
+    if (moved && Math.abs(dx) > 40) show(i + (dx < 0 ? 1 : -1));
+    start();
+  });
+  track.addEventListener('click', (e) => { if (moved) { e.preventDefault(); moved = false; } }, true);
+  if (calm && playing) setPlaying(false); else sec.classList.toggle('paused', !playing);
+  show(0); start();
+}
+/** Puts the slider in `el` (removed when it's switched off or has no flyers). preview = try settings before saving. */
+async function mountFlyerSlider(el, excludeId = '', preview = null) {
+  if (!el) return;
+  const cfg = { ...sliderCfg(), ...(preview || {}) };
+  if (!preview && !cfg.enabled) { el.remove(); return; }
+  let slides = [];
+  try { ({ slides } = await api(`/api/slider?exclude=${encodeURIComponent(excludeId)}${preview ? `&source=${encodeURIComponent(cfg.source)}&limit=${encodeURIComponent(cfg.limit)}` : ''}`)); }
+  catch { if (!preview) el.remove(); return; }
+  if (!el.isConnected) return;
+  if (!slides.length) {
+    if (preview) el.innerHTML = `<div class="fs-empty">${cfg.source === 'featured' ? '⭐ No featured events with a flyer yet. Feature events in <a href="#/admin/events">Admin → Events</a> (★ Feature), or choose <strong>All upcoming events</strong>.' : 'No upcoming events with a flyer yet.'}</div>`;
+    else el.remove();
+    return;
+  }
+  el.innerHTML = flyerSliderHtml(slides, cfg);
+  bindFlyerSlider(el, cfg);
+}
+function sliderSettingsHtml(settings) {
+  const c = { ...SLIDER_DEFAULTS, ...(settings.slider || {}) };
+  const chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''} /> <span>${label}</span></label>`;
+  return `
+  <div class="form-card" style="max-width:820px;margin-top:20px" id="sliderCard">
+    <h3>🎞️ Flyer slider</h3>
+    <p class="muted small">A slideshow of event flyers at the bottom of every event page. Visitors tap a flyer to open that event. Only upcoming, published events with a flyer are shown, soonest first.</p>
+    ${errBox('sldErr')}
+    <form id="sldForm">
+      ${chk('enabled', '<strong>Show the flyer slider on event pages</strong>')}
+      <div class="row">
+        <div class="field"><label>Which flyers?</label><select name="source">
+          <option value="featured" ${c.source === 'featured' ? 'selected' : ''}>⭐ Featured events only</option>
+          <option value="all" ${c.source === 'all' ? 'selected' : ''}>All upcoming events</option></select>
+          <div class="muted small" style="margin-top:4px">Feature an event in <a href="#/admin/events?status=featured">Admin → Events</a> with its <strong>☆ Feature</strong> button.</div></div>
+        <div class="field"><label>Title above the slider</label><input name="title" maxlength="60" value="${esc(c.title)}" placeholder="Leave empty for no title" /></div>
+      </div>
+      <div class="row">
+        <div class="field"><label>Time on screen for each flyer: <strong id="sldSecOut">${c.seconds}</strong> seconds</label><input name="seconds" type="range" min="2" max="30" step="0.5" value="${c.seconds}" /></div>
+        <div class="field"><label>Most flyers to show</label><input name="limit" type="number" min="1" max="30" step="1" value="${c.limit}" /></div>
+      </div>
+      <div class="sld-checks">
+        ${chk('autoplay', 'Play automatically (moves to the next flyer by itself)')}
+        ${chk('playButton', 'Show the play / pause button')}
+        ${chk('arrows', 'Show the ‹ › arrows')}
+        ${chk('dots', 'Show the dots under the slider')}
+        ${chk('showInfo', 'Show the event name, date and "Get tickets" on each flyer')}
+      </div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary">Save slider</button><span class="muted small">The preview below updates as you change things.</span></div>
+    </form>
+    <div class="sld-preview" id="sldPreview"></div>
+  </div>`;
+}
+function bindSliderSettings() {
+  const f = document.getElementById('sldForm');
+  if (!f) return;
+  const val = () => ({ enabled: f.enabled.checked, source: f.source.value, title: f.title.value.trim(), seconds: Number(f.seconds.value), limit: Number(f.limit.value) || 12,
+    autoplay: f.autoplay.checked, playButton: f.playButton.checked, arrows: f.arrows.checked, dots: f.dots.checked, showInfo: f.showInfo.checked });
+  const pv = document.getElementById('sldPreview');
+  let t = null;
+  const preview = () => { clearTimeout(t); t = setTimeout(() => mountFlyerSlider(pv, '', val()), 250); };
+  f.seconds.oninput = () => { document.getElementById('sldSecOut').textContent = f.seconds.value; preview(); };
+  f.oninput = (e) => { if (e.target !== f.seconds) preview(); };
+  f.onchange = preview;
+  preview();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api('/api/admin/slider', { method: 'PUT', body: val() }); META.slider = r.settings.slider; toast('Flyer slider saved'); }
+    catch (err) { showErr('sldErr', err.message); }
+  };
+}
+
 // ---------- Countdown clock look (Admin → Settings) ----------
 function clockPicksHtml(sel, seconds) {
   // preview counts down to a date a few days away so every style shows real numbers

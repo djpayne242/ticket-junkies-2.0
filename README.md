@@ -22,6 +22,22 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.25 — flyer slider on event pages
+
+- **Flyer slider at the bottom of every event page:** a slideshow of event flyers, each with the event name, date, venue and a **Get tickets** button. Tap a flyer to open that event. Only upcoming, published events with a flyer are shown, soonest first, and never the event you're already looking at. It pauses while the mouse is over it and can be swiped on phones.
+- **Featured events:** in **Admin → Events**, each event has a **☆ Feature** button (**★ Featured** when on), plus a **★ Featured** filter. Featured flyers are the ones in the slider. Only admins can feature events, and editing an event keeps it featured.
+- **Admin → Settings → 🎞️ Flyer slider** controls:
+  - show it or not
+  - **featured events only** or **all upcoming events**
+  - the title above it
+  - **time on screen** for each flyer (2 to 30 seconds)
+  - most flyers to show
+  - play automatically
+  - show the **play / pause button**, the ‹ › arrows and the dots
+  - show the event name, date and Get tickets on each flyer
+  
+  A **live preview** under the settings updates as you change things.
+
 ## What's new in 2.0.24 — blog + social media icons
 
 - **The TicketJunkies Blog** on your **Blogs** page: a branded header, topic buttons (**Guides**, **For organizers**, **Things to do**), the newest post as a big featured card, then a grid of post cards with cover, topic, excerpt, date and reading time. Pages of 9 posts.

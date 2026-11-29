@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.25 =
+* Released with plugin 2.0.25 (flyer slider on event pages). No theme changes.
+
 = 2.0.24 =
 * New: social media icons (Facebook, Instagram, X, TikTok) centred above the footer menu, with a "Follow us" title. Edit them in Customize → TicketJunkies Theme → Footer. Each icon shows once you add its link or @username.
 * Blog posts without a featured image get a colourful cover with the post's emoji, plus a reading time.

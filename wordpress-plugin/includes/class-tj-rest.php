@@ -155,6 +155,9 @@ class TJ_Rest {
     self::route('PUT', '/admin/maps', 'r_admin_maps');
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
     self::route('PUT', '/admin/clock', 'r_admin_clock');
+    self::route('PUT', '/admin/slider', 'r_admin_slider');
+    self::route('POST', '/admin/events/:id/feature', 'r_admin_event_feature');
+    self::route('GET', '/slider', 'r_slider');
     self::route('PUT', '/admin/security', 'r_admin_security');
     self::route('POST', '/admin/logout-everyone', 'r_admin_logout_everyone');
     self::route('POST', '/admin/users/:id/send-reset', 'r_admin_user_send_reset');
@@ -390,7 +393,7 @@ class TJ_Rest {
     return array(
       'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'description' => $ev['description'],
       'startsAt' => $ev['startsAt'], 'endsAt' => $ev['endsAt'], 'venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'],
-      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'status' => $ev['status'],
+      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']),
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
       'organizerName' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : '')),
@@ -692,6 +695,7 @@ class TJ_Rest {
       'payments' => class_exists('TJ_Woo') ? TJ_Woo::meta() : array('provider' => 'none'),
       'preloader' => $s['preloader'],
       'clock' => $s['clock'],
+      'slider' => $s['slider'],
       'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword']),
       'weatherPlace' => array('name' => $m['weatherPlace'], 'lat' => $m['weatherLat'], 'lng' => $m['weatherLng']),
     );
@@ -1872,7 +1876,8 @@ class TJ_Rest {
     $status = (string) self::q($c, 'status');
     $list = array();
     foreach (TJ_Store::events() as $e) {
-      if ($status !== '' && $e['status'] !== $status) continue;
+      if ($status === 'featured') { if (empty($e['featured'])) continue; }
+      elseif ($status !== '' && $e['status'] !== $status) continue;
       if ($q !== '') {
         $p = TJ_Store::user_by_id($e['organizerId']);
         $hay = strtolower(implode(' ', array($e['title'], implode(' ', TJ_Directory::event_venue_names($e)), $e['city'], $e['category'], isset($e['organizerName']) ? $e['organizerName'] : '', $p ? $p['name'] : '', $p ? $p['email'] : '', $p ? $p['organization'] : '')));
@@ -1929,7 +1934,7 @@ class TJ_Rest {
     $cap = $s['captcha'];
     $cap['secretKey'] = !empty($cap['secretKey']) ? '••••' . substr($cap['secretKey'], -4) : '';
     $cap['testKeys'] = $s['captcha']['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE;
-    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
+    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'slider' => $s['slider'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
       'defaultAdminRecipients' => array_map(function ($u) { return $u['email']; }, TJ_Notify::active_admins()));
   }
   public static function r_admin_settings($c) { self::require_admin(); return array('settings' => self::settings_view()); }
@@ -2092,6 +2097,57 @@ class TJ_Rest {
     $self = (int) $u['id'] === (int) $admin['id'];
     self::kill_sessions($u['id'], $self ? wp_get_session_token() : null);
     return array('ok' => true);
+  }
+
+  // ---------- flyer slider (bottom of each event page; Admin → Settings → Flyer slider) ----------
+  /** Upcoming published events with a flyer (featured only, or all), soonest first. One slide per event series. */
+  public static function slider_slides($cfg, $exclude = '') {
+    $now = time() * 1000; $list = array();
+    foreach (TJ_Store::events() as $e) {
+      if ($e['status'] !== 'published' || TJ_Store::ts_ms($e['endsAt']) <= $now || (string) self::g($e, 'imageUrl', '') === '' || $e['id'] === $exclude) continue;
+      if ($cfg['source'] !== 'all' && empty($e['featured'])) continue;
+      $list[] = $e;
+    }
+    usort($list, function ($a, $b) { return TJ_Store::ts_ms($a['startsAt']) <=> TJ_Store::ts_ms($b['startsAt']); });
+    $seen = array(); $out = array();
+    foreach ($list as $e) {
+      $k = self::g($e, 'seriesId') ? $e['seriesId'] : $e['id'];
+      if (isset($seen[$k])) continue; $seen[$k] = 1;
+      $out[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'city' => $e['city'], 'imageUrl' => $e['imageUrl'], 'featured' => !empty($e['featured']));
+      if (count($out) >= (int) $cfg['limit']) break;
+    }
+    return $out;
+  }
+  public static function r_slider($c) {
+    $cfg = self::settings()['slider'];
+    $src = (string) self::q($c, 'source'); if (in_array($src, array('featured', 'all'), true)) $cfg['source'] = $src;
+    $n = self::q($c, 'limit'); if (is_numeric($n) && (int) $n == $n && $n >= 1 && $n <= 30) $cfg['limit'] = (int) $n;
+    return array('slides' => self::slider_slides($cfg, (string) self::q($c, 'exclude')));
+  }
+  public static function r_admin_slider($c) {
+    self::require_admin();
+    $b = $c['body'];
+    $s = self::settings();
+    $k = $s['slider'];
+    foreach (array('enabled', 'autoplay', 'playButton', 'arrows', 'dots', 'showInfo') as $f) if (self::has($b, $f)) $k[$f] = (bool) $b[$f];
+    if (self::has($b, 'source')) { if (!in_array($b['source'], array('featured', 'all'), true)) self::fail(400, 'Pick which flyers to show'); $k['source'] = $b['source']; }
+    if (self::has($b, 'seconds')) { $v = $b['seconds']; if (!is_numeric($v) || $v < 2 || $v > 30) self::fail(400, 'Each flyer can stay on screen for 2 to 30 seconds'); $k['seconds'] = round($v * 2) / 2; }
+    if (self::has($b, 'limit')) { $v = $b['limit']; if (!is_numeric($v) || (int) $v != $v || $v < 1 || $v > 30) self::fail(400, 'Show between 1 and 30 flyers'); $k['limit'] = (int) $v; }
+    if (self::has($b, 'title')) { $t = trim(sanitize_text_field((string) $b['title'])); $k['title'] = function_exists('mb_substr') ? mb_substr($t, 0, 60) : substr($t, 0, 60); }
+    $s['slider'] = $k;
+    TJ_Store::save_settings($s);
+    do_action('litespeed_purge_all');
+    return array('settings' => self::settings_view());
+  }
+  public static function r_admin_event_feature($c) {
+    self::require_admin();
+    $ev = TJ_Store::get_event((string) $c['params']['id']);
+    if (!$ev) self::fail(404, 'Event not found');
+    $ev['featured'] = (bool) self::g($c['body'], 'featured');
+    TJ_Store::save_event($ev);
+    $n = 0; foreach (TJ_Store::events() as $e) if (!empty($e['featured'])) $n++;
+    do_action('litespeed_purge_all');
+    return array('featured' => $ev['featured'], 'count' => $n);
   }
 
   // ---------- countdown clock look (one design for every countdown) ----------

@@ -1558,6 +1558,54 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
   .tj-root .cpn-actions { justify-content: flex-start; }
 }
 
+/* ---------- Flyer slider (bottom of event pages; Admin → Settings → Flyer slider) ---------- */
+.tj-root .fs-wrap { margin-top: 40px; }
+.tj-root .fs-wrap:empty { display: none; }
+.tj-root .fs-title { margin: 0 0 14px; }
+.tj-root .fs-stage { position: relative; overflow: hidden; border-radius: 20px; background: #12161f; box-shadow: var(--shadow); }
+.tj-root .fs-track { display: flex; transition: transform .55s cubic-bezier(.4, 0, .2, 1); will-change: transform; }
+.tj-root .fs-slide { position: relative; flex: 0 0 100%; height: clamp(300px, 46vw, 520px); display: block; overflow: hidden; color: #fff; text-decoration: none; }
+.tj-root .fs-slide:hover { text-decoration: none; }
+.tj-root .fs-bg { position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px); object-fit: cover; filter: blur(26px) brightness(.55) saturate(1.2); transform: scale(1.05); }
+.tj-root .fs-img { position: relative; display: block; height: 100%; width: 100%; object-fit: contain; z-index: 1; }
+.tj-root .fs-info { position: absolute; z-index: 2; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; gap: 2px; padding: 46px 22px 18px; background: linear-gradient(180deg, rgba(0,0,0,0), rgba(0,0,0,.78)); }
+.tj-root .fs-info strong { font-size: clamp(1.1rem, 2.4vw, 1.6rem); line-height: 1.2; }
+.tj-root .fs-date { font-size: .8rem; font-weight: 800; letter-spacing: .8px; text-transform: uppercase; color: #ffb27a; }
+.tj-root .fs-where { font-size: .92rem; opacity: .9; }
+.tj-root .fs-cta { align-self: flex-start; margin-top: 8px; background: var(--orange); color: #fff; font-weight: 700; font-size: .9rem; padding: 7px 14px; border-radius: 10px; }
+.tj-root .fs-arrow { position: absolute; z-index: 3; top: 50%; transform: translateY(-50%); width: 46px; height: 46px; border-radius: 50%; border: 0; background: rgba(255,255,255,.92); color: #12161f; font-size: 1.9rem; line-height: 1; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.3); display: flex; align-items: center; justify-content: center; padding: 0 0 4px; }
+.tj-root .fs-arrow:hover { background: #fff; }
+.tj-root .fs-prev { left: 14px; }
+.tj-root .fs-next { right: 14px; }
+.tj-root .fs-play { position: absolute; z-index: 3; top: 14px; right: 14px; width: 40px; height: 40px; border-radius: 50%; border: 0; cursor: pointer; background: rgba(255,255,255,.92); color: #12161f; font-size: .85rem; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 14px rgba(0,0,0,.3); }
+.tj-root .fs-play:hover { background: #fff; }
+.tj-root .fs-play .fs-ico-play { display: none; }
+.tj-root .fs.paused .fs-play .fs-ico-play { display: inline; }
+.tj-root .fs.paused .fs-play .fs-ico-pause { display: none; }
+.tj-root .fs-progress { position: absolute; z-index: 3; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.18); }
+.tj-root .fs-progress i { display: block; height: 100%; width: 0; background: var(--orange); }
+.tj-root .fs.paused .fs-progress { visibility: hidden; }
+.tj-root .fs-dots { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.tj-root .fs-dots button { width: 10px; height: 10px; padding: 0; border-radius: 999px; border: 0; background: var(--line); cursor: pointer; transition: width .25s, background .25s; }
+.tj-root .fs-dots button[aria-selected="true"] { width: 28px; background: var(--orange); }
+.tj-root .fs-empty { padding: 18px; border: 2px dashed var(--line); border-radius: 14px; text-align: center; color: var(--muted); }
+.tj-root .sld-checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; margin: 6px 0 14px; }
+.tj-root .sld-checks .check { margin: 0; }
+@media (max-width: 640px) { .tj-root .sld-checks { grid-template-columns: 1fr; } }
+.tj-root .sld-preview { margin-top: 18px; }
+.tj-root .sld-preview .fs-slide { height: clamp(220px, 32vw, 360px); }
+.tj-root .btn-feat.on { background: #fff4c2; color: #7a5a00; border: 1px solid #f1d36b; }
+.tj-root .badge.feat-badge { background: #fff4c2; color: #7a5a00; }
+:root[data-theme="dark"] .tj-root .btn-feat.on, :root[data-theme="dark"] .tj-root .badge.feat-badge { background: #3a3110; color: #ffd76a; border-color: #6b5a1c; }
+@media (max-width: 640px) {
+  .tj-root .fs-slide { height: auto; }
+  .tj-root .fs-img { height: 300px; }
+  .tj-root .fs-info { position: relative; padding: 14px 16px 18px; background: rgba(10,12,18,.72); }
+  .tj-root .sld-preview .fs-slide { height: auto; }
+  .tj-root .fs-arrow { width: 38px; height: 38px; font-size: 1.5rem; top: 150px; }
+  .tj-root .fs-prev { left: 8px; } .tj-root .fs-next { right: 8px; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration

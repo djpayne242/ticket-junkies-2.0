@@ -295,7 +295,7 @@ function publicEvent(ev, viewer) {
   return {
     id: ev.id, title: ev.title, category: ev.category, description: ev.description,
     startsAt: ev.startsAt, endsAt: ev.endsAt, venue: ev.venue, address: ev.address, city: ev.city,
-    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status,
+    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured,
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
     organizers: eventOrganizers(ev), extraVenues: ev.extraVenues || [],
@@ -904,6 +904,7 @@ route('GET', '/api/meta', () => {
     captcha: captchaPublic(),
     preloader: db.settings.preloader,
     clock: db.settings.clock,
+    slider: sliderSettings(),
     security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword },
     weatherPlace: { name: m.weatherPlace, lat: m.weatherLat, lng: m.weatherLng },
   };
@@ -1816,7 +1817,7 @@ route('GET', '/api/admin/events', ({ req, query }) => {
   const q = (query.get('q') || '').toLowerCase().trim();
   const status = query.get('status') || '';
   const list = db.events
-    .filter((e) => !status || e.status === status)
+    .filter((e) => !status || (status === 'featured' ? e.featured : e.status === status))
     .filter((e) => {
       if (!q) return true;
       const p = db.users.find((u) => u.id === e.organizerId);
@@ -1876,7 +1877,7 @@ const SECRET_KEYS = ['resendApiKey', 'twilioToken'];
 function settingsView() {
   const n = { ...N() };
   for (const k of SECRET_KEYS) n[k] = n[k] ? '••••' + n[k].slice(-4) : '';
-  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
+  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
 }
 
 route('GET', '/api/admin/settings', ({ req }) => { requireAdmin(req); return { settings: settingsView() }; });
@@ -2380,6 +2381,47 @@ route('GET', '/api/unsubscribe', ({ res, query }) => {
   res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
   res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe</title></head><body style="font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 20px;color:#1b1f2a;text-align:center">${msg}<p><a href="${h(site())}" style="color:#eb742a;font-weight:700">Back to TicketJunkies</a></p></body></html>`);
   return RAW_SENT;
+});
+
+// ==================== Flyer slider (bottom of each event page; Admin → Settings → Flyer slider) ====================
+const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12 };
+function sliderSettings() { return { ...SLIDER_DEFAULTS, ...(db.settings.slider || {}) }; }
+/** Upcoming published events with a flyer (featured only, or all), soonest first. One slide per event series. */
+function sliderSlides(cfg, exclude = '') {
+  const seen = new Set();
+  return upcomingPublished()
+    .filter((e) => e.imageUrl && e.id !== exclude && (cfg.source === 'all' || e.featured))
+    .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))
+    .filter((e) => { const k = e.seriesId || e.id; if (seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, cfg.limit)
+    .map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, city: e.city, imageUrl: e.imageUrl, featured: !!e.featured }));
+}
+route('GET', '/api/slider', ({ query }) => {
+  const cfg = sliderSettings();
+  // the Settings preview can try another source / number of flyers before saving (only public, upcoming events are ever returned)
+  if (['featured', 'all'].includes(query.get('source'))) cfg.source = query.get('source');
+  const n = Number(query.get('limit')); if (Number.isInteger(n) && n >= 1 && n <= 30) cfg.limit = n;
+  return { slides: sliderSlides(cfg, query.get('exclude') || '') };
+});
+route('PUT', '/api/admin/slider', ({ req, body }) => {
+  requireAdmin(req);
+  const c = sliderSettings();
+  for (const k of ['enabled', 'autoplay', 'playButton', 'arrows', 'dots', 'showInfo']) if (body[k] !== undefined) c[k] = !!body[k];
+  if (body.source !== undefined) { if (!['featured', 'all'].includes(body.source)) fail(400, 'Pick which flyers to show'); c.source = body.source; }
+  if (body.seconds !== undefined) { const s = Number(body.seconds); if (!Number.isFinite(s) || s < 2 || s > 30) fail(400, 'Each flyer can stay on screen for 2 to 30 seconds'); c.seconds = Math.round(s * 2) / 2; }
+  if (body.limit !== undefined) { const n = Number(body.limit); if (!Number.isInteger(n) || n < 1 || n > 30) fail(400, 'Show between 1 and 30 flyers'); c.limit = n; }
+  if (body.title !== undefined) c.title = str(body.title, { name: 'Slider title', max: 60 });
+  db.settings.slider = c;
+  saveDb();
+  return { settings: settingsView() };
+});
+// Admin → Events: ★ Feature / Unfeature an event (featured flyers go in the slider)
+route('POST', '/api/admin/events/:id/feature', ({ req, body, params }) => {
+  requireAdmin(req);
+  const ev = db.events.find((e) => e.id === params.id) || fail(404, 'Event not found');
+  ev.featured = !!body.featured;
+  saveDb();
+  return { featured: ev.featured, count: db.events.filter((e) => e.featured).length };
 });
 
 // Countdown clock look (one design for every countdown on the site)
