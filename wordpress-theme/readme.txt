@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.19 =
+* Released with plugin 2.0.19 (Organizer Dashboard menu). No theme changes.
+
 = 2.0.18 =
 * Released with plugin 2.0.18 (coupon codes for organizers and admins). No theme changes.
 

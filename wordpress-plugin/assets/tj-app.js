@@ -463,20 +463,51 @@ function renderNav() {
     html += link('#/register?role=organizer', 'Sell Tickets') + link('#/login', 'Log In') + `<a href="#/register" class="btn btn-primary btn-sm" style="color:#fff">Sign Up</a>`;
   } else {
     if (me.role === 'admin') html += `<a href="#/admin" class="btn btn-blue btn-sm admin-link" style="color:#fff">⚙ Admin Panel</a>`;
-    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link${h.startsWith('#/dashboard') ? ' active' : ''}">My Events</a>` + link('#/scan', '📷 Ticket Scanner') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
-    if (me.role === 'organizer' || me.role === 'admin') { const rh = me.role === 'admin' ? '#/admin/reports' : '#/reports'; html += `<a href="${rh}" class="${h.startsWith(rh) ? 'active' : ''}">📈 Reports</a>`; }
+    if (me.role === 'organizer') html += orgMenuHtml(h);
+    if (me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link${h.startsWith('#/dashboard') ? ' active' : ''}">My Events</a>` + link('#/scan', '📷 Ticket Scanner') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
+    if (me.role === 'admin') { const rh = me.role === 'admin' ? '#/admin/reports' : '#/reports'; html += `<a href="${rh}" class="${h.startsWith(rh) ? 'active' : ''}">📈 Reports</a>`; }
     // My Events sits in a TicketJunkies-green box; My Tickets / My Dashboard sits in a white box
     html += `<a href="#/tickets" class="btn btn-sm tickets-link${h.startsWith('#/tickets') ? ' active' : ''}">${me.role === 'user' ? '🎟️ My Dashboard' : '🎟️ My Tickets'}</a>`;
     html += `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>`;
     html += `<button class="link" id="logoutBtn">Log Out</button>`;
   }
   $nav.innerHTML = html;
+  bindOrgMenu();
   fitNav();
   const lo = document.getElementById('logoutBtn');
   // Everyone (admin, organizer, attendee) goes to the home page after logging out
   if (lo) lo.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go('#/'); };
 }
 document.addEventListener('click', (e) => { if (e.target.closest('#menuBtn')) $nav.classList.toggle('open'); });
+// ---------- Organizer Dashboard menu (organizer accounts) ----------
+const ORG_MENU = [
+  ['#/dashboard', '📊', 'My Events', 'Sales, tickets and check-ins for each event'],
+  ['#/create', '➕', 'Create Event', 'Set up a new event and its tickets'],
+  ['#/scan', '📷', 'Ticket Scanner', 'Scan tickets at the door'],
+  ['#/reports', '📈', 'Sales Reports', 'Sales, payouts and exports'],
+  ['#/campaigns', '✉️', 'Email Your Guests', 'Send updates and promote events'],
+  ['#/coupons', '🏷️', 'Coupon Codes', 'Make and share discount codes'],
+];
+const ORG_ROUTES = ['#/dashboard', '#/create', '#/edit', '#/attendees', '#/scan', '#/reports', '#/campaigns', '#/coupons'];
+function orgMenuHtml(h) {
+  const on = ORG_ROUTES.some((r) => h.startsWith(r));
+  return `<div class="org-menu" id="orgMenu">
+    <button type="button" class="btn btn-sm events-link org-menu-btn${on ? ' active' : ''}" aria-haspopup="true" aria-expanded="false" aria-controls="orgMenuList">📋 Organizer Dashboard <span class="org-caret" aria-hidden="true">▾</span></button>
+    <div class="org-menu-list" id="orgMenuList" role="menu">
+      ${ORG_MENU.map(([href, ico, label, hint]) => `<a role="menuitem" href="${href}" class="${h.startsWith(href) ? 'active' : ''}"><span class="om-ico" aria-hidden="true">${ico}</span><span class="om-txt"><strong>${label}</strong><span>${hint}</span></span></a>`).join('')}
+    </div>
+  </div>`;
+}
+function bindOrgMenu() {
+  const box = document.getElementById('orgMenu');
+  if (!box) return;
+  const btn = box.querySelector('.org-menu-btn');
+  const set = (open) => { box.classList.toggle('open', open); btn.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+  btn.onclick = (e) => { e.stopPropagation(); set(!box.classList.contains('open')); };
+  box.querySelectorAll('.org-menu-list a').forEach((a) => a.addEventListener('click', () => { set(false); $nav.classList.remove('open'); }));
+}
+document.addEventListener('click', (e) => { const m = document.getElementById('orgMenu'); if (m && m.classList.contains('open') && !m.contains(e.target)) { m.classList.remove('open'); m.querySelector('.org-menu-btn').setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { const m = document.getElementById('orgMenu'); if (m && m.classList.contains('open')) { m.classList.remove('open'); m.querySelector('.org-menu-btn').focus(); } } });
 // When the header links don't fit on one line (e.g. an admin on a laptop), fold them into the ☰ menu
 // instead of pushing the cart, day/night switch and Log Out off the screen.
 function fitNav() {

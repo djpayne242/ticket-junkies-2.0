@@ -1557,3 +1557,30 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
   .cpn-batch table.mtable td:last-child { flex-basis: 100%; }
   .cpn-actions { justify-content: flex-start; }
 }
+
+/* ---------- Organizer Dashboard menu (organizer accounts) ---------- */
+.org-menu { position: relative; }
+.nav .org-menu-btn, .nav .org-menu-btn.active { background: #84d65f; color: #12161f; padding: 8px 14px; margin-left: 6px; border: 0; border-radius: 10px; font-weight: 700; font-size: .95rem; cursor: pointer; font-family: inherit; white-space: nowrap; }
+.nav .org-menu-btn:hover { background: #6fc04b; }
+.org-caret { display: inline-block; margin-left: 4px; transition: transform .15s; }
+.org-menu.open .org-caret { transform: rotate(180deg); }
+.org-menu-list { display: none; position: absolute; top: calc(100% + 8px); left: 0; z-index: 60; min-width: 290px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; box-shadow: 0 16px 36px rgba(0,0,0,.18); padding: 6px; }
+.org-menu.open .org-menu-list { display: block; }
+.nav .org-menu-list a { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; color: var(--ink); }
+.nav .org-menu-list a:hover { background: var(--bg); }
+.nav .org-menu-list a.active { background: var(--bg); color: var(--ink); box-shadow: inset 3px 0 0 #84d65f; }
+.om-ico { font-size: 1.25rem; width: 28px; text-align: center; flex: none; }
+.om-txt { display: flex; flex-direction: column; line-height: 1.25; }
+.om-txt strong { font-size: .95rem; }
+.om-txt span { font-size: .8rem; font-weight: 500; color: var(--muted); }
+/* phones / tablets and the folded ☰ menu: the organizer pages are listed right in the menu */
+@media (max-width: 1000px) {
+  .org-menu { display: flex; flex-direction: column; }
+  .nav .org-menu-btn, .nav .org-menu-btn.active { margin: 4px 0; padding: 12px 14px; text-align: center; pointer-events: none; }
+  .org-caret { display: none; }
+  .org-menu-list, .org-menu.open .org-menu-list { display: block; position: static; min-width: 0; box-shadow: none; border: 0; padding: 2px 0 6px; background: none; }
+}
+.topbar.compact .org-menu { display: flex; flex-direction: column; }
+.topbar.compact .nav .org-menu-btn { margin: 4px 0; padding: 12px 14px; text-align: center; pointer-events: none; }
+.topbar.compact .org-caret { display: none; }
+.topbar.compact .org-menu-list { display: block; position: static; min-width: 0; box-shadow: none; border: 0; padding: 2px 0 6px; background: none; }
