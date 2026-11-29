@@ -1395,6 +1395,32 @@ html[data-theme="dark"] .tj-root .area-gps { color: #8fb6ec; }
 @media (max-width: 420px) { .tj-root .att-grid, .tj-root .cart-atts .att-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .tj-root .att-f input { font-size: 16px; } }
 
+/* ---------- Admin → Settings: every box full width (edge to edge), centred titles and buttons, fields spread in columns ---------- */
+.tj-root .settings-page { display: flex; flex-direction: column; gap: 20px; width: 100%; }
+.tj-root .settings-page > .form-card { max-width: none !important; width: 100%; margin: 0 !important; padding: clamp(20px, 3vw, 40px); }
+.tj-root .settings-page .form-card > h3, .tj-root .settings-page .form-card > p, .tj-root .settings-page .form-card > .notice, .tj-root .settings-page .form-card form > p, .tj-root .settings-page .sec-sub, .tj-root .settings-page .form-section > h3, .tj-root .settings-page .form-section > p { text-align: center; }
+.tj-root .settings-page .form-card > h3 { font-size: 1.25rem; margin-bottom: 6px; }
+.tj-root .settings-page .form-card > p.muted { max-width: 900px; margin-left: auto; margin-right: auto; }
+.tj-root .settings-page .form-card > .notice { max-width: 1100px; margin-left: auto; margin-right: auto; }
+/* field rows fill the whole width: as many columns as fit, never squeezed */
+.tj-root .settings-page .row, .tj-root .settings-page .row3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 22px; }
+.tj-root .settings-page .checks { justify-content: center; }
+.tj-root .settings-page label.check { justify-content: center; }
+.tj-root .settings-page .pre-tiles { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+/* save / test buttons centred under each box */
+.tj-root .settings-page form > .btn, .tj-root .settings-page .form-card > .btn, .tj-root .settings-page .form-section > .btn { display: flex; width: max-content; max-width: 100%; margin-left: auto; margin-right: auto; }
+.tj-root .settings-page .btn-row, .tj-root .settings-page .actions { justify-content: center; }
+.tj-root .settings-page .form-section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 18px; }
+@media (max-width: 640px) { .tj-root .settings-page .row, .tj-root .settings-page .row3 { grid-template-columns: 1fr; } }
+.tj-root .settings-page form > div[style*="display:flex"], .tj-root .settings-page .form-card > div[style*="display:flex"], .tj-root .settings-page .field > div[style*="display:flex"] { justify-content: center; }
+.tj-root .settings-page form > label.check, .tj-root .settings-page .form-card > label.check { display: flex; justify-content: center; }
+.tj-root .settings-page .pre-tiles { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.tj-root .settings-page .pre-tiles > [hidden] { display: none; }
+.tj-root .settings-page .field > label:first-child { text-align: left; }
+.tj-root .settings-page .row, .tj-root .settings-page .row3 { align-items: start; }
+.tj-root .settings-page .form-section > label.check { display: flex; justify-content: center; }
+.tj-root .settings-page .field > label.check { justify-content: flex-start; }
+
 
 /* =========================================================
    WordPress / Elementor integration

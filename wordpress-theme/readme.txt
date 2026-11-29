@@ -22,5 +22,8 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.12 =
+* Released together with plugin 2.0.12 (full-width Admin Panel Settings page). No theme changes.
+
 = 2.0.11 =
 * First version of the TicketJunkies theme.

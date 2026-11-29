@@ -2561,7 +2561,7 @@ async function pageAdmin(tab, sub, params) {
 
   if (tab === 'settings') {
     const { settings } = await api('/api/admin/settings');
-    body.innerHTML = `
+    body.innerHTML = `<div class="settings-page">
       <div class="form-card" style="max-width:620px">
         <h3>Service fees (charged to ticket buyers)</h3>
         <p class="muted small">This is what TicketJunkies earns on each paid ticket. Free tickets are never charged.</p>
@@ -2584,7 +2584,7 @@ async function pageAdmin(tab, sub, params) {
         <h3>Your administrator account</h3>
         <p class="muted small">Change your admin email or password from your own user page.</p>
         <a class="btn btn-ghost" href="#/admin/user/${esc(me.id)}">Edit my admin account</a>
-      </div>`;
+      </div></div>`;
     const f = document.getElementById('sf');
     const ex = () => { const p = Number(f.feePercent.value) / 100, x = Number(f.feeFixed.value); document.getElementById('feeEx').textContent = `Example: a $25 ticket → buyer pays ${money(25 + round2(25 * p + x))}, you earn ${money(round2(25 * p + x))}.`; };
     f.oninput = ex; ex();

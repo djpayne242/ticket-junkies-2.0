@@ -1393,3 +1393,30 @@ html[data-theme="dark"] .area-gps { color: #8fb6ec; }
 @media (max-width: 900px) { .cart-atts .att-grid { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 420px) { .att-grid, .cart-atts .att-grid { grid-template-columns: 1fr; } }
 @media (max-width: 640px) { .att-f input { font-size: 16px; } }
+
+/* ---------- Admin → Settings: every box full width (edge to edge), centred titles and buttons, fields spread in columns ---------- */
+.settings-page { display: flex; flex-direction: column; gap: 20px; width: 100%; }
+.settings-page > .form-card { max-width: none !important; width: 100%; margin: 0 !important; padding: clamp(20px, 3vw, 40px); }
+.settings-page .form-card > h3, .settings-page .form-card > p, .settings-page .form-card > .notice,
+.settings-page .form-card form > p, .settings-page .sec-sub, .settings-page .form-section > h3, .settings-page .form-section > p { text-align: center; }
+.settings-page .form-card > h3 { font-size: 1.25rem; margin-bottom: 6px; }
+.settings-page .form-card > p.muted { max-width: 900px; margin-left: auto; margin-right: auto; }
+.settings-page .form-card > .notice { max-width: 1100px; margin-left: auto; margin-right: auto; }
+/* field rows fill the whole width: as many columns as fit, never squeezed */
+.settings-page .row, .settings-page .row3 { grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px 22px; }
+.settings-page .checks { justify-content: center; }
+.settings-page label.check { justify-content: center; }
+.settings-page .pre-tiles { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); }
+/* save / test buttons centred under each box */
+.settings-page form > .btn, .settings-page .form-card > .btn, .settings-page .form-section > .btn { display: flex; width: max-content; max-width: 100%; margin-left: auto; margin-right: auto; }
+.settings-page .btn-row, .settings-page .actions { justify-content: center; }
+.settings-page .form-section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 18px; }
+@media (max-width: 640px) { .settings-page .row, .settings-page .row3 { grid-template-columns: 1fr; } }
+.settings-page form > div[style*="display:flex"], .settings-page .form-card > div[style*="display:flex"], .settings-page .field > div[style*="display:flex"] { justify-content: center; }
+.settings-page form > label.check, .settings-page .form-card > label.check { display: flex; justify-content: center; }
+.settings-page .pre-tiles { grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); }
+.settings-page .pre-tiles > [hidden] { display: none; }
+.settings-page .field > label:first-child { text-align: left; }
+.settings-page .row, .settings-page .row3 { align-items: start; }
+.settings-page .form-section > label.check { display: flex; justify-content: center; }
+.settings-page .field > label.check { justify-content: flex-start; }

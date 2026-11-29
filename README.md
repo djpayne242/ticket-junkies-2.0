@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.12 — full-width Settings page
+
+- **Admin Panel → Settings** now uses the whole width of the page. Every box (Service fees, reCAPTCHA, Maps & weather, Preloader, Log in & security, Email & text notifications, Your administrator account) runs edge to edge.
+- Titles, explanations and buttons in each box are centred, and the fields spread across the page in columns (2–3 side by side on a computer, one under another on a phone).
+- The 8 preloader icons sit in a single row.
+- Same change in the stand-alone site and the WordPress plugin. The theme is re-released as 2.0.12 with no changes so the versions stay matched.
+
 ## What's new in 2.0.11 — the TicketJunkies theme
 Every release now comes with **three downloads**:
 
