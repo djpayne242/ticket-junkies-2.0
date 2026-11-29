@@ -85,6 +85,7 @@ class TJ_Notify {
     $pre = isset($a['preheader']) ? $a['preheader'] : '';
     $cta = isset($a['cta']) ? $a['cta'] : null;
     $foot = isset($a['footerNote']) ? $a['footerNote'] : '';
+    $footHtml = isset($a['footerHtml']) ? $a['footerHtml'] : ''; // trusted HTML built by the plugin (unsubscribe link)
     $btn = $cta ? '<tr><td style="padding:8px 0 4px"><a href="' . self::h($cta['url']) . '" style="display:inline-block;background:#eb742a;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 24px;border-radius:10px;font-size:15px">' . self::h($cta['label']) . '</a></td></tr>' : '';
     return '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>' . self::h($a['heading']) . '</title></head>
 <body style="margin:0;padding:0;background:#f2f4f8;font-family:Helvetica,Arial,sans-serif;color:#1b1f2a">
@@ -100,7 +101,7 @@ class TJ_Notify {
     </table>
   </td></tr>
   <tr><td style="padding:18px 28px;background:#12161f;color:#9aa3b2;font-size:12px;line-height:1.5">
-    ' . ($foot ? self::h($foot) . '<br>' : '') . 'TicketJunkies.com · <a href="' . self::h($siteUrl) . '" style="color:#84d65f">Browse events</a>
+    ' . ($foot ? self::h($foot) . '<br>' : '') . ($footHtml ? $footHtml . '<br>' : '') . 'TicketJunkies.com · <a href="' . self::h($siteUrl) . '" style="color:#84d65f">Browse events</a>
   </td></tr>
 </table></td></tr></table></body></html>';
   }

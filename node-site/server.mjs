@@ -168,6 +168,7 @@ function migrate() {
   db.settings.security = { sessionHours: 720, adminSessionHours: 720, idleMinutes: 0, maxAttempts: 5, lockMinutes: 15, allowReset: true, resetMinutes: 60, minPassword: 8, ...(db.settings.security || {}) };
   db.resets ||= [];
   db.settings.preloader = { enabled: true, icon: 'logo', customUrl: '', size: 56, animation: 'pulse', speed: 'normal', background: 'page', ...(db.settings.preloader || {}) };
+  db.settings.clock = { style: 'classic', seconds: true, ...(db.settings.clock || {}) };
   for (const u of db.users) u.phone ??= '';
   for (const o of db.orders) {
     o.key ||= crypto.randomBytes(12).toString('hex'); o.buyerPhone ??= '';
@@ -902,6 +903,7 @@ route('GET', '/api/meta', () => {
     maps: { googleMapsKey: m.googleMapsKey, center: { lat: m.weatherLat, lng: m.weatherLng }, country: m.country || '' },
     captcha: captchaPublic(),
     preloader: db.settings.preloader,
+    clock: db.settings.clock,
     security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword },
     weatherPlace: { name: m.weatherPlace, lat: m.weatherLat, lng: m.weatherLng },
   };
@@ -1865,7 +1867,7 @@ const SECRET_KEYS = ['resendApiKey', 'twilioToken'];
 function settingsView() {
   const n = { ...N() };
   for (const k of SECRET_KEYS) n[k] = n[k] ? '••••' + n[k].slice(-4) : '';
-  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
+  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
 }
 
 route('GET', '/api/admin/settings', ({ req }) => { requireAdmin(req); return { settings: settingsView() }; });
@@ -1925,6 +1927,241 @@ route('PUT', '/api/admin/preloader', ({ req, body }) => {
   if (body.background !== undefined) { if (!PRE_BGS.includes(body.background)) fail(400, 'Pick a background'); p.background = body.background; }
   if (p.icon === 'custom' && !p.customUrl) fail(400, 'Upload your own icon first, or pick one of the built-in icons');
   db.settings.preloader = p;
+  saveDb();
+  return { settings: settingsView() };
+});
+
+// ==================== Email campaigns ====================
+// Admin: email all organizers, all attendees, everyone, or the guests of one event.
+// Organizers: email the guests of their own events.
+// "People who might like it": guests of similar events (same category and/or organizer) who don't have tickets yet.
+// Send now or schedule for later; a timer sends scheduled emails. Every email carries an unsubscribe link.
+const CAMP_MATCH = ['category', 'organizer', 'either'];
+function campInit() {
+  db.campaigns ||= [];
+  db.unsubscribed ||= {};
+  db.settings.campaigns = { autoSuggest: false, autoMatch: 'either', autoDelayHours: 1, autoSince: '', ...(db.settings.campaigns || {}) };
+  if (!db.settings.unsubKey) { db.settings.unsubKey = crypto.randomBytes(24).toString('hex'); saveDb(); }
+}
+const lcMail = (e) => String(e || '').trim().toLowerCase();
+const unsubToken = (email) => crypto.createHmac('sha256', db.settings.unsubKey).update(lcMail(email)).digest('hex').slice(0, 24);
+const unsubLink = (email) => `${site()}/api/unsubscribe?e=${encodeURIComponent(lcMail(email))}&t=${unsubToken(email)}`;
+function eventGuests(evId) {
+  const out = new Map();
+  const add = (email, name) => { const k = lcMail(email); if (k && k.includes('@') && !out.has(k)) out.set(k, { email: k, name: name || '' }); };
+  for (const o of db.orders) {
+    if (o.eventId !== evId || o.status === 'refunded') continue;
+    add(o.buyerEmail, o.buyerName);
+    for (const t of o.tickets || []) add(t.holderEmail, t.holderName);
+  }
+  return out;
+}
+function campAudience(audience, owner, eventId, match) {
+  const out = new Map();
+  const merge = (m) => { for (const [k, v] of m) if (!out.has(k)) out.set(k, v); };
+  const isAdmin = owner.role === 'admin';
+  const adminOnly = () => { if (!isAdmin) fail(403, 'Only administrators can email that group'); };
+  const mine = db.events.filter((e) => isAdmin || e.organizerId === owner.id);
+  const usersWhere = (pred) => new Map(db.users.filter((u) => !u.suspended && pred(u)).map((u) => [lcMail(u.email), { email: lcMail(u.email), name: u.name }]));
+  const a = String(audience || '');
+  if (a === 'organizers') { adminOnly(); merge(usersWhere((u) => u.role === 'organizer')); }
+  else if (a === 'attendees') { adminOnly(); merge(usersWhere((u) => u.role === 'user')); for (const e of db.events) merge(eventGuests(e.id)); }
+  else if (a === 'everyone') { adminOnly(); merge(usersWhere((u) => u.role !== 'admin')); for (const e of db.events) merge(eventGuests(e.id)); }
+  else if (a === 'myGuests') { for (const e of mine) merge(eventGuests(e.id)); }
+  else if (a.startsWith('event:')) { const ev = mine.find((e) => e.id === a.slice(6)) || fail(400, 'Pick one of your events'); merge(eventGuests(ev.id)); }
+  else if (a === 'similar') {
+    const ev = db.events.find((e) => e.id === eventId) || fail(400, 'Pick the event you want to promote');
+    if (!isAdmin && ev.organizerId !== owner.id) fail(403, 'You can only promote your own events');
+    const how = CAMP_MATCH.includes(match) ? match : db.settings.campaigns.autoMatch;
+    for (const e of mine) {
+      if (e.id === ev.id) continue;
+      const cat = e.category === ev.category, org = e.organizerId === ev.organizerId;
+      if (how === 'category' ? cat : how === 'organizer' ? org : cat || org) merge(eventGuests(e.id));
+    }
+    for (const k of eventGuests(ev.id).keys()) out.delete(k); // they already have tickets
+  } else fail(400, 'Pick who should get this email');
+  for (const k of [...out.keys()]) if (db.unsubscribed[k]) out.delete(k);
+  return out;
+}
+function campDraft(ev) {
+  const where = [ev.venue, ev.city].filter(Boolean).join(', ');
+  const about = shortText(ev.description || '');
+  return {
+    subject: `You might like this: ${ev.title}`,
+    message: `We thought you'd love this one!\n\n${ev.title} is happening on ${when(ev.startsAt)}${where ? ` at ${where}` : ''}.${about ? `\n\n${about}` : ''}\n\nTickets are on sale now on TicketJunkies. Grab yours before they're gone!`,
+  };
+}
+function campEmailHtml(c, r, ev) {
+  const first = String(r.name || '').trim().split(/\s+/)[0];
+  const paras = String(c.message).split(/\n{2,}/).map((p) => `<p>${h(p).replace(/\n/g, '<br>')}</p>`).join('');
+  const img = ev && ev.imageUrl ? `<p style="margin:16px 0"><a href="${h(eventLink(ev))}"><img src="${h(/^https?:/i.test(ev.imageUrl) ? ev.imageUrl : site() + ev.imageUrl)}" alt="${h(ev.title)}" width="544" style="display:block;width:100%;max-width:544px;height:auto;border-radius:12px;border:0"></a></p>` : '';
+  return emailLayout({
+    siteUrl: site(), heading: c.subject, preheader: String(c.message).replace(/\s+/g, ' ').slice(0, 110),
+    bodyHtml: `${first ? `<p>Hi ${h(first)},</p>` : ''}${paras}${ev ? img + detailTable(evRows(ev)) : ''}`,
+    cta: ev ? { label: 'Get tickets', url: eventLink(ev) } : { label: 'Browse events', url: site() },
+    footerNote: c.fromName ? `Sent by ${c.fromName} through TicketJunkies.` : '',
+    footerHtml: `You're getting this because you have a TicketJunkies account or bought tickets on TicketJunkies. <a href="${h(unsubLink(r.email))}" style="color:#84d65f">Unsubscribe</a>`,
+  });
+}
+function campOwner(c) { return db.users.find((u) => u.id === c.ownerId) || (c.ownerRole === 'admin' ? { id: null, role: 'admin' } : null); }
+function campSend(c) {
+  const owner = campOwner(c);
+  const ev = c.eventId ? db.events.find((e) => e.id === c.eventId) : null;
+  if (c.eventId && (!ev || ev.status === 'cancelled')) { Object.assign(c, { status: 'cancelled', detail: 'The event was removed or cancelled, so nothing was sent.' }); saveDb(); return 0; }
+  if (!owner || owner.suspended) { Object.assign(c, { status: 'cancelled', detail: 'The sender account no longer exists or is suspended.' }); saveDb(); return 0; }
+  let list;
+  try { list = [...campAudience(c.audience, owner, c.eventId, c.match).values()]; }
+  catch (e) { Object.assign(c, { status: 'failed', detail: e.message }); saveDb(); return 0; }
+  for (const r of list) {
+    notifier.email({ to: r.email, subject: c.subject, tag: 'campaign', ref: c.id, html: campEmailHtml(c, r, ev),
+      text: `${c.subject}\n\n${c.message}\n\n${ev ? `Get tickets: ${eventLink(ev)}\n\n` : ''}Unsubscribe: ${unsubLink(r.email)}` });
+  }
+  Object.assign(c, { status: 'sent', sentAt: new Date().toISOString(), sentCount: list.length });
+  saveDb();
+  return list.length;
+}
+function campTick() {
+  if (!db) return;
+  campInit();
+  const now = Date.now();
+  const S = db.settings.campaigns;
+  let changed = false;
+  // remember when each event first went live, so turning on auto-suggest never emails about older events
+  for (const ev of db.events) if (ev.status === 'published' && !ev.publishedAt) { ev.publishedAt = new Date(now).toISOString(); changed = true; }
+  if (S.autoSuggest) {
+    for (const ev of db.events) {
+      if (ev.status !== 'published' || ev.autoPromo || new Date(ev.startsAt).getTime() < now) continue;
+      if (S.autoSince && (ev.publishedAt || '') < S.autoSince) continue;
+      const c = { id: newId('cmp'), ownerId: null, ownerRole: 'admin', fromName: '', audience: 'similar', match: S.autoMatch, eventId: ev.id, ...campDraft(ev),
+        sendAt: new Date(now + S.autoDelayHours * 3600e3).toISOString(), status: 'scheduled', auto: true, createdAt: new Date().toISOString() };
+      ev.autoPromo = c.id;
+      db.campaigns.unshift(c);
+      changed = true;
+    }
+  }
+  for (const c of db.campaigns) if (c.status === 'scheduled' && new Date(c.sendAt).getTime() <= now) { campSend(c); changed = true; }
+  if (db.campaigns.length > 300) { db.campaigns.length = 300; changed = true; }
+  if (changed) saveDb();
+}
+setTimeout(() => { try { campTick(); } catch (e) { console.error('[campaigns]', e); } }, 5000).unref();
+setInterval(() => { try { campTick(); } catch (e) { console.error('[campaigns]', e); } }, 30000).unref();
+
+const AUD_LABEL = { organizers: 'All organizers', attendees: 'All attendees', everyone: 'Everyone (organizers + attendees)', myGuests: 'All my past guests', similar: 'People who might like the event' };
+function campView(c) {
+  const ev = c.eventId ? db.events.find((e) => e.id === c.eventId) : null;
+  const gEv = String(c.audience).startsWith('event:') ? db.events.find((e) => e.id === c.audience.slice(6)) : null;
+  const owner = db.users.find((u) => u.id === c.ownerId);
+  return {
+    id: c.id, audience: c.audience, audienceLabel: gEv ? `Guests of ${gEv.title}` : AUD_LABEL[c.audience] || c.audience,
+    eventId: c.eventId || '', eventTitle: ev ? ev.title : '', subject: c.subject, message: c.message, sendAt: c.sendAt, status: c.status,
+    sentAt: c.sentAt || null, sentCount: c.sentCount || 0, auto: !!c.auto, detail: c.detail || '', createdAt: c.createdAt,
+    from: c.auto ? 'Automatic suggestion' : owner ? (owner.role === 'organizer' ? owner.organization || owner.name : owner.name) : 'Admin',
+  };
+}
+function campEvents(user) {
+  const now = Date.now();
+  return db.events.filter((e) => user.role === 'admin' || e.organizerId === user.id)
+    .filter((e) => e.status !== 'draft' || e.organizerId === user.id)
+    .sort((a, b) => String(b.startsAt).localeCompare(String(a.startsAt)))
+    .map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, status: e.status, category: e.category, upcoming: new Date(e.endsAt || e.startsAt).getTime() > now, guests: eventGuests(e.id).size }));
+}
+route('GET', '/api/campaigns', ({ req }) => {
+  const user = requireOrganizer(req);
+  campInit();
+  const list = db.campaigns.filter((c) => user.role === 'admin' || c.ownerId === user.id).slice(0, 100).map(campView);
+  return { campaigns: list, events: campEvents(user), isAdmin: user.role === 'admin', settings: user.role === 'admin' ? db.settings.campaigns : null };
+});
+route('GET', '/api/campaigns/count', ({ req, query }) => {
+  const user = requireOrganizer(req);
+  campInit();
+  return { count: campAudience(query.get('audience'), user, query.get('eventId') || '', query.get('match') || '').size };
+});
+route('POST', '/api/campaigns/draft', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  const ev = db.events.find((e) => e.id === body.eventId);
+  if (!ev || (user.role !== 'admin' && ev.organizerId !== user.id)) fail(400, 'Pick one of your events first');
+  return campDraft(ev);
+});
+route('POST', '/api/campaigns', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  campInit();
+  const subject = String(body.subject || '').trim(), message = String(body.message || '').trim();
+  if (!subject) fail(400, 'Add a subject line');
+  if (subject.length > 150) fail(400, 'The subject is too long (150 characters max)');
+  if (!message) fail(400, 'Write your message');
+  if (message.length > 5000) fail(400, 'The message is too long (5,000 characters max)');
+  const eventId = String(body.eventId || '');
+  if (eventId) { const ev = db.events.find((e) => e.id === eventId); if (!ev || (user.role !== 'admin' && ev.organizerId !== user.id)) fail(400, 'Pick one of your events to promote'); }
+  const match = CAMP_MATCH.includes(body.match) ? body.match : '';
+  const count = campAudience(body.audience, user, eventId, match).size; // also checks the audience is allowed
+  const fromName = user.role === 'organizer' ? user.organization || user.name : '';
+  if (body.test) {
+    const c = { subject: `[TEST] ${subject}`, message, fromName };
+    const ev = eventId ? db.events.find((e) => e.id === eventId) : null;
+    notifier.email({ to: user.email, subject: c.subject, tag: 'campaign.test', test: true, html: campEmailHtml(c, { email: user.email, name: user.name }, ev), text: `${subject}\n\n${message}` });
+    return { test: true, sentTo: user.email, count };
+  }
+  if (!count) fail(400, 'Nobody is in that group yet, so there is no one to email');
+  if (user.role !== 'admin') {
+    const day = Date.now() - 86400e3;
+    if (db.campaigns.filter((c) => c.ownerId === user.id && new Date(c.createdAt).getTime() > day).length >= 10) fail(429, 'You can create up to 10 email campaigns a day');
+  }
+  let sendAt = new Date();
+  if (body.sendAt) {
+    const t = new Date(body.sendAt);
+    if (isNaN(t)) fail(400, 'Pick a valid date and time to send');
+    if (t.getTime() < Date.now() - 60e3) fail(400, 'Pick a time in the future (or choose Send now)');
+    if (t.getTime() > Date.now() + 366 * 86400e3) fail(400, 'You can schedule up to one year ahead');
+    sendAt = t;
+  }
+  const c = { id: newId('cmp'), ownerId: user.id, ownerRole: user.role, fromName, audience: String(body.audience), match, eventId, subject, message,
+    sendAt: sendAt.toISOString(), status: 'scheduled', auto: false, createdAt: new Date().toISOString() };
+  db.campaigns.unshift(c);
+  const sent = sendAt.getTime() <= Date.now() + 1000 ? campSend(c) : null;
+  saveDb();
+  return { campaign: campView(c), count: sent ?? count };
+});
+route('POST', '/api/campaigns/:id/cancel', ({ req, params }) => {
+  const user = requireOrganizer(req);
+  campInit();
+  const c = db.campaigns.find((x) => x.id === params.id);
+  if (!c || (user.role !== 'admin' && c.ownerId !== user.id)) fail(404, 'Campaign not found');
+  if (c.status !== 'scheduled') fail(400, 'Only scheduled emails can be cancelled');
+  c.status = 'cancelled';
+  c.detail = `Cancelled by ${user.name}`;
+  saveDb();
+  return { campaign: campView(c) };
+});
+route('PUT', '/api/admin/campaign-settings', ({ req, body }) => {
+  requireAdmin(req);
+  campInit();
+  const S = { ...db.settings.campaigns };
+  if (body.autoSuggest !== undefined) { const on = !!body.autoSuggest; if (on && !S.autoSuggest) S.autoSince = new Date().toISOString(); S.autoSuggest = on; }
+  if (body.autoMatch !== undefined) { if (!CAMP_MATCH.includes(body.autoMatch)) fail(400, 'Pick how events are matched'); S.autoMatch = body.autoMatch; }
+  if (body.autoDelayHours !== undefined) { const n = Number(body.autoDelayHours); if (![0, 1, 6, 24, 48].includes(n)) fail(400, 'Pick when to send'); S.autoDelayHours = n; }
+  db.settings.campaigns = S;
+  saveDb();
+  return { settings: S };
+});
+route('GET', '/api/unsubscribe', ({ res, query }) => {
+  campInit();
+  const e = lcMail(query.get('e')), t = String(query.get('t') || '');
+  const ok = e && t.length === 24 && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(unsubToken(e)));
+  if (ok) { db.unsubscribed[e] = new Date().toISOString(); saveDb(); }
+  const msg = ok ? `<h1>You're unsubscribed</h1><p><strong>${h(e)}</strong> won't get promotional emails from TicketJunkies any more. You'll still get your tickets and order emails.</p>` : '<h1>Link not valid</h1><p>This unsubscribe link is incomplete or has expired.</p>';
+  res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Unsubscribe</title></head><body style="font-family:system-ui,sans-serif;max-width:560px;margin:60px auto;padding:0 20px;color:#1b1f2a;text-align:center">${msg}<p><a href="${h(site())}" style="color:#eb742a;font-weight:700">Back to TicketJunkies</a></p></body></html>`);
+  return RAW_SENT;
+});
+
+// Countdown clock look (one design for every countdown on the site)
+const CLOCK_STYLES = ['classic', 'midnight', 'flip', 'light', 'neon'];
+route('PUT', '/api/admin/clock', ({ req, body }) => {
+  requireAdmin(req);
+  const c = { ...db.settings.clock };
+  if (body.style !== undefined) { if (!CLOCK_STYLES.includes(body.style)) fail(400, 'Pick one of the clock styles'); c.style = body.style; }
+  if (body.seconds !== undefined) c.seconds = !!body.seconds;
+  db.settings.clock = c;
   saveDb();
   return { settings: settingsView() };
 });

@@ -116,6 +116,8 @@ class TJ_Store {
       ),
       'security' => array('sessionHours' => 720, 'adminSessionHours' => 720, 'idleMinutes' => 0, 'maxAttempts' => 5, 'lockMinutes' => 15, 'allowReset' => true, 'resetMinutes' => 60, 'minPassword' => 8),
       'preloader' => array('enabled' => true, 'icon' => 'logo', 'customUrl' => '', 'size' => 56, 'animation' => 'pulse', 'speed' => 'normal', 'background' => 'page'),
+      'clock' => array('style' => 'classic', 'seconds' => true),
+      'campaigns' => array('autoSuggest' => false, 'autoMatch' => 'either', 'autoDelayHours' => 1, 'autoSince' => ''),
     );
   }
 
@@ -126,7 +128,7 @@ class TJ_Store {
     $d = self::defaults();
     $out = $d;
     foreach (array('feePercent', 'feeFixed', 'cardHashKey') as $k) if (isset($s[$k])) $out[$k] = $s[$k];
-    foreach (array('notifications', 'captcha', 'maps', 'preloader', 'security') as $k) {
+    foreach (array('notifications', 'captcha', 'maps', 'preloader', 'security', 'clock', 'campaigns') as $k) {
       if (isset($s[$k]) && is_array($s[$k])) $out[$k] = array_merge($d[$k], $s[$k]);
     }
     $out['notifications']['adminAlerts'] = array_merge($d['notifications']['adminAlerts'], isset($s['notifications']['adminAlerts']) && is_array($s['notifications']['adminAlerts']) ? $s['notifications']['adminAlerts'] : array());

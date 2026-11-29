@@ -109,36 +109,48 @@ function countdownState(startsAt, endsAt) {
   const now = Date.now(), st = new Date(startsAt).getTime(), en = new Date(endsAt).getTime();
   return now < st ? 'soon' : now < en ? 'live' : 'ended';
 }
+// One clock design everywhere (event page, event cards, calendar, ticket types, My Tickets).
+// The look is picked in Admin Panel → Settings → Countdown clock.
+const CLOCK_STYLES = [['classic', 'Classic (blue → orange)'], ['midnight', 'Midnight'], ['flip', 'Flip clock'], ['light', 'Light'], ['neon', 'Neon']];
+function clockStyle() {
+  const c = META.clock || {};
+  return { style: CLOCK_STYLES.some(([k]) => k === c.style) ? c.style : 'classic', seconds: c.seconds !== false };
+}
+function clockHtml({ start, end, size = 'big', label = '⏳ This event goes live in', kind = '', look = null }) {
+  const cs = look ? { ...clockStyle(), ...look } : clockStyle();
+  const units = cs.seconds ? ['Days', 'Hours', 'Minutes', 'Seconds'] : ['Days', 'Hours', 'Minutes'];
+  const cls = `cd-big${size === 'big' ? '' : ' cd-' + size} cd-s-${cs.style}${cs.seconds ? '' : ' cd-nosec'}`;
+  return `<div class="${cls}" data-cd="${esc(start)}" data-cd-end="${esc(end || start)}"${kind ? ` data-cd-kind="${kind}"` : ''} aria-live="off"><div class="cd-big-label">${label}</div><div class="cd-big-boxes">${units.map((l, i) => `<div class="cd-box"><b data-cd-u="${i}">--</b><span>${l}</span></div>`).join('')}</div><div class="cd-big-msg"></div></div>`;
+}
 function countdownHtml(ev, big = false) {
-  const attrs = `data-cd="${esc(ev.startsAt)}" data-cd-end="${esc(ev.endsAt)}"`;
-  if (big) return `<div class="cd-big${big === 'card' ? ' cd-card' : ''}" ${attrs} aria-live="off"><div class="cd-big-label">${big === 'card' ? '⏳ Goes live in' : '⏳ This event goes live in'}</div><div class="cd-big-boxes">${['Days', 'Hours', 'Minutes', 'Seconds'].map((l, i) => `<div class="cd-box"><b data-cd-u="${i}">--</b><span>${l}</span></div>`).join('')}</div><div class="cd-big-msg"></div></div>`;
-  return `<span class="cd-chip" ${attrs}>⏳ <span class="cd-txt">…</span></span>`;
+  if (big === true) return clockHtml({ start: ev.startsAt, end: ev.endsAt, size: 'big' });
+  return clockHtml({ start: ev.startsAt, end: ev.endsAt, size: 'card', label: '⏳ Goes live in' });
 }
 function tickCountdowns() {
   document.querySelectorAll('[data-cd]').forEach((el) => {
     const state = countdownState(el.dataset.cd, el.dataset.cdEnd);
     if (el.dataset.cdState !== state) { el.dataset.cdState = state; el.classList.toggle('is-live', state === 'live'); el.classList.toggle('is-ended', state === 'ended'); }
-    const c = cdParts(new Date(el.dataset.cd).getTime() - Date.now());
+    const kind = el.dataset.cdKind;
+    // ticket type clocks: tell the ticket picker when a ticket goes on sale or stops selling
+    if (kind && state !== 'soon' && !el.dataset.cdFired) { el.dataset.cdFired = '1'; el.dispatchEvent(new CustomEvent('tj:onsale', { bubbles: true })); }
+    const ms = new Date(el.dataset.cd).getTime() - Date.now();
     if (el.classList.contains('cd-big')) {
       const msg = el.querySelector('.cd-big-msg'), boxes = el.querySelector('.cd-big-boxes'), lbl = el.querySelector('.cd-big-label');
-      if (state !== 'soon') { boxes.style.display = 'none'; lbl.style.display = 'none'; msg.textContent = state === 'live' ? '🔴 This event is LIVE now!' : 'This event has ended'; return; }
+      if (state !== 'soon') {
+        boxes.style.display = 'none'; lbl.style.display = 'none';
+        msg.textContent = kind === 'sale' ? '✅ On sale now' : kind === 'saleEnd' ? 'Sales ended' : state === 'live' ? '🔴 This event is LIVE now!' : 'This event has ended';
+        return;
+      }
+      // without seconds, round up to the next minute so the clock never shows 0 while time is left
+      const c = cdParts(el.classList.contains('cd-nosec') ? Math.ceil(ms / 60000) * 60000 : ms);
       [c.d, p2(c.h), p2(c.m), p2(c.s)].forEach((v, i) => { const b = el.querySelector(`[data-cd-u="${i}"]`); if (b && b.textContent !== String(v)) b.textContent = v; });
       return;
     }
+    const c = cdParts(ms);
     const t = el.querySelector('.cd-txt') || el;
     const left = `${c.d ? c.d + 'd ' : ''}${p2(c.h)}h ${p2(c.m)}m ${p2(c.s)}s`;
-    if (el.dataset.cdKind === 'saleEnd') {
-      // ticket type countdown: until its sales end
-      t.textContent = state === 'soon' ? `Sales end in ${left}` : 'Sales ended';
-      if (state !== 'soon' && !el.dataset.cdFired) { el.dataset.cdFired = '1'; el.dispatchEvent(new CustomEvent('tj:onsale', { bubbles: true })); }
-      return;
-    }
-    if (el.dataset.cdKind === 'sale') {
-      // ticket type countdown: until its sales start
-      t.textContent = state === 'soon' ? `On sale in ${left}` : 'On sale now';
-      if (state !== 'soon' && !el.dataset.cdFired) { el.dataset.cdFired = '1'; el.dispatchEvent(new CustomEvent('tj:onsale', { bubbles: true })); }
-      return;
-    }
+    if (kind === 'saleEnd') { t.textContent = state === 'soon' ? `Sales end in ${left}` : 'Sales ended'; return; }
+    if (kind === 'sale') { t.textContent = state === 'soon' ? `On sale in ${left}` : 'On sale now'; return; }
     t.textContent = state === 'live' ? 'Live now' : state === 'ended' ? 'Ended' : `Goes live in ${left}`;
   });
 }
@@ -389,11 +401,24 @@ function renderNav() {
     html += `<button class="link" id="logoutBtn">Log Out</button>`;
   }
   $nav.innerHTML = html;
+  fitNav();
   const lo = document.getElementById('logoutBtn');
   // Everyone (admin, organizer, attendee) goes to the home page after logging out
   if (lo) lo.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go('#/'); };
 }
 document.getElementById('menuBtn').onclick = () => $nav.classList.toggle('open');
+// When the header links don't fit on one line (e.g. an admin on a laptop), fold them into the ☰ menu
+// instead of pushing the cart, day/night switch and Log Out off the screen.
+function fitNav() {
+  const bar = $nav.closest('.topbar'), inner = $nav.closest('.topbar-inner');
+  if (!bar || !inner) return;
+  bar.classList.remove('compact');
+  if (inner.scrollWidth > inner.clientWidth + 1) bar.classList.add('compact');
+  else $nav.classList.remove('open');
+}
+let fitNavT = null;
+window.addEventListener('resize', () => { clearTimeout(fitNavT); fitNavT = setTimeout(fitNav, 120); });
+window.addEventListener('load', fitNav);
 
 // ---------- router ----------
 function parseHash() {
@@ -503,6 +528,7 @@ async function routePage() {
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
     if (a === 'scan') return needLogin('organizer') || (await pageScan(b));
+    if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns());
     if (a === 'app') return pageApp();
     if (a === 'admin') return needLogin('admin') || (await pageAdmin(b || 'overview', c, params));
     $app.innerHTML = `<div class="empty"><div class="big">🎟️</div><h2>Page not found</h2><a class="btn btn-primary" href="#/">Go home</a></div>`;
@@ -788,7 +814,7 @@ function openCalendarDay(day, evs, hols, routeFix) {
         <h4><a href="${link}">${esc(e.title)}</a></h4>
         <div class="muted small">📍 ${esc(e.city && !norm(e.venue).includes(norm(e.city)) ? e.venue + ', ' + e.city : e.venue)}</div>
         <div class="muted small">🎤 ${esc(e.organizer || '')} · <span class="tag">${esc(e.category)}</span></div>
-        ${e.ended ? '' : countdownHtml(e)}
+        ${e.ended ? '' : countdownHtml(e, 'card')}
         ${e.summary ? `<p class="cal-pop-desc">${esc(e.summary)}</p>` : ''}
         <div class="cal-pop-foot">${price}<a class="btn btn-primary btn-sm" href="${link}">${e.ended ? 'View event' : e.soldOut ? 'View event' : 'Get tickets →'}</a></div>
       </div></article>`;
@@ -980,7 +1006,7 @@ async function pageEvent(id) {
           <div class="small">${tierKindOf(t) === 'donation' ? `<span class="kind-badge donation">💝 Donation</span> ${t.price > 0 ? 'Minimum ' + money(t.price) : 'Pay what you want'}` : tierKindOf(t) === 'free' || t.price === 0 ? '<span class="kind-badge free">🎁 Free</span>' : `<strong>${money(t.price)}</strong> <span class="muted">+ ${money(t.fee)} fee</span>`}</div>
           <div class="muted small">On sale ${esc(fmtLong(t.salesStart))}${t.salesEnd ? ` · until ${esc(fmtLong(t.salesEnd))}` : ''}</div></div>
         <span class="badge soon">Coming soon</span>
-        <div class="tier-cd"><span class="cd-chip sale" data-cd-kind="sale" data-cd="${esc(t.salesStart)}" data-cd-end="${esc(ev.endsAt)}">🕒 <span class="cd-txt">…</span></span></div>
+        <div class="tier-cd">${clockHtml({ start: t.salesStart, end: ev.endsAt, size: 'tier', kind: 'sale', label: '🕒 On sale in' })}</div>
       </div>`;
       if (tierSaleState(t) === 'closed') return `<div class="tier tier-closed">
         <div><div class="tier-name">${esc(t.name)}</div>
@@ -1001,7 +1027,7 @@ async function pageEvent(id) {
           ${t.maxPerPerson ? `<div class="limit-note">👤 Limit ${t.maxPerPerson} per person${t.boughtByYou ? ` · you have ${t.boughtByYou}` : ''}</div>` : ''}
           </div>
         ${t.remaining > 0 && buyable ? (max > 0 ? `<select data-tier="${esc(t.id)}">${opts}</select>` : '<span class="badge">Limit reached</span>') : '<span class="badge soldout">Sold out</span>'}
-        ${t.salesEnd && t.remaining > 0 && buyable ? `<div class="tier-cd"><span class="cd-chip sale-end" data-cd-kind="saleEnd" data-cd="${esc(t.salesEnd)}" data-cd-end="${esc(t.salesEnd)}">⌛ <span class="cd-txt">…</span></span></div>` : ''}
+        ${t.salesEnd && t.remaining > 0 && buyable ? `<div class="tier-cd">${clockHtml({ start: t.salesEnd, end: t.salesEnd, size: 'tier', kind: 'saleEnd', label: '⌛ Sales end in' })}</div>` : ''}
       </div>`;
     }).join('');
     const tt = totals();
@@ -1687,6 +1713,7 @@ function orderBlock(o) {
         <div class="muted small">${o.cardLast4 ? esc(o.cardBrand || 'Card') + ' •••• ' + esc(o.cardLast4) : o.comp ? `From ${esc(o.issuedBy || 'the organizer')}` : 'Free'}</div>
       </div>
     </div>
+    ${ev.startsAt && ev.status !== 'cancelled' && o.status !== 'refunded' && new Date(ev.endsAt || ev.startsAt) > new Date() ? `<div class="order-cd">${countdownHtml(ev, 'card')}</div>` : ''}
     <div class="stubs">${o.tickets.map((t) => stub(t, ev)).join('')}</div>
     ${o.status !== 'refunded' ? `<div class="order-actions">
       <span class="muted small">Didn't get your email or text?</span>
@@ -1787,6 +1814,11 @@ async function pageDashboard() {
     <a class="dash-scan" href="#/scan">
       <span class="ds-icon" aria-hidden="true">📷</span>
       <span class="ds-text"><strong>Door Scanner</strong><span>Scan tickets, see who's checked in and manage your guest list</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-mail" href="#/campaigns">
+      <span class="ds-icon" aria-hidden="true">📣</span>
+      <span class="ds-text"><strong>Email your guests</strong><span>Send or schedule emails to people who bought tickets to your events, and promote your next event</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <div class="section-head"><div><h1>Organizer Dashboard</h1><div class="muted">${esc(me.organization || me.name)}</div></div><div class="actions"><a class="btn btn-ghost" href="#/reports">📈 Sales reports</a><a class="btn btn-primary" href="#/create">+ Create Event</a></div></div>
@@ -2366,8 +2398,134 @@ const rolePill = (r) => `<span class="role-pill ${esc(r)}">${ROLE_LABEL[r] || es
 const statusPill = (u) => (u.suspended ? '<span class="badge cancelled">Suspended</span>' : '<span class="badge published">Active</span>');
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 
+// ---------- Email campaigns (Admin → Email campaigns, and the organizer's "Email your guests" page) ----------
+const campLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+async function pageCampaigns() {
+  loading();
+  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← Dashboard</a><h1>📣 Email your guests</h1><div class="muted">Send an email now or schedule it for later. Promote an event and everyone gets its flyer and a Get tickets button.</div></div></div><div id="campBody">${loadingHtml()}</div>`;
+  await renderCampaigns(document.getElementById('campBody'));
+}
+async function renderCampaigns(el) {
+  const data = await api('/api/campaigns');
+  const admin = data.isAdmin, evs = data.events, S = data.settings;
+  const live = evs.filter((e) => e.upcoming && e.status === 'published');
+  const evOpts = (list, first) => `<option value="">${first}</option>` + list.map((e) => `<option value="${esc(e.id)}">${esc(e.title)} · ${esc(fmtShort(e.startsAt))}${e.guests !== undefined ? ` · ${e.guests} guest${e.guests === 1 ? '' : 's'}` : ''}</option>`).join('');
+  const audiences = admin
+    ? [['attendees', '👥 All attendees'], ['organizers', '📣 All organizers'], ['everyone', '🌍 Everyone (organizers + attendees)'], ['event', '🎟️ Guests of one event'], ['similar', '✨ People who might like an event (suggested for you)']]
+    : [['myGuests', '👥 All my past guests'], ['event', '🎟️ Guests of one of my events'], ['similar', '✨ People who might like my event (suggested for you)']];
+  const matchOpts = (v) => [['either', 'Same category or same organizer'], ['category', 'Same category'], ['organizer', 'Same organizer']].map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('');
+  const badge = (c) => c.status === 'scheduled' ? '<span class="badge draft">Scheduled</span>' : c.status === 'sent' ? `<span class="badge published">Sent to ${c.sentCount}</span>` : c.status === 'failed' ? '<span class="badge cancelled">Failed</span>' : '<span class="badge">Cancelled</span>';
+  const rows = data.campaigns.map((c) => `<tr>
+      <td>${badge(c)}${c.auto ? '<div class="muted small">🤖 Automatic</div>' : ''}</td>
+      <td class="small">${esc(fmtShort(c.status === 'sent' ? c.sentAt : c.sendAt))}</td>
+      <td><strong>${esc(c.subject)}</strong><div class="muted small">${esc(c.message.slice(0, 90))}${c.message.length > 90 ? '…' : ''}</div>${c.detail ? `<div class="muted small">${esc(c.detail)}</div>` : ''}</td>
+      <td class="small">${esc(c.audienceLabel)}${c.eventTitle ? `<div class="muted">Promotes: ${esc(c.eventTitle)}</div>` : ''}</td>
+      ${admin ? `<td class="small">${esc(c.from)}</td>` : ''}
+      <td>${c.status === 'scheduled' ? `<button class="btn btn-ghost btn-sm" data-camp-cancel="${esc(c.id)}">Cancel</button>` : ''}</td></tr>`).join('');
+  el.innerHTML = `<div class="settings-page camp-page">
+    <div class="form-card">
+      <h3>✉️ New email</h3>
+      <p class="muted small">Each person is greeted by their first name. People who unsubscribed are always left out, and every email has an unsubscribe link.</p>
+      ${errBox('campErr')}
+      <form id="campForm">
+        <div class="row">
+          <div class="field"><label>Who should get it?</label><select name="audience">${audiences.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></div>
+          <div class="field camp-guests hidden"><label>Guests of which event?</label><select name="guestsOf">${evOpts(evs, 'Pick an event')}</select></div>
+          <div class="field camp-match hidden"><label>Match people by</label><select name="match">${matchOpts(S ? S.autoMatch : 'either')}</select></div>
+          <div class="field"><label>Promote an event <span class="muted">(optional)</span></label><select name="eventId">${evOpts(live, 'No event: just a message')}</select></div>
+        </div>
+        <p class="camp-count" id="campCount"></p>
+        <div class="field"><label>Subject</label><input name="subject" maxlength="150" placeholder="e.g. Don't miss Friday Night Afrobeats!" /></div>
+        <div class="field"><label>Message</label><textarea name="message" rows="7" maxlength="5000" placeholder="Write your message here, or pick an event above and tap ✨ Write it for me."></textarea></div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn btn-ghost btn-sm" id="campWrite">✨ Write it for me</button></div>
+        <div class="camp-when">
+          <label class="check"><input type="radio" name="when" value="now" checked /> Send now</label>
+          <label class="check"><input type="radio" name="when" value="later" /> Schedule for</label>
+          <input type="datetime-local" name="sendAt" min="${campLocal(new Date(Date.now() + 5 * 60000))}" disabled />
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button type="button" class="btn btn-ghost" id="campTest">Send me a test</button><button class="btn btn-primary" id="campGo">Send now</button></div>
+      </form>
+    </div>
+    ${admin ? `<div class="form-card">
+      <h3>🤖 Automatic suggestions</h3>
+      <p class="muted small">When a new event goes live, TicketJunkies writes an email about it and sends it to guests of similar past events who don't have tickets yet. It appears in the list below as Scheduled, so you can cancel it before it goes out. Only events that go live after you turn this on are included.</p>
+      ${errBox('autoErr')}
+      <form id="campAuto">
+        <label class="check"><input type="checkbox" name="autoSuggest" ${S.autoSuggest ? 'checked' : ''} /> Turn on automatic suggestions</label>
+        <div class="row">
+          <div class="field"><label>Match people by</label><select name="autoMatch">${matchOpts(S.autoMatch)}</select></div>
+          <div class="field"><label>Send it</label><select name="autoDelayHours">${[[0, 'Right away'], [1, '1 hour after the event goes live'], [6, '6 hours after'], [24, '1 day after'], [48, '2 days after']].map(([k, l]) => `<option value="${k}" ${Number(S.autoDelayHours) === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary">Save automatic suggestions</button></div>
+      </form>
+    </div>` : ''}
+    <div class="form-card">
+      <h3>📬 Scheduled & sent</h3>
+      ${rows ? `<div class="table-wrap"><table><thead><tr><th>Status</th><th>When</th><th>Email</th><th>To</th>${admin ? '<th>From</th>' : ''}<th></th></tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="muted">No emails yet. Your sent and scheduled emails will show up here.</p>'}
+      ${admin ? '<p class="muted small">The emails themselves are in <a href="#/admin/messages">Emails & Texts</a>.</p>' : ''}
+    </div>
+  </div>`;
+  const f = document.getElementById('campForm');
+  const later = () => f.querySelector('input[name="when"]:checked').value === 'later';
+  const aud = () => (f.audience.value === 'event' ? (f.guestsOf.value ? 'event:' + f.guestsOf.value : '') : f.audience.value);
+  const body = () => ({ audience: aud(), eventId: f.eventId.value, match: f.audience.value === 'similar' ? f.match.value : '', subject: f.subject.value, message: f.message.value, sendAt: later() && f.sendAt.value ? new Date(f.sendAt.value).toISOString() : null });
+  const countEl = document.getElementById('campCount');
+  let seq = 0;
+  const refresh = async () => {
+    f.querySelector('.camp-guests').classList.toggle('hidden', f.audience.value !== 'event');
+    f.querySelector('.camp-match').classList.toggle('hidden', f.audience.value !== 'similar');
+    f.sendAt.disabled = !later();
+    document.getElementById('campGo').textContent = later() ? 'Schedule email' : 'Send now';
+    const a = aud();
+    if (!a) { countEl.textContent = 'Pick an event to see how many guests it has.'; return; }
+    if (f.audience.value === 'similar' && !f.eventId.value) { countEl.textContent = 'Pick the event to promote, and we\'ll find guests of similar events who don\'t have tickets yet.'; return; }
+    const my = ++seq;
+    try {
+      const r = await api(`/api/campaigns/count?audience=${encodeURIComponent(a)}&eventId=${encodeURIComponent(f.eventId.value)}&match=${encodeURIComponent(body().match)}`);
+      if (my === seq) countEl.innerHTML = `📬 <strong>${r.count}</strong> ${r.count === 1 ? 'person' : 'people'} will get this email`;
+    } catch (err) { if (my === seq) countEl.textContent = err.message; }
+  };
+  f.onchange = (e) => { if (e.target.name !== 'subject' && e.target.name !== 'message') refresh(); };
+  refresh();
+  document.getElementById('campWrite').onclick = async () => {
+    if (!f.eventId.value) return showErr('campErr', 'Pick the event to promote first, then tap ✨ Write it for me.');
+    if ((f.subject.value || f.message.value) && !confirm('Replace your subject and message with a suggested one?')) return;
+    try { const d = await api('/api/campaigns/draft', { method: 'POST', body: { eventId: f.eventId.value } }); f.subject.value = d.subject; f.message.value = d.message; }
+    catch (err) { showErr('campErr', err.message); }
+  };
+  document.getElementById('campTest').onclick = async () => {
+    try { const r = await api('/api/campaigns', { method: 'POST', body: { ...body(), test: true } }); toast(`Test sent to ${r.sentTo}`); }
+    catch (err) { showErr('campErr', err.message); }
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = body();
+    if (later() && !b.sendAt) return showErr('campErr', 'Pick the date and time to send it.');
+    const btn = document.getElementById('campGo');
+    btn.disabled = true;
+    try {
+      const r = await api('/api/campaigns', { method: 'POST', body: b });
+      toast(r.campaign.status === 'scheduled' ? `Scheduled for ${fmtShort(r.campaign.sendAt)}` : `Email sent to ${r.count} ${r.count === 1 ? 'person' : 'people'}`);
+      await renderCampaigns(el);
+    } catch (err) { showErr('campErr', err.message); btn.disabled = false; }
+  };
+  el.querySelectorAll('[data-camp-cancel]').forEach((b) => (b.onclick = async () => {
+    if (!confirm('Cancel this scheduled email? It will not be sent.')) return;
+    try { await api(`/api/campaigns/${b.dataset.campCancel}/cancel`, { method: 'POST' }); toast('Scheduled email cancelled'); await renderCampaigns(el); }
+    catch (err) { toast(err.message); }
+  }));
+  const fa = document.getElementById('campAuto');
+  if (fa) fa.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/campaign-settings', { method: 'PUT', body: { autoSuggest: fa.autoSuggest.checked, autoMatch: fa.autoMatch.value, autoDelayHours: Number(fa.autoDelayHours.value) } });
+      toast(fa.autoSuggest.checked ? 'Automatic suggestions are on' : 'Automatic suggestions are off');
+    } catch (err) { showErr('autoErr', err.message); }
+  };
+}
+
 function adminShell(tab, inner) {
-  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
+  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
   $app.innerHTML = `
     <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div></div>
     <div class="admin-tabs">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${tab === k ? 'active' : ''}">${l}</a>`).join('')}</div>
@@ -2504,6 +2662,7 @@ async function pageAdmin(tab, sub, params) {
       </div>
       ${captchaSettingsHtml(settings)}
       ${mapsSettingsHtml(settings)}
+      ${clockSettingsHtml(settings)}
       ${preloaderSettingsHtml(settings)}
       ${securitySettingsHtml(settings)}
       ${notifSettingsHtml(settings)}
@@ -2524,10 +2683,12 @@ async function pageAdmin(tab, sub, params) {
     bindMapsSettings();
     bindCaptchaSettings();
     bindPreloaderSettings(settings);
+    bindClockSettings(settings);
     bindSecuritySettings(settings);
     return;
   }
 
+  if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'messages') return adminMessages(body, params);
   if (tab === 'reports') return pageReports(body, params);
   body.innerHTML = '<div class="empty"><h3>Unknown section</h3></div>';
@@ -2962,6 +3123,39 @@ const PRE_ICON_LIST = [['logo', 'TicketJunkies'], ['ticket', 'Ticket'], ['vinyl'
 const PRE_ANIM_LIST = [['spin', '🔄 Spin'], ['pulse', '💓 Pulse (grow & shrink)'], ['rumble', '📳 Rumble (shake)'], ['flash', '⚡ Flash (blink)'], ['bounce', '🏀 Bounce'], ['flip', '🪙 Flip'], ['still', '⏸️ Stand still']];
 const PRE_SPEED_LIST = [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']];
 const PRE_BG_LIST = [['page', 'Cover the page while it loads'], ['dim', 'See-through dim'], ['clear', 'Icon only (no background)']];
+// ---------- Countdown clock look (Admin → Settings) ----------
+function clockPicksHtml(sel, seconds) {
+  // preview counts down to a date a few days away so every style shows real numbers
+  const soon = new Date(Date.now() + ((3 * 24 + 5) * 3600 + 42 * 60 + 18) * 1000).toISOString();
+  const later = new Date(Date.now() + 400 * 86400000).toISOString();
+  return CLOCK_STYLES.map(([k, l]) => `<label class="clock-pick"><input type="radio" name="style" value="${k}" ${sel === k ? 'checked' : ''} /><span class="clock-pick-name">${esc(l)}</span>${clockHtml({ start: soon, end: later, size: 'card', label: '⏳ Goes live in', look: { style: k, seconds } })}</label>`).join('');
+}
+function clockSettingsHtml(settings) {
+  const c = { style: 'classic', seconds: true, ...(settings.clock || {}) };
+  return `
+  <div class="form-card" style="max-width:820px;margin-top:20px" id="clockCard">
+    <h3>⏱️ Countdown clock</h3>
+    <p class="muted small">One clock design is used everywhere: the event page, the event cards on the home page, the calendar, the ticket types ("On sale in" and "Sales end in") and My Tickets. Pick the look you like. The previews are live.</p>
+    ${errBox('clkErr')}
+    <form id="clkForm">
+      <div class="clock-picks">${clockPicksHtml(c.style, c.seconds)}</div>
+      <label class="check"><input type="checkbox" name="seconds" ${c.seconds ? 'checked' : ''} /> Show seconds</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary">Save clock</button></div>
+    </form>
+  </div>`;
+}
+function bindClockSettings() {
+  const f = document.getElementById('clkForm');
+  if (!f) return;
+  const picks = f.querySelector('.clock-picks');
+  const val = () => ({ style: (f.querySelector('input[name="style"]:checked') || {}).value || 'classic', seconds: f.seconds.checked });
+  f.seconds.onchange = () => { picks.innerHTML = clockPicksHtml(val().style, f.seconds.checked); };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api('/api/admin/clock', { method: 'PUT', body: val() }); META.clock = r.settings.clock; toast('Clock saved: every countdown now uses this look'); }
+    catch (err) { showErr('clkErr', err.message); }
+  };
+}
 function preloaderSettingsHtml(settings) {
   const p = settings.preloader;
   const opt = (list, v) => list.map(([k, l]) => `<option value="${k}" ${k === v ? 'selected' : ''}>${l}</option>`).join('');

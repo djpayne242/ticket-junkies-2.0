@@ -22,6 +22,17 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.14 — one clock everywhere, email campaigns, phone fixes
+
+- **One countdown clock everywhere:** the big blue-to-orange clock from the event page is now used on the home-page event cards, the calendar, the ticket types ("On sale in" / "Sales end in", replacing the small red and green ones) and My Tickets.
+- **Clock setting:** Admin Panel → Settings → **Countdown clock** has 5 looks (Classic, Midnight, Flip clock, Light, Neon) with live previews, plus a **Show seconds** switch.
+- **Email campaigns (admin):** Admin Panel → **📣 Email campaigns**. Email all attendees, all organizers, everyone, or the guests of one event. Send now or schedule a date and time, send yourself a test, cancel scheduled emails.
+- **"You might like this" emails:** pick an event to promote and choose **People who might like an event**. It emails guests of similar events (same category and/or organizer) who don't have tickets yet. **✨ Write it for me** drafts the email. Optional **Automatic suggestions** do this by themselves when a new event goes live (you can cancel each one before it sends).
+- **Email campaigns (organizers):** Organizer Dashboard → **📣 Email your guests**, for their own guests only (up to 10 campaigns a day).
+- Every campaign email has the event flyer, a **Get tickets** button and an **Unsubscribe** link; unsubscribed people are always left out.
+- **Phones:** the header always fits (the ☰ menu is never pushed off the screen) and pages no longer slide sideways. On laptops, header links that don't fit fold into the ☰ menu instead of pushing the cart and day/night switch off the edge.
+- **Theme:** with the plugin on, the header is always the TicketJunkies header (no WordPress menu, About link or second menu button).
+
 ## What's new in 2.0.13 — theme fixes
 
 - **Share icons fixed:** the theme was painting every button orange, which hid the share icons (copy link, more options, the share button on event cards and the round share button on phones). TicketJunkies screens now keep their own look.

@@ -154,6 +154,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/captcha', 'r_admin_captcha');
     self::route('PUT', '/admin/maps', 'r_admin_maps');
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
+    self::route('PUT', '/admin/clock', 'r_admin_clock');
     self::route('PUT', '/admin/security', 'r_admin_security');
     self::route('POST', '/admin/logout-everyone', 'r_admin_logout_everyone');
     self::route('POST', '/admin/users/:id/send-reset', 'r_admin_user_send_reset');
@@ -690,6 +691,7 @@ class TJ_Rest {
       'captcha' => self::captcha_public(),
       'payments' => class_exists('TJ_Woo') ? TJ_Woo::meta() : array('provider' => 'none'),
       'preloader' => $s['preloader'],
+      'clock' => $s['clock'],
       'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword']),
       'weatherPlace' => array('name' => $m['weatherPlace'], 'lat' => $m['weatherLat'], 'lng' => $m['weatherLng']),
     );
@@ -1922,7 +1924,7 @@ class TJ_Rest {
     $cap = $s['captcha'];
     $cap['secretKey'] = !empty($cap['secretKey']) ? '••••' . substr($cap['secretKey'], -4) : '';
     $cap['testKeys'] = $s['captcha']['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE;
-    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'security' => $s['security'], 'captcha' => $cap,
+    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'security' => $s['security'], 'captcha' => $cap,
       'defaultAdminRecipients' => array_map(function ($u) { return $u['email']; }, TJ_Notify::active_admins()));
   }
   public static function r_admin_settings($c) { self::require_admin(); return array('settings' => self::settings_view()); }
@@ -2085,6 +2087,21 @@ class TJ_Rest {
     $self = (int) $u['id'] === (int) $admin['id'];
     self::kill_sessions($u['id'], $self ? wp_get_session_token() : null);
     return array('ok' => true);
+  }
+
+  // ---------- countdown clock look (one design for every countdown) ----------
+  public static $CLOCK_STYLES = array('classic', 'midnight', 'flip', 'light', 'neon');
+  public static function r_admin_clock($c) {
+    self::require_admin();
+    $b = $c['body'];
+    $s = self::settings();
+    $k = $s['clock'];
+    if (self::has($b, 'style')) { if (!in_array($b['style'], self::$CLOCK_STYLES, true)) self::fail(400, 'Pick one of the clock styles'); $k['style'] = $b['style']; }
+    if (self::has($b, 'seconds')) $k['seconds'] = (bool) $b['seconds'];
+    $s['clock'] = $k;
+    TJ_Store::save_settings($s);
+    do_action('litespeed_purge_all'); // cached pages would otherwise keep the old clock look
+    return array('settings' => self::settings_view());
   }
 
   // ---------- preloader ----------

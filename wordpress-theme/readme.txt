@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.14 =
+* With the TicketJunkies plugin on, the header is always the TicketJunkies header (no WordPress menu, no extra About link or second menu button).
+
 = 2.0.13 =
 * Theme no longer restyles TicketJunkies buttons (fixes the plain orange boxes in the share icons and event cards).
 * Footer widget columns (Archives, Categories) are off by default; the small footer is back. Turn them on in Customize if wanted.

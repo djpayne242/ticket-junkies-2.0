@@ -40,7 +40,7 @@ add_action('customize_register', function ($wp) {
   $wp->add_section('tjt_layout', ['title' => __('Header & footer', 'ticketjunkies-theme'), 'panel' => 'tjt']);
   $choices = [
     'auto' => __('Automatic (TicketJunkies header when the plugin is on)', 'ticketjunkies-theme'),
-    'theme' => __('Theme header with my WordPress menu', 'ticketjunkies-theme'),
+    'theme' => __('Theme header with my WordPress menu (only when the TicketJunkies plugin is off)', 'ticketjunkies-theme'),
     'plugin' => __('TicketJunkies app header (account menu, cart)', 'ticketjunkies-theme'),
     'none' => __('No header (I build it with Elementor)', 'ticketjunkies-theme'),
   ];

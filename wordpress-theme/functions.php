@@ -72,6 +72,9 @@ function tjt_header_mode($part = 'header') {
   if (tjt_elementor_location($part)) return 'elementor';
   $mode = get_theme_mod('tjt_' . $part, 'auto');
   if ($mode === 'auto') return tjt_plugin_active() ? 'plugin' : 'theme';
+  // With the TicketJunkies plugin on, the header is always the TicketJunkies header (logo, account menu, cart, day/night switch):
+  // never the WordPress menu (no extra About link or second menu button).
+  if ($part === 'header' && $mode === 'theme' && tjt_plugin_active()) return 'plugin';
   if ($mode === 'plugin' && !tjt_plugin_active()) return 'theme';
   return in_array($mode, ['theme', 'plugin', 'none'], true) ? $mode : 'theme';
 }

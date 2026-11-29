@@ -1420,3 +1420,83 @@ html[data-theme="dark"] .area-gps { color: #8fb6ec; }
 .settings-page .row, .settings-page .row3 { align-items: start; }
 .settings-page .form-section > label.check { display: flex; justify-content: center; }
 .settings-page .field > label.check { justify-content: flex-start; }
+
+/* ---------- Phones: the header always fits the screen (logo shrinks, menu button never pushed off), no sideways panning ---------- */
+html, body { max-width: 100%; overflow-x: clip; }
+@media (max-width: 600px) {
+  .topbar-inner { gap: 6px; }
+  .topbar-inner > .brand { flex: 0 1 auto; min-width: 0; }
+  .topbar-inner > .brand img { height: auto; max-height: 34px; max-width: 100%; object-fit: contain; }
+  .topbar-inner .cart-btn { width: 38px; height: 38px; flex: none; }
+  .topbar-inner .theme-switch { flex: none; padding: 2px; }
+  .topbar-inner .theme-switch button { width: 28px; height: 28px; }
+  .topbar-inner .menu-btn { flex: none; padding: 4px 2px 4px 6px; margin-left: 2px; }
+  .cd-box span { font-size: .6rem; letter-spacing: 0; }
+}
+@media (max-width: 370px) {
+  .topbar-inner .theme-switch button { width: 25px; }
+  .topbar-inner > .brand img { max-height: 28px; }
+}
+
+/* ---------- One countdown clock everywhere + the looks picked in Admin → Settings → Countdown clock ---------- */
+.cd-big.cd-tier { margin: 8px 0 0; padding: 10px 10px 12px; border-radius: 14px; box-shadow: none; }
+.cd-tier .cd-big-label { font-size: .72rem; margin-bottom: 6px; text-align: center; }
+.cd-tier .cd-big-boxes { max-width: none; gap: 6px; }
+.cd-tier .cd-box { padding: 6px 2px; border-radius: 10px; }
+.cd-tier .cd-box b { font-size: 1.45rem; }
+.cd-tier .cd-box span { font-size: .6rem; }
+.cd-tier .cd-big-msg { font-size: 1rem; text-align: center; }
+.cd-nosec .cd-big-boxes { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.order-cd { padding: 14px 18px 0; }
+.order-cd .cd-big { margin: 0; }
+/* Midnight */
+.cd-big.cd-s-midnight { background: radial-gradient(130% 150% at 0% 0%, #1e293b, #0b1020 70%); color: #fff; border: 1px solid rgba(255, 255, 255, .08); }
+.cd-s-midnight .cd-box { background: rgba(255, 255, 255, .05); border-color: rgba(235, 116, 42, .5); }
+.cd-s-midnight .cd-box b { color: var(--orange, #eb742a); }
+/* Flip clock */
+.cd-big.cd-s-flip { background: #16181d; color: #fff; }
+.cd-s-flip .cd-box { background: linear-gradient(#2c3038 0 50%, #23262d 50% 100%); border: 0; box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .45), 0 4px 10px rgba(0, 0, 0, .35); }
+.cd-s-flip .cd-box b { position: relative; font-family: Anton, Impact, sans-serif; font-weight: 400; letter-spacing: .03em; }
+.cd-s-flip .cd-box b::after { content: ''; position: absolute; left: 6%; right: 6%; top: 50%; height: 2px; margin-top: -1px; background: rgba(0, 0, 0, .55); }
+/* Light */
+.cd-big.cd-s-light { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
+.cd-s-light .cd-box { background: var(--chip, #f1f3f7); border-color: var(--line); }
+.cd-s-light .cd-box b { color: var(--blue); }
+.cd-s-light .cd-box span, .cd-s-light .cd-big-label { color: var(--orange); opacity: 1; }
+/* Neon */
+.cd-big.cd-s-neon { background: #07080d; color: #e8fff1; border: 1px solid rgba(57, 255, 136, .35); }
+.cd-s-neon .cd-box { background: rgba(57, 255, 136, .05); border-color: rgba(57, 255, 136, .55); box-shadow: 0 0 10px rgba(57, 255, 136, .25), inset 0 0 8px rgba(57, 255, 136, .12); }
+.cd-s-neon .cd-box b { color: #39ff88; text-shadow: 0 0 6px rgba(57, 255, 136, .9), 0 0 18px rgba(57, 255, 136, .5); }
+.cd-s-neon .cd-big-label { color: #ff7ad9; opacity: 1; text-shadow: 0 0 8px rgba(255, 122, 217, .7); }
+/* every look: finished clocks turn quiet grey; "On sale now" turns green */
+.cd-big.is-ended[class*="cd-s-"] { background: var(--chip, #eef0f4); color: var(--muted); border-color: transparent; box-shadow: none; }
+.cd-big.cd-tier.is-live[data-cd-kind="sale"], .cd-big.cd-tier.is-ended[data-cd-kind="sale"] { background: rgba(132, 214, 95, .18); color: #3f8a22; border-color: transparent; }
+/* Settings → clock picker */
+.clock-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; margin: 6px 0 14px; }
+.clock-pick { display: block; cursor: pointer; border: 2px solid var(--line); border-radius: 16px; padding: 10px; background: var(--card); transition: border-color .15s, box-shadow .15s; }
+.clock-pick:hover { border-color: color-mix(in srgb, var(--orange) 50%, var(--line)); }
+.clock-pick:has(input:checked) { border-color: var(--orange); box-shadow: 0 0 0 3px rgba(235, 116, 42, .22); }
+.clock-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.clock-pick-name { display: block; text-align: center; font-weight: 800; margin-bottom: 6px; }
+.clock-pick .cd-big { margin: 0; }
+
+/* ---------- Email campaigns ---------- */
+.camp-page .camp-count { text-align: center; font-size: .95rem; margin: 4px 0 12px; color: var(--muted); }
+.camp-page .camp-count strong { color: var(--orange); font-size: 1.1rem; }
+.camp-page .camp-when { display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; justify-content: center; margin: 16px 0 14px; }
+.camp-page .camp-when input[type="datetime-local"] { width: auto; min-width: 220px; }
+.camp-page .camp-when input:disabled { opacity: .5; }
+.camp-page textarea { width: 100%; min-height: 150px; }
+.camp-page td { vertical-align: top; }
+.dash-scan.dash-mail { margin-top: -6px; background: linear-gradient(120deg, var(--orange), #c6561a); }
+
+/* ---------- Header links that don't fit fold into the ☰ menu (set by fitNav in app.js) ---------- */
+.topbar.compact .topbar-inner { position: relative; }
+.topbar.compact .menu-btn { display: block; margin-left: 8px; order: 4; }
+.topbar.compact .topbar-inner .cart-btn { margin-left: auto; }
+.topbar.compact .topbar-inner .theme-switch { margin-left: 4px; }
+.topbar.compact .nav { display: none; order: 5; position: absolute; top: 100%; left: 0; right: 0; background: var(--card); flex-direction: column; align-items: stretch; padding: 10px; border-bottom: 1px solid var(--line); max-height: calc(100vh - 70px); overflow-y: auto; box-shadow: 0 12px 24px rgba(0,0,0,.12); }
+.topbar.compact .nav.open { display: flex; }
+.topbar.compact .nav a, .topbar.compact .nav button.link { padding: 12px 14px; font-size: 1rem; }
+.topbar.compact .nav a.btn-primary, .topbar.compact .nav a.admin-link, .topbar.compact .nav a.tickets-link, .topbar.compact .nav a.events-link { margin: 4px 0; text-align: center; }
+.topbar.compact .nav .who { display: none; }
