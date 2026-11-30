@@ -107,6 +107,7 @@ class TJ_Rest {
     self::route('POST', '/auth/logout', 'r_logout');
     self::route('GET', '/auth/me', 'r_me');
     self::route('GET', '/events', 'r_events');
+    self::route('GET', '/past-events', 'r_past_events');
     self::route('POST', '/events', 'r_event_create');
     self::route('GET', '/events/:id', 'r_event_get');
     self::route('PUT', '/events/:id', 'r_event_update');
@@ -804,6 +805,22 @@ class TJ_Rest {
   // =====================================================================
   // events
   // =====================================================================
+  /** Expired events (already ended), most recent first, for the home page section. No ticket info. */
+  public static function r_past_events($c) {
+    $now = self::now_ms();
+    $list = array();
+    foreach (TJ_Store::events() as $e) if ($e['status'] === 'published' && TJ_Store::ts_ms($e['endsAt']) <= $now) $list[] = $e;
+    usort($list, function ($a, $b) { return TJ_Store::ts_ms($b['startsAt']) <=> TJ_Store::ts_ms($a['startsAt']); });
+    $out = array();
+    foreach (array_slice($list, 0, 200) as $e) {
+      $org = TJ_Directory::event_organizers($e);
+      if (!$org) { $u = TJ_Store::user_by_id($e['organizerId']); if ($u) $org = array(!empty($u['organization']) ? $u['organization'] : $u['name']); }
+      $out[] = array('id' => $e['id'], 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($e) : '', 'title' => $e['title'], 'category' => $e['category'], 'description' => $e['description'],
+        'startsAt' => $e['startsAt'], 'endsAt' => $e['endsAt'], 'venue' => $e['venue'], 'city' => $e['city'], 'imageUrl' => (string) self::g($e, 'imageUrl', ''),
+        'sessionLabel' => (string) self::g($e, 'sessionLabel', ''), 'organizers' => array_values(array_filter($org)));
+    }
+    return array('events' => $out);
+  }
   public static function r_events($c) {
     $viewer = self::current_user();
     $q = strtolower(trim((string) self::q($c, 'q')));
@@ -2138,6 +2155,9 @@ class TJ_Rest {
     if (self::has($b, 'seconds')) { $v = $b['seconds']; if (!is_numeric($v) || $v < 2 || $v > 30) self::fail(400, 'Each flyer can stay on screen for 2 to 30 seconds'); $k['seconds'] = round($v * 2) / 2; }
     if (self::has($b, 'limit')) { $v = $b['limit']; if (!is_numeric($v) || (int) $v != $v || $v < 1 || $v > 30) self::fail(400, 'Show between 1 and 30 flyers'); $k['limit'] = (int) $v; }
     if (self::has($b, 'title')) { $t = trim(sanitize_text_field((string) $b['title'])); $k['title'] = function_exists('mb_substr') ? mb_substr($t, 0, 60) : substr($t, 0, 60); }
+    if (self::has($b, 'fit')) { if (!in_array($b['fit'], array('auto', 'fill', 'whole'), true)) self::fail(400, 'Pick how the flyers fit the slider'); $k['fit'] = $b['fit']; }
+    if (self::has($b, 'height')) { $v = $b['height']; if (!is_numeric($v) || $v < 250 || $v > 900) self::fail(400, 'The slider height can be 250 to 900 pixels'); $k['height'] = (int) (round($v / 10) * 10); }
+    if (self::has($b, 'width')) { $v = $b['width']; if (!is_numeric($v) || $v < 50 || $v > 100) self::fail(400, 'The slider width can be 50% to 100%'); $k['width'] = (int) round($v); }
     $s['slider'] = $k;
     TJ_Store::save_settings($s);
     do_action('litespeed_purge_all');

@@ -1151,6 +1151,17 @@ route('GET', '/api/events', ({ req, query }) => {
   return { events: out };
 });
 
+// Expired events (already ended), most recent first: for the "Expired events" section on the home page. No ticket info.
+route('GET', '/api/past-events', () => {
+  const now = Date.now();
+  const list = db.events.filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() <= now)
+    .sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)).slice(0, 200);
+  return { events: list.map((e) => ({
+    id: e.id, url: eventPath(e), title: e.title, category: e.category, description: e.description,
+    startsAt: e.startsAt, endsAt: e.endsAt, venue: e.venue, city: e.city, imageUrl: e.imageUrl || '', sessionLabel: e.sessionLabel || '',
+    organizers: eventOrganizers(e).length ? eventOrganizers(e) : [(db.users.find((u) => u.id === e.organizerId) || {}).organization || (db.users.find((u) => u.id === e.organizerId) || {}).name].filter(Boolean),
+  })) };
+});
 route('GET', '/api/events/:id', ({ req, params }) => {
   const viewer = currentUser(req);
   const ev = findEvent(params.id);
@@ -2408,7 +2419,7 @@ route('GET', '/api/unsubscribe', ({ res, query }) => {
 });
 
 // ==================== Flyer slider (bottom of each event page; Admin → Settings → Flyer slider) ====================
-const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12 };
+const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12, fit: 'auto', height: 520, width: 100 };
 function sliderSettings() { return { ...SLIDER_DEFAULTS, ...(db.settings.slider || {}) }; }
 /** Upcoming published events with a flyer (featured only, or all), soonest first. One slide per event series. */
 function sliderSlides(cfg, exclude = '') {
@@ -2435,6 +2446,9 @@ route('PUT', '/api/admin/slider', ({ req, body }) => {
   if (body.seconds !== undefined) { const s = Number(body.seconds); if (!Number.isFinite(s) || s < 2 || s > 30) fail(400, 'Each flyer can stay on screen for 2 to 30 seconds'); c.seconds = Math.round(s * 2) / 2; }
   if (body.limit !== undefined) { const n = Number(body.limit); if (!Number.isInteger(n) || n < 1 || n > 30) fail(400, 'Show between 1 and 30 flyers'); c.limit = n; }
   if (body.title !== undefined) c.title = str(body.title, { name: 'Slider title', max: 60 });
+  if (body.fit !== undefined) { if (!['auto', 'fill', 'whole'].includes(body.fit)) fail(400, 'Pick how the flyers fit the slider'); c.fit = body.fit; }
+  if (body.height !== undefined) { const v = Number(body.height); if (!Number.isFinite(v) || v < 250 || v > 900) fail(400, 'The slider height can be 250 to 900 pixels'); c.height = Math.round(v / 10) * 10; }
+  if (body.width !== undefined) { const v = Number(body.width); if (!Number.isFinite(v) || v < 50 || v > 100) fail(400, 'The slider width can be 50% to 100%'); c.width = Math.round(v); }
   db.settings.slider = c;
   saveDb();
   return { settings: settingsView() };

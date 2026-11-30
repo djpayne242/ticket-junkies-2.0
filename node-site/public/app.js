@@ -939,6 +939,7 @@ async function pageHome(params) {
     <div class="section-head"><h2>${searchActive(sv) ? 'Search results' : 'Upcoming events'}</h2><span class="muted small" id="count"></span></div>
     <div class="grid" id="grid"><div class="loading">Loading events…</div></div>
     <div id="homeSlider" class="fs-wrap"></div>
+    <div id="homePast" class="pe-wrap"></div>
     ${me?.role === 'organizer' ? '' : `
     <section class="promo-band">
       <div><h2 class="display">Throw events? Sell tickets here.</h2><p class="muted" style="margin:0">Create your event page, set ticket types and prices, track sales and check guests in at the door.</p></div>
@@ -947,6 +948,7 @@ async function pageHome(params) {
   wireSearchForm($app.querySelector('form.search-adv'), sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
   mountCalendar($app.querySelector('.cal-section'));
   mountFlyerSlider(document.getElementById('homeSlider'));
+  mountPastEvents(document.getElementById('homePast'));
   const p = searchParams(sv);
   // Weather for where the visitor is (falls back to the site's own town)
   TJArea.weatherPlace().then((wp) => { const el = document.getElementById('homeWx'); if (wp && el) TJGeo.homeWeather(el, wp); });
@@ -3515,17 +3517,26 @@ const PRE_ANIM_LIST = [['spin', '🔄 Spin'], ['pulse', '💓 Pulse (grow & shri
 const PRE_SPEED_LIST = [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']];
 const PRE_BG_LIST = [['page', 'Cover the page while it loads'], ['dim', 'See-through dim'], ['clear', 'Icon only (no background)']];
 // ---------- Flyer slider (bottom of every event page; Admin → Settings → Flyer slider) ----------
-const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12 };
+const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12, fit: 'auto', height: 520, width: 100 };
+// fit: auto = full width, height follows the flyer (nothing cut off) · fill = fills the slider edge to edge · whole = whole flyer in the middle, blurred sides
+const sliderLook = (cfg) => {
+  const fit = ['auto', 'fill', 'whole'].includes(cfg.fit) ? cfg.fit : 'auto';
+  const h = Math.min(900, Math.max(250, Number(cfg.height) || 520));
+  const w = Math.min(100, Math.max(50, Number(cfg.width) || 100));
+  return { fit, h, w };
+};
 const sliderCfg = () => ({ ...SLIDER_DEFAULTS, ...(META.slider || {}) });
 function flyerSliderHtml(slides, cfg) {
   const n = slides.length;
-  return `<section class="fs" aria-roledescription="carousel" aria-label="${esc(cfg.title || 'Featured events')}">
+  const look = sliderLook(cfg);
+  const lazy = (i) => (i && look.fit !== 'auto' ? 'loading="lazy"' : '');
+  return `<section class="fs fit-${look.fit}" style="--fs-h:${look.h}px;--fs-w:${look.w}%" aria-roledescription="carousel" aria-label="${esc(cfg.title || 'Featured events')}">
     ${cfg.title ? `<h2 class="fs-title">${esc(cfg.title)}</h2>` : ''}
     <div class="fs-stage">
       <div class="fs-track" aria-live="off">
         ${slides.map((s, i) => `<a class="fs-slide" href="#/event/${esc(s.id)}" role="group" aria-roledescription="slide" aria-label="${i + 1} of ${n}: ${esc(s.title)}" ${i ? 'tabindex="-1"' : ''}>
-          <img class="fs-bg" src="${esc(s.imageUrl)}" alt="" aria-hidden="true" ${i ? 'loading="lazy"' : ''} decoding="async" />
-          <img class="fs-img" src="${esc(s.imageUrl)}" alt="${esc(s.title)} flyer" ${i ? 'loading="lazy"' : ''} decoding="async" />
+          ${look.fit === 'whole' ? `<img class="fs-bg" src="${esc(s.imageUrl)}" alt="" aria-hidden="true" ${lazy(i)} decoding="async" />` : ''}
+          <img class="fs-img" src="${esc(s.imageUrl)}" alt="${esc(s.title)} flyer" ${lazy(i)} decoding="async" />
           ${cfg.showInfo ? `<span class="fs-info"><span class="fs-date">${esc(fmtShort(s.startsAt))}</span><strong>${esc(s.title)}</strong><span class="fs-where">${esc([s.venue, s.city].filter(Boolean).join(', '))}</span><span class="fs-cta">Get tickets →</span></span>` : ''}
         </a>`).join('')}
       </div>
@@ -3548,8 +3559,17 @@ function bindFlyerSlider(root, cfg) {
     track.style.transform = `translateX(-${i * 100}%)`;
     slides.forEach((s, j) => { s.tabIndex = j === i ? 0 : -1; s.setAttribute('aria-hidden', j === i ? 'false' : 'true'); });
     dots.forEach((d, j) => d.setAttribute('aria-selected', j === i ? 'true' : 'false'));
+    fitStage();
     restartBar();
   };
+  const stage = sec.querySelector('.fs-stage');
+  const fitStage = () => {
+    if (!sec.classList.contains('fit-auto') || !sec.isConnected) return;
+    const h = slides[i] && slides[i].offsetHeight;
+    if (h) stage.style.height = h + 'px';
+  };
+  slides.forEach((s) => s.querySelector('.fs-img')?.addEventListener('load', fitStage));
+  window.addEventListener('resize', fitStage, { passive: true });
   const restartBar = () => {
     if (!bar) return;
     bar.style.transition = 'none'; bar.style.width = '0';
@@ -3620,6 +3640,9 @@ function sliderWidgetCfg(o = {}) {
   if (['featured', 'all'].includes(o.source)) c.source = o.source;
   const sec = Number(o.seconds); if (o.seconds !== undefined && o.seconds !== '' && sec >= 2 && sec <= 30) c.seconds = sec;
   const lim = Number(o.limit); if (o.limit !== undefined && o.limit !== '' && Number.isInteger(lim) && lim >= 1 && lim <= 30) c.limit = lim;
+  if (['auto', 'fill', 'whole'].includes(o.fit)) c.fit = o.fit;
+  const hh = Number(o.height); if (o.height !== undefined && o.height !== '' && hh >= 250 && hh <= 900) c.height = hh;
+  const ww = Number(String(o.width ?? '').replace('%', '')); if (o.width !== undefined && o.width !== '' && ww >= 50 && ww <= 100) c.width = ww;
   if (typeof o.title === 'string') c.title = o.title;
   else if (o.title === false) c.title = '';
   const flag = (v) => (v === true || v === 'true' || v === 'yes' || v === '1' ? true : v === false || v === 'false' || v === 'no' || v === '0' ? false : undefined);
@@ -3629,6 +3652,59 @@ function sliderWidgetCfg(o = {}) {
   return c;
 }
 const SLIDER_SHORTCODE = '[tj_flyer_slider]';
+
+// ---------- Expired events (home page, under the flyer slider) ----------
+// Events that already ended, most recent first: flyer, date, venue, who presented it and what it was about. No ticket sales.
+const PE_STEP = 6;
+const peDate = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
+function pastEventCard(e) {
+  const href = e.url || '#/event/' + e.id;
+  const who = (e.organizers || []).filter(Boolean);
+  const where = [e.venue, e.city].filter(Boolean).join(', ');
+  return `<article class="pe-card">
+    <a class="pe-img" href="${esc(href)}">${cover(e)}<span class="pe-badge">Event ended</span></a>
+    <div class="pe-body">
+      <div class="pe-date">📅 ${esc(peDate(e.startsAt))}${e.sessionLabel ? ' · ' + esc(e.sessionLabel) : ''}</div>
+      <h3><a href="${esc(href)}">${esc(e.title)}</a></h3>
+      ${who.length ? `<div class="pe-meta">🎤 Presented by <strong>${who.map(esc).join(', ')}</strong></div>` : ''}
+      ${where ? `<div class="pe-meta">📍 ${esc(where)}</div>` : ''}
+      ${e.category ? `<div><span class="tag">${esc(e.category)}</span></div>` : ''}
+      ${e.description ? `<p class="pe-desc">${esc(e.description)}</p><button type="button" class="pe-more" hidden>Read more</button>` : ''}
+    </div>
+  </article>`;
+}
+/** Fills `el` with the Expired events section (removed when there are none). */
+async function mountPastEvents(el) {
+  if (!el) return;
+  let events = [];
+  try { ({ events } = await api('/api/past-events')); } catch { el.remove(); return; }
+  if (!el.isConnected) return;
+  if (!events.length) { el.remove(); return; }
+  let shown = 0;
+  el.innerHTML = `<section class="pe" aria-label="Expired events">
+    <div class="section-head"><h2>⏮️ Expired events</h2><span class="muted small">${events.length} event${events.length === 1 ? '' : 's'} that already happened</span></div>
+    <div class="pe-grid"></div>
+    <div class="pe-foot"><button type="button" class="btn btn-ghost pe-load">Show more expired events</button></div>
+  </section>`;
+  const grid = el.querySelector('.pe-grid'), more = el.querySelector('.pe-load');
+  const add = () => {
+    grid.insertAdjacentHTML('beforeend', events.slice(shown, shown + PE_STEP).map(pastEventCard).join(''));
+    shown = Math.min(events.length, shown + PE_STEP);
+    more.parentElement.hidden = shown >= events.length;
+    if (typeof tjFixLinks === 'function') tjFixLinks(grid);
+    requestAnimationFrame(peMoreButtons);
+  };
+  // "Read more" only where the text is cut off
+  const peMoreButtons = () => grid.querySelectorAll('.pe-card:not(.open) .pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });
+  window.addEventListener('resize', () => { if (el.isConnected) peMoreButtons(); }, { passive: true });
+  more.onclick = add;
+  grid.addEventListener('click', (ev) => {
+    const b = ev.target.closest('.pe-more'); if (!b) return;
+    const card = b.closest('.pe-card'); const open = card.classList.toggle('open');
+    b.textContent = open ? 'Show less' : 'Read more';
+  });
+  add();
+}
 function sliderSettingsHtml(settings) {
   const c = { ...SLIDER_DEFAULTS, ...(settings.slider || {}) };
   const chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''} /> <span>${label}</span></label>`;
@@ -3650,6 +3726,14 @@ function sliderSettingsHtml(settings) {
         <div class="field"><label>Time on screen for each flyer: <strong id="sldSecOut">${c.seconds}</strong> seconds</label><input name="seconds" type="range" min="2" max="30" step="0.5" value="${c.seconds}" /></div>
         <div class="field"><label>Most flyers to show</label><input name="limit" type="number" min="1" max="30" step="1" value="${c.limit}" /></div>
       </div>
+      <div class="row">
+        <div class="field"><label>How the flyers fit</label><select name="fit">
+          <option value="auto" ${sliderLook(c).fit === 'auto' ? 'selected' : ''}>Auto fit: full width, height follows the flyer (nothing cut off)</option>
+          <option value="fill" ${sliderLook(c).fit === 'fill' ? 'selected' : ''}>Fill: flyer fills the slider edge to edge (top / bottom may be trimmed)</option>
+          <option value="whole" ${sliderLook(c).fit === 'whole' ? 'selected' : ''}>Whole flyer in the middle, blurred colour on both sides</option></select></div>
+        <div class="field"><label>Slider width: <strong id="sldWOut">${sliderLook(c).w}</strong>% of the page</label><input name="width" type="range" min="50" max="100" step="5" value="${sliderLook(c).w}" /></div>
+      </div>
+      <div class="field" id="sldHField" ${sliderLook(c).fit === 'auto' ? 'hidden' : ''}><label>Slider height: <strong id="sldHOut">${sliderLook(c).h}</strong> pixels <span class="muted small">(phones use a smaller height)</span></label><input name="height" type="range" min="250" max="900" step="10" value="${sliderLook(c).h}" /></div>
       <div class="sld-checks">
         ${chk('autoplay', 'Play automatically (moves to the next flyer by itself)')}
         ${chk('playButton', 'Show the play / pause button')}
@@ -3668,7 +3752,7 @@ function sliderSettingsHtml(settings) {
       <div class="sld-code-row"><code>[tj_flyer_slider source="all" seconds="6" limit="8" title="Don't miss these" play="yes" arrows="yes" dots="yes" info="yes" autoplay="yes"]</code></div>
       <ul class="muted small sld-code-help">
         <li><code>source</code>: <code>featured</code> or <code>all</code></li><li><code>seconds</code>: 2 to 30 seconds per flyer</li><li><code>limit</code>: most flyers to show (1–30)</li>
-        <li><code>title</code>: the title above it (<code>title=""</code> for none)</li><li><code>play</code>, <code>arrows</code>, <code>dots</code>, <code>info</code>, <code>autoplay</code>: <code>yes</code> or <code>no</code></li>
+        <li><code>title</code>: the title above it (<code>title=""</code> for none)</li><li><code>fit</code>: <code>auto</code>, <code>fill</code> or <code>whole</code>; <code>height</code>: 250–900 (pixels, for fill / whole); <code>width</code>: 50–100 (% of the page)</li><li><code>play</code>, <code>arrows</code>, <code>dots</code>, <code>info</code>, <code>autoplay</code>: <code>yes</code> or <code>no</code></li>
       </ul>
     </div>` : ''}
   </div>`;
@@ -3677,12 +3761,16 @@ function bindSliderSettings() {
   const f = document.getElementById('sldForm');
   if (!f) return;
   const val = () => ({ enabled: f.enabled.checked, source: f.source.value, title: f.title.value.trim(), seconds: Number(f.seconds.value), limit: Number(f.limit.value) || 12,
-    autoplay: f.autoplay.checked, playButton: f.playButton.checked, arrows: f.arrows.checked, dots: f.dots.checked, showInfo: f.showInfo.checked });
+    autoplay: f.autoplay.checked, playButton: f.playButton.checked, arrows: f.arrows.checked, dots: f.dots.checked, showInfo: f.showInfo.checked,
+    fit: f.fit.value, height: Number(f.height.value), width: Number(f.width.value) });
   const pv = document.getElementById('sldPreview');
   let t = null;
   const preview = () => { clearTimeout(t); t = setTimeout(() => mountFlyerSlider(pv, '', val(), 'preview'), 250); };
   f.seconds.oninput = () => { document.getElementById('sldSecOut').textContent = f.seconds.value; preview(); };
-  f.oninput = (e) => { if (e.target !== f.seconds) preview(); };
+  f.width.oninput = () => { document.getElementById('sldWOut').textContent = f.width.value; preview(); };
+  f.height.oninput = () => { document.getElementById('sldHOut').textContent = f.height.value; preview(); };
+  f.fit.addEventListener('change', () => { document.getElementById('sldHField').hidden = f.fit.value === 'auto'; });
+  f.oninput = (e) => { if (![f.seconds, f.width, f.height].includes(e.target)) preview(); };
   f.onchange = preview;
   preview();
   const cp = document.getElementById('sldCopy');

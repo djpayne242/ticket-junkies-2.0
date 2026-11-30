@@ -130,6 +130,7 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
     $this->add_control('empty_title', ['label' => 'No events – title', 'type' => Controls_Manager::TEXT, 'default' => 'No events found']);
     $this->add_control('empty_text', ['label' => 'No events – text', 'type' => Controls_Manager::TEXT, 'default' => 'Try another search or category.']);
     $this->add_control('show_slider', ['label' => 'Flyer slider underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Uses Admin Panel → Settings → Flyer slider. Hidden there if the slider is switched off.']);
+    $this->add_control('show_past', ['label' => 'Expired events underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Events that already ended, with who presented them and what they were about.']);
   }
   protected function tj_extra_style_controls() {
     $this->start_controls_section('tj_grid_gap', ['label' => 'Grid', 'tab' => Controls_Manager::TAB_STYLE]);
@@ -140,7 +141,7 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
   }
   protected function tj_opts(array $s) {
     return ['showTitle' => ($s['show_title'] ?? 'yes') === 'yes', 'title' => $s['title'] ?? '', 'titleFiltered' => $s['title_filtered'] ?? '', 'category' => $s['category'] ?? '',
-      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes'];
+      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes', 'past' => ($s['show_past'] ?? 'yes') === 'yes'];
   }
 }
 class TJ_W_Map extends TJ_Listing_Widget { protected $tj_type = 'map';

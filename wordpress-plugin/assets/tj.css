@@ -1622,6 +1622,39 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .cart-hold.low { background: rgba(220,53,69,.12); border-color: rgba(220,53,69,.55); }
 .tj-root .cart-hold.low .cart-timer { color: #dc3545; }
 
+/* flyer slider: fit & size (Admin → Settings → Flyer slider) */
+.tj-root .fs { max-width: var(--fs-w, 100%); margin-left: auto; margin-right: auto; }
+@media (min-width: 641px) {
+  .tj-root .fs-slide { height: clamp(220px, 46vw, var(--fs-h, 520px)); }
+  .tj-root .sld-preview .fs-slide { height: clamp(180px, 32vw, calc(var(--fs-h, 520px) * .6)); }
+}
+.tj-root .fs.fit-fill .fs-img { object-fit: cover; }
+.tj-root .fs.fit-auto .fs-track { align-items: flex-start; }
+.tj-root .fs.fit-auto .fs-slide, .tj-root .sld-preview .fs.fit-auto .fs-slide { height: auto; }
+.tj-root .fs.fit-auto .fs-img { height: auto; object-fit: fill; }
+.tj-root .fs.fit-auto .fs-stage { transition: height .45s ease; }
+@media (max-width: 640px) { .tj-root .fs.fit-fill .fs-img, .tj-root .fs.fit-whole .fs-img { height: min(300px, var(--fs-h, 520px)); } }
+
+/* Expired events (home page) */
+.tj-root .pe-wrap { margin-top: 44px; }
+.tj-root .pe-wrap:empty { display: none; }
+.tj-root .pe-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 20px; }
+.tj-root .pe-card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.tj-root .pe-img { position: relative; display: block; }
+.tj-root .pe-img .cover { border-radius: 0; margin: 0; }
+.tj-root .pe-img .cover-img { filter: grayscale(.35); }
+.tj-root .pe-badge { position: absolute; top: 10px; left: 10px; z-index: 2; background: rgba(18,22,31,.86); color: #fff; font-size: .72rem; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; }
+.tj-root .pe-body { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; }
+.tj-root .pe-date { color: var(--muted); font-size: .78rem; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; }
+.tj-root .pe-body h3 { margin: 0; font-size: 1.12rem; line-height: 1.3; }
+.tj-root .pe-body h3 a { color: var(--ink); }
+.tj-root .pe-meta { color: var(--muted); font-size: .9rem; }
+.tj-root .pe-meta strong { color: var(--ink); }
+.tj-root .pe-desc { margin: 4px 0 0; font-size: .92rem; line-height: 1.5; white-space: pre-line; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.tj-root .pe-card.open .pe-desc { display: block; -webkit-line-clamp: unset; }
+.tj-root .pe-more { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--blue); font-weight: 700; font-size: .88rem; cursor: pointer; }
+.tj-root .pe-foot { text-align: center; margin-top: 18px; }
+
 
 /* =========================================================
    WordPress / Elementor integration
