@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.34 =
+* Released with plugin 2.0.34 (10-minute ticket hold in the cart). No theme changes.
+
 = 2.0.33 =
 * Released with plugin 2.0.33 (clean event links: /event/event-name/). No theme changes.
 

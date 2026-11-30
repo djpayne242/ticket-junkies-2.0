@@ -1613,6 +1613,15 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .sld-code-help { margin: 6px 0 0; padding-left: 18px; }
 .tj-root .sld-code-help code { font-size: .85em; }
 
+/* cart countdown */
+.tj-root .cart-hold { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; padding: 12px 16px; border-radius: 14px; background: rgba(235,116,42,.10); border: 1px solid rgba(235,116,42,.45); }
+.tj-root .cart-hold-ico { font-size: 24px; line-height: 1; flex: none; }
+.tj-root .cart-hold strong { display: block; font-size: 1.02rem; }
+.tj-root .cart-hold .cart-timer { font-variant-numeric: tabular-nums; color: var(--orange); font-size: 1.15em; }
+.tj-root .cart-hold-sub { display: block; color: var(--muted); font-size: .88rem; }
+.tj-root .cart-hold.low { background: rgba(220,53,69,.12); border-color: rgba(220,53,69,.55); }
+.tj-root .cart-hold.low .cart-timer { color: #dc3545; }
+
 
 /* =========================================================
    WordPress / Elementor integration

@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.34 — 10-minute cart timer
+
+- Tickets are held in the cart for **10 minutes** from the moment the first ticket is added. A countdown ("Your tickets are held for 9:59") shows on the cart page, the stand-alone checkout and the WooCommerce **Secure Checkout** page; it turns red in the last minute.
+- When the time runs out, all tickets are removed from the cart (and from the store cart), and the buyer sees **Time's up** with a link to pick tickets again. Adding more tickets doesn't restart the timer.
+- The server also refuses **Place order** after the time is up, so an old checkout tab can't be used.
+- Fixed: links to the Ticket Cart, Coupons and Email campaigns pages created by the plugin's PHP code pointed to the home page.
+
 ## What's new in 2.0.33 — clean event links
 
 - Every event now has its own clean address made from its title, e.g. **/event/dj-payne-birthday-celebration/** instead of /event/#/event/evt_168d4689b4794d91. The address bar, the **Share** button and copied links all use it.

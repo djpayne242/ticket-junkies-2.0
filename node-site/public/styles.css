@@ -1612,3 +1612,12 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .sld-code-row code { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 8px 12px; font-size: .9rem; word-break: break-all; }
 .sld-code-help { margin: 6px 0 0; padding-left: 18px; }
 .sld-code-help code { font-size: .85em; }
+
+/* cart countdown */
+.cart-hold { display: flex; gap: 12px; align-items: center; margin: 0 0 18px; padding: 12px 16px; border-radius: 14px; background: rgba(235,116,42,.10); border: 1px solid rgba(235,116,42,.45); }
+.cart-hold-ico { font-size: 24px; line-height: 1; flex: none; }
+.cart-hold strong { display: block; font-size: 1.02rem; }
+.cart-hold .cart-timer { font-variant-numeric: tabular-nums; color: var(--orange); font-size: 1.15em; }
+.cart-hold-sub { display: block; color: var(--muted); font-size: .88rem; }
+.cart-hold.low { background: rgba(220,53,69,.12); border-color: rgba(220,53,69,.55); }
+.cart-hold.low .cart-timer { color: #dc3545; }

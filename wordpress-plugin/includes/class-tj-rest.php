@@ -1272,8 +1272,11 @@ class TJ_Rest {
       catch (TJ_Fail $e) { if (count($carts) > 1) throw new TJ_Fail($e->status, $ev['title'] . ': ' . $e->getMessage()); throw $e; }
       $groups[] = array('ev' => $ev, 'body' => $body);
     }
+    $hold = is_numeric(self::g($b, 'holdUntil')) ? (float) $b['holdUntil'] : 0;
+    if ($hold && $hold / 1000 <= time()) self::fail(410, "Time's up: your tickets were held for 10 minutes and have been removed from your cart. Please pick them again.");
     try { $url = TJ_Woo::fill_cart($user, $groups); }
     catch (Exception $e) { self::fail(500, 'We could not start the secure checkout: ' . $e->getMessage()); }
+    if (class_exists('TJ_Cart_Hold')) TJ_Cart_Hold::start($hold);
     return array('redirect' => $url);
   }
 

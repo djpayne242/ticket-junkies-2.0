@@ -591,7 +591,7 @@ final class TJ_Woo {
       }
     }
     // paid: empty the TicketJunkies cart in this browser (it is kept until payment succeeds, so a declined card can try again)
-    if (!$failed) echo '<script data-tj-keep>try{localStorage.removeItem("tj_basket");sessionStorage.removeItem("tj_cart")}catch(e){}</script>';
+    if (!$failed) echo '<script data-tj-keep>try{localStorage.removeItem("tj_basket");localStorage.removeItem("tj_cart_hold");sessionStorage.removeItem("tj_cart")}catch(e){}</script>';
     $secs = 60;
     ?>
 <section class="tj-thanks" id="tjThanks">

@@ -1291,16 +1291,31 @@ function bindAttInputs(root, getRow, onChange) {
 
 // ---------- shopping cart (tickets from several events, paid in one checkout) ----------
 const CART_KEY = 'tj_basket';
+// Tickets are held in the cart for 10 minutes from the first ticket added; after that the cart is emptied.
+const HOLD_KEY = 'tj_cart_hold';
+const HOLD_MS = 10 * 60000;
+const cartHoldEnd = () => { try { const t = Number(localStorage.getItem(HOLD_KEY)) || 0; return t ? t + HOLD_MS : 0; } catch { return 0; } };
+function cartExpire() {
+  try { localStorage.removeItem(CART_KEY); localStorage.removeItem(HOLD_KEY); localStorage.setItem('tj_cart_expired', String(Date.now())); } catch {}
+}
 function cartLoad() {
   try {
     const c = JSON.parse(localStorage.getItem(CART_KEY) || '{}');
     if (!c || typeof c !== 'object' || Array.isArray(c)) return {};
     for (const [id, e] of Object.entries(c)) if (!e || typeof e !== 'object' || !e.qty || Date.now() - (e.addedAt || 0) > 30 * 86400000) delete c[id];
+    if (Object.keys(c).length) {
+      const end = cartHoldEnd();
+      if (!end) localStorage.setItem(HOLD_KEY, String(Date.now())); // cart from before the timer existed: starts now
+      else if (Date.now() >= end) { cartExpire(); return {}; }
+    }
     return c;
   } catch { return {}; }
 }
 function cartSave(c) {
-  try { if (Object.keys(c).length) localStorage.setItem(CART_KEY, JSON.stringify(c)); else localStorage.removeItem(CART_KEY); } catch {}
+  try {
+    if (Object.keys(c).length) { localStorage.setItem(CART_KEY, JSON.stringify(c)); if (!cartHoldEnd()) localStorage.setItem(HOLD_KEY, String(Date.now())); }
+    else { localStorage.removeItem(CART_KEY); localStorage.removeItem(HOLD_KEY); }
+  } catch {}
   updateCartBadge();
   if (IS_NATIVE) renderAppTabs();
 }
@@ -1335,6 +1350,23 @@ function mountCartBtn() {
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountCartBtn); else mountCartBtn();
 window.addEventListener('storage', (e) => { if (e.key === CART_KEY) updateCartBadge(); });
+// Cart countdown: updates every ".cart-timer" each second; at 0:00 the tickets are removed from the cart.
+const fmtHold = (ms) => { const sec = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
+const cartHoldHtml = () => `<div class="cart-hold" role="timer" aria-live="off"><span class="cart-hold-ico" aria-hidden="true">⏳</span><div><strong>Your tickets are held for <span class="cart-timer">${fmtHold(cartHoldEnd() - Date.now())}</span></strong><span class="cart-hold-sub">Complete your purchase before the timer runs out, or your tickets will be removed from your cart.</span></div></div>`;
+setInterval(() => {
+  let raw = null; try { raw = localStorage.getItem(CART_KEY); } catch {}
+  if (!raw) return;
+  const end = cartHoldEnd();
+  const left = end ? end - Date.now() : HOLD_MS;
+  document.querySelectorAll('.cart-timer').forEach((el) => { el.textContent = fmtHold(left); el.closest('.cart-hold')?.classList.toggle('low', left <= 60000); });
+  if (end && left <= 0) {
+    cartExpire();
+    updateCartBadge();
+    if (typeof IS_NATIVE !== 'undefined' && IS_NATIVE) renderAppTabs();
+    toast("⏰ Time's up! The tickets in your cart were removed. Please pick them again.", true);
+    if (/^#\/cart/.test(typeof tjCurrentRoute === 'function' ? tjCurrentRoute() : location.hash)) route();
+  }
+}, 1000);
 
 // Loads every event in the cart with live availability; quantities are trimmed to what can still be bought.
 async function cartLines() {
@@ -1409,6 +1441,11 @@ async function pageCart() {
   const groups = await cartGroups();
   const t = cartTotals(groups);
   if (!groups.length) {
+    let expired = 0; try { expired = Number(localStorage.getItem('tj_cart_expired')) || 0; localStorage.removeItem('tj_cart_expired'); } catch {}
+    if (expired && Date.now() - expired < 30 * 60000) {
+      $app.innerHTML = `<div class="empty"><div class="big">⏰</div><h2>Time's up</h2><p class="muted">Your tickets were held for 10 minutes and have been removed from your cart. You can pick them again on the event page.</p><a class="btn btn-primary" href="#/">Browse events</a></div>`;
+      return;
+    }
     $app.innerHTML = `<div class="empty"><div class="big">🛒</div><h2>Your cart is empty</h2><p class="muted">Pick tickets on any event page, fill in the attendee details and tap <strong>Go to Cart</strong>. You can collect tickets for several events and pay once.</p><a class="btn btn-primary" href="#/">Browse events</a></div>`;
     return;
   }
@@ -1416,6 +1453,7 @@ async function pageCart() {
   const liveCount = groups.filter((g) => !g.problem && g.lines.some((l) => l.qty)).length;
   $app.innerHTML = `
     <div class="checkout-steps"><span class="done">1 · Tickets ✓</span><span class="done">2 · Attendees ✓</span><span class="on">3 · Cart</span><span>4 · Checkout</span></div>
+    ${cartHoldHtml()}
     <div class="section-head"><div><h1>🛒 Your cart</h1><div class="muted">${t.count} ticket${t.count === 1 ? '' : 's'} for ${liveCount} event${liveCount === 1 ? '' : 's'} · review your tickets and attendees, then check out</div></div><a class="small" href="#/">← Keep shopping</a></div>
     <div class="checkout-layout">
       <div class="cart-list">
@@ -1552,6 +1590,7 @@ function paymentFieldsHtml() {
 }
 // Send paid tickets to the WooCommerce checkout. Returns true when the browser is being redirected.
 async function wooCheckout(body) {
+  if (cartHoldEnd()) body = { ...body, holdUntil: cartHoldEnd() };
   const r = await api('/api/woo/cart', { method: 'POST', body });
   try { localStorage.setItem('tj_woo_pending', String(Date.now())); } catch {}
   location.href = r.redirect;
@@ -1611,6 +1650,7 @@ async function pageCartCheckout() {
     <div class="section-head"><div><a href="#/cart" class="small">← Back to cart</a><h1>Checkout</h1><div class="muted">Signed in as <strong>${esc(me.name)}</strong> (${esc(me.email)}) · your tickets will be saved to <a href="#/tickets">My Dashboard</a></div></div></div>
     <div class="checkout-layout">
       <div class="panel">
+        ${cartHoldHtml()}
         ${errBox('coErr')}
         <form id="ccForm">
           <div id="ccPayBox"><h3>💳 Payment</h3>${paymentFieldsHtml()}</div>
