@@ -68,7 +68,50 @@ abstract class TJ_Screen_Widget extends TJ_Widget_Base {
   }
   protected function tj_opts(array $s) { return ['screen' => $this->tj_screen]; }
 }
+/** "Sections" controls for the Complete Homepage and Event Details widgets (same choices as Admin → Settings → Page sections) */
+trait TJ_Sections_Controls {
+  public static function tj_section_defs() {
+    return [
+      'home' => ['bar' => ['🕒 Clock & weather bar'], 'hero' => ['🔎 Big search box', 'Get your ticket fix.', 'Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.'],
+        'chips' => ['🏷️ Category buttons'], 'map' => ['🗺️ Events map', '🗺️ Live Events on the Map'], 'calendar' => ['📅 Calendar', '📅 Calendar of Events'], 'events' => ['🎟️ Upcoming events', 'Upcoming Events'],
+        'slider' => ['🎞️ Flyer slider'], 'past' => ['⏮️ Expired events', '⏮️ Expired Events'], 'promo' => ['📣 "Sell tickets here" band', 'Throw events? Sell tickets here.', 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', "Start selling — it's free"]],
+      'event' => ['weather' => ['🌤️ Weather forecast'], 'about' => ['📝 About this event', 'About This Event'], 'venue' => ['📍 Venue map', '📍 Venue & Directions'], 'slider' => ['🎞️ Flyer slider (always at the bottom)']],
+    ];
+  }
+  protected function tj_content_controls() {
+    parent::tj_content_controls();
+    $defs = self::tj_section_defs()[$this->tj_kind];
+    $this->add_control('use_site', ['label' => 'Use the settings from Admin → Settings → Page sections', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'separator' => 'before',
+      'description' => 'Switch off to give this page its own sections: drag them into any order, hide them and change their titles.']);
+    $rep = new \Elementor\Repeater();
+    $opts = []; foreach ($defs as $k => $d) $opts[$k] = $d[0];
+    $rep->add_control('k', ['label' => 'Section', 'type' => Controls_Manager::SELECT, 'options' => $opts, 'default' => array_key_first($opts)]);
+    $rep->add_control('on', ['label' => 'Show', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $rep->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'description' => 'Empty = the original title. Not used by sections without a title.']);
+    $rep->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'default' => '', 'rows' => 2, 'condition' => ['k' => ['hero', 'promo']]]);
+    $rep->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '', 'condition' => ['k' => 'promo']]);
+    $rows = []; foreach ($defs as $k => $d) $rows[] = ['k' => $k, 'on' => 'yes', 'title' => '', 'text' => '', 'button' => ''];
+    $this->add_control('sections', ['label' => 'Sections (drag to change the order)', 'type' => Controls_Manager::REPEATER, 'fields' => $rep->get_controls(), 'default' => $rows,
+      'title_field' => '{{{ ({' . implode(',', array_map(function ($k, $d) { return wp_json_encode($k) . ':' . wp_json_encode($d[0]); }, array_keys($defs), $defs)) . '})[k] || k }}}{{{ on === "yes" ? "" : " (hidden)" }}}',
+      'prevent_empty' => false, 'condition' => ['use_site!' => 'yes']]);
+  }
+  protected function tj_opts(array $s) {
+    $o = ['screen' => $this->tj_screen];
+    if (($s['use_site'] ?? 'yes') === 'yes' || empty($s['sections']) || !is_array($s['sections'])) return $o;
+    $list = [];
+    foreach ($s['sections'] as $r) {
+      if (empty($r['k'])) continue;
+      $x = ['k' => (string) $r['k'], 'on' => ($r['on'] ?? 'yes') === 'yes'];
+      foreach (['title', 'text', 'button'] as $f) if (isset($r[$f]) && $r[$f] !== '') $x[$f] = (string) $r[$f];
+      $list[] = $x;
+    }
+    $o['sections'] = [$this->tj_kind => $list];
+    return $o;
+  }
+}
+
 class TJ_W_Event extends TJ_Screen_Widget { protected $tj_screen = 'event'; protected $tj_desc = 'Event details: flyer, date, venue map, weather forecast, share buttons and the ticket picker with "Continue to checkout".';
+  use TJ_Sections_Controls; protected $tj_kind = 'event';
   public function get_name() { return 'tj_event'; } public function get_title() { return 'TJ Event Details & Tickets'; } public function get_icon() { return 'eicon-calendar'; } }
 class TJ_W_Checkout extends TJ_Screen_Widget { protected $tj_screen = 'checkout'; protected $tj_desc = 'Checkout page: attendee first & last name, contact details, payment, robot check and order summary. Visitors must create an account or log in first. Also shows the "You\'re going!" confirmation.';
   public function get_name() { return 'tj_checkout'; } public function get_title() { return 'TJ Checkout'; } public function get_icon() { return 'eicon-cart'; } }
@@ -87,6 +130,7 @@ class TJ_W_Ticket extends TJ_Screen_Widget { protected $tj_screen = 'ticket'; pr
 class TJ_W_Scanner extends TJ_Screen_Widget { protected $tj_screen = 'scanner'; protected $tj_desc = 'Door Scanner for organizers: pick the event, scan ticket QR codes with the phone camera, see who is checked in and who is not, search attendees and keep a typed-in guest list. Only organizers and admins can use it.';
   public function get_name() { return 'tj_scanner'; } public function get_title() { return 'TJ Door Scanner'; } public function get_icon() { return 'eicon-camera'; } }
 class TJ_W_Home extends TJ_Screen_Widget { protected $tj_screen = 'home'; protected $tj_desc = 'The complete original homepage in one block (hero, search, weather & clock, categories, map, events). Prefer the separate widgets for full Elementor control.';
+  use TJ_Sections_Controls; protected $tj_kind = 'home';
   public function get_name() { return 'tj_home'; } public function get_title() { return 'TJ Complete Homepage'; } public function get_icon() { return 'eicon-home'; } }
 
 /** Homepage building blocks */
@@ -113,7 +157,7 @@ class TJ_W_Chips extends TJ_Widget_Base { protected $tj_type = 'chips';
 abstract class TJ_Listing_Widget extends TJ_Widget_Base {
   protected function listing_controls($title, $filtered) {
     $this->add_control('show_title', ['label' => 'Show heading', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
-    $this->add_control('title', ['label' => 'Heading', 'type' => Controls_Manager::TEXT, 'default' => $title, 'condition' => ['show_title' => 'yes']]);
+    $this->add_control('title', ['label' => 'Heading', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => $title, 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.', 'condition' => ['show_title' => 'yes']]);
     $this->add_control('title_filtered', ['label' => 'Heading when searching', 'type' => Controls_Manager::TEXT, 'default' => $filtered, 'condition' => ['show_title' => 'yes']]);
     $cats = ['' => 'Follow the search / category buttons'];
     foreach (['Music', 'Nightlife', 'Comedy', 'Food & Drink', 'Sports', 'Arts', 'Business', 'Community'] as $c) $cats[$c] = 'Only ' . $c;
@@ -123,7 +167,7 @@ abstract class TJ_Listing_Widget extends TJ_Widget_Base {
 class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
   public function get_name() { return 'tj_grid'; } public function get_title() { return 'TJ Events Grid'; } public function get_icon() { return 'eicon-posts-grid'; }
   protected function tj_content_controls() {
-    $this->listing_controls('Upcoming events', 'Search results');
+    $this->listing_controls('Upcoming Events', 'Search results');
     $this->add_control('show_count', ['label' => 'Show event count', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
     $this->add_control('limit', ['label' => 'Max events (0 = all)', 'type' => Controls_Manager::NUMBER, 'default' => 0, 'min' => 0]);
     $this->add_control('columns', ['label' => 'Columns (0 = automatic)', 'type' => Controls_Manager::NUMBER, 'default' => 0, 'min' => 0, 'max' => 6]);
@@ -131,6 +175,7 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
     $this->add_control('empty_text', ['label' => 'No events – text', 'type' => Controls_Manager::TEXT, 'default' => 'Try another search or category.']);
     $this->add_control('show_slider', ['label' => 'Flyer slider underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Uses Admin Panel → Settings → Flyer slider. Hidden there if the slider is switched off.']);
     $this->add_control('show_past', ['label' => 'Expired events underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Events that already ended, with who presented them and what they were about.']);
+    $this->add_control('past_title', ['label' => 'Expired events title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '⏮️ Expired Events', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.', 'condition' => ['show_past' => 'yes']]);
   }
   protected function tj_extra_style_controls() {
     $this->start_controls_section('tj_grid_gap', ['label' => 'Grid', 'tab' => Controls_Manager::TAB_STYLE]);
@@ -141,13 +186,13 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
   }
   protected function tj_opts(array $s) {
     return ['showTitle' => ($s['show_title'] ?? 'yes') === 'yes', 'title' => $s['title'] ?? '', 'titleFiltered' => $s['title_filtered'] ?? '', 'category' => $s['category'] ?? '',
-      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes', 'past' => ($s['show_past'] ?? 'yes') === 'yes'];
+      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes', 'past' => ($s['show_past'] ?? 'yes') === 'yes', 'pastTitle' => (string) ($s['past_title'] ?? '')];
   }
 }
 class TJ_W_Map extends TJ_Listing_Widget { protected $tj_type = 'map';
   public function get_name() { return 'tj_map'; } public function get_title() { return 'TJ Events Map'; } public function get_icon() { return 'eicon-google-maps'; }
   protected function tj_content_controls() {
-    $this->listing_controls('🗺️ Live events on the map', '🗺️ These events on the map');
+    $this->listing_controls('🗺️ Live Events on the Map', '🗺️ These events on the map');
     $this->add_control('height', ['label' => 'Map height (px, 0 = default)', 'type' => Controls_Manager::NUMBER, 'default' => 0, 'min' => 0]);
   }
   protected function tj_opts(array $s) { return ['showTitle' => ($s['show_title'] ?? 'yes') === 'yes', 'title' => $s['title'] ?? '', 'titleFiltered' => $s['title_filtered'] ?? '', 'category' => $s['category'] ?? '', 'height' => (int) ($s['height'] ?? 0)]; }
@@ -188,7 +233,7 @@ class TJ_W_Hero extends TJ_Widget_Base { protected $tj_type = 'hero';
 class TJ_W_Calendar extends TJ_Widget_Base { protected $tj_type = 'calendar';
   public function get_name() { return 'tj_calendar'; } public function get_title() { return 'TJ Calendar of Events'; } public function get_icon() { return 'eicon-calendar'; }
   protected function tj_content_controls() {
-    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '📅 Calendar of events']);
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '📅 Calendar of Events', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.']);
     $this->add_control('cal_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Shows the current month. Days with events are highlighted; visitors tap a day to see its events and use ‹ › to change month.</small>']);
   }
   protected function tj_extra_style_controls() {
@@ -223,7 +268,7 @@ class TJ_W_Slider extends TJ_Widget_Base { protected $tj_type = 'slider';
     $own = ['use_site' => ''];
     $this->add_control('source', ['label' => 'Which flyers?', 'type' => Controls_Manager::SELECT, 'default' => 'featured', 'options' => ['featured' => 'Featured events only', 'all' => 'All upcoming events'], 'condition' => $own]);
     $this->add_control('show_title', ['label' => 'Show a title', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'condition' => $own]);
-    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => 'Featured events', 'condition' => $own + ['show_title' => 'yes']]);
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => 'Featured Events', 'condition' => $own + ['show_title' => 'yes']]);
     $this->add_control('seconds', ['label' => 'Seconds on screen per flyer', 'type' => Controls_Manager::NUMBER, 'default' => 5, 'min' => 2, 'max' => 30, 'step' => 0.5, 'condition' => $own]);
     $this->add_control('limit', ['label' => 'Most flyers to show', 'type' => Controls_Manager::NUMBER, 'default' => 12, 'min' => 1, 'max' => 30, 'condition' => $own]);
     $this->add_control('autoplay', ['label' => 'Play automatically'] + $yes + ['condition' => $own]);
@@ -241,6 +286,25 @@ class TJ_W_Slider extends TJ_Widget_Base { protected $tj_type = 'slider';
   }
 }
 
+class TJ_W_Past extends TJ_Widget_Base { protected $tj_type = 'past';
+  public function get_name() { return 'tj_past'; } public function get_title() { return 'TJ Expired Events'; } public function get_icon() { return 'eicon-history'; }
+  protected function tj_content_controls() {
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '⏮️ Expired Events', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.']);
+    $this->add_control('past_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Events that already ended, 6 at a time with a "Show more" button. Hidden when there are none.</small>']);
+  }
+  protected function tj_opts(array $s) { return ['title' => (string) ($s['title'] ?? '')]; }
+}
+class TJ_W_Promo extends TJ_Widget_Base { protected $tj_type = 'promo';
+  public function get_name() { return 'tj_promo'; } public function get_title() { return 'TJ "Sell Tickets Here" Band'; } public function get_icon() { return 'eicon-call-to-action'; }
+  protected function tj_content_controls() {
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => 'Throw events? Sell tickets here.', 'description' => 'Empty = the wording from Admin → Settings → Page sections.']);
+    $this->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'default' => '', 'placeholder' => 'Create your event page, set ticket types and prices, track sales and check guests in at the door.']);
+    $this->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => "Start selling — it's free"]);
+    $this->add_control('hide_org', ['label' => 'Hide from logged-in organizers', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+  }
+  protected function tj_opts(array $s) { return ['title' => (string) ($s['title'] ?? ''), 'text' => (string) ($s['text'] ?? ''), 'button' => (string) ($s['button'] ?? ''), 'hideForOrganizers' => ($s['hide_org'] ?? 'yes') === 'yes']; }
+}
+
 function tj_elementor_widget_classes() {
-  return ['TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
+  return ['TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
 }

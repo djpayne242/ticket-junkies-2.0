@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.37 =
+* Released with plugin 2.0.37 (page sections settings). No theme changes.
+
 = 2.0.36 =
 * Released with plugin 2.0.36 (page views on the single event page). No theme changes.
 

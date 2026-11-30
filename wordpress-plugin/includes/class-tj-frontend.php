@@ -282,7 +282,7 @@ final class TJ_Frontend {
     foreach (['home', 'event', 'checkout', 'tickets', 'organizer', 'admin', 'login', 'register', 'ticket'] as $k) $pages[$k] = tj_page_url($k);
     if (tj_has_page('scanner')) $pages['scanner'] = tj_page_url('scanner');
     $cfg = [
-      'rest' => esc_url_raw(rest_url('tj/v1/')), 'nonce' => wp_create_nonce('wp_rest'), 'home' => home_url('/'),
+      'rest' => esc_url_raw(rest_url('tj/v1/')), 'nonce' => wp_create_nonce('wp_rest'), 'home' => home_url('/'), 'isFront' => is_front_page(),
       'assets' => TJ_URL . 'assets/', 'pages' => $pages, 'editor' => self::is_editor(),
       'lostPassword' => wp_lostpassword_url(tj_page_url('login')),
       'autoHero' => (bool) apply_filters('tj_auto_hero', true),

@@ -158,6 +158,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
     self::route('PUT', '/admin/clock', 'r_admin_clock');
     self::route('PUT', '/admin/slider', 'r_admin_slider');
+    self::route('PUT', '/admin/pages', 'r_admin_pages');
     self::route('POST', '/admin/events/:id/feature', 'r_admin_event_feature');
     self::route('GET', '/slider', 'r_slider');
     self::route('PUT', '/admin/security', 'r_admin_security');
@@ -698,6 +699,7 @@ class TJ_Rest {
       'preloader' => $s['preloader'],
       'clock' => $s['clock'],
       'slider' => $s['slider'],
+      'pages' => $s['pages'],
       'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword']),
       'weatherPlace' => array('name' => $m['weatherPlace'], 'lat' => $m['weatherLat'], 'lng' => $m['weatherLng']),
     );
@@ -1980,7 +1982,7 @@ class TJ_Rest {
     $cap = $s['captcha'];
     $cap['secretKey'] = !empty($cap['secretKey']) ? '••••' . substr($cap['secretKey'], -4) : '';
     $cap['testKeys'] = $s['captcha']['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE;
-    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'slider' => $s['slider'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
+    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'slider' => $s['slider'], 'pages' => $s['pages'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
       'defaultAdminRecipients' => array_map(function ($u) { return $u['email']; }, TJ_Notify::active_admins()));
   }
   public static function r_admin_settings($c) { self::require_admin(); return array('settings' => self::settings_view()); }
@@ -2184,6 +2186,35 @@ class TJ_Rest {
     if (self::has($b, 'height')) { $v = $b['height']; if (!is_numeric($v) || $v < 250 || $v > 900) self::fail(400, 'The slider height can be 250 to 900 pixels'); $k['height'] = (int) (round($v / 10) * 10); }
     if (self::has($b, 'width')) { $v = $b['width']; if (!is_numeric($v) || $v < 50 || $v > 100) self::fail(400, 'The slider width can be 50% to 100%'); $k['width'] = (int) round($v); }
     $s['slider'] = $k;
+    TJ_Store::save_settings($s);
+    do_action('litespeed_purge_all');
+    return array('settings' => self::settings_view());
+  }
+  // ---------- page sections (Admin → Settings → Page sections) ----------
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider'));
+  public static function clean_page_sections($kind, $list) {
+    if (!is_array($list)) self::fail(400, 'Page sections must be a list');
+    $out = array(); $seen = array();
+    foreach (array_slice(array_values($list), 0, 20) as $s) {
+      if (!is_array($s) || !isset($s['k']) || !in_array($s['k'], self::$PAGE_SECTION_KEYS[$kind], true) || isset($seen[$s['k']])) continue;
+      $seen[$s['k']] = 1;
+      $x = array('k' => $s['k'], 'on' => !(isset($s['on']) && $s['on'] === false));
+      foreach (array('title' => 120, 'text' => 400, 'button' => 60) as $f => $max) {
+        if (!isset($s[$f]) || !is_string($s[$f])) continue;
+        $v = trim($f === 'text' ? sanitize_textarea_field($s[$f]) : sanitize_text_field($s[$f]));
+        $x[$f] = function_exists('mb_substr') ? mb_substr($v, 0, $max) : substr($v, 0, $max);
+      }
+      $out[] = $x;
+    }
+    return $out;
+  }
+  public static function r_admin_pages($c) {
+    self::require_admin();
+    $b = $c['body'];
+    $s = self::settings();
+    $p = $s['pages'];
+    foreach (array('home', 'event') as $kind) if (self::has($b, $kind)) $p[$kind] = self::clean_page_sections($kind, $b[$kind]);
+    $s['pages'] = $p;
     TJ_Store::save_settings($s);
     do_action('litespeed_purge_all');
     return array('settings' => self::settings_view());

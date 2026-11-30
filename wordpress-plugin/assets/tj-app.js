@@ -892,7 +892,7 @@ function infoBarHtml(o = {}) {
 const CAL_WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function calendarHtml(o = {}) {
   return `<section class="cal-section">
-    <div class="section-head"><h2>${esc(o.title || '📅 Calendar of events')}</h2><span class="muted small cal-count"></span></div>
+    <div class="section-head"><h2>${esc(o.title || pageSection('home', 'calendar').title)}</h2><span class="muted small cal-count"></span></div>
     <div class="cal-card">
       <div class="cal-top">
         <button type="button" class="cal-nav" data-step="-1" aria-label="Previous month">‹</button>
@@ -997,50 +997,65 @@ async function pageHome(params) {
     const p = searchParams(sv, { category: c });
     return `<a class="chip ${c === category ? 'active' : ''}" href="#/?${p}">${c ? esc(c) : 'All'}</a>`;
   }).join('');
-  $app.innerHTML = `
-    ${infoBarHtml()}
-    <section class="hero no-side">
-      <h1 class="display">Get your ticket fix.</h1>
-      <p>Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.</p>
+  // Each section can be hidden, renamed and moved in Admin → Settings → Page sections
+  const parts = {
+    bar: () => infoBarHtml(),
+    hero: (s) => `<section class="hero no-side">
+      <h1 class="display">${esc(s.title)}</h1>
+      <p>${esc(s.text)}</p>
       ${searchFormHtml(sv)}
       <div class="hero-cta">${me?.role === 'organizer' ? '<a class="btn btn-green" href="#/create">+ Create an event</a>' : '<span>Hosting an event?</span><a class="link" href="#/register?role=organizer">Become an organizer →</a>'}</div>
-    </section>
-    <div class="chips">${chips}</div>
-    <div class="area-host"></div>
-    <section class="map-section">
-      <div class="section-head"><h2>🗺️ ${searchActive(sv) ? 'These events on the map' : 'Live events on the map'}</h2><span class="muted small" id="mapCount">Tap a pin to see the event</span></div>
+    </section>`,
+    chips: () => `<div class="chips">${chips}</div>`,
+    map: (s) => `<section class="map-section">
+      <div class="section-head"><h2>${searchActive(sv) ? '🗺️ These events on the map' : esc(s.title)}</h2><span class="muted small" id="mapCount">Tap a pin to see the event</span></div>
       <div class="events-map" id="eventsMap"><div class="loading">Loading map…</div></div>
-    </section>
-    ${calendarHtml()}
-    <div class="section-head"><h2>${searchActive(sv) ? 'Search results' : 'Upcoming events'}</h2><span class="muted small" id="count"></span></div>
-    <div class="grid" id="grid"><div class="loading">Loading events…</div></div>
-    <div id="homeSlider" class="fs-wrap"></div>
-    <div id="homePast" class="pe-wrap"></div>
-    ${me?.role === 'organizer' ? '' : `
+    </section>`,
+    calendar: (s) => calendarHtml({ title: s.title }),
+    events: (s) => `<div class="section-head"><h2>${searchActive(sv) ? 'Search results' : esc(s.title)}</h2><span class="muted small" id="count"></span></div>
+    <div class="grid" id="grid"><div class="loading">Loading events…</div></div>`,
+    slider: () => '<div id="homeSlider" class="fs-wrap"></div>',
+    past: () => '<div id="homePast" class="pe-wrap"></div>',
+    promo: (s) => (me?.role === 'organizer' ? '' : `
     <section class="promo-band">
-      <div><h2 class="display">Throw events? Sell tickets here.</h2><p class="muted" style="margin:0">Create your event page, set ticket types and prices, track sales and check guests in at the door.</p></div>
-      <a class="btn btn-primary" href="#/register?role=organizer">Start selling — it's free</a>
-    </section>`}`;
-  wireSearchForm($app.querySelector('form.search-adv'), sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
-  mountCalendar($app.querySelector('.cal-section'));
+      <div><h2 class="display">${esc(s.title)}</h2><p class="muted" style="margin:0">${esc(s.text)}</p></div>
+      <a class="btn btn-primary" href="#/register?role=organizer">${esc(s.button)}</a>
+    </section>`),
+  };
+  const secs = pageSections('home');
+  let areaDone = false;
+  $app.innerHTML = secs.filter((s) => s.on).map((s) => {
+    // the "events near you" bar sits just above the first list (map or events)
+    const area = !areaDone && (s.k === 'map' || s.k === 'events') ? ((areaDone = true), '<div class="area-host"></div>') : '';
+    return area + parts[s.k](s);
+  }).join('\n') + (areaDone ? '' : '<div class="area-host"></div>');
+  const form = $app.querySelector('form.search-adv');
+  if (form) wireSearchForm(form, sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
+  const cal = $app.querySelector('.cal-section'); if (cal) mountCalendar(cal);
   mountFlyerSlider(document.getElementById('homeSlider'));
-  mountPastEvents(document.getElementById('homePast'));
+  mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
   const p = searchParams(sv);
-  // Weather for where the visitor is (falls back to the site's own town)
-  TJArea.weatherPlace().then((wp) => { const el = document.getElementById('homeWx'); if (wp && el) TJGeo.homeWeather(el, wp); });
-  startHomeClock();
+  if (document.getElementById('homeClock') || document.getElementById('homeWx')) {
+    // Weather for where the visitor is (falls back to the site's own town)
+    TJArea.weatherPlace().then((wp) => { const el = document.getElementById('homeWx'); if (wp && el) TJGeo.homeWeather(el, wp); });
+    startHomeClock();
+  }
   const [{ events: all }, area] = await Promise.all([api('/api/events?' + p), TJArea.current()]);
-  if (!document.getElementById('grid')) return;
+  if (!$app.querySelector('.area-host')) return;
   const { events } = await TJArea.filter(all, sv);
   TJArea.fillBar({ ...area, searched: !!(sv.q || sv.venue || sv.organizer) });
   const where = area.place && area.scope !== 'all' && !(sv.q || sv.venue || sv.organizer) ? ' in ' + TJArea.label(area.scope, area.place) : '';
   const mapEl = document.getElementById('eventsMap');
-  const pinned = events.filter((e) => Number.isFinite(e.lat));
-  document.getElementById('mapCount').textContent = pinned.length ? `${pinned.length} event${pinned.length === 1 ? '' : 's'}${where} · tap a pin to see the event` : `No mapped events${where} yet`;
-  TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: await TJArea.center() })
-    .catch(() => { mapEl.innerHTML = '<div class="empty" style="box-shadow:none">Map could not be loaded right now.</div>'; });
+  if (mapEl) {
+    const pinned = events.filter((e) => Number.isFinite(e.lat));
+    document.getElementById('mapCount').textContent = pinned.length ? `${pinned.length} event${pinned.length === 1 ? '' : 's'}${where} · tap a pin to see the event` : `No mapped events${where} yet`;
+    TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: await TJArea.center() })
+      .catch(() => { mapEl.innerHTML = '<div class="empty" style="box-shadow:none">Map could not be loaded right now.</div>'; });
+  }
+  const grid = document.getElementById('grid');
+  if (!grid) return;
   document.getElementById('count').textContent = `${events.length} event${events.length === 1 ? '' : 's'}${where}`;
-  document.getElementById('grid').innerHTML = events.length ? events.map(card).join('')
+  grid.innerHTML = events.length ? events.map(card).join('')
     : all.length && where ? TJArea.emptyHtml(area)
     : `<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div><h3>No events found</h3><p class="muted">Try another search, or <a href="#/">clear the search</a>.</p></div>`;
 }
@@ -1070,6 +1085,16 @@ async function pageEvent(id) {
   const buyable = ev.status === 'published' && !ended;
   const mapUrl = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent([ev.venue, ev.address, ev.city].filter(Boolean).join(', '));
 
+  // Admin → Settings → Page sections: which parts show, their titles and order
+  const evSecs = pageSections('event');
+  const evOn = (k) => evSecs.find((s) => s.k === k).on;
+  const evParts = {
+    weather: () => '<div class="panel wx-card" id="eventWx"></div>',
+    about: (s, prev) => `<h2${prev && prev.k === 'venue' ? ' style="margin-top:28px"' : ''}>${esc(s.title)}</h2>
+        <div class="desc">${esc(ev.description)}</div>`,
+    venue: (s) => `<h2 style="margin-top:28px" id="venue">${esc(s.title)}</h2>
+        <div class="panel venue-map" id="venueMap"></div>`,
+  };
   $app.innerHTML = `
     ${ev.isOwner ? `<div class="notice">${me?.role === 'admin' ? '⚙ Admin view.' : "You're the organizer of this event."} <a href="#/edit/${esc(ev.id)}">Edit event</a> · <a href="#/attendees/${esc(ev.id)}">View attendees</a></div>` : ''}
     ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
@@ -1088,13 +1113,9 @@ async function pageEvent(id) {
             : `<strong>${esc(fmtLong(ev.startsAt))}</strong><div class="muted small">Ends ${esc(fmtShort(ev.endsAt))}</div>`}</div></div>
           ${(ev.series || []).length > 1 ? `<div class="meta-row"><div class="meta-ico">🔁</div><div style="flex:1"><strong>${ev.series.length} shows available</strong> <span class="muted small">Pick the day and time you want. Each show has its own tickets.</span>
             <div class="date-chips">${ev.series.map((x) => `<a class="date-chip ${x.id === ev.id ? 'on' : ''} ${x.soldOut || x.status !== 'published' || new Date(x.endsAt) < new Date() ? 'off' : ''}" href="#/event/${esc(x.id)}"><strong>${esc(fmtDay(x.startsAt))}</strong><span>${esc(new Date(x.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}${x.sessionLabel ? ' · ' + esc(x.sessionLabel) : ''}</span>${x.soldOut ? '<em>Sold out</em>' : x.status === 'cancelled' ? '<em>Cancelled</em>' : x.status === 'draft' ? '<em>Draft</em>' : new Date(x.endsAt) < new Date() ? '<em>Ended</em>' : ''}</a>`).join('')}</div></div></div>` : ''}
-          <div class="meta-row"><div class="meta-ico">📍</div><div><strong>${esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))} · <a href="#venue" id="toMap">View map</a> · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
+          <div class="meta-row"><div class="meta-ico">📍</div><div><strong>${esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))}${evOn('venue') ? ' · <a href="#venue" id="toMap">View map</a>' : ''} · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
         </div>
-        <div class="panel wx-card" id="eventWx"></div>
-        <h2>About this event</h2>
-        <div class="desc">${esc(ev.description)}</div>
-        <h2 style="margin-top:28px" id="venue">📍 Venue & directions</h2>
-        <div class="panel venue-map" id="venueMap"></div>
+        ${evSecs.filter((s) => s.on && evParts[s.k]).map((s, i, a) => evParts[s.k](s, a[i - 1])).join('\n        ')}
       </div>
       <div class="sticky side-col">
         <aside class="panel" id="buyPanel"></aside>
@@ -1104,15 +1125,16 @@ async function pageEvent(id) {
         </div>` : ''}
       </div>
     </div>
-    <div id="evSlider" class="fs-wrap"></div>
+    ${evSecs.find((s) => s.k === 'slider').on ? '<div id="evSlider" class="fs-wrap"></div>' : ''}
     ${ev.status !== 'draft' ? `<button class="fab-share" id="fabShare" aria-label="Share this event">${SHARE_ICON.replace(/16/g, '22')}</button>` : ''}`;
 
   ['shareBtn', 'shareBtn2', 'fabShare'].forEach((id) => { const b = document.getElementById(id); if (b) b.onclick = () => openShare(ev); });
   bindQuickShare($app, ev);
-  TJGeo.venueMap(document.getElementById('venueMap'), ev);
-  TJGeo.eventWeather(document.getElementById('eventWx'), ev);
+  if (document.getElementById('venueMap')) TJGeo.venueMap(document.getElementById('venueMap'), ev);
+  if (document.getElementById('eventWx')) TJGeo.eventWeather(document.getElementById('eventWx'), ev);
   mountFlyerSlider(document.getElementById('evSlider'), ev.id);
-  document.getElementById('toMap').onclick = (e) => { e.preventDefault(); document.getElementById('venue').scrollIntoView({ behavior: 'smooth' }); };
+  const toMap = document.getElementById('toMap');
+  if (toMap) toMap.onclick = (e) => { e.preventDefault(); document.getElementById('venue').scrollIntoView({ behavior: 'smooth' }); };
 
   const panel = document.getElementById('buyPanel');
   // donation tickets: amount per ticket chosen by the buyer (starts at the suggested amount or the minimum)
@@ -3144,6 +3166,7 @@ async function pageAdmin(tab, sub, params) {
       ${mapsSettingsHtml(settings)}
       ${contactsSettingsHtml(settings)}
       ${clockSettingsHtml(settings)}
+      ${pageSectionsSettingsHtml(settings)}
       ${sliderSettingsHtml(settings)}
       ${preloaderSettingsHtml(settings)}
       ${securitySettingsHtml(settings)}
@@ -3166,6 +3189,7 @@ async function pageAdmin(tab, sub, params) {
     bindCaptchaSettings();
     bindPreloaderSettings(settings);
     bindClockSettings(settings);
+    bindPageSectionsSettings();
     bindSliderSettings();
     bindContactsSettings();
     bindSecuritySettings(settings);
@@ -3609,7 +3633,7 @@ const PRE_ANIM_LIST = [['spin', '🔄 Spin'], ['pulse', '💓 Pulse (grow & shri
 const PRE_SPEED_LIST = [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']];
 const PRE_BG_LIST = [['page', 'Cover the page while it loads'], ['dim', 'See-through dim'], ['clear', 'Icon only (no background)']];
 // ---------- Flyer slider (bottom of every event page; Admin → Settings → Flyer slider) ----------
-const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12, fit: 'auto', height: 520, width: 100 };
+const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured Events', limit: 12, fit: 'auto', height: 520, width: 100 };
 // fit: auto = full width, height follows the flyer (nothing cut off) · fill = fills the slider edge to edge · whole = whole flyer in the middle, blurred sides
 const sliderLook = (cfg) => {
   const fit = ['auto', 'fill', 'whole'].includes(cfg.fit) ? cfg.fit : 'auto';
@@ -3766,7 +3790,7 @@ function pastEventCard(e) {
   </article>`;
 }
 /** Fills `el` with the Expired events section (removed when there are none). */
-async function mountPastEvents(el) {
+async function mountPastEvents(el, title) {
   if (!el) return;
   let events = [];
   try { ({ events } = await api('/api/past-events')); } catch { el.remove(); return; }
@@ -3774,7 +3798,7 @@ async function mountPastEvents(el) {
   if (!events.length) { el.remove(); return; }
   let shown = 0;
   el.innerHTML = `<section class="pe" aria-label="Expired events">
-    <div class="section-head"><h2>⏮️ Expired events</h2><span class="muted small">${events.length} event${events.length === 1 ? '' : 's'} that already happened</span></div>
+    <div class="section-head"><h2>${esc(title || pageSection('home', 'past').title)}</h2><span class="muted small">${events.length} event${events.length === 1 ? '' : 's'} that already happened</span></div>
     <div class="pe-grid"></div>
     <div class="pe-foot"><button type="button" class="btn btn-ghost pe-load">Show more expired events</button></div>
   </section>`;
@@ -3797,6 +3821,105 @@ async function mountPastEvents(el) {
   });
   add();
 }
+// ---------- Page sections (Admin → Settings → Page sections): show / hide, titles and order of each part ----------
+const PAGE_SECTIONS = {
+  home: [
+    { k: 'bar', label: '🕒 Clock & weather bar' },
+    { k: 'hero', label: '🔎 Big search box', title: 'Get your ticket fix.', text: 'Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.', textLabel: 'Text under the headline', titleLabel: 'Headline' },
+    { k: 'chips', label: '🏷️ Category buttons' },
+    { k: 'map', label: '🗺️ Events map', title: '🗺️ Live Events on the Map' },
+    { k: 'calendar', label: '📅 Calendar', title: '📅 Calendar of Events' },
+    { k: 'events', label: '🎟️ Upcoming events', title: 'Upcoming Events' },
+    { k: 'slider', label: '🎞️ Flyer slider', note: 'Its title and look are set in the Flyer slider card.' },
+    { k: 'past', label: '⏮️ Expired events', title: '⏮️ Expired Events' },
+    { k: 'promo', label: '📣 "Sell tickets here" band', title: 'Throw events? Sell tickets here.', text: 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', button: "Start selling — it's free", note: 'Hidden from people who are already organizers.' },
+  ],
+  event: [
+    { k: 'weather', label: '🌤️ Weather forecast' },
+    { k: 'about', label: '📝 About this event', title: 'About This Event' },
+    { k: 'venue', label: '📍 Venue map', title: '📍 Venue & Directions' },
+    { k: 'slider', label: '🎞️ Flyer slider', fixed: true, note: 'Always at the bottom, under the tickets.' },
+  ],
+};
+/** The sections of a page in the order chosen, each with on / title / text / button (an Elementor widget can override the site settings). */
+function pageSections(kind, list) {
+  const defs = PAGE_SECTIONS[kind] || [];
+  const over = typeof window !== 'undefined' && window.TJ_PAGE_OVERRIDE && window.TJ_PAGE_OVERRIDE[kind];
+  const useOver = !Array.isArray(list) && Array.isArray(over) && over.length;
+  const saved = Array.isArray(list) ? list : (useOver ? over : (META.pages && META.pages[kind]) || []);
+  const pick = (v, d) => (typeof v === 'string' && v.trim() ? v : d);
+  const merge = (d, s) => ({ ...d, on: s.on !== false, title: pick(s.title, d.title), text: pick(s.text, d.text), button: pick(s.button, d.button) });
+  const out = []; const seen = new Set();
+  for (const s of saved) { const d = s && defs.find((x) => x.k === s.k); if (!d || seen.has(d.k)) continue; seen.add(d.k); out.push(merge(d, s)); }
+  // a section removed from an Elementor widget's list is hidden; one missing from saved settings shows (new sections)
+  for (const d of defs) if (!seen.has(d.k)) out.push(merge(d, useOver ? { on: false } : {}));
+  // fixed sections (the event page slider) keep their place at the end
+  return [...out.filter((x) => !x.fixed), ...out.filter((x) => x.fixed)];
+}
+const pageSection = (kind, k) => pageSections(kind).find((x) => x.k === k);
+function pageSectionsSettingsHtml(settings) {
+  const pages = settings.pages || {};
+  const row = (kind, s) => `<li class="ps-row${s.on ? '' : ' off'}" data-k="${esc(s.k)}"${s.fixed ? ' data-fixed="1"' : ''}>
+      <div class="ps-top">
+        ${s.fixed ? '<span class="ps-move"></span>' : `<span class="ps-move"><button type="button" class="ps-btn ps-up" aria-label="Move up" title="Move up">▲</button><button type="button" class="ps-btn ps-down" aria-label="Move down" title="Move down">▼</button></span>`}
+        <label class="check"><input type="checkbox" class="ps-on" ${s.on ? 'checked' : ''} /> <strong>${esc(s.label)}</strong></label>
+      </div>
+      ${s.title !== undefined || s.text !== undefined || s.note ? `<div class="ps-fields">
+        ${s.title !== undefined ? `<div class="field"><label>${esc(s.titleLabel || 'Title')}</label><input class="ps-title" maxlength="120" value="${esc(s.title)}" placeholder="${esc(PAGE_SECTIONS[kind].find((d) => d.k === s.k).title)}" /></div>` : ''}
+        ${s.text !== undefined ? `<div class="field"><label>${esc(s.textLabel || 'Text')}</label><textarea class="ps-text" rows="2" maxlength="400" placeholder="${esc(PAGE_SECTIONS[kind].find((d) => d.k === s.k).text)}">${esc(s.text)}</textarea></div>` : ''}
+        ${s.button !== undefined ? `<div class="field"><label>Button text</label><input class="ps-button" maxlength="60" value="${esc(s.button)}" placeholder="${esc(PAGE_SECTIONS[kind].find((d) => d.k === s.k).button)}" /></div>` : ''}
+        ${s.note ? `<div class="muted small">${esc(s.note)}</div>` : ''}
+      </div>` : ''}
+    </li>`;
+  const block = (kind, head, help) => `<div class="ps-block"><h4>${head}</h4><p class="muted small">${help}</p>
+    <ol class="ps-list" data-kind="${kind}">${pageSections(kind, pages[kind] || []).map((s) => row(kind, s)).join('')}</ol></div>`;
+  return `
+  <div class="form-card" style="max-width:820px;margin-top:20px" id="pagesCard">
+    <h3>🧱 Page sections</h3>
+    <p class="muted small">Choose which sections show, what their titles say and the order they appear in. Use <strong>▲ ▼</strong> to move a section; untick it to hide it. Leave a title empty to go back to the original wording.</p>
+    ${errBox('psErr')}
+    <form id="psForm">
+      ${block('home', '🏠 Home page', 'The main page of the site.')}
+      ${block('event', '🎫 Event page', 'Every single event page. The event name, date, tickets and share buttons always show.')}
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center"><button class="btn btn-primary">Save page sections</button><button type="button" class="btn btn-ghost" id="psReset">Back to the original layout</button></div>
+    </form>
+    ${typeof TJ !== 'undefined' && TJ.rest ? '<p class="muted small" style="margin:12px 0 0">Elementor: once saved, these settings also arrange the home page you built from separate TJ widgets (and the wording here replaces its big-box and band headings). The <strong>TJ Complete Homepage</strong> and <strong>TJ Event Details &amp; Tickets</strong> widgets follow them too, unless you switch off <em>Use the settings from Admin → Settings</em> in the widget. <strong>Back to the original layout</strong> hands control back to Elementor.</p>' : ''}
+  </div>`;
+}
+function bindPageSectionsSettings() {
+  const f = document.getElementById('psForm');
+  if (!f) return;
+  f.addEventListener('click', (e) => {
+    const b = e.target.closest('.ps-up, .ps-down'); if (!b) return;
+    const li = b.closest('.ps-row');
+    if (b.classList.contains('ps-up')) { const p = li.previousElementSibling; if (p) li.parentNode.insertBefore(li, p); }
+    else { const n = li.nextElementSibling; if (n && !n.dataset.fixed) li.parentNode.insertBefore(n, li); }
+    b.focus();
+  });
+  f.addEventListener('change', (e) => { if (e.target.classList.contains('ps-on')) e.target.closest('.ps-row').classList.toggle('off', !e.target.checked); });
+  const val = () => {
+    const out = {};
+    for (const ol of f.querySelectorAll('.ps-list')) {
+      out[ol.dataset.kind] = [...ol.querySelectorAll('.ps-row')].map((li) => {
+        const s = { k: li.dataset.k, on: li.querySelector('.ps-on').checked };
+        for (const n of ['title', 'text', 'button']) { const i = li.querySelector('.ps-' + n); if (i) s[n] = i.value.trim(); }
+        return s;
+      });
+    }
+    return out;
+  };
+  const save = async (body, msg) => {
+    try { const r = await api('/api/admin/pages', { method: 'PUT', body }); META.pages = r.settings.pages; toast(msg); return r; }
+    catch (err) { showErr('psErr', err.message); }
+  };
+  f.onsubmit = (e) => { e.preventDefault(); save(val(), 'Page sections saved'); };
+  document.getElementById('psReset').onclick = async () => {
+    if (!confirm('Put every section back to the original order, titles and text?')) return;
+    const r = await save({ home: [], event: [] }, 'Page sections reset');
+    if (r) { const c = document.getElementById('pagesCard'); c.outerHTML = pageSectionsSettingsHtml(r.settings); bindPageSectionsSettings(); }
+  };
+}
+
 function sliderSettingsHtml(settings) {
   const c = { ...SLIDER_DEFAULTS, ...(settings.slider || {}) };
   const chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''} /> <span>${label}</span></label>`;
@@ -4880,6 +5003,8 @@ const TJ_WIDGETS = {
     const key = o.screen || 'home';
     el.classList.add('tj-screen');
     TJ_SCREEN = { el, key, routed: false };
+    // Elementor "own sections" for the Complete Homepage / Event Details widgets
+    if (o.sections && typeof o.sections === 'object') window.TJ_PAGE_OVERRIDE = o.sections;
     window.addEventListener('hashchange', route);
     route();
   },
@@ -4896,7 +5021,7 @@ const TJ_WIDGETS = {
     const query = o.category ? { q: '', category: o.category } : tjHomeQuery();
     const filtered = searchActive(searchValues(query));
     el.innerHTML = `<div class="area-host"></div><section class="map-section">
-      ${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || '🗺️ These events on the map') : (o.title || '🗺️ Live events on the map'))}</h2><span class="muted small tj-map-count">Tap a pin to see the event</span></div>`}
+      ${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || '🗺️ These events on the map') : (o.title || pageSection('home', 'map').title))}</h2><span class="muted small tj-map-count">Tap a pin to see the event</span></div>`}
       <div class="events-map" style="${o.height ? `height:${Number(o.height)}px` : ''}"><div class="loading">Loading map…</div></div></section>`;
     const mapEl = el.querySelector('.events-map');
     try {
@@ -4914,7 +5039,7 @@ const TJ_WIDGETS = {
   async grid(el, o) {
     const query = o.category ? { q: '', category: o.category } : tjHomeQuery();
     const filtered = !o.category && searchActive(searchValues(query));
-    el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || 'Upcoming events'))}</h2>${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}</div>`}
+    el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || pageSection('home', 'events').title))}</h2>${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}</div>`}
       <div class="grid"${o.columns ? ` style="grid-template-columns:repeat(${Number(o.columns)},minmax(0,1fr))"` : ''}><div class="loading">Loading events…</div></div>`;
     // Flyer slider underneath the events (Admin → Settings → Flyer slider). Skipped if this page already has a slider widget/shortcode.
     if (o.slider !== false && !document.querySelector('[data-tj-widget="slider"]')) {
@@ -4924,7 +5049,7 @@ const TJ_WIDGETS = {
     // Expired events underneath (once per page)
     if (o.past !== false && !document.querySelector('.pe-wrap')) {
       const pw = document.createElement('div'); pw.className = 'pe-wrap'; el.appendChild(pw);
-      mountPastEvents(pw);
+      mountPastEvents(pw, o.pastTitle);
     }
     try {
       const sv = searchValues(query);
@@ -4967,6 +5092,20 @@ const TJ_WIDGETS = {
   calendar(el, o) {
     el.innerHTML = calendarHtml(o);
     mountCalendar(el.querySelector('.cal-section'));
+  },
+  // [ticketjunkies widget="past" title="Expired Events"] / "TJ Expired Events" Elementor widget
+  past(el, o) {
+    el.innerHTML = '<div class="pe-wrap"></div>';
+    mountPastEvents(el.firstChild, o.title);
+  },
+  // [ticketjunkies widget="promo"] / "TJ Sell Tickets Band" Elementor widget (hidden from organizers)
+  promo(el, o) {
+    if (me?.role === 'organizer' && o.hideForOrganizers !== false) { el.innerHTML = ''; return; }
+    const s = pageSection('home', 'promo');
+    el.innerHTML = `<section class="promo-band">
+      <div><h2 class="display">${esc(o.title || s.title)}</h2><p class="muted" style="margin:0">${esc(o.text || s.text)}</p></div>
+      <a class="btn btn-primary" href="#/register?role=organizer">${esc(o.button || s.button)}</a>
+    </section>`;
   },
   cta(el, o) {
     if (me?.role === 'organizer' && o.hideForOrganizers !== false) { el.innerHTML = '<a class="btn btn-green" href="#/create">+ Create an event</a>'; return; }
@@ -5032,7 +5171,53 @@ function tjMountAll(root) {
     try { const r = fn(el, tjOpts(el)); if (r && r.catch) r.catch((e) => { el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }); }
     catch (e) { el.innerHTML = `<div class="error">${esc(e.message)}</div>`; }
   }
+  tjArrangeHome();
   tjFixLinks(document);
+}
+
+// Home page built from separate Elementor widgets: Admin → Settings → Page sections can hide, retitle and
+// reorder them too (only once those settings have been saved, and never inside the Elementor editor).
+function tjArrangeHome() {
+  if (TJ_EDITING || !TJ.isFront || TJ_SCREEN || !(META.pages && Array.isArray(META.pages.home) && META.pages.home.length)) return;
+  const grid = document.querySelector('[data-tj-widget="grid"]');
+  const gridEl = grid && grid.closest('.elementor-element');
+  const P = gridEl && gridEl.parentElement;
+  if (!P || P.dataset.tjArranged) return;
+  P.dataset.tjArranged = '1';
+  const unit = (el) => { while (el && el.parentElement !== P) el = el.parentElement; return el || null; };
+  // the slider / expired events the grid adds underneath become their own blocks so they can move too
+  const lift = (sel) => {
+    const w = grid.querySelector(':scope > ' + sel); if (!w) return null;
+    const box = document.createElement('div'); box.className = 'tj-root tj-widget tj-lifted'; box.appendChild(w);
+    gridEl.after(box);
+    new MutationObserver(() => { if (!box.firstElementChild) box.remove(); }).observe(box, { childList: true });
+    return box;
+  };
+  const liftedPast = lift('.pe-wrap'), liftedSlider = lift('.fs-wrap');
+  const q = (sel) => unit(document.querySelector(sel));
+  const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
+  const units = {
+    bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl,
+    slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, promo,
+  };
+  const saved = (k) => META.pages.home.find((s) => s.k === k) || {};
+  const defs = (k) => PAGE_SECTIONS.home.find((d) => d.k === k);
+  const changed = (k, f) => { const v = saved(k)[f]; return typeof v === 'string' && v.trim() && v !== defs(k)[f] ? v : ''; };
+  // wording typed in the settings replaces the Elementor heading / text / button of the big box and the band
+  for (const k of ['hero', 'promo']) {
+    const u = units[k]; if (!u || u.querySelector('[data-tj-widget="hero"]')) continue;
+    const h = u.querySelector('.elementor-heading-title'), t = u.querySelector('.elementor-widget-text-editor .elementor-widget-container, .elementor-widget-text-editor'), b = u.querySelector('.elementor-button-text');
+    if (h && changed(k, 'title')) h.textContent = changed(k, 'title');
+    if (t && changed(k, 'text')) t.innerHTML = `<p>${esc(changed(k, 'text'))}</p>`;
+    if (b && changed(k, 'button')) b.textContent = changed(k, 'button');
+  }
+  const secs = pageSections('home');
+  const list = secs.map((s) => ({ s, u: units[s.k] })).filter((x) => x.u && x.u.parentElement === P);
+  for (const { s, u } of list) u.style.display = s.on ? '' : 'none';
+  // put the blocks into the chosen order, using the places they already take on the page (other Elementor blocks stay put)
+  const slots = list.map((x) => x.u).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)).map((u) => { const m = document.createComment('tj'); P.insertBefore(m, u); return m; });
+  list.forEach(({ u }, i) => slots[i].replaceWith(u));
 }
 // Elementor editor: re-mount widgets when they are (re)rendered in the preview
 window.addEventListener('elementor/frontend/init', () => {

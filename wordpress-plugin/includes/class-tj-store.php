@@ -117,7 +117,7 @@ class TJ_Store {
       'security' => array('sessionHours' => 720, 'adminSessionHours' => 720, 'idleMinutes' => 0, 'maxAttempts' => 5, 'lockMinutes' => 15, 'allowReset' => true, 'resetMinutes' => 60, 'minPassword' => 8),
       'preloader' => array('enabled' => true, 'icon' => 'logo', 'customUrl' => '', 'size' => 56, 'animation' => 'pulse', 'speed' => 'normal', 'background' => 'page'),
       'clock' => array('style' => 'classic', 'seconds' => true),
-      'slider' => array('enabled' => true, 'source' => 'featured', 'seconds' => 5, 'autoplay' => true, 'playButton' => true, 'arrows' => true, 'dots' => true, 'showInfo' => true, 'title' => 'Featured events', 'limit' => 12, 'fit' => 'auto', 'height' => 520, 'width' => 100),
+      'slider' => array('enabled' => true, 'source' => 'featured', 'seconds' => 5, 'autoplay' => true, 'playButton' => true, 'arrows' => true, 'dots' => true, 'showInfo' => true, 'title' => 'Featured Events', 'limit' => 12, 'fit' => 'auto', 'height' => 520, 'width' => 100),
       'campaigns' => array('autoSuggest' => false, 'autoMatch' => 'either', 'autoDelayHours' => 1, 'autoSince' => ''),
     );
   }
@@ -138,6 +138,8 @@ class TJ_Store {
       $s['cardHashKey'] = $out['cardHashKey'];
       update_option('tj_settings', $out, false);
     }
+    // Admin → Settings → Page sections (ordered lists, so not merged with the defaults)
+    $out['pages'] = array('home' => isset($s['pages']['home']) && is_array($s['pages']['home']) ? $s['pages']['home'] : array(), 'event' => isset($s['pages']['event']) && is_array($s['pages']['event']) ? $s['pages']['event'] : array());
     if (empty($out['notifications']['siteUrl'])) $out['notifications']['siteUrl'] = untrailingslashit(home_url());
     $out['feePercent'] = (float) $out['feePercent'];
     $out['feeFixed'] = (float) $out['feeFixed'];

@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.37 — page sections you control
+
+- **Admin → Settings → 🧱 Page sections**: for the home page and the event page, tick a section to show / hide it, change its title (and the text / button of the big search box and the "Sell tickets here" band) and move it with ▲ ▼. **Back to the original layout** undoes it all.
+- Home sections: clock & weather bar, big search box, category buttons, events map, calendar, upcoming events, flyer slider, expired events, "Sell tickets here" band. Event page sections: weather, About this event, venue map (any order), flyer slider (on / off).
+- WordPress home page built from separate TJ Elementor widgets: once saved, the settings also hide, retitle and reorder those blocks (never inside the Elementor editor). The expired events and slider under the events grid now move on their own.
+- Elementor: **TJ Complete Homepage** and **TJ Event Details & Tickets** have a *Sections* list (drag to reorder, show / hide, titles) when *Use the settings from Admin → Settings* is off. New widgets **TJ Expired Events** and **TJ "Sell Tickets Here" Band**; TJ Events Grid has an *Expired events title*. Map / grid / calendar headings left empty follow the settings.
+- Shortcodes: `[ticketjunkies widget="past" title="Expired Events"]`, `[ticketjunkies widget="promo" title="…" text="…" button="…"]`.
+- Titles now start with capitals by default: Expired Events, Upcoming Events, Calendar of Events, Live Events on the Map, Featured Events, About This Event, Venue & Directions.
+
 ## What's new in 2.0.36 — event page views
 
 - Every single event page now shows how many times it has been viewed ("👁️ 1,234 views"), next to *Presented by … · category* under the event name. Everyone can see it.

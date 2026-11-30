@@ -1658,6 +1658,23 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 /* page views on the single event page */
 .tj-root .ev-views { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
+/* Admin → Settings → Page sections */
+.tj-root .ps-block { margin: 6px 0 18px; }
+.tj-root .ps-block h4 { margin: 14px 0 2px; }
+.tj-root .ps-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.tj-root .ps-row { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.tj-root .ps-row.off { opacity: .6; }
+.tj-root .ps-row.off .ps-fields { display: none; }
+.tj-root .ps-top { display: flex; align-items: center; gap: 10px; }
+.tj-root .ps-top .check { margin: 0; }
+.tj-root .ps-move { display: inline-flex; flex-direction: column; gap: 2px; min-width: 28px; }
+.tj-root .ps-btn { border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 6px; width: 28px; height: 20px; font-size: 10px; line-height: 1; cursor: pointer; padding: 0; }
+.tj-root .ps-btn:hover { border-color: var(--blue); color: var(--blue); }
+.tj-root .ps-row:first-child .ps-up, .tj-root .ps-row:last-child .ps-down, .tj-root .ps-row:has(+ .ps-row[data-fixed]) .ps-down { visibility: hidden; }
+.tj-root .ps-fields { margin: 10px 0 0 38px; display: grid; gap: 8px; }
+.tj-root .ps-fields .field { margin: 0; }
+@media (max-width: 600px) { .tj-root .ps-fields { margin-left: 0; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

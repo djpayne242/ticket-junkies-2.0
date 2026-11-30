@@ -929,6 +929,7 @@ route('GET', '/api/meta', () => {
     preloader: db.settings.preloader,
     clock: db.settings.clock,
     slider: sliderSettings(),
+    pages: pagesSettings(),
     security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword },
     weatherPlace: { name: m.weatherPlace, lat: m.weatherLat, lng: m.weatherLng },
   };
@@ -1925,7 +1926,7 @@ const SECRET_KEYS = ['resendApiKey', 'twilioToken'];
 function settingsView() {
   const n = { ...N() };
   for (const k of SECRET_KEYS) n[k] = n[k] ? '••••' + n[k].slice(-4) : '';
-  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
+  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), pages: pagesSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
 }
 
 route('GET', '/api/admin/settings', ({ req }) => { requireAdmin(req); return { settings: settingsView() }; });
@@ -2431,8 +2432,33 @@ route('GET', '/api/unsubscribe', ({ res, query }) => {
   return RAW_SENT;
 });
 
+// ==================== Page sections (Admin → Settings → Page sections) ====================
+// Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'promo'], event: ['weather', 'about', 'venue', 'slider'] };
+function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
+function cleanPageSections(kind, list) {
+  if (!Array.isArray(list)) fail(400, 'Page sections must be a list');
+  const out = []; const seen = new Set();
+  for (const s of list.slice(0, 20)) {
+    if (!s || !PAGE_SECTION_KEYS[kind].includes(s.k) || seen.has(s.k)) continue;
+    seen.add(s.k);
+    const x = { k: s.k, on: s.on !== false };
+    for (const [f, max] of [['title', 120], ['text', 400], ['button', 60]]) if (typeof s[f] === 'string') x[f] = s[f].replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, max);
+    out.push(x);
+  }
+  return out;
+}
+route('PUT', '/api/admin/pages', ({ req, body }) => {
+  requireAdmin(req);
+  const p = pagesSettings();
+  for (const kind of ['home', 'event']) if (body[kind] !== undefined) p[kind] = cleanPageSections(kind, body[kind]);
+  db.settings.pages = p;
+  saveDb();
+  return { settings: settingsView() };
+});
+
 // ==================== Flyer slider (bottom of each event page; Admin → Settings → Flyer slider) ====================
-const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured events', limit: 12, fit: 'auto', height: 520, width: 100 };
+const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured Events', limit: 12, fit: 'auto', height: 520, width: 100 };
 function sliderSettings() { return { ...SLIDER_DEFAULTS, ...(db.settings.slider || {}) }; }
 /** Upcoming published events with a flyer (featured only, or all), soonest first. One slide per event series. */
 function sliderSlides(cfg, exclude = '') {
