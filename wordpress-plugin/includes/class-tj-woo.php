@@ -49,6 +49,10 @@ final class TJ_Woo {
     add_action('woocommerce_order_refunded', array(__CLASS__, 'order_partially_refunded'), 10, 2);
     add_action('woocommerce_thankyou', array(__CLASS__, 'thankyou'), 5);
     add_filter('woocommerce_thankyou_order_received_text', array(__CLASS__, 'received_text'), 20, 2);
+    add_action('woocommerce_checkout_order_processed', array(__CLASS__, 'remember_order'), 20, 1);
+    add_action('woocommerce_store_api_checkout_order_processed', array(__CLASS__, 'remember_order'), 20, 1);
+    add_filter('woocommerce_payment_successful_result', array(__CLASS__, 'success_result'), 99, 2);
+    add_action('template_redirect', array(__CLASS__, 'maybe_go_thanks'), 5);
     add_filter('woocommerce_hidden_order_itemmeta', function ($keys) { $keys[] = '_tj'; return $keys; });
   }
 
@@ -460,9 +464,56 @@ final class TJ_Woo {
     return '';
   }
 
+  // ---------- Always land on the thank-you page after paying ----------
+  // Some payment plugins (e.g. PlugNPay) send the buyer back to their own receipt, the home page or the account
+  // instead of WooCommerce's "order received" page. We remember the ticket order placed in this visit, and the
+  // next time the buyer opens any page on the site after it is paid, they are taken to the thank-you page (once).
+
+  /** Checkout placed a ticket order → remember it for this buyer's visit. */
+  public static function remember_order($order) {
+    $order = is_numeric($order) ? wc_get_order($order) : $order;
+    if (!$order || !is_a($order, 'WC_Order') || !self::has_tickets($order)) return;
+    if (function_exists('WC') && WC()->session) WC()->session->set('tj_thanks_pending', array('id' => $order->get_id(), 'at' => time()));
+  }
+  /** Send the buyer to the payment step's real destination: the thank-you page for ticket orders. */
+  public static function success_result($result, $order_id) {
+    $order = wc_get_order($order_id);
+    if (!$order || !self::has_tickets($order) || empty($result['redirect'])) return $result;
+    // Only replace on-site "done" pages (home, account, a plain checkout URL). An external payment page or the
+    // order-pay page is where the card is entered, so it is left alone.
+    $to = wp_parse_url($result['redirect']);
+    $home = wp_parse_url(home_url('/'));
+    $same = empty($to['host']) || (isset($home['host']) && strtolower($to['host']) === strtolower($home['host']));
+    if ($same && $order->is_paid() && strpos($result['redirect'], 'order-received') === false && strpos($result['redirect'], 'order-pay') === false) {
+      $result['redirect'] = $order->get_checkout_order_received_url();
+    }
+    return $result;
+  }
+  /** Any front-end page: a remembered ticket order that is now paid → show its thank-you page (once). */
+  public static function maybe_go_thanks() {
+    if (is_admin() || wp_doing_ajax() || wp_doing_cron() || (defined('REST_REQUEST') && REST_REQUEST) || !empty($_GET['wc-ajax'])) return;
+    if (!isset($_SERVER['REQUEST_METHOD']) || strtoupper($_SERVER['REQUEST_METHOD']) !== 'GET' || headers_sent()) return;
+    if (!function_exists('WC') || !WC()->session) return;
+    $p = WC()->session->get('tj_thanks_pending');
+    if (!is_array($p) || empty($p['id'])) return;
+    if (function_exists('is_order_received_page') && is_order_received_page()) return; // thankyou() clears it
+    if (function_exists('is_wc_endpoint_url') && is_wc_endpoint_url('order-pay')) return;
+    $order = wc_get_order((int) $p['id']);
+    $age = time() - (int) $p['at'];
+    if (!$order || $age > 2 * HOUR_IN_SECONDS || $order->has_status(array('failed', 'cancelled', 'refunded'))) { WC()->session->set('tj_thanks_pending', null); return; }
+    // still waiting for the payment: only if the buyer is coming straight back from the payment company's page
+    $ref = isset($_SERVER['HTTP_REFERER']) ? strtolower((string) wp_parse_url(wp_unslash($_SERVER['HTTP_REFERER']), PHP_URL_HOST)) : '';
+    $from_pay = $ref && strpos($ref, 'plugnpay') !== false;
+    if (!$order->is_paid() && !$from_pay) return;
+    WC()->session->set('tj_thanks_pending', null);
+    wp_safe_redirect($order->get_checkout_order_received_url());
+    exit;
+  }
+
   public static function thankyou($order_id) {
     $order = wc_get_order($order_id);
     if (!$order || !self::has_tickets($order)) return;
+    if (function_exists('WC') && WC()->session) { $p = WC()->session->get('tj_thanks_pending'); if (is_array($p) && (int) $p['id'] === (int) $order->get_id()) WC()->session->set('tj_thanks_pending', null); }
     $account = function_exists('tj_route_url') ? tj_route_url('#/tickets') : home_url('/');
     $ok = $order->get_meta('_tj_issued') === 'yes';
     $failed = $order->get_meta('_tj_issued') === 'failed' || $order->has_status(array('failed', 'cancelled'));

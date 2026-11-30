@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.31 =
+* Released with plugin 2.0.31 (buyers always reach the thank-you page after paying). No theme changes.
+
 = 2.0.30 =
 * Released with plugin 2.0.30 (new thank-you page after purchase). No theme changes.
 
