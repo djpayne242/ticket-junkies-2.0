@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.29 =
+* Released with plugin 2.0.29 (checkout code email delivery fix). No theme changes.
+
 = 2.0.28 =
 * Released with plugin 2.0.28 (6-digit verification code on the Secure Checkout page). No theme changes.
 

@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.29 — checkout code email fix
+
+- The checkout verification email now uses your From address (tickets@ticketjunkies.com) as its bounce address instead of the hosting server's name, so it passes SPF for ticketjunkies.com and is much less likely to land in spam or be rejected.
+- It also includes a plain-text copy of the code for mail apps that prefer it.
+
 ## What's new in 2.0.28 — verification code before payment
 
 - **Secure Checkout "Verify it's you" step**: the card section and **Place order** stay hidden until the customer presses **Continue to payment**, gets a **6-digit code** by email (or text message, if Twilio texts are connected) and types it in.

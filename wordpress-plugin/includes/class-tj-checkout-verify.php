@@ -240,8 +240,18 @@ class TJ_Checkout_Verify {
       . '<p style="margin:0;color:#6b7280">If you didn\'t try to buy tickets just now, you can ignore this email.</p>';
     $html = class_exists('TJ_Notify') ? TJ_Notify::email_layout(array('siteUrl' => TJ_Notify::site(), 'heading' => 'Your checkout code', 'preheader' => 'Your code is ' . $code, 'bodyHtml' => $body)) : $body;
     $headers = array('Content-Type: text/html; charset=UTF-8');
-    if (class_exists('TJ_Notify')) { $n = TJ_Notify::N(); if (!empty($n['emailFrom'])) $headers[] = 'From: ' . $n['emailFrom']; }
-    return (bool) wp_mail($to, $code . ' is your ' . $site . ' checkout code', $html, $headers);
+    $from = '';
+    if (class_exists('TJ_Notify')) { $n = TJ_Notify::N(); if (!empty($n['emailFrom'])) { $headers[] = 'From: ' . $n['emailFrom']; $from = $n['emailFrom']; } }
+    if (!$from) $from = get_option('admin_email');
+    $fromAddr = preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', (string) $from, $mm) ? $mm[0] : '';
+    $text = "Your " . $site . " checkout code is: " . $code . "\n\nEnter it on the Secure Checkout page to continue to payment. It works for 10 minutes.\nNever share this code. If you didn't try to buy tickets, ignore this email.";
+    // Bounce address = the From address (not the hosting server's own name), so SPF passes for your domain and the
+    // email is far less likely to land in spam. Plus a plain-text copy for mail apps that prefer it.
+    $init = function ($pm) use ($fromAddr, $text) { if ($fromAddr) $pm->Sender = $fromAddr; $pm->AltBody = $text; };
+    add_action('phpmailer_init', $init, 99);
+    try { $ok = (bool) wp_mail($to, $code . ' is your ' . $site . ' checkout code', $html, $headers); }
+    finally { remove_action('phpmailer_init', $init, 99); }
+    return $ok;
   }
   /** Straight to Twilio (not the message log, so codes are never stored). */
   private static function send_sms($to, $code) {
