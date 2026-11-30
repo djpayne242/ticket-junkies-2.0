@@ -1045,10 +1045,26 @@ async function pageHome(params) {
     : `<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div><h3>No events found</h3><p class="muted">Try another search, or <a href="#/">clear the search</a>.</p></div>`;
 }
 
+// ---------- page views (single event page) ----------
+const viewsText = (n) => { n = Number(n) || 0; return n.toLocaleString() + (n === 1 ? ' view' : ' views'); };
+/** Counts this visit once per browser every 12 hours, then shows the new total. */
+async function countEventView(ev) {
+  if (!ev || ev.status === 'draft') return;
+  const key = 'tj_viewed_' + ev.id;
+  let last = 0; try { last = Number(localStorage.getItem(key)) || 0; } catch {}
+  if (Date.now() - last < 12 * 3600000) return;
+  try { localStorage.setItem(key, String(Date.now())); } catch {}
+  try {
+    const r = await api('/api/events/' + encodeURIComponent(ev.id) + '/view', { method: 'POST', body: {} });
+    const el = document.getElementById('evViews');
+    if (el && typeof r.views === 'number') el.textContent = '👁️ ' + viewsText(r.views);
+  } catch {}
+}
 async function pageEvent(id) {
   loading();
   const { event: ev } = await api('/api/events/' + encodeURIComponent(id));
   tjPrettyEvent(ev);
+  setTimeout(() => countEventView(ev), 0);
   const qty = Object.fromEntries(ev.tiers.map((t) => [t.id, 0]));
   const ended = new Date(ev.endsAt) < new Date();
   const buyable = ev.status === 'published' && !ended;
@@ -1064,7 +1080,7 @@ async function pageEvent(id) {
         <div class="card-date">${esc(cardWhen(ev))}${ev.sessionLabel ? ' · ' + esc(ev.sessionLabel) : ''}</div>
         <div class="title-row"><h1 style="font-size:2.3rem">${esc(ev.title)}</h1>${ev.status !== 'draft' ? `<button class="btn btn-primary share-btn" id="shareBtn">${SHARE_ICON} Share</button>` : ''}</div>
         ${ev.status !== 'draft' ? `<div class="quick-share">${quickShareHtml(ev)}</div>` : ''}
-        <div class="muted">Presented by <strong>${esc(ev.organizer)}</strong> · <span class="tag">${esc(ev.category)}</span></div>
+        <div class="muted">Presented by <strong>${esc(ev.organizer)}</strong> · <span class="tag">${esc(ev.category)}</span>${ev.status !== 'draft' ? ` · <span class="ev-views" id="evViews" title="How many times this event page has been viewed">👁️ ${viewsText(ev.views)}</span>` : ''}</div>
         ${ev.status !== 'cancelled' ? countdownHtml(ev, true) : ''}
         <div class="event-meta">
           <div class="meta-row"><div class="meta-ico">📅</div><div>${multiDay(ev)

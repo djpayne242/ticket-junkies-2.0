@@ -1655,6 +1655,9 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .pe-more { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--blue); font-weight: 700; font-size: .88rem; cursor: pointer; }
 .tj-root .pe-foot { text-align: center; margin-top: 18px; }
 
+/* page views on the single event page */
+.tj-root .ev-views { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
 
 /* =========================================================
    WordPress / Elementor integration

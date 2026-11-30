@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.36 — event page views
+
+- Every single event page now shows how many times it has been viewed ("👁️ 1,234 views"), next to *Presented by … · category* under the event name. Everyone can see it.
+- Counted once per browser every 12 hours (refreshing doesn't add views). Not counted: the event's organizer, admins, and search-engine / link-preview robots. Drafts show no count.
+- WordPress keeps the count in its own database row (option `tj_views_<event id>`) so a visit never re-saves the event.
+
 ## What's new in 2.0.35 — Expired events & slider fit
 
 - **Expired events** section on the home page, under the flyer slider: every event that already ended, most recent first, with its flyer, date, venue, category, **who presented it** and the event description (**Read more** opens the full text). No ticket sales or prices. Shows 6 at a time with **Show more expired events**. Hidden when there are none.

@@ -110,6 +110,7 @@ class TJ_Rest {
     self::route('GET', '/past-events', 'r_past_events');
     self::route('POST', '/events', 'r_event_create');
     self::route('GET', '/events/:id', 'r_event_get');
+    self::route('POST', '/events/:id/view', 'r_event_view');
     self::route('PUT', '/events/:id', 'r_event_update');
     self::route('DELETE', '/events/:id', 'r_event_delete');
     self::route('POST', '/events/:id/checkout', 'r_checkout');
@@ -952,7 +953,31 @@ class TJ_Rest {
     $ev = TJ_Store::get_event($c['params']['id']);
     if (!$ev && class_exists('TJ_Permalinks') && preg_match('~^[a-z0-9][a-z0-9-]*$~', (string) $c['params']['id'])) $ev = TJ_Permalinks::find($c['params']['id']);
     if (!$ev || ($ev['status'] === 'draft' && (!$viewer || ($ev['organizerId'] !== $viewer['id'] && $viewer['role'] !== 'admin')))) self::fail(404, 'Event not found');
-    return array('event' => self::public_event($ev, $viewer));
+    $out = self::public_event($ev, $viewer);
+    $out['views'] = self::event_views($ev['id']);
+    return array('event' => $out);
+  }
+  // ---------- page views of a single event page ----------
+  // Kept in their own row (option tj_views_<id>) and counted with one SQL update, so a visit never re-saves the event.
+  public static function event_views($id) {
+    global $wpdb;
+    return (int) $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s", 'tj_views_' . $id));
+  }
+  public static function r_event_view($c) {
+    global $wpdb;
+    $ev = TJ_Store::get_event($c['params']['id']);
+    if (!$ev && class_exists('TJ_Permalinks')) $ev = TJ_Permalinks::find($c['params']['id']);
+    if (!$ev || $ev['status'] === 'draft') self::fail(404, 'Event not found');
+    $viewer = self::current_user();
+    $ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
+    $bot = (bool) preg_match('~bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless|lighthouse|curl|wget|python|node-fetch~i', $ua);
+    if (!$bot && !($viewer && ((int) $viewer['id'] === (int) $ev['organizerId'] || $viewer['role'] === 'admin'))) {
+      self::rate_limit('view', 120, 10 * MINUTE_IN_SECONDS);
+      $name = 'tj_views_' . $ev['id'];
+      if (!$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value = option_value + 1 WHERE option_name = %s", $name))) add_option($name, 1, '', 'no');
+      wp_cache_delete($name, 'options');
+    }
+    return array('views' => self::event_views($ev['id']));
   }
 
   public static function r_event_create($c) {

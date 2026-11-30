@@ -1654,3 +1654,6 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .pe-card.open .pe-desc { display: block; -webkit-line-clamp: unset; }
 .pe-more { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--blue); font-weight: 700; font-size: .88rem; cursor: pointer; }
 .pe-foot { text-align: center; margin-top: 18px; }
+
+/* page views on the single event page */
+.ev-views { white-space: nowrap; font-variant-numeric: tabular-nums; }

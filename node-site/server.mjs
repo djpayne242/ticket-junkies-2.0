@@ -319,7 +319,7 @@ function publicEvent(ev, viewer) {
   return {
     id: ev.id, title: ev.title, category: ev.category, description: ev.description,
     startsAt: ev.startsAt, endsAt: ev.endsAt, venue: ev.venue, address: ev.address, city: ev.city,
-    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev),
+    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0,
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
     organizers: eventOrganizers(ev), extraVenues: ev.extraVenues || [],
@@ -1161,6 +1161,19 @@ route('GET', '/api/past-events', () => {
     startsAt: e.startsAt, endsAt: e.endsAt, venue: e.venue, city: e.city, imageUrl: e.imageUrl || '', sessionLabel: e.sessionLabel || '',
     organizers: eventOrganizers(e).length ? eventOrganizers(e) : [(db.users.find((u) => u.id === e.organizerId) || {}).organization || (db.users.find((u) => u.id === e.organizerId) || {}).name].filter(Boolean),
   })) };
+});
+// Page views of a single event page (shown on the page). Not counted: the event's organizer, admins, search bots.
+route('POST', '/api/events/:id/view', ({ req, params }) => {
+  const ev = findEvent(params.id);
+  if (!ev || ev.status === 'draft') fail(404, 'Event not found');
+  const viewer = currentUser(req);
+  const bot = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless|lighthouse|curl|wget|python|node-fetch/i.test(String(req.headers['user-agent'] || ''));
+  if (!bot && !(viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))) {
+    rateLimit(req, 'view', [120, 10 * 60000]);
+    ev.views = (ev.views || 0) + 1;
+    saveSessionsSoon();
+  }
+  return { views: ev.views || 0 };
 });
 route('GET', '/api/events/:id', ({ req, params }) => {
   const viewer = currentUser(req);
