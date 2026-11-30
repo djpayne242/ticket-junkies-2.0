@@ -53,6 +53,9 @@ final class TJ_Woo {
     add_action('woocommerce_store_api_checkout_order_processed', array(__CLASS__, 'remember_order'), 20, 1);
     add_filter('woocommerce_payment_successful_result', array(__CLASS__, 'success_result'), 99, 2);
     add_action('template_redirect', array(__CLASS__, 'maybe_go_thanks'), 5);
+    add_action('template_redirect', array(__CLASS__, 'guard_headers'), 99);
+    add_action('woocommerce_before_thankyou', array(__CLASS__, 'guard_start'), 0);
+    add_action('woocommerce_thankyou', array(__CLASS__, 'guard_end'), 4);
     add_filter('woocommerce_hidden_order_itemmeta', function ($keys) { $keys[] = '_tj'; return $keys; });
   }
 
@@ -510,6 +513,65 @@ final class TJ_Woo {
     exit;
   }
 
+  // ---------- Keep the buyer on the thank-you page ----------
+  // The payment plugin's own "receipt" code runs on this same page and can send the browser elsewhere right away
+  // (the buyer only sees our thank-you box when pressing Back). For ticket orders, its code still runs (so it can
+  // confirm the payment), but any redirect it prints (script, meta refresh, auto-submitting form, Refresh header)
+  // is removed. Our own countdown (data-tj-keep) is kept.
+  private static $guarding = false;
+  private static function received_ticket_order() {
+    if (!function_exists('is_order_received_page') || !is_order_received_page()) return null;
+    global $wp;
+    $id = isset($wp->query_vars['order-received']) ? absint($wp->query_vars['order-received']) : 0;
+    $order = $id ? wc_get_order($id) : null;
+    return $order && self::has_tickets($order) ? $order : null;
+  }
+  public static function guard_headers() {
+    if (!self::received_ticket_order()) return;
+    if (!headers_sent()) header_remove('Refresh');
+    add_action('wp_head', array(__CLASS__, 'guard_head_script'), 0);
+    add_action('wp_print_footer_scripts', array(__CLASS__, 'guard_footer'), 0);
+    add_action('wp_footer', function () { if (!headers_sent()) header_remove('Refresh'); }, 0);
+  }
+  /** Stops off-site auto-submitting forms and removes meta refresh tags added to the page. */
+  public static function guard_head_script() {
+    echo "<script data-tj-keep>(function(){var H=location.host;var off=function(f){try{return new URL(f.action||location.href,location.href).host!==H}catch(e){return true}};"
+      . "var s=HTMLFormElement.prototype.submit;HTMLFormElement.prototype.submit=function(){if(off(this)&&!window.__tjAllowNav)return;return s.apply(this,arguments)};"
+      . "var rm=function(){document.querySelectorAll('meta[http-equiv=refresh i]').forEach(function(m){m.remove()})};rm();document.addEventListener('DOMContentLoaded',rm);"
+      . "})();</script>\n";
+  }
+  /** Scripts from the payment plugin queued for this page are not printed. */
+  public static function guard_footer() {
+    global $wp_scripts;
+    if (!$wp_scripts) return;
+    foreach ((array) $wp_scripts->queue as $h) {
+      $src = isset($wp_scripts->registered[$h]) ? (string) $wp_scripts->registered[$h]->src : '';
+      if (stripos($h, 'plugnpay') !== false || stripos($src, 'plugnpay') !== false) wp_dequeue_script($h);
+    }
+  }
+  public static function guard_start($order_id) {
+    $order = wc_get_order($order_id);
+    if (!$order || !self::has_tickets($order) || self::$guarding) return;
+    self::$guarding = true;
+    ob_start();
+  }
+  public static function guard_end($order_id) {
+    if (!self::$guarding) return;
+    self::$guarding = false;
+    echo self::strip_redirects((string) ob_get_clean()); // phpcs:ignore -- WooCommerce/payment plugin output with redirects removed
+  }
+  public static function strip_redirects($html) {
+    $html = preg_replace('~<meta[^>]+http-equiv=["\']?refresh[^>]*>~i', '', $html);
+    $html = preg_replace_callback('~<script\b([^>]*)>(.*?)</script>~is', function ($m) {
+      if (stripos($m[1], 'data-tj-keep') !== false) return $m[0];
+      if (preg_match('~plugnpay~i', $m[1])) return '';
+      return preg_match('~location|\.submit\s*\(|window\.open|top\.|parent\.|navigate~i', $m[2]) ? '' : $m[0];
+    }, $html);
+    // forms that post off-site by themselves (onload / autosubmit) are made inert
+    $html = preg_replace('~(<body[^>]*)\sonload=("[^"]*"|\'[^\']*\')~i', '$1', $html);
+    return $html;
+  }
+
   public static function thankyou($order_id) {
     $order = wc_get_order($order_id);
     if (!$order || !self::has_tickets($order)) return;
@@ -529,7 +591,7 @@ final class TJ_Woo {
       }
     }
     // paid: empty the TicketJunkies cart in this browser (it is kept until payment succeeds, so a declined card can try again)
-    if (!$failed) echo '<script>try{localStorage.removeItem("tj_basket");sessionStorage.removeItem("tj_cart")}catch(e){}</script>';
+    if (!$failed) echo '<script data-tj-keep>try{localStorage.removeItem("tj_basket");sessionStorage.removeItem("tj_cart")}catch(e){}</script>';
     $secs = 60;
     ?>
 <section class="tj-thanks" id="tjThanks">
@@ -603,7 +665,7 @@ final class TJ_Woo {
 :root[data-theme=dark] .tj-thanks-stay{color:#8fb6ff!important}
 .woocommerce-order .woocommerce-thankyou-order-received:empty{display:none}
 </style>
-<script>
+<script data-tj-keep>
 (function () {
   var box = document.getElementById('tjThanks'); if (!box) return;
   var rx = document.querySelector('.woocommerce-thankyou-order-received'); if (rx && !rx.textContent.trim()) rx.style.display = 'none';
@@ -611,7 +673,7 @@ final class TJ_Woo {
   var s = document.getElementById('tjThanksSecs'), bar = document.getElementById('tjThanksBar');
   var t = setInterval(function () {
     left--; s.textContent = Math.max(left, 0); bar.style.width = (Math.max(left, 0) / total * 100) + '%';
-    if (left <= 0) { clearInterval(t); location.href = url; }
+    if (left <= 0) { clearInterval(t); window.__tjAllowNav = 1; location.href = url; }
   }, 1000);
   document.getElementById('tjThanksStay').addEventListener('click', function () { clearInterval(t); box.classList.add('tj-stayed'); });
 })();

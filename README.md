@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.32 — buyers stay on the thank-you page
+
+- The thank-you page was loading, but the payment plugin's own receipt code on the same page (PlugNPay) sent the browser straight on to another page; pressing Back showed the thank-you page.
+- For ticket orders, the payment plugin's receipt code still runs (so it can confirm the payment), but any redirect it adds is removed: redirect scripts, meta refresh tags, auto-submitting forms to other sites, a Refresh header and PlugNPay scripts queued for that page.
+- The buyer now stays on the thank-you page until the 60-second countdown (or **Go to my account now**) takes them to their account.
+
 ## What's new in 2.0.31 — always reach the thank-you page
 
 - Some payment plugins (such as PlugNPay) send the buyer back to their own receipt, the home page or the account instead of WooCommerce's order-received page, so the 2.0.30 thank-you page was skipped.
