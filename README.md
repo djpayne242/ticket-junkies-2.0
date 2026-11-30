@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.39 — venue hover & edit button
+
+- Venue cards in the **Venues** section get a thin red glow around them when the mouse is over them (also when reached with the keyboard).
+- Admins see an **✏️ Edit venue** button on every venue page. It opens Admin → Venues with that venue's edit form already open (`#/admin/venues?edit=<id>`). Visitors don't see it.
+
 ## What's new in 2.0.38 — venues
 
 - **Admin → Venues** now holds full venue profiles: main photo / banner, up to 8 more photos, address with a map pin you can place (or **Find address on map**), description, capacity, phone, email, website and Instagram / Facebook / X / TikTok / YouTube (handle or link). Private notes stay admin-only. **Show this venue on the website** controls whether it is public.

@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.39 =
+* Released with plugin 2.0.39 (venue card hover, Edit venue button). No theme changes.
+
 = 2.0.38 =
 * Released with plugin 2.0.38 (venues). No theme changes.
 

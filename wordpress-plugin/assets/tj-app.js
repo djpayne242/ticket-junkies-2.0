@@ -3370,6 +3370,7 @@ async function adminVenues(body, params, reload) {
     };
   };
   document.getElementById('dirNew').onclick = () => open(null);
+  { const ed = params.get('edit'); const hit = ed && venues.find((x) => x.id === ed); if (hit) open(hit); }
   body.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => open(venues.find((x) => x.id === b.dataset.edit))));
   body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
     const x = venues.find((y) => y.id === b.dataset.del);
@@ -3970,6 +3971,7 @@ async function pageVenue(id) {
         <div><div class="card-date">📍 Venue</div><h1 style="font-size:2.3rem;margin:4px 0">${esc(v.name)}</h1>
           ${where ? `<div class="muted">${esc(where)}</div>` : ''}
           ${v.capacity ? `<div class="muted small">Capacity ${Number(v.capacity).toLocaleString()}</div>` : ''}</div>
+        ${me?.role === 'admin' ? `<a class="btn btn-blue vn-edit" href="#/admin/venues?edit=${encodeURIComponent(v.id)}">✏️ Edit venue</a>` : ''}
       </div>
       <div class="event-layout">
         <div>
