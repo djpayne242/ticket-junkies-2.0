@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.28 — verification code before payment
+
+- **Secure Checkout "Verify it's you" step**: the card section and **Place order** stay hidden until the customer presses **Continue to payment**, gets a **6-digit code** by email (or text message, if Twilio texts are connected) and types it in.
+- The server also refuses any order whose billing email wasn't verified in that visit, so the step can't be skipped. Each purchase needs a fresh code.
+- Codes work for 10 minutes, allow 5 wrong tries, can be resent after 30 seconds, and are limited to 5 per visitor and 15 per internet address per hour. Codes are never saved in the message log.
+- Settings: **WooCommerce → Settings → Advanced → Checkout verification code (TicketJunkies)**: turn it on or off, and choose *Customer chooses email or text*, *Email only* or *Text message*.
+- Works with the classic checkout (the `[woocommerce_checkout]` shortcode). Free orders that don't need payment skip it.
+
 ## What's new in 2.0.27 — flyer slider under the events
 
 - The **flyer slider now shows underneath the events list** on the home page (the `[ticketjunkies widget="grid"]` shortcode and the **TJ Events Grid** Elementor widget), on WordPress and the stand-alone site.
