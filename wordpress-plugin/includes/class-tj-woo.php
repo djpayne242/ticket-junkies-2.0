@@ -48,6 +48,7 @@ final class TJ_Woo {
     add_action('woocommerce_order_status_cancelled', array(__CLASS__, 'order_cancelled'));
     add_action('woocommerce_order_refunded', array(__CLASS__, 'order_partially_refunded'), 10, 2);
     add_action('woocommerce_thankyou', array(__CLASS__, 'thankyou'), 5);
+    add_filter('woocommerce_thankyou_order_received_text', array(__CLASS__, 'received_text'), 20, 2);
     add_filter('woocommerce_hidden_order_itemmeta', function ($keys) { $keys[] = '_tj'; return $keys; });
   }
 
@@ -462,15 +463,113 @@ final class TJ_Woo {
   public static function thankyou($order_id) {
     $order = wc_get_order($order_id);
     if (!$order || !self::has_tickets($order)) return;
-    $url = function_exists('tj_route_url') ? tj_route_url('#/tickets') : home_url('/');
+    $account = function_exists('tj_route_url') ? tj_route_url('#/tickets') : home_url('/');
     $ok = $order->get_meta('_tj_issued') === 'yes';
+    $failed = $order->get_meta('_tj_issued') === 'failed' || $order->has_status(array('failed', 'cancelled'));
+    $name = trim($order->get_billing_first_name());
+    $downloads = array();
+    if ($ok) {
+      foreach ((array) $order->get_meta('_tj_orders') as $tid) {
+        $o = TJ_Store::get_order($tid);
+        if (!$o || empty($o['tickets'])) continue;
+        $ev = TJ_Store::get_event($o['eventId']);
+        $n = count($o['tickets']);
+        $downloads[] = array('url' => TJ_Notify::order_pdf_link($o), 'title' => $ev ? $ev['title'] : 'Your event', 'count' => $n);
+      }
+    }
     // paid: empty the TicketJunkies cart in this browser (it is kept until payment succeeds, so a declined card can try again)
-    echo '<script>try{localStorage.removeItem("tj_basket");sessionStorage.removeItem("tj_cart")}catch(e){}</script>';
-    echo '<section class="tj-woo-thanks" style="margin:0 0 24px;padding:18px 20px;border-radius:14px;background:#eef9e8;border:1px solid #84d65f;color:#12350a">';
-    echo $ok
-      ? '<h2 style="margin:0 0 6px">🎉 You\'re going!</h2><p style="margin:0 0 12px">Your QR tickets are on their way by email and text, and they\'re saved in your TicketJunkies dashboard.</p><a class="button" href="' . esc_url($url) . '">🎟️ View my tickets</a>'
-      : '<h2 style="margin:0 0 6px">Thanks for your order</h2><p style="margin:0">Your tickets will be emailed as soon as your payment is confirmed. They will also appear in <a href="' . esc_url($url) . '">your TicketJunkies dashboard</a>.</p>';
-    echo '</section>';
+    if (!$failed) echo '<script>try{localStorage.removeItem("tj_basket");sessionStorage.removeItem("tj_cart")}catch(e){}</script>';
+    $secs = 60;
+    ?>
+<section class="tj-thanks" id="tjThanks">
+  <div class="tj-thanks-hero">
+    <div class="tj-thanks-badge" aria-hidden="true"><?php echo $failed ? '⚠️' : '🎉'; ?></div>
+    <?php if ($failed) : ?>
+      <h2>Your payment didn't go through</h2>
+      <p>No tickets were issued. Please try again from your cart, or contact us if you need help.</p>
+    <?php else : ?>
+      <h2>Thank you<?php echo $name ? ', ' . esc_html($name) : ''; ?>!</h2>
+      <p class="tj-thanks-lead">Your purchase was successful. <?php echo $ok ? 'Your tickets are ready, and we\'ve also sent them to your email.' : 'We\'re confirming your payment. Your tickets will be emailed to you and saved in your account as soon as it\'s confirmed.'; ?></p>
+    <?php endif; ?>
+  </div>
+
+  <?php if (!$failed) : ?>
+  <div class="tj-thanks-safe" role="note">
+    <div class="tj-thanks-safe-ico" aria-hidden="true">🔒</div>
+    <div>
+      <h3>Keep your tickets safe</h3>
+      <ul>
+        <li><strong>Don't share your tickets with anyone</strong>, and don't post photos or screenshots of them online.</li>
+        <li>Each QR code can only be scanned <strong>once</strong>. If someone else uses it first, you may not get in.</li>
+        <li>Only show your ticket at the door when you arrive.</li>
+      </ul>
+    </div>
+  </div>
+  <?php endif; ?>
+
+  <?php if ($downloads) : ?>
+  <div class="tj-thanks-dl">
+    <h3>Download your tickets</h3>
+    <?php foreach ($downloads as $d) : ?>
+      <a class="button tj-thanks-btn" href="<?php echo esc_url($d['url']); ?>" download>⬇️ Download tickets (PDF) · <?php echo esc_html($d['title']); ?> · <?php echo (int) $d['count']; ?> ticket<?php echo $d['count'] === 1 ? '' : 's'; ?></a>
+    <?php endforeach; ?>
+  </div>
+  <?php endif; ?>
+
+  <div class="tj-thanks-go">
+    <p class="tj-thanks-count">Returning to your account in <strong id="tjThanksSecs"><?php echo (int) $secs; ?></strong> seconds…</p>
+    <div class="tj-thanks-bar" aria-hidden="true"><span id="tjThanksBar"></span></div>
+    <div class="tj-thanks-actions">
+      <a class="button alt" href="<?php echo esc_url($account); ?>">🎟️ Go to my account now</a>
+      <button type="button" class="tj-thanks-stay" id="tjThanksStay">Stay on this page</button>
+    </div>
+  </div>
+</section>
+<style>
+.tj-thanks{margin:0 0 28px;padding:clamp(18px,3vw,30px);border-radius:var(--tjt-radius,16px);border:1px solid var(--tjt-line,#e5e7eb);background:var(--tjt-card,#fff);color:var(--tjt-ink,#1b1f2a);box-shadow:0 10px 30px rgba(20,30,60,.08)}
+.tj-thanks h2{margin:0 0 6px!important;font-size:clamp(1.6rem,3.4vw,2.2rem);font-weight:800;color:inherit}
+.tj-thanks h3{margin:0 0 8px!important;font-size:1.12rem;font-weight:800;color:inherit}
+.tj-thanks p{margin:0}
+.tj-thanks-hero{text-align:center;margin-bottom:20px}
+.tj-thanks-badge{font-size:52px;line-height:1;margin-bottom:10px}
+.tj-thanks-lead{color:var(--tjt-muted,#6b7280);font-size:1.05rem;max-width:620px;margin:0 auto!important}
+.tj-thanks-safe{display:flex;gap:14px;align-items:flex-start;padding:16px 18px;border-radius:14px;background:rgba(235,116,42,.10);border:1px solid rgba(235,116,42,.45);margin-bottom:18px}
+.tj-thanks-safe-ico{flex:none;font-size:26px;line-height:1.1}
+.tj-thanks-safe ul{margin:0;padding-left:18px}
+.tj-thanks-safe li{margin:3px 0}
+.tj-thanks-dl{margin-bottom:18px;text-align:center}
+.tj-thanks .tj-thanks-btn{display:block;width:100%;margin:8px 0 0;padding:14px 16px;border-radius:12px;font-weight:800;text-align:center;background:#3f8a22!important;color:#fff!important;border:0!important;white-space:normal;line-height:1.35;text-decoration:none}
+.tj-thanks .tj-thanks-btn:hover{filter:brightness(1.08)}
+.tj-thanks-go{text-align:center;padding-top:16px;border-top:1px solid var(--tjt-line,#e5e7eb)}
+.tj-thanks-count{color:var(--tjt-muted,#6b7280)}
+.tj-thanks-count strong{color:var(--tjt-ink,#1b1f2a);font-size:1.1em}
+.tj-thanks-bar{height:6px;border-radius:99px;background:var(--tjt-line,#e5e7eb);overflow:hidden;margin:10px auto 14px;max-width:420px}
+.tj-thanks-bar span{display:block;height:100%;width:100%;background:linear-gradient(90deg,#eb742a,#376eb8);transition:width 1s linear}
+.tj-thanks-actions{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center}
+.tj-thanks-actions .button.alt{padding:12px 22px;border-radius:12px;font-weight:800}
+.tj-thanks-stay{background:none!important;border:0!important;padding:6px!important;color:#376eb8!important;text-decoration:underline;cursor:pointer;font:inherit;box-shadow:none!important;min-height:0!important}
+.tj-thanks.tj-stayed .tj-thanks-count,.tj-thanks.tj-stayed .tj-thanks-bar,.tj-thanks.tj-stayed .tj-thanks-stay{display:none}
+:root[data-theme=dark] .tj-thanks-stay{color:#8fb6ff!important}
+.woocommerce-order .woocommerce-thankyou-order-received:empty{display:none}
+</style>
+<script>
+(function () {
+  var box = document.getElementById('tjThanks'); if (!box) return;
+  var rx = document.querySelector('.woocommerce-thankyou-order-received'); if (rx && !rx.textContent.trim()) rx.style.display = 'none';
+  var total = <?php echo (int) $secs; ?>, left = total, url = <?php echo wp_json_encode($account); ?>;
+  var s = document.getElementById('tjThanksSecs'), bar = document.getElementById('tjThanksBar');
+  var t = setInterval(function () {
+    left--; s.textContent = Math.max(left, 0); bar.style.width = (Math.max(left, 0) / total * 100) + '%';
+    if (left <= 0) { clearInterval(t); location.href = url; }
+  }, 1000);
+  document.getElementById('tjThanksStay').addEventListener('click', function () { clearInterval(t); box.classList.add('tj-stayed'); });
+})();
+</script>
+<?php
+  }
+  /** Ticket orders: our own thank-you box replaces WooCommerce's "Thank you. Your order has been received." line. */
+  public static function received_text($text, $order) {
+    return $order && is_a($order, 'WC_Order') && self::has_tickets($order) ? '' : $text;
   }
 
   private static function g($a, $k, $d = null) { return is_array($a) && array_key_exists($k, $a) ? $a[$k] : $d; }

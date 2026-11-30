@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.30 — thank-you page after purchase
+
+- After a successful ticket purchase, the WooCommerce order-received page now shows a **Thank you** box with the buyer's first name.
+- **Keep your tickets safe** notice: don't share tickets or post screenshots, each QR code scans only once, only show it at the door.
+- **Download tickets (PDF)** button for each event in the order.
+- **60-second countdown** with a progress bar, then the buyer is taken to their account (**My Dashboard → tickets**). Buttons: **Go to my account now** and **Stay on this page**.
+- If the payment is still being confirmed, it says the tickets will be emailed; if the payment failed, it says so and keeps their cart so they can try again. WooCommerce's order details stay underneath as the receipt.
+
 ## What's new in 2.0.29 — checkout code email fix
 
 - The checkout verification email now uses your From address (tickets@ticketjunkies.com) as its bounce address instead of the hosting server's name, so it passes SPF for ticketjunkies.com and is much less likely to land in spam or be rejected.
