@@ -63,9 +63,33 @@ function str(v, { name, max = 200, required = false } = {}) {
   return s;
 }
 
+// ---------- pretty event addresses: /event/<slug>/ ----------
+function slugify(title) {
+  let s = String(title || '').normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/['’]/g, '');
+  s = s.replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  if (s.length > 70) s = s.slice(0, 70).replace(/-+$/, '');
+  return s || 'event';
+}
+/** Every event gets a unique slug from its title; fixed once published (so shared links keep working). Oldest first. */
+function ensureSlugs() {
+  if (!db || !Array.isArray(db.events)) return;
+  const evs = [...db.events].sort((a, b) => String(a.createdAt || '').localeCompare(String(b.createdAt || '')));
+  for (const ev of evs) {
+    const base = slugify(ev.title);
+    if (ev.slug && (ev.status !== 'draft' || new RegExp('^' + base + '(-\\d+)?$').test(ev.slug))) continue;
+    const taken = new Set(db.events.filter((o) => o !== ev && o.slug).map((o) => o.slug));
+    let slug = base, n = 2;
+    while (taken.has(slug) || slug.startsWith('evt_')) slug = base + '-' + n++;
+    ev.slug = slug;
+  }
+}
+const eventPath = (ev) => (ev && ev.slug ? `/event/${ev.slug}/` : `/#/event/${ev ? ev.id : ''}`);
+const findEvent = (idOrSlug) => db.events.find((e) => e.id === idOrSlug) || (/^[a-z0-9][a-z0-9-]*$/.test(String(idOrSlug)) ? db.events.find((e) => e.slug === idOrSlug) : undefined);
+
 // ---------- database ----------
 let db;
 function saveDb() {
+  ensureSlugs();
   const tmp = DB_FILE + '.tmp';
   // Compact JSON: noticeably faster to write as the number of orders grows.
   fs.writeFileSync(tmp, JSON.stringify(db));
@@ -295,7 +319,7 @@ function publicEvent(ev, viewer) {
   return {
     id: ev.id, title: ev.title, category: ev.category, description: ev.description,
     startsAt: ev.startsAt, endsAt: ev.endsAt, venue: ev.venue, address: ev.address, city: ev.city,
-    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured,
+    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
     organizers: eventOrganizers(ev), extraVenues: ev.extraVenues || [],
@@ -1129,7 +1153,7 @@ route('GET', '/api/events', ({ req, query }) => {
 
 route('GET', '/api/events/:id', ({ req, params }) => {
   const viewer = currentUser(req);
-  const ev = db.events.find((e) => e.id === params.id);
+  const ev = findEvent(params.id);
   if (!ev || (ev.status === 'draft' && ev.organizerId !== viewer?.id && viewer?.role !== 'admin')) fail(404, 'Event not found');
   return { event: publicEvent(ev, viewer) };
 });
@@ -2891,7 +2915,7 @@ function seoFile(req, res, name) {
     type = 'application/xml; charset=utf-8';
     const now = Date.now();
     const evs = db.events.filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() > now);
-    body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${h(origin)}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n${evs.map((e) => `  <url><loc>${h(origin)}/e/${e.id}</loc><lastmod>${(e.updatedAt || e.createdAt || new Date().toISOString()).slice(0, 10)}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`).join('\n')}\n</urlset>\n`;
+    body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${h(origin)}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n${evs.map((e) => `  <url><loc>${h(origin)}${h(eventPath(e))}</loc><lastmod>${(e.updatedAt || e.createdAt || new Date().toISOString()).slice(0, 10)}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`).join('\n')}\n</urlset>\n`;
   }
   let buf = Buffer.from(body);
   const headers = { 'Content-Type': type, 'Cache-Control': 'public, max-age=3600', 'Vary': 'Accept-Encoding', ...SECURITY_HEADERS };
@@ -2920,13 +2944,13 @@ function eventJsonLd(ev, origin, img) {
     eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
     location: venues.length > 1 ? venues.map(place) : place(venues[0]),
     organizer: (ev.organizers && ev.organizers.length ? ev.organizers : [ev.organizerName]).filter(Boolean).map((n) => ({ '@type': 'Organization', name: n })),
-    offers: open.map((t) => ({ '@type': 'Offer', name: t.name, price: t.price.toFixed(2), priceCurrency: 'USD', url: `${origin}/e/${ev.id}`, availability: t.quantity > t.sold ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut', validFrom: ev.createdAt })),
+    offers: open.map((t) => ({ '@type': 'Offer', name: t.name, price: t.price.toFixed(2), priceCurrency: 'USD', url: origin + eventPath(ev), availability: t.quantity > t.sold ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut', validFrom: ev.createdAt })),
   };
 }
 function sharePage(req, res, id) {
   const ev = db.events.find((e) => e.id === id && e.status !== 'draft');
   const origin = requestOrigin(req);
-  const target = ev ? `/#/event/${ev.id}` : '/';
+  const target = ev ? eventPath(ev) : '/';
   const title = ev ? ev.title : 'TicketJunkies.com';
   const price = ev ? (() => { const open = ev.tiers.filter((t) => isPublicTier(t) && t.quantity > t.sold); if (!open.length) return 'Sold out'; const min = Math.min(...open.map((t) => t.price)); return min === 0 ? 'Free entry' : `Tickets from $${min.toFixed(2)}`; })() : '';
   const desc = ev
@@ -2934,7 +2958,7 @@ function sharePage(req, res, id) {
     : 'Discover events and buy tickets on TicketJunkies.com';
   const flyer = ev && (ev.imageShareUrl || ev.imageUrl);
   const img = flyer ? (flyer.startsWith('/') ? origin + flyer : flyer) : `${origin}/og/${(ev && OG_CAT[ev.category]) || 'default'}.png`;
-  const url = `${origin}/e/${ev ? ev.id : ''}`;
+  const url = ev ? origin + eventPath(ev) : `${origin}/e/`;
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <title>${h(title)} | TicketJunkies.com</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2960,6 +2984,43 @@ ${ev ? `<script type="application/ld+json">${JSON.stringify(eventJsonLd(ev, orig
   res.end(out);
 }
 
+/** The app page for /event/<slug>/, with the event's own title, description and flyer for link previews. */
+function prettyEventPage(req, res, slug) {
+  const ev = db.events.find((e) => e.slug === slug);
+  let e;
+  try { e = staticEntry(path.join(PUBLIC, 'index.html')); } catch { res.writeHead(404); return res.end('Not found'); }
+  const origin = requestOrigin(req);
+  let html = e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join(preloaderHtml() || '');
+  if (ev && ev.status !== 'draft') {
+    const open = ev.tiers.filter((t) => isPublicTier(t) && t.quantity > t.sold);
+    const price = !open.length ? 'Sold out' : Math.min(...open.map((t) => t.price)) === 0 ? 'Free entry' : `Tickets from $${Math.min(...open.map((t) => t.price)).toFixed(2)}`;
+    const desc = `📅 ${when(ev.startsAt)} · 📍 ${[ev.venue, ev.city].filter(Boolean).join(', ')} · 🎟️ ${price}${ev.status === 'cancelled' ? ' · CANCELLED' : ''}. ${ev.description.replace(/\s+/g, ' ').slice(0, 140)}`;
+    const flyer = ev.imageShareUrl || ev.imageUrl;
+    const img = flyer ? (flyer.startsWith('/') ? origin + flyer : flyer) : `${origin}/og/${OG_CAT[ev.category] || 'default'}.png`;
+    const link = origin + eventPath(ev);
+    const set = (re, val) => { html = html.replace(re, val); };
+    set(/<title>[^<]*<\/title>/, `<title>${h(ev.title)} | TicketJunkies.com</title>`);
+    set(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${h(desc)}" />`);
+    set(/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${h(link)}" />`);
+    set(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${h(link)}" />`);
+    set(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${h(ev.title)}" />`);
+    set(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${h(desc)}" />`);
+    set(/<meta property="og:image" content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${h(img)}" />`);
+    set(/<meta property="og:image:alt" content="[^"]*"\s*\/?>/, `<meta property="og:image:alt" content="${h(ev.title)}" />`);
+    if (flyer) html = html.replace(/<meta property="og:image:(width|height)" content="[^"]*"\s*\/?>\s*/g, '');
+    set(/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${h(ev.title)}" />`);
+    set(/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${h(desc)}" />`);
+    set(/<meta name="twitter:image" content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${h(img)}" />`);
+    html = html.replace('</head>', `<script>window.TJ_PRETTY={${JSON.stringify(eventPath(ev))}:${JSON.stringify('#/event/' + ev.id)}};</script>\n<script type="application/ld+json">${JSON.stringify(eventJsonLd(ev, origin, img)).replace(/</g, '\\u003c')}</script>\n</head>`);
+  }
+  let out = Buffer.from(html);
+  const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Vary': 'Accept-Encoding', ...SECURITY_HEADERS };
+  const enc = out.length > 1024 ? pickEncoding(req) : null;
+  if (enc) { out = compress(out, enc); headers['Content-Encoding'] = enc; }
+  res.writeHead(ev ? 200 : 404, headers);
+  res.end(req.method === 'HEAD' ? undefined : out);
+}
+
 // ---------- server ----------
 loadDb();
 const server = http.createServer(async (req, res) => {
@@ -2983,6 +3044,8 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600' });
     return res.end(qrSvg(`${requestOrigin(req)}/e/${id}`));
   }
+  const pretty = /^\/event\/([a-z0-9][a-z0-9-]*)\/?$/.exec(url.pathname);
+  if (pretty && (req.method === 'GET' || req.method === 'HEAD')) return prettyEventPage(req, res, pretty[1]);
   if (url.pathname === '/robots.txt') return seoFile(req, res, 'robots');
   if (url.pathname === '/sitemap.xml') return seoFile(req, res, 'sitemap');
   if (!url.pathname.startsWith('/api/')) return serveStatic(req, res, url.pathname, url.search);

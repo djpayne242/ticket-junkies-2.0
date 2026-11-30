@@ -195,6 +195,7 @@ class TJ_Store {
   public static function save_event($ev) {
     global $wpdb;
     $ev['organizerId'] = (int) $ev['organizerId'];
+    if (class_exists('TJ_Permalinks')) $ev = TJ_Permalinks::with_slug($ev); // pretty address /event/<slug>/
     $row = array(
       'organizer_id' => $ev['organizerId'], 'status' => (string) $ev['status'],
       'starts_at' => (string) $ev['startsAt'], 'ends_at' => (string) $ev['endsAt'],

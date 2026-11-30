@@ -393,7 +393,7 @@ class TJ_Rest {
     return array(
       'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'description' => $ev['description'],
       'startsAt' => $ev['startsAt'], 'endsAt' => $ev['endsAt'], 'venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'],
-      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']),
+      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
       'organizerName' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : '')),
@@ -933,6 +933,7 @@ class TJ_Rest {
   public static function r_event_get($c) {
     $viewer = self::current_user();
     $ev = TJ_Store::get_event($c['params']['id']);
+    if (!$ev && class_exists('TJ_Permalinks') && preg_match('~^[a-z0-9][a-z0-9-]*$~', (string) $c['params']['id'])) $ev = TJ_Permalinks::find($c['params']['id']);
     if (!$ev || ($ev['status'] === 'draft' && (!$viewer || ($ev['organizerId'] !== $viewer['id'] && $viewer['role'] !== 'admin')))) self::fail(404, 'Event not found');
     return array('event' => self::public_event($ev, $viewer));
   }
@@ -2113,7 +2114,7 @@ class TJ_Rest {
     foreach ($list as $e) {
       $k = self::g($e, 'seriesId') ? $e['seriesId'] : $e['id'];
       if (isset($seen[$k])) continue; $seen[$k] = 1;
-      $out[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'city' => $e['city'], 'imageUrl' => $e['imageUrl'], 'featured' => !empty($e['featured']));
+      $out[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'city' => $e['city'], 'imageUrl' => $e['imageUrl'], 'featured' => !empty($e['featured']), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($e) : '');
       if (count($out) >= (int) $cfg['limit']) break;
     }
     return $out;
@@ -2591,6 +2592,7 @@ class TJ_Rest {
   // share pages (link previews for WhatsApp, Facebook, X, iMessage…)
   // =====================================================================
   public static function share_url($id) {
+    if (class_exists('TJ_Permalinks') && TJ_Permalinks::enabled()) { $ev = TJ_Store::get_event($id); if ($ev && !empty($ev['slug'])) return TJ_Permalinks::url($ev); }
     return get_option('permalink_structure') ? home_url('/e/' . $id) : add_query_arg('tj_share', $id, home_url('/'));
   }
   private static function origin() {
@@ -2620,7 +2622,7 @@ class TJ_Rest {
     if ($ev && $ev['status'] === 'draft') $ev = null;
     $h = array('TJ_Notify', 'h');
     $origin = self::origin();
-    $target = $ev ? (function_exists('tj_route_url') ? tj_route_url('#/event/' . $ev['id']) : home_url('/#/event/' . $ev['id'])) : home_url('/');
+    $target = $ev ? (class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : (function_exists('tj_route_url') ? tj_route_url('#/event/' . $ev['id']) : home_url('/#/event/' . $ev['id']))) : home_url('/');
     $title = $ev ? $ev['title'] : 'TicketJunkies.com';
     $price = '';
     if ($ev) {

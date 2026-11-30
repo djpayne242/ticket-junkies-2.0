@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.33 =
+* Released with plugin 2.0.33 (clean event links: /event/event-name/). No theme changes.
+
 = 2.0.32 =
 * Released with plugin 2.0.32 (buyers stay on the thank-you page). No theme changes.
 

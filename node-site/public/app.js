@@ -284,7 +284,7 @@ const ICONS = {
   qr: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M17 17h4v4h-4"/></svg>',
   more: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
 };
-const shareUrl = (ev) => `${location.origin}/e/${ev.id}`;
+const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);
 function shareText(ev, going = false) {
   const when = new Date(ev.startsAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return going
@@ -421,8 +421,38 @@ window.addEventListener('resize', () => { clearTimeout(fitNavT); fitNavT = setTi
 window.addEventListener('load', fitNav);
 
 // ---------- router ----------
+// ---------- pretty event addresses: /event/<slug>/ ----------
+// The address bar shows https://site/event/dj-payne-birthday-celebration/ instead of …#/event/evt_123.
+const TJ_PRETTY = Object.assign({}, window.TJ_PRETTY || {});
+const tjSlash = (p) => String(p || '/').replace(/\/?$/, '/');
+function tjEventBase() {
+  try { if (typeof TJ !== 'undefined' && TJ.pages && TJ.pages.event) return tjSlash(new URL(TJ.pages.event, location.href).pathname); } catch {}
+  return '/event/';
+}
+/** Route for a pretty address with no "#": known from the server / earlier pages, or the slug itself (the API accepts it). */
+function prettyHash() {
+  const p = tjSlash(location.pathname);
+  if (TJ_PRETTY[p]) return TJ_PRETTY[p];
+  const base = tjEventBase();
+  if (p.startsWith(base)) { const slug = p.slice(base.length).replace(/\/$/, ''); if (/^[a-z0-9][a-z0-9-]*$/.test(slug)) return '#/event/' + slug; }
+  return '';
+}
+/** On an event page: show its pretty address in the address bar (so copying or sharing it gives /event/<slug>/). */
+function tjPrettyEvent(ev) {
+  if (!ev || !ev.url || !history.replaceState) return;
+  let u; try { u = new URL(ev.url, location.href); } catch { return; }
+  if (u.origin !== location.origin || u.hash) return;
+  const path = tjSlash(u.pathname);
+  TJ_PRETTY[path] = '#/event/' + ev.id;
+  if (tjSlash(location.pathname) === path && !location.hash) return;
+  history.replaceState(history.state, '', path);
+}
+let tjRoutedHref = '';
+// Back/forward between pretty addresses (no "#" change, so no hashchange event)
+window.addEventListener('popstate', () => setTimeout(() => { if (location.href !== tjRoutedHref && !location.hash && prettyHash()) route(); }, 0));
+
 function parseHash() {
-  const raw = (location.hash || '#/').slice(1);
+  const raw = (location.hash || prettyHash() || '#/').slice(1);
   const [p, qs] = raw.split('?');
   return { parts: p.split('/').filter(Boolean), params: new URLSearchParams(qs || '') };
 }
@@ -468,6 +498,9 @@ function hidePreloader(minMs = 350) {
 }
 let lastRoutePath = null;
 async function route() {
+  tjRoutedHref = location.href;
+  // stand-alone site: leaving a pretty event address for another screen → back to "/#/…"
+  if (typeof tjRouteUrl !== 'function' && location.hash && location.pathname !== '/' && history.replaceState) history.replaceState(history.state, '', '/' + location.search + location.hash);
   const rp = parseHash().parts.join('/');
   if (lastRoutePath !== null && rp !== lastRoutePath) showPreloader();
   lastRoutePath = rp;
@@ -937,6 +970,7 @@ async function pageHome(params) {
 async function pageEvent(id) {
   loading();
   const { event: ev } = await api('/api/events/' + encodeURIComponent(id));
+  tjPrettyEvent(ev);
   const qty = Object.fromEntries(ev.tiers.map((t) => [t.id, 0]));
   const ended = new Date(ev.endsAt) < new Date();
   const buyable = ev.status === 'published' && !ended;

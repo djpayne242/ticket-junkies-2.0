@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.33 — clean event links
+
+- Every event now has its own clean address made from its title, e.g. **/event/dj-payne-birthday-celebration/** instead of /event/#/event/evt_168d4689b4794d91. The address bar, the **Share** button and copied links all use it.
+- The name is fixed once the event is published, so shared links keep working even if the title is changed later. Events with the same name get -2, -3 … at the end.
+- Link previews on Facebook, WhatsApp, X and iMessage show the event's title, date, venue, price and flyer for the clean link.
+- Old links (/event/#/event/evt_…, /e/evt_…, QR codes) keep working and open the clean address.
+- Works on the WordPress plugin (needs "pretty" permalinks, any setting except Plain) and the stand-alone site.
+
 ## What's new in 2.0.32 — buyers stay on the thank-you page
 
 - The thank-you page was loading, but the payment plugin's own receipt code on the same page (PlugNPay) sent the browser straight on to another page; pressing Back showed the thank-you page.

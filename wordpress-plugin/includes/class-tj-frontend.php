@@ -233,7 +233,8 @@ final class TJ_Frontend {
     echo "<meta name=\"theme-color\" content=\"#ffffff\" media=\"(prefers-color-scheme: light)\" />\n<meta name=\"theme-color\" content=\"#12161f\" media=\"(prefers-color-scheme: dark)\" />\n";
     // Social media previews, only when no SEO plugin (Yoast, Rank Math, All in One SEO, SEOPress) already adds them
     $seo = defined('WPSEO_VERSION') || defined('RANK_MATH_VERSION') || defined('AIOSEO_VERSION') || defined('SEOPRESS_VERSION');
-    if (!$seo && is_singular()) {
+    $ev_page = class_exists('TJ_Permalinks') && get_query_var(TJ_Permalinks::QV) && TJ_Permalinks::current(); // /event/<slug>/ prints its own event tags
+    if (!$seo && !$ev_page && is_singular()) {
       $title = wp_strip_all_tags(get_the_title()) . ' | ' . get_bloginfo('name');
       $desc = get_bloginfo('description') ? get_bloginfo('description') : 'Discover events and buy tickets.';
       $img = has_post_thumbnail() ? get_the_post_thumbnail_url(null, 'large') : TJ_URL . 'assets/img/og/default.png';
@@ -287,6 +288,7 @@ final class TJ_Frontend {
       'autoHero' => (bool) apply_filters('tj_auto_hero', true),
       'autoCalendar' => (bool) apply_filters('tj_auto_calendar', true),
     ];
+    if (class_exists('TJ_Permalinks')) $cfg = array_merge($cfg, TJ_Permalinks::config());
     if ($cfg['editor']) {
       $r = rest_do_request(new WP_REST_Request('GET', '/tj/v1/events'));
       $d = $r->get_data();
