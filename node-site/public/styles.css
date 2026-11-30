@@ -1674,3 +1674,46 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .ps-fields { margin: 10px 0 0 38px; display: grid; gap: 8px; }
 .ps-fields .field { margin: 0; }
 @media (max-width: 600px) { .ps-fields { margin-left: 0; } }
+
+/* Venues: home page section, venue page, admin form */
+.vn-wrap { margin-top: 44px; }
+.vn-wrap:empty { display: none; }
+.vn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px; }
+.vn-card { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; box-shadow: var(--shadow); }
+.vn-img { position: relative; display: block; aspect-ratio: 16 / 10; background: linear-gradient(135deg, var(--blue), var(--orange)); overflow: hidden; }
+.vn-img img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .3s; }
+.vn-card:hover .vn-img img { transform: scale(1.04); }
+.vn-ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 2.6rem; }
+.vn-badge { position: absolute; top: 10px; left: 10px; background: rgba(18,22,31,.86); color: #fff; font-size: .72rem; font-weight: 800; padding: 4px 9px; border-radius: 999px; }
+.vn-body { display: flex; flex-direction: column; gap: 6px; padding: 14px 16px 16px; flex: 1; }
+.vn-body h3 { margin: 0; font-size: 1.12rem; line-height: 1.3; }
+.vn-body h3 a { color: var(--ink); }
+.vn-meta { color: var(--muted); font-size: .9rem; }
+.vn-desc { margin: 2px 0 0; font-size: .9rem; line-height: 1.5; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.vn-link { margin-top: auto; padding-top: 6px; font-weight: 700; font-size: .9rem; }
+.vn-cover { border-radius: var(--radius); overflow: hidden; margin-bottom: 18px; max-height: 460px; background: var(--bg); }
+.vn-cover img { width: 100%; max-height: 460px; object-fit: cover; display: block; }
+.vn-head { margin-bottom: 18px; }
+.vn-gallery { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.vn-gallery a { display: block; aspect-ratio: 4 / 3; border-radius: 10px; overflow: hidden; background: var(--bg); }
+.vn-gallery img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vn-contact .vn-lines { display: flex; flex-direction: column; gap: 8px; word-break: break-word; }
+.vn-socials { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.vn-social { display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 999px; font-weight: 700; font-size: .85rem; color: #fff !important; background: var(--blue); }
+.vn-s-instagram { background: linear-gradient(45deg, #f09433, #dc2743 50%, #bc1888); }
+.vn-s-facebook { background: #1877f2; }
+.vn-s-x { background: #111; }
+.vn-s-tiktok { background: #010101; box-shadow: inset 0 0 0 1px #25f4ee; }
+.vn-s-youtube { background: #e00; }
+.vn-form-sec { border-top: 1px solid var(--line); padding-top: 12px; margin-top: 14px; }
+.vn-form-sec h4 { margin: 0 0 10px; }
+.vn-soc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 0 12px; }
+.vn-main-pick, .vn-gal-pick { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.vn-thumb { position: relative; width: 96px; height: 72px; border-radius: 8px; overflow: hidden; border: 1px solid var(--line); background: var(--bg); }
+.vn-thumb-lg { width: 220px; height: 130px; }
+.vn-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.vn-x { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(0,0,0,.7); color: #fff; font-size: 11px; cursor: pointer; line-height: 22px; padding: 0; }
+.vn-add { width: 96px; height: 72px; border-radius: 8px; border: 2px dashed var(--line); background: transparent; color: var(--muted); cursor: pointer; font-size: 1.3rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.vn-add span { font-size: .7rem; font-weight: 700; }
+.vn-add:hover { border-color: var(--blue); color: var(--blue); }
+.vn-tbl-img { width: 44px; height: 34px; object-fit: cover; border-radius: 6px; float: left; margin: 2px 10px 0 0; }

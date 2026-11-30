@@ -545,6 +545,7 @@ async function routePage() {
   try {
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
+    if (a === 'venue' && b) return await pageVenue(b);
     if (a === 'checkout' && b) return await pageCheckout(b);
     if (a === 'cart' && b === 'checkout') return await pageCartCheckout();
     if (a === 'cart') return await pageCart();
@@ -940,6 +941,7 @@ async function pageHome(params) {
     <div class="grid" id="grid"><div class="loading">Loading events…</div></div>`,
     slider: () => '<div id="homeSlider" class="fs-wrap"></div>',
     past: () => '<div id="homePast" class="pe-wrap"></div>',
+    venues: () => '<div id="homeVenues" class="vn-wrap"></div>',
     promo: (s) => (me?.role === 'organizer' ? '' : `
     <section class="promo-band">
       <div><h2 class="display">${esc(s.title)}</h2><p class="muted" style="margin:0">${esc(s.text)}</p></div>
@@ -958,6 +960,7 @@ async function pageHome(params) {
   const cal = $app.querySelector('.cal-section'); if (cal) mountCalendar(cal);
   mountFlyerSlider(document.getElementById('homeSlider'));
   mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
+  mountVenues(document.getElementById('homeVenues'), pageSection('home', 'venues').title);
   const p = searchParams(sv);
   if (document.getElementById('homeClock') || document.getElementById('homeWx')) {
     // Weather for where the visitor is (falls back to the site's own town)
@@ -1037,7 +1040,7 @@ async function pageEvent(id) {
             : `<strong>${esc(fmtLong(ev.startsAt))}</strong><div class="muted small">Ends ${esc(fmtShort(ev.endsAt))}</div>`}</div></div>
           ${(ev.series || []).length > 1 ? `<div class="meta-row"><div class="meta-ico">🔁</div><div style="flex:1"><strong>${ev.series.length} shows available</strong> <span class="muted small">Pick the day and time you want. Each show has its own tickets.</span>
             <div class="date-chips">${ev.series.map((x) => `<a class="date-chip ${x.id === ev.id ? 'on' : ''} ${x.soldOut || x.status !== 'published' || new Date(x.endsAt) < new Date() ? 'off' : ''}" href="#/event/${esc(x.id)}"><strong>${esc(fmtDay(x.startsAt))}</strong><span>${esc(new Date(x.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}${x.sessionLabel ? ' · ' + esc(x.sessionLabel) : ''}</span>${x.soldOut ? '<em>Sold out</em>' : x.status === 'cancelled' ? '<em>Cancelled</em>' : x.status === 'draft' ? '<em>Draft</em>' : new Date(x.endsAt) < new Date() ? '<em>Ended</em>' : ''}</a>`).join('')}</div></div></div>` : ''}
-          <div class="meta-row"><div class="meta-ico">📍</div><div><strong>${esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))}${evOn('venue') ? ' · <a href="#venue" id="toMap">View map</a>' : ''} · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
+          <div class="meta-row"><div class="meta-ico">📍</div><div><strong>${ev.venueId ? `<a href="#/venue/${esc(ev.venueId)}" title="About this venue">${esc(ev.venue)}</a>` : esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))}${evOn('venue') ? ' · <a href="#venue" id="toMap">View map</a>' : ''} · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
         </div>
         ${evSecs.filter((s) => s.on && evParts[s.k]).map((s, i, a) => evParts[s.k](s, a[i - 1])).join('\n        ')}
       </div>
@@ -3183,32 +3186,109 @@ async function adminVenues(body, params, reload) {
     <form class="toolbar" id="dirSearch"><input name="q" placeholder="Search venues, addresses, cities…" value="${esc(q)}" /><button class="btn btn-blue">Search</button>
       <button type="button" class="btn btn-primary" id="dirNew" style="margin-left:auto">+ Add venue</button></form>
     <div class="form-card dir-form hidden" id="dirForm"></div>
-    <p class="muted small">${venues.length} venue${venues.length === 1 ? '' : 's'}. Organizers pick from these when they create an event. Editing a venue's name or address also updates the events that use it.</p>
+    <p class="muted small">${venues.length} venue${venues.length === 1 ? '' : 's'}. Organizers pick from these when they create an event, and events link to their venue page. Venues set to <strong>Show this venue on the website</strong> appear in the <strong>Venues</strong> section on the home page. Editing a venue's name or address also updates the events that use it.</p>
     ${venues.length ? `<div class="table-wrap"><table><thead><tr><th>Venue</th><th>Address</th><th>Map</th><th>Capacity</th><th>Events</th><th></th></tr></thead><tbody>
       ${venues.map((x) => `<tr>
-        <td><strong>${esc(x.name)}</strong>${x.phone ? `<div class="muted small">${esc(x.phone)}</div>` : ''}${x.notes ? `<div class="muted small">${esc(x.notes)}</div>` : ''}</td>
+        <td>${x.imageUrl ? `<img class="vn-tbl-img" src="${esc(x.imageUrl)}" alt="" />` : ''}<strong>${esc(x.name)}</strong>${x.listed === false ? ' <span class="badge draft">Hidden from site</span>' : ` <a class="small" href="${esc(venueHref(x))}" target="_blank" rel="noopener">Venue page ↗</a>`}${x.phone ? `<div class="muted small">${esc(x.phone)}</div>` : ''}${x.notes ? `<div class="muted small">${esc(x.notes)}</div>` : ''}</td>
         <td class="small">${esc([x.address, x.city].filter(Boolean).join(', ') || '—')}</td>
         <td>${pinBadge(x)}${Number.isFinite(x.lat) ? ` <a class="small" href="https://www.google.com/maps/search/?api=1&query=${x.lat},${x.lng}" target="_blank" rel="noopener">View</a>` : ''}</td>
-        <td>${x.capacity || '—'}</td><td>${x.events}<div class="muted small">${x.upcoming} upcoming</div></td>
+        <td>${x.capacity || '—'}</td><td><a href="#/admin/events?q=${encodeURIComponent(x.name)}">${x.events}</a><div class="muted small">${x.upcoming} upcoming</div></td>
         <td><div class="actions"><button class="btn btn-ghost btn-sm" data-edit="${esc(x.id)}">Edit</button><button class="btn btn-danger btn-sm" data-del="${esc(x.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty"><div class="big">📍</div><h3>No venues saved yet</h3><p class="muted">They are added automatically when events are created, or add one now.</p></div>'}`;
   document.getElementById('dirSearch').onsubmit = (e) => { e.preventDefault(); go('#/admin/venues?' + new URLSearchParams(new FormData(e.target))); };
   const form = document.getElementById('dirForm');
   const open = (x) => {
     form.classList.remove('hidden');
+    const soc = x?.socials || {};
+    let imageUrl = x?.imageUrl || '', gallery = [...(x?.gallery || [])];
+    let geo = Number.isFinite(x?.lat) && Number.isFinite(x?.lng) ? { lat: x.lat, lng: x.lng } : null, picker = null;
     form.innerHTML = `<h3 style="margin-top:0">${x ? 'Edit venue' : 'Add venue'}</h3>${errBox('dirErr')}
-      <form id="dirF"><div class="field"><label>Venue name <span class="req">*</span></label><input name="name" required maxlength="120" value="${esc(x?.name || '')}" placeholder="e.g. Club Velocity" /></div>
-      <div class="row"><div class="field"><label>Street address</label><input name="address" maxlength="200" value="${esc(x?.address || '')}" /></div><div class="field"><label>City <span class="req">*</span></label><input name="city" required maxlength="80" value="${esc(x?.city || '')}" placeholder="e.g. Nassau" /></div></div>
-      <div class="row"><div class="field"><label>Phone</label><input name="phone" type="tel" value="${esc(x?.phone || '')}" /></div><div class="field"><label>Capacity</label><input name="capacity" type="number" min="1" value="${esc(x?.capacity ?? '')}" /></div></div>
-      <div class="field"><label>Notes <span class="muted small">(parking, entrance, contact person…)</span></label><textarea name="notes" maxlength="1000" style="min-height:70px">${esc(x?.notes || '')}</textarea></div>
-      <p class="muted small">The map pin is found automatically from the address when you save.</p>
-      <div class="actions"><button class="btn btn-primary" id="dirSave">${x ? 'Save changes' : 'Add venue'}</button><button type="button" class="btn btn-ghost" id="dirCancel">Cancel</button></div></form>`;
+      <form id="dirF">
+      <label class="check"><input type="checkbox" name="listed" ${x?.listed === false ? '' : 'checked'} /> <span><strong>Show this venue on the website</strong> (Venues section and its own venue page)</span></label>
+      <div class="field"><label>Venue name <span class="req">*</span></label><input name="name" required maxlength="120" value="${esc(x?.name || '')}" placeholder="e.g. Club Velocity" /></div>
+      <div class="vn-form-sec"><h4>🖼️ Graphics</h4>
+        <div class="field"><label>Main photo / banner <span class="muted small">(shown on the venue card and at the top of the venue page)</span></label>
+          <div id="vnMain" class="vn-main-pick"></div><input type="file" id="vnMainFile" accept="image/*" hidden /></div>
+        <div class="field"><label>More photos <span class="muted small">(up to 8)</span></label>
+          <div id="vnGal" class="vn-gal-pick"></div><input type="file" id="vnGalFile" accept="image/*" multiple hidden /></div>
+      </div>
+      <div class="vn-form-sec"><h4>📍 Location</h4>
+        <div class="row"><div class="field"><label>Street address</label><input name="address" maxlength="200" value="${esc(x?.address || '')}" /></div><div class="field"><label>City <span class="req">*</span></label><input name="city" required maxlength="80" value="${esc(x?.city || '')}" placeholder="e.g. Nassau" /></div></div>
+        <div class="pin-head"><label style="font-weight:600;font-size:.9rem">Map pin</label><button type="button" class="btn btn-ghost btn-sm" id="vnFind">📍 Find address on map</button></div>
+        <div class="pin-map" id="vnPin"></div>
+        <div class="muted small" id="vnPinStatus" style="margin-top:6px"></div>
+      </div>
+      <div class="vn-form-sec"><h4>📝 About the venue</h4>
+        <div class="field"><label>Description</label><textarea name="description" maxlength="3000" style="min-height:110px" placeholder="What makes this venue special: the vibe, the space, food & drinks, parking…">${esc(x?.description || '')}</textarea></div>
+        <div class="row"><div class="field"><label>Capacity</label><input name="capacity" type="number" min="1" value="${esc(x?.capacity ?? '')}" /></div><div class="field"><label>Phone</label><input name="phone" type="tel" value="${esc(x?.phone || '')}" /></div></div>
+      </div>
+      <div class="vn-form-sec"><h4>🌐 Contact & social media</h4>
+        <div class="row"><div class="field"><label>Email address</label><input name="email" type="email" maxlength="160" value="${esc(x?.email || '')}" placeholder="bookings@venue.com" /></div><div class="field"><label>Website</label><input name="website" maxlength="200" value="${esc(x?.website || '')}" placeholder="www.venue.com" /></div></div>
+        <div class="vn-soc-grid">${VENUE_SOCIALS.map(([k, label]) => `<div class="field"><label>${esc(label)}</label><input data-soc="${k}" maxlength="200" value="${esc(soc[k] || '')}" placeholder="@handle or link" /></div>`).join('')}</div>
+      </div>
+      <div class="field"><label>Private notes <span class="muted small">(only admins see these: parking, entrance, contact person…)</span></label><textarea name="notes" maxlength="1000" style="min-height:70px">${esc(x?.notes || '')}</textarea></div>
+      <div class="actions"><button class="btn btn-primary" id="dirSave">${x ? 'Save changes' : 'Add venue'}</button><button type="button" class="btn btn-ghost" id="dirCancel">Cancel</button>${x && x.listed !== false ? `<a class="btn btn-ghost" href="${esc(venueHref(x))}" target="_blank" rel="noopener">View venue page ↗</a>` : ''}</div></form>`;
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // ---- graphics ----
+    const upload = (file) => new Promise((resolve, reject) => {
+      if (file.size > 8 * 1024 * 1024) return reject(new Error('Each image must be 8MB or smaller'));
+      const reader = new FileReader();
+      reader.onload = async () => { try { const data = await optimizeFlyer(reader.result, file.type); resolve((await api('/api/upload', { method: 'POST', body: { dataUrl: data } })).url); } catch (err) { reject(err); } };
+      reader.onerror = () => reject(new Error('Could not read the image'));
+      reader.readAsDataURL(file);
+    });
+    const drawMain = () => {
+      document.getElementById('vnMain').innerHTML = imageUrl
+        ? `<div class="vn-thumb vn-thumb-lg"><img src="${esc(imageUrl)}" alt="" /><button type="button" class="vn-x" id="vnMainRm" aria-label="Remove photo">✕</button></div><button type="button" class="btn btn-ghost btn-sm" id="vnMainBtn">Change photo</button>`
+        : '<button type="button" class="btn btn-blue btn-sm" id="vnMainBtn">⬆ Upload main photo</button>';
+      document.getElementById('vnMainBtn').onclick = () => document.getElementById('vnMainFile').click();
+      const rm = document.getElementById('vnMainRm'); if (rm) rm.onclick = () => { imageUrl = ''; drawMain(); };
+    };
+    const drawGal = () => {
+      document.getElementById('vnGal').innerHTML = gallery.map((u, i) => `<div class="vn-thumb"><img src="${esc(u)}" alt="" /><button type="button" class="vn-x" data-gi="${i}" aria-label="Remove photo">✕</button></div>`).join('')
+        + (gallery.length < 8 ? '<button type="button" class="vn-add" id="vnGalBtn">＋<span>Add photos</span></button>' : '');
+      const b = document.getElementById('vnGalBtn'); if (b) b.onclick = () => document.getElementById('vnGalFile').click();
+      document.querySelectorAll('#vnGal [data-gi]').forEach((x) => (x.onclick = () => { gallery.splice(Number(x.dataset.gi), 1); drawGal(); }));
+    };
+    drawMain(); drawGal();
+    document.getElementById('vnMainFile').onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      try { toast('Uploading photo…'); imageUrl = await upload(f); drawMain(); toast('Photo uploaded'); } catch (err) { toast(err.message, true); }
+    };
+    document.getElementById('vnGalFile').onchange = async (e) => {
+      const files = [...e.target.files].slice(0, 8 - gallery.length); e.target.value = ''; if (!files.length) return;
+      toast(`Uploading ${files.length} photo${files.length === 1 ? '' : 's'}…`);
+      for (const f of files) { try { gallery.push(await upload(f)); drawGal(); } catch (err) { toast(err.message, true); } }
+      toast('Photos uploaded');
+    };
+    // ---- map pin ----
+    const pinStatus = () => { document.getElementById('vnPinStatus').innerHTML = geo ? `Pin set at ${geo.lat.toFixed(5)}, ${geo.lng.toFixed(5)}. Drag it or click the map to move it.` : 'Click <strong>Find address on map</strong>, or click the map to drop a pin. If you skip this, the address is looked up when you save.'; };
+    pinStatus();
+    TJGeo.pinPicker(document.getElementById('vnPin'), {
+      lat: geo?.lat, lng: geo?.lng, center: META.maps?.center || { lat: 25.0582, lng: -77.3431 },
+      onChange: (lat, lng) => { geo = { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6 }; pinStatus(); },
+    }).then((p) => (picker = p)).catch(() => { document.getElementById('vnPin').innerHTML = '<div class="muted small" style="padding:20px">Map could not load. The address will be looked up automatically.</div>'; });
+    document.getElementById('vnFind').onclick = async () => {
+      const f = document.getElementById('dirF');
+      const venue = f.name.value.trim(), address = f.address.value.trim(), city = f.city.value.trim();
+      if (!city && !address) return toast('Enter the address and city first', true);
+      const btn = document.getElementById('vnFind'); btn.disabled = true; btn.textContent = 'Searching…';
+      try {
+        const { result } = await api(`/api/geocode?venue=${encodeURIComponent(venue)}&address=${encodeURIComponent(address)}&city=${encodeURIComponent(city)}`);
+        if (picker) picker.setPoint(result.lat, result.lng, result.precision); else { geo = { lat: result.lat, lng: result.lng }; pinStatus(); }
+      } catch (err) { toast(err.message || 'Address not found. Click the map to drop the pin.', true); }
+      btn.disabled = false; btn.textContent = '📍 Find address on map';
+    };
     document.getElementById('dirCancel').onclick = () => { form.classList.add('hidden'); form.innerHTML = ''; };
     document.getElementById('dirF').onsubmit = async (e) => {
       e.preventDefault(); const btn = document.getElementById('dirSave'); btn.disabled = true; btn.textContent = 'Saving…';
+      const f = e.target;
+      const body = { name: f.name.value, address: f.address.value, city: f.city.value, phone: f.phone.value, capacity: f.capacity.value, notes: f.notes.value,
+        description: f.description.value, email: f.email.value, website: f.website.value, listed: f.listed.checked, imageUrl, gallery,
+        socials: Object.fromEntries([...f.querySelectorAll('[data-soc]')].map((i) => [i.dataset.soc, i.value.trim()])) };
+      if (geo && (!x || geo.lat !== x.lat || geo.lng !== x.lng)) { body.lat = geo.lat; body.lng = geo.lng; }
       try {
-        const r = await api(x ? '/api/admin/venues/' + x.id : '/api/admin/venues', { method: x ? 'PUT' : 'POST', body: Object.fromEntries(new FormData(e.target)) });
+        const r = await api(x ? '/api/admin/venues/' + x.id : '/api/admin/venues', { method: x ? 'PUT' : 'POST', body });
         toast(x ? `Venue saved${r.eventsUpdated ? ` · ${r.eventsUpdated} event${r.eventsUpdated > 1 ? 's' : ''} updated` : ''}` : 'Venue added'); reload();
       } catch (err) { showErr('dirErr', err.message); btn.disabled = false; btn.textContent = x ? 'Save changes' : 'Add venue'; }
     };
@@ -3745,6 +3825,95 @@ async function mountPastEvents(el, title) {
   });
   add();
 }
+// ---------- Venues (Admin → Venues · "Venues" section on the home page · #/venue/<id>) ----------
+const VENUE_SOCIALS = [['instagram', 'Instagram', 'https://instagram.com/'], ['facebook', 'Facebook', 'https://facebook.com/'], ['x', 'X (Twitter)', 'https://x.com/'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@'], ['youtube', 'YouTube', 'https://www.youtube.com/@']];
+/** A handle ("@clubvelocity") or a full link → the profile link. */
+function venueSocialUrl(kind, v) {
+  v = String(v || '').trim(); if (!v) return '';
+  if (/^https?:\/\//i.test(v)) return v;
+  if (/^(www\.)?[\w-]+\.[a-z]{2,}\//i.test(v)) return 'https://' + v;
+  const base = (VENUE_SOCIALS.find((s) => s[0] === kind) || [])[2] || '';
+  return base + v.replace(/^@/, '');
+}
+const venueHref = (v) => '#/venue/' + encodeURIComponent(v.id);
+function venueCard(v) {
+  const where = [v.address, v.city].filter(Boolean).join(', ');
+  return `<article class="vn-card">
+    <a class="vn-img" href="${esc(venueHref(v))}">${v.imageUrl ? `<img src="${esc(v.imageUrl)}" alt="${esc(v.name)}" loading="lazy" />` : `<span class="vn-ph" aria-hidden="true">📍</span>`}
+      ${v.upcoming ? `<span class="vn-badge">${v.upcoming} upcoming event${v.upcoming === 1 ? '' : 's'}</span>` : ''}</a>
+    <div class="vn-body">
+      <h3><a href="${esc(venueHref(v))}">${esc(v.name)}</a></h3>
+      ${where ? `<div class="vn-meta">📍 ${esc(where)}</div>` : ''}
+      ${v.description ? `<p class="vn-desc">${esc(v.description)}</p>` : ''}
+      <a class="vn-link" href="${esc(venueHref(v))}">View venue →</a>
+    </div>
+  </article>`;
+}
+const VN_STEP = 8;
+/** Fills `el` with the Venues section (removed when no venues are shown on the site). */
+async function mountVenues(el, title) {
+  if (!el) return;
+  let venues = [];
+  try { ({ venues } = await api('/api/venues')); } catch { el.remove(); return; }
+  if (!el.isConnected) return;
+  if (!venues.length) { el.remove(); return; }
+  let shown = 0;
+  el.innerHTML = `<section class="vn" aria-label="Venues">
+    <div class="section-head"><h2>${esc(title || pageSection('home', 'venues').title)}</h2><span class="muted small">${venues.length} venue${venues.length === 1 ? '' : 's'}</span></div>
+    <div class="vn-grid"></div>
+    <div class="pe-foot"><button type="button" class="btn btn-ghost vn-load">Show more venues</button></div>
+  </section>`;
+  const grid = el.querySelector('.vn-grid'), more = el.querySelector('.vn-load');
+  const add = () => {
+    grid.insertAdjacentHTML('beforeend', venues.slice(shown, shown + VN_STEP).map(venueCard).join(''));
+    shown = Math.min(venues.length, shown + VN_STEP);
+    more.parentElement.hidden = shown >= venues.length;
+    if (typeof tjFixLinks === 'function') tjFixLinks(grid);
+  };
+  more.onclick = add;
+  add();
+}
+/** Public venue page: photos, description, map, contact, social links, upcoming and past events. */
+async function pageVenue(id) {
+  let data;
+  try { data = await api('/api/venues/' + encodeURIComponent(id)); }
+  catch { $app.innerHTML = '<div class="empty"><div class="big">📍</div><h3>Venue not found</h3><p class="muted">It may have been removed. <a href="#/">See all events</a></p></div>'; return; }
+  const { venue: v, upcoming, past } = data;
+  document.title = v.name + ' · TicketJunkies';
+  const where = [v.address, v.city].filter(Boolean).join(', ');
+  const socials = VENUE_SOCIALS.filter(([k]) => v.socials && v.socials[k]).map(([k, label]) => `<a class="vn-social vn-s-${k}" href="${esc(venueSocialUrl(k, v.socials[k]))}" target="_blank" rel="noopener">${esc(label)}</a>`).join('');
+  const contact = [
+    v.website ? `<a href="${esc(v.website)}" target="_blank" rel="noopener">🌐 ${esc(v.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : '',
+    v.email ? `<a href="mailto:${esc(v.email)}">✉️ ${esc(v.email)}</a>` : '',
+    v.phone ? `<a href="tel:${esc(v.phone)}">📞 ${esc(v.phone)}</a>` : '',
+  ].filter(Boolean).join('');
+  $app.innerHTML = `
+    <div class="vn-page">
+      ${v.imageUrl ? `<div class="vn-cover"><img src="${esc(v.imageUrl)}" alt="${esc(v.name)}" /></div>` : ''}
+      <div class="vn-head">
+        <div><div class="card-date">📍 Venue</div><h1 style="font-size:2.3rem;margin:4px 0">${esc(v.name)}</h1>
+          ${where ? `<div class="muted">${esc(where)}</div>` : ''}
+          ${v.capacity ? `<div class="muted small">Capacity ${Number(v.capacity).toLocaleString()}</div>` : ''}</div>
+      </div>
+      <div class="event-layout">
+        <div>
+          ${v.description ? `<h2>About ${esc(v.name)}</h2><div class="desc">${esc(v.description)}</div>` : ''}
+          ${(v.gallery || []).length ? `<h2 style="margin-top:28px">Photos</h2><div class="vn-gallery">${v.gallery.map((u, i) => `<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt="${esc(v.name)} photo ${i + 1}" loading="lazy" /></a>`).join('')}</div>` : ''}
+          <h2 style="margin-top:28px" id="venue">📍 Location</h2>
+          <div class="panel venue-map" id="venueMap"></div>
+        </div>
+        <div class="sticky side-col">
+          ${contact || socials ? `<aside class="panel vn-contact"><h3 style="margin-top:0">Contact</h3>${contact ? `<div class="vn-lines">${contact}</div>` : ''}${socials ? `<div class="vn-socials">${socials}</div>` : ''}</aside>` : ''}
+        </div>
+      </div>
+      <div class="section-head" style="margin-top:34px"><h2>Upcoming Events at ${esc(v.name)}</h2><span class="muted small">${upcoming.length} event${upcoming.length === 1 ? '' : 's'}</span></div>
+      ${upcoming.length ? `<div class="grid">${upcoming.map(card).join('')}</div>` : '<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No upcoming events here right now. Check back soon!</p></div>'}
+      ${past.length ? `<div class="section-head" style="margin-top:34px"><h2>Past Events</h2><span class="muted small">${past.length} event${past.length === 1 ? '' : 's'}</span></div><div class="pe-grid">${past.slice(0, 12).map(pastEventCard).join('')}</div>` : ''}
+    </div>`;
+  TJGeo.venueMap(document.getElementById('venueMap'), { venue: v.name, address: v.address, city: v.city, lat: v.lat, lng: v.lng, geoPrecision: v.geoPrecision });
+  $app.querySelectorAll('.pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });
+  $app.querySelector('.vn-page').addEventListener('click', (ev) => { const b = ev.target.closest('.pe-more'); if (!b) return; const c = b.closest('.pe-card'); b.textContent = c.classList.toggle('open') ? 'Show less' : 'Read more'; });
+}
 // ---------- Page sections (Admin → Settings → Page sections): show / hide, titles and order of each part ----------
 const PAGE_SECTIONS = {
   home: [
@@ -3756,6 +3925,7 @@ const PAGE_SECTIONS = {
     { k: 'events', label: '🎟️ Upcoming events', title: 'Upcoming Events' },
     { k: 'slider', label: '🎞️ Flyer slider', note: 'Its title and look are set in the Flyer slider card.' },
     { k: 'past', label: '⏮️ Expired events', title: '⏮️ Expired Events' },
+    { k: 'venues', label: '🏛️ Venues', title: '📍 Venues' },
     { k: 'promo', label: '📣 "Sell tickets here" band', title: 'Throw events? Sell tickets here.', text: 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', button: "Start selling — it's free", note: 'Hidden from people who are already organizers.' },
   ],
   event: [

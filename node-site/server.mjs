@@ -319,7 +319,7 @@ function publicEvent(ev, viewer) {
   return {
     id: ev.id, title: ev.title, category: ev.category, description: ev.description,
     startsAt: ev.startsAt, endsAt: ev.endsAt, venue: ev.venue, address: ev.address, city: ev.city,
-    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0,
+    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
     organizers: eventOrganizers(ev), extraVenues: ev.extraVenues || [],
@@ -1757,7 +1757,7 @@ function venueInput(b) {
   const capacity = b.capacity === '' || b.capacity == null ? null : Number(b.capacity);
   if (capacity != null && (!Number.isInteger(capacity) || capacity < 1 || capacity > 1000000)) fail(400, 'Capacity must be a whole number');
   const notes = str(b.notes, { name: 'Notes', max: 1000 });
-  return { name, address, city, phone: phone || '', capacity, notes };
+  return { name, address, city, phone: phone || '', capacity, notes, ...venueExtras(b) };
 }
 // Renaming in the directory also renames it on every event that uses it.
 function renameOnEvents(kind, oldName, next) {
@@ -2432,9 +2432,59 @@ route('GET', '/api/unsubscribe', ({ res, query }) => {
   return RAW_SENT;
 });
 
+// ==================== Public venues (Admin → Venues; "Venues" section on the home page; #/venue/<id>) ====================
+const VENUE_SOCIALS = ['instagram', 'facebook', 'x', 'tiktok', 'youtube'];
+function venueExtras(b) {
+  const description = str(b.description, { name: 'Description', max: 3000 });
+  const email = str(b.email, { name: 'Venue email', max: 160 }).toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid venue email address');
+  let website = str(b.website, { name: 'Website', max: 200 });
+  if (website && !/^https?:\/\//i.test(website)) website = 'https://' + website;
+  if (website && !/^https?:\/\/[^\s"'<>]+\.[^\s"'<>]+$/i.test(website)) fail(400, 'Enter a valid website address');
+  const socials = {};
+  const sIn = b.socials && typeof b.socials === 'object' ? b.socials : {};
+  for (const k of VENUE_SOCIALS) { const v = str(sIn[k], { name: 'Social link', max: 200 }); if (v) { if (/[\s"'<>]/.test(v)) fail(400, 'Social links cannot contain spaces'); socials[k] = v; } }
+  const imageUrl = cleanImageUrl(b.imageUrl);
+  const gallery = (Array.isArray(b.gallery) ? b.gallery : []).map((u) => cleanImageUrl(u)).filter(Boolean);
+  if (gallery.length > 8) fail(400, 'A venue can have up to 8 extra photos');
+  const listed = b.listed === undefined ? true : b.listed !== false && b.listed !== 'false' && b.listed !== '';
+  return { description, email, website, socials, imageUrl, gallery, listed };
+}
+/** Events held at a saved venue (main venue or one of the extra venues), matched by name. */
+function venueEventsOf(v) { const n = norm(v.name); return db.events.filter((e) => eventVenueNames(e).some((x) => norm(x) === n)); }
+function venueIdFor(name, city) {
+  const n = norm(name); if (!n) return null;
+  const hit = (db.venues || []).find((v) => v.listed !== false && norm(v.name) === n && (!city || !v.city || norm(v.city) === norm(city)));
+  return hit ? hit.id : null;
+}
+function publicVenue(v) {
+  return { id: v.id, name: v.name, address: v.address || '', city: v.city || '', phone: v.phone || '', capacity: v.capacity || null,
+    lat: Number.isFinite(v.lat) ? v.lat : null, lng: Number.isFinite(v.lng) ? v.lng : null, geoPrecision: v.geoPrecision || null,
+    description: v.description || '', email: v.email || '', website: v.website || '', socials: v.socials || {}, imageUrl: v.imageUrl || '', gallery: v.gallery || [] };
+}
+route('GET', '/api/venues', () => {
+  const now = Date.now();
+  const list = (db.venues || []).filter((v) => v.listed !== false).map((v) => {
+    const evs = venueEventsOf(v).filter((e) => e.status === 'published');
+    return { ...publicVenue(v), description: (v.description || '').slice(0, 220), gallery: [], upcoming: evs.filter((e) => new Date(e.endsAt).getTime() > now).length, events: evs.length };
+  });
+  list.sort((a, b) => (b.upcoming > 0) - (a.upcoming > 0) || !!b.imageUrl - !!a.imageUrl || a.name.localeCompare(b.name));
+  return { venues: list };
+});
+route('GET', '/api/venues/:id', ({ req, params }) => {
+  const v = (db.venues || []).find((x) => x.id === params.id && x.listed !== false) || fail(404, 'Venue not found');
+  const viewer = currentUser(req);
+  const now = Date.now();
+  const evs = venueEventsOf(v).filter((e) => e.status === 'published');
+  const upcoming = evs.filter((e) => new Date(e.endsAt).getTime() > now).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)).map((e) => publicEvent(e, viewer));
+  const past = evs.filter((e) => new Date(e.endsAt).getTime() <= now).sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)).slice(0, 60)
+    .map((e) => ({ id: e.id, url: eventPath(e), title: e.title, category: e.category, description: e.description, startsAt: e.startsAt, endsAt: e.endsAt, venue: e.venue, city: e.city, imageUrl: e.imageUrl || '', sessionLabel: e.sessionLabel || '', organizers: eventOrganizers(e) }));
+  return { venue: publicVenue(v), upcoming, past };
+});
+
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'promo'], event: ['weather', 'about', 'venue', 'slider'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'promo'], event: ['weather', 'about', 'venue', 'slider'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');

@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.38 — venues
+
+- **Admin → Venues** now holds full venue profiles: main photo / banner, up to 8 more photos, address with a map pin you can place (or **Find address on map**), description, capacity, phone, email, website and Instagram / Facebook / X / TikTok / YouTube (handle or link). Private notes stay admin-only. **Show this venue on the website** controls whether it is public.
+- Every public venue gets its own page (`#/venue/<id>`, on the Event page in WordPress): banner, about, photos, map with directions, contact & social buttons, upcoming events and past events there.
+- Events link to their venue: the venue name on the event page opens the venue page. Events are matched to saved venues by venue name, as before; the venue list shows how many events each venue has (click to see them in Admin → Events).
+- **Venues** section under Expired Events on the home page (8 at a time, Show more). It is in Admin → Settings → Page sections (show / hide, title, order), in the TJ Events Grid widget (*Venues underneath*), as the **TJ Venues** Elementor widget and as `[ticketjunkies widget="venues"]`.
+
 ## What's new in 2.0.37 — page sections you control
 
 - **Admin → Settings → 🧱 Page sections**: for the home page and the event page, tick a section to show / hide it, change its title (and the text / button of the big search box and the "Sell tickets here" band) and move it with ▲ ▼. **Back to the original layout** undoes it all.

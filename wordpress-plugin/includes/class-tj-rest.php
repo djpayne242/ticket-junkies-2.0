@@ -161,6 +161,8 @@ class TJ_Rest {
     self::route('PUT', '/admin/pages', 'r_admin_pages');
     self::route('POST', '/admin/events/:id/feature', 'r_admin_event_feature');
     self::route('GET', '/slider', 'r_slider');
+    self::route('GET', '/venues', 'r_venues');
+    self::route('GET', '/venues/:id', 'r_venue_get');
     self::route('PUT', '/admin/security', 'r_admin_security');
     self::route('POST', '/admin/logout-everyone', 'r_admin_logout_everyone');
     self::route('POST', '/admin/users/:id/send-reset', 'r_admin_user_send_reset');
@@ -404,6 +406,7 @@ class TJ_Rest {
       'schedule' => self::g($ev, 'schedule') ? $ev['schedule'] : 'single', 'seriesId' => self::g($ev, 'seriesId') ? $ev['seriesId'] : null,
       'sessionLabel' => (string) self::g($ev, 'sessionLabel', ''), 'series' => self::g($ev, 'seriesId') ? self::series_dates($ev, $viewer) : array(),
       'isOwner' => (bool) $own,
+      'venueId' => self::venue_id_for($ev['venue'], (string) $ev['city']),
       'tiers' => $tiers,
     );
   }
@@ -1797,7 +1800,7 @@ class TJ_Rest {
   private static function venue_view($v) {
     $n = 0; $up = 0; $now = self::now_ms();
     foreach (TJ_Store::events() as $e) foreach (TJ_Directory::event_venue_names($e) as $x) if (TJ_Directory::norm($x) === TJ_Directory::norm($v['name'])) { $n++; if ($e['status'] === 'published' && TJ_Store::ts_ms($e['endsAt']) > $now) $up++; break; }
-    return array_merge($v, array('events' => $n, 'upcoming' => $up));
+    return array_merge($v, array('events' => $n, 'upcoming' => $up, 'socials' => (object) (array) self::g($v, 'socials', array()), 'listed' => !(isset($v['listed']) && $v['listed'] === false)));
   }
   private static function organizer_input($b) {
     $name = self::str(self::g($b, 'name'), 'Organizer name', 100, true);
@@ -1821,7 +1824,7 @@ class TJ_Rest {
     $capacity = ($cap === '' || $cap === null) ? null : (is_numeric($cap) ? (int) $cap : -1);
     if ($capacity !== null && ($capacity < 1 || $capacity > 1000000 || (string) $capacity !== (string) $cap && !is_int($cap))) self::fail(400, 'Capacity must be a whole number');
     $notes = self::str(self::g($b, 'notes'), 'Notes', 1000);
-    return array('name' => $name, 'address' => $address, 'city' => $city, 'phone' => $phone ? $phone : '', 'capacity' => $capacity, 'notes' => $notes);
+    return array_merge(array('name' => $name, 'address' => $address, 'city' => $city, 'phone' => $phone ? $phone : '', 'capacity' => $capacity, 'notes' => $notes), self::venue_extras($b));
   }
   private static function locate_venue($v) {
     if (TJ_Geo::valid_lat_lng($v['lat'], $v['lng'])) return $v;
@@ -2190,8 +2193,95 @@ class TJ_Rest {
     do_action('litespeed_purge_all');
     return array('settings' => self::settings_view());
   }
+  // ---------- public venues (Admin → Venues; "Venues" section on the home page; #/venue/<id>) ----------
+  private static $VENUE_SOCIALS = array('instagram', 'facebook', 'x', 'tiktok', 'youtube');
+  private static $venue_ids = null;
+  private static function venue_extras($b) {
+    $description = self::str(self::g($b, 'description'), 'Description', 3000);
+    $email = strtolower(self::str(self::g($b, 'email'), 'Venue email', 160));
+    if ($email !== '' && !is_email($email)) self::fail(400, 'Enter a valid venue email address');
+    $website = self::str(self::g($b, 'website'), 'Website', 200);
+    if ($website !== '' && !preg_match('~^https?://~i', $website)) $website = 'https://' . $website;
+    if ($website !== '' && !preg_match('~^https?://[^\s"\'<>]+\.[^\s"\'<>]+$~i', $website)) self::fail(400, 'Enter a valid website address');
+    $socials = array();
+    $in = self::g($b, 'socials'); $in = is_object($in) ? (array) $in : (is_array($in) ? $in : array());
+    foreach (self::$VENUE_SOCIALS as $k) {
+      $v = self::str(self::g($in, $k), 'Social link', 200);
+      if ($v === '') continue;
+      if (preg_match('~[\s"\'<>]~', $v)) self::fail(400, 'Social links cannot contain spaces');
+      $socials[$k] = $v;
+    }
+    $imageUrl = self::clean_image_url(self::g($b, 'imageUrl'));
+    $gallery = array();
+    foreach (is_array(self::g($b, 'gallery')) ? $b['gallery'] : array() as $u) { $u = self::clean_image_url($u); if ($u !== '') $gallery[] = $u; }
+    if (count($gallery) > 8) self::fail(400, 'A venue can have up to 8 extra photos');
+    $l = self::g($b, 'listed');
+    $listed = $l === null ? true : !($l === false || $l === 'false' || $l === '' || $l === 0 || $l === '0');
+    return array('description' => $description, 'email' => $email, 'website' => $website, 'socials' => $socials, 'imageUrl' => $imageUrl, 'gallery' => $gallery, 'listed' => $listed);
+  }
+  private static function venue_events_of($v) {
+    $n = TJ_Directory::norm($v['name']); $out = array();
+    foreach (TJ_Store::events() as $e) foreach (TJ_Directory::event_venue_names($e) as $x) if (TJ_Directory::norm($x) === $n) { $out[] = $e; break; }
+    return $out;
+  }
+  /** Saved, public venue for an event's venue name (and city), or null. */
+  public static function venue_id_for($name, $city) {
+    $n = TJ_Directory::norm($name); if ($n === '') return null;
+    if (self::$venue_ids === null) self::$venue_ids = TJ_Directory::venues();
+    foreach (self::$venue_ids as $v) {
+      if (isset($v['listed']) && $v['listed'] === false) continue;
+      if (TJ_Directory::norm($v['name']) !== $n) continue;
+      if ($city !== '' && !empty($v['city']) && TJ_Directory::norm($v['city']) !== TJ_Directory::norm($city)) continue;
+      return $v['id'];
+    }
+    return null;
+  }
+  private static function public_venue($v) {
+    return array('id' => $v['id'], 'name' => $v['name'], 'address' => (string) self::g($v, 'address', ''), 'city' => (string) self::g($v, 'city', ''), 'phone' => (string) self::g($v, 'phone', ''),
+      'capacity' => self::g($v, 'capacity') ? (int) $v['capacity'] : null, 'lat' => self::geo_num(self::g($v, 'lat')), 'lng' => self::geo_num(self::g($v, 'lng')), 'geoPrecision' => self::g($v, 'geoPrecision') ? $v['geoPrecision'] : null,
+      'description' => (string) self::g($v, 'description', ''), 'email' => (string) self::g($v, 'email', ''), 'website' => (string) self::g($v, 'website', ''),
+      'socials' => (object) (is_array(self::g($v, 'socials')) || is_object(self::g($v, 'socials')) ? (array) $v['socials'] : array()),
+      'imageUrl' => (string) self::g($v, 'imageUrl', ''), 'gallery' => is_array(self::g($v, 'gallery')) ? array_values($v['gallery']) : array());
+  }
+  public static function r_venues($c) {
+    $now = self::now_ms(); $list = array();
+    foreach (TJ_Directory::venues() as $v) {
+      if (isset($v['listed']) && $v['listed'] === false) continue;
+      $n = 0; $up = 0;
+      foreach (self::venue_events_of($v) as $e) { if ($e['status'] !== 'published') continue; $n++; if (TJ_Store::ts_ms($e['endsAt']) > $now) $up++; }
+      $p = self::public_venue($v);
+      $p['description'] = function_exists('mb_substr') ? mb_substr($p['description'], 0, 220) : substr($p['description'], 0, 220);
+      $p['gallery'] = array(); $p['upcoming'] = $up; $p['events'] = $n;
+      $list[] = $p;
+    }
+    usort($list, function ($a, $b) {
+      if (($a['upcoming'] > 0) !== ($b['upcoming'] > 0)) return $b['upcoming'] > 0 ? 1 : -1;
+      if (($a['imageUrl'] !== '') !== ($b['imageUrl'] !== '')) return $b['imageUrl'] !== '' ? 1 : -1;
+      return strcasecmp($a['name'], $b['name']);
+    });
+    return array('venues' => $list);
+  }
+  public static function r_venue_get($c) {
+    $v = null;
+    foreach (TJ_Directory::venues() as $x) if ($x['id'] === $c['params']['id'] && !(isset($x['listed']) && $x['listed'] === false)) $v = $x;
+    if (!$v) self::fail(404, 'Venue not found');
+    $viewer = self::current_user(); $now = self::now_ms();
+    $up = array(); $past = array();
+    foreach (self::venue_events_of($v) as $e) { if ($e['status'] !== 'published') continue; if (TJ_Store::ts_ms($e['endsAt']) > $now) $up[] = $e; else $past[] = $e; }
+    usort($up, function ($a, $b) { return TJ_Store::ts_ms($a['startsAt']) <=> TJ_Store::ts_ms($b['startsAt']); });
+    usort($past, function ($a, $b) { return TJ_Store::ts_ms($b['startsAt']) <=> TJ_Store::ts_ms($a['startsAt']); });
+    $pout = array();
+    foreach (array_slice($past, 0, 60) as $e) {
+      $org = TJ_Directory::event_organizers($e);
+      if (!$org) { $u = TJ_Store::user_by_id($e['organizerId']); if ($u) $org = array(!empty($u['organization']) ? $u['organization'] : $u['name']); }
+      $pout[] = array('id' => $e['id'], 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($e) : '', 'title' => $e['title'], 'category' => $e['category'], 'description' => $e['description'],
+        'startsAt' => $e['startsAt'], 'endsAt' => $e['endsAt'], 'venue' => $e['venue'], 'city' => $e['city'], 'imageUrl' => (string) self::g($e, 'imageUrl', ''),
+        'sessionLabel' => (string) self::g($e, 'sessionLabel', ''), 'organizers' => array_values(array_filter($org)));
+    }
+    return array('venue' => self::public_venue($v), 'upcoming' => array_map(function ($e) use ($viewer) { return self::public_event($e, $viewer); }, $up), 'past' => $pout);
+  }
   // ---------- page sections (Admin → Settings → Page sections) ----------
-  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider'));
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider'));
   public static function clean_page_sections($kind, $list) {
     if (!is_array($list)) self::fail(400, 'Page sections must be a list');
     $out = array(); $seen = array();
