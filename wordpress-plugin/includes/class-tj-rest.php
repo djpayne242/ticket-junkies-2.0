@@ -2454,7 +2454,7 @@ class TJ_Rest {
     return array('ok' => true);
   }
   // ---------- page sections (Admin → Settings → Page sections) ----------
-  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider'));
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider', 'similar'));
   public static function clean_page_sections($kind, $list) {
     if (!is_array($list)) self::fail(400, 'Page sections must be a list');
     $out = array(); $seen = array();

@@ -1764,6 +1764,24 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .clock-sec:first-of-type { margin-top: 6px; }
 .tj-root .clock-sec-help { margin: 0 0 8px; }
 
+/* Similar Events (bottom of the single event page): small, minimal cards */
+.tj-root .sim-wrap { margin-top: 44px; }
+.tj-root .sim-wrap:empty { display: none; }
+.tj-root .sim-head { margin-bottom: 14px; }
+.tj-root .sim-head h2 { margin: 0; }
+.tj-root .sim-head p { margin: 4px 0 0; font-size: .95rem; }
+.tj-root .sim-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 980px) { .tj-root .sim-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 520px) { .tj-root .sim-grid { grid-template-columns: 1fr; gap: 10px; } }
+.tj-root .sim-card { display: flex; align-items: center; gap: 12px; padding: 8px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); color: var(--ink); text-decoration: none; transition: border-color .18s, transform .18s; }
+.tj-root .sim-card:hover { color: var(--ink); text-decoration: none; border-color: var(--orange); transform: translateY(-2px); }
+.tj-root .sim-img { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 8px; overflow: hidden; background: var(--bg); display: grid; place-items: center; font-size: 1.4rem; }
+.tj-root .sim-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.tj-root .sim-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tj-root .sim-date { font-size: .72rem; font-weight: 800; letter-spacing: .4px; text-transform: uppercase; color: var(--orange); }
+.tj-root .sim-title { font-weight: 700; font-size: .95rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tj-root .sim-where { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
 
 /* =========================================================
    WordPress / Elementor integration

@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.44 — similar events
+
+- New **Similar Events** section at the very bottom of every single event page, with the line "You might also want to check out these events" (or "this event" when there is only one).
+- Up to 4 upcoming events, picked by the same category first, then the same venue, organizer, city and nearby dates (one card per event series; the event itself and its other dates are left out). Hidden when there is nothing else to suggest and on drafts.
+- Very minimal cards: small square flyer, date, name and venue · city; 4 across on a computer, 2 on tablets, 1 on phones.
+- Can be hidden or renamed in Admin → Settings → Page sections (Event page) and in the TJ Event Details & Tickets Elementor widget's own Sections list.
+
 ## What's new in 2.0.43 — separate event and ticket clocks
 
 - **Admin → Settings → Countdown clock** now has two pickers: **🎪 Event clocks** (event page, event cards on the home page, calendar) and **🎟️ Ticket clocks** (ticket types' "On sale in" / "Sales end in" and the countdown on each order in My Tickets). Each has its own look (Classic, Midnight, Flip, Light, Neon) and its own **Show seconds** switch.

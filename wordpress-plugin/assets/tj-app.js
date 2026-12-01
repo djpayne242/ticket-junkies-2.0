@@ -1136,6 +1136,7 @@ async function pageEvent(id) {
       </div>
     </div>
     ${evSecs.find((s) => s.k === 'slider').on ? '<div id="evSlider" class="fs-wrap"></div>' : ''}
+    ${ev.status !== 'draft' && evOn('similar') ? '<div id="evSimilar" class="sim-wrap"></div>' : ''}
     ${ev.status !== 'draft' ? `<button class="fab-share" id="fabShare" aria-label="Share this event">${SHARE_ICON.replace(/16/g, '22')}</button>` : ''}`;
 
   ['shareBtn', 'shareBtn2', 'fabShare'].forEach((id) => { const b = document.getElementById(id); if (b) b.onclick = () => openShare(ev); });
@@ -1143,6 +1144,7 @@ async function pageEvent(id) {
   if (document.getElementById('venueMap')) TJGeo.venueMap(document.getElementById('venueMap'), ev);
   if (document.getElementById('eventWx')) TJGeo.eventWeather(document.getElementById('eventWx'), ev);
   mountFlyerSlider(document.getElementById('evSlider'), ev.id);
+  mountSimilarEvents(document.getElementById('evSimilar'), ev, pageSection('event', 'similar').title);
   const toMap = document.getElementById('toMap');
   if (toMap) toMap.onclick = (e) => { e.preventDefault(); document.getElementById('venue').scrollIntoView({ behavior: 'smooth' }); };
 
@@ -4125,6 +4127,59 @@ async function adminCities(body, params, reload) {
     try { await api('/api/admin/cities/' + x.id, { method: 'DELETE' }); toast('City deleted'); reload(); } catch (err) { toast(err.message, true); }
   }));
 }
+// ---------- Similar Events (bottom of the single event page) ----------
+const SIM_MAX = 4;
+/** Upcoming events most like `ev`: same category, venue, city or organizer, and close in date. Fills up with the soonest others. */
+function similarEvents(ev, all) {
+  const n = (s) => String(s || '').trim().toLowerCase();
+  const orgs = new Set([...(ev.organizers || []), ev.organizer].map(n).filter(Boolean));
+  const start = new Date(ev.startsAt).getTime();
+  const seen = new Set();
+  const scored = all
+    .filter((e) => e.id !== ev.id && (!ev.seriesId || e.seriesId !== ev.seriesId))
+    // one card per series (the soonest date)
+    .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))
+    .filter((e) => { const k = e.seriesId || e.id; if (seen.has(k)) return false; seen.add(k); return true; })
+    .map((e) => {
+      let s = 0;
+      // same kind of event counts most, then the same venue, organizer, city and nearby dates
+      if (e.category && e.category === ev.category) s += 5;
+      if (n(e.venue) && n(e.venue) === n(ev.venue)) s += 3;
+      else if (n(e.city) && n(e.city) === n(ev.city)) s += 1;
+      if ([...(e.organizers || []), e.organizer].map(n).some((o) => o && orgs.has(o))) s += 2;
+      if (Math.abs(new Date(e.startsAt).getTime() - start) < 14 * 86400000) s += 1;
+      return { e, s };
+    });
+  return scored.sort((a, b) => b.s - a.s || new Date(a.e.startsAt) - new Date(b.e.startsAt)).slice(0, SIM_MAX).map((x) => x.e);
+}
+function similarCard(e) {
+  const href = '#/event/' + e.id;
+  // built-in flyers have a light card-size copy
+  const img = e.imageUrl && /^\/flyers\/[\w-]+\.jpg$/.test(e.imageUrl) && !/-(card|share)\.jpg$/.test(e.imageUrl) ? e.imageUrl.replace(/\.jpg$/, '-card.jpg') : e.imageUrl;
+  return `<a class="sim-card" href="${esc(href)}">
+    <span class="sim-img">${img ? `<img src="${esc(img)}" alt="" loading="lazy" />` : '<span aria-hidden="true">🎟️</span>'}</span>
+    <span class="sim-body">
+      <span class="sim-date">${esc(fmtDay(e.startsAt))}</span>
+      <span class="sim-title">${esc(e.title)}</span>
+      <span class="sim-where">${esc([e.venue, e.city].filter(Boolean).join(' · '))}</span>
+    </span>
+  </a>`;
+}
+/** Fills `el` with the Similar Events section (removed when there is nothing to suggest). */
+async function mountSimilarEvents(el, ev, title) {
+  if (!el) return;
+  let all = [];
+  try { ({ events: all } = await api('/api/events')); } catch { el.remove(); return; }
+  if (!el.isConnected) return;
+  const list = similarEvents(ev, all || []);
+  if (!list.length) { el.remove(); return; }
+  el.innerHTML = `<section class="sim" aria-label="Similar events">
+    <div class="sim-head"><h2>${esc(title || pageSection('event', 'similar').title)}</h2>
+      <p class="muted">${list.length === 1 ? 'You might also want to check out this event' : 'You might also want to check out these events'}</p></div>
+    <div class="sim-grid">${list.map(similarCard).join('')}</div>
+  </section>`;
+  if (typeof tjFixLinks === 'function') tjFixLinks(el);
+}
 // ---------- Page sections (Admin → Settings → Page sections): show / hide, titles and order of each part ----------
 const PAGE_SECTIONS = {
   home: [
@@ -4145,6 +4200,7 @@ const PAGE_SECTIONS = {
     { k: 'about', label: '📝 About this event', title: 'About This Event' },
     { k: 'venue', label: '📍 Venue map', title: '📍 Venue & Directions' },
     { k: 'slider', label: '🎞️ Flyer slider', fixed: true, note: 'Always at the bottom, under the tickets.' },
+    { k: 'similar', label: '🔁 Similar events', title: 'Similar Events', fixed: true, note: 'Always the last section: up to 4 upcoming events like this one (same category, venue, city or organizer).' },
   ],
 };
 /** The sections of a page in the order chosen, each with on / title / text / button (an Elementor widget can override the site settings). */

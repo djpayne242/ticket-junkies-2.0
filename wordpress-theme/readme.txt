@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.44 =
+* Released with plugin 2.0.44 (Similar Events). No theme changes.
+
 = 2.0.43 =
 * Released with plugin 2.0.43 (separate event and ticket clocks). No theme changes.
 
