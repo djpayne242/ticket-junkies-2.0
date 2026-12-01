@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.46 — Refund Policy page
+
+- New **Refund Policy** page, filled in automatically (WordPress). It uses your existing refund page (including WooCommerce's sample "Refund and Returns Policy" page, which is renamed Refund Policy and published at /refund-policy/). Pages with your own text are never overwritten; use TicketJunkies → Start here → **Put the TicketJunkies text on the Refund Policy page only** to replace it.
+- Covers: asking for a refund at least 48 hours before the event starts, no refunds once an event has started or passed (including no-shows), cancelled events (full refund including the service fee), postponed events (14 days to ask), bad weather (rain or shine, storm cancellations, hurricane/tropical storm warnings and curfews), what to include in a refund request (order number, name and email, event, number of tickets, reason), how refunds are paid (5 to 10 business days) and chargebacks.
+- The Refunds card on the Contact Us page links to the Refund Policy (on newly filled Contact pages).
+
 ## What's new in 2.0.45 — organizer welcome email
 
 - New organizers now get a short welcome email when they sign up: "Welcome to TicketJunkies — thanks for signing up to sell tickets".

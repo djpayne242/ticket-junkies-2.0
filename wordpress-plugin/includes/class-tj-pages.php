@@ -13,6 +13,9 @@ if (!defined('ABSPATH')) exit;
 class TJ_Pages {
   const CPT = 'tj_contact';
   const UPDATED = 'November 29, 2026';
+  const REFUND_UPDATED = 'December 1, 2026';
+  /** Text of WooCommerce's sample "Refund and Returns Policy" page (safe to replace). */
+  const WC_REFUND_SAMPLE = 'Our refund and returns policy lasts 30 days';
 
   public static function init() {
     add_shortcode('tj_contact', array(__CLASS__, 'shortcode'));
@@ -329,7 +332,7 @@ class TJ_Pages {
       if ($what === 'tickets') return tj_route_url('#/tickets');
     }
     $p = self::find_page($what);
-    return $p ? get_permalink($p) : home_url('/' . (array('about' => 'about', 'contact' => 'contact-us', 'terms' => 'terms-conditions', 'privacy' => 'privacy-policy')[$what] ?? '') . '/');
+    return $p ? get_permalink($p) : home_url('/' . (array('about' => 'about', 'contact' => 'contact-us', 'terms' => 'terms-conditions', 'privacy' => 'privacy-policy', 'refund' => 'refund-policy')[$what] ?? '') . '/');
   }
   private static function slugs() {
     return array(
@@ -337,6 +340,7 @@ class TJ_Pages {
       'contact' => array('title' => 'Contact Us', 'slugs' => array('contact-us', 'contact', 'contactus')),
       'terms' => array('title' => 'Terms & Conditions', 'slugs' => array('terms-conditions', 'terms-and-conditions', 'terms-of-service', 'terms-of-use', 'terms')),
       'privacy' => array('title' => 'Privacy Policy', 'slugs' => array('privacy-policy', 'privacy')),
+      'refund' => array('title' => 'Refund Policy', 'slugs' => array('refund-policy', 'refunds-policy', 'refund', 'refunds', 'refund-and-returns-policy', 'refund-returns', 'refund_returns', 'return-policy', 'returns-policy')),
       'blog' => array('title' => 'Blogs', 'slugs' => array('blogs', 'blog')),
     );
   }
@@ -345,6 +349,7 @@ class TJ_Pages {
     if (!isset($s[$what])) return null;
     if ($what === 'privacy') { $id = (int) get_option('wp_page_for_privacy_policy'); $p = $id ? get_post($id) : null; if ($p && $p->post_type === 'page' && $p->post_status !== 'trash') return $p; }
     foreach ($s[$what]['slugs'] as $slug) { $p = get_page_by_path($slug, OBJECT, 'page'); if ($p && $p->post_status !== 'trash') return $p; }
+    if ($what === 'refund') { $id = (int) get_option('woocommerce_refund_returns_page_id'); $p = $id ? get_post($id) : null; if ($p && $p->post_type === 'page' && $p->post_status !== 'trash') return $p; }
     return null;
   }
   /** Empty (or WordPress's sample privacy text) = safe to fill. Pages designed in Elementor are left alone. */
@@ -355,7 +360,7 @@ class TJ_Pages {
     }
     $c = trim(wp_strip_all_tags(strip_shortcodes(preg_replace('/<!--.*?-->/s', '', $p->post_content))));
     if ($c === '') return true;
-    return strpos($p->post_content, 'Suggested text:') !== false || strpos($p->post_content, 'wp-block-heading">Who we are') !== false;
+    return strpos($p->post_content, 'Suggested text:') !== false || strpos($p->post_content, 'wp-block-heading">Who we are') !== false || strpos($p->post_content, self::WC_REFUND_SAMPLE) !== false;
   }
   /** Fill the four pages. $force = also replace text that is already there. Returns what was done per page. */
   public static function fill($force = false, $only = null) {
@@ -372,7 +377,9 @@ class TJ_Pages {
       }
       if (!$force && !self::is_blank($p)) { $out[$what] = 'kept'; continue; }
       if ($force && get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder') delete_post_meta($p->ID, '_elementor_edit_mode');
-      wp_update_post(array('ID' => $p->ID, 'post_content' => $html, 'post_status' => $p->post_status === 'draft' ? 'publish' : $p->post_status));
+      $upd = array('ID' => $p->ID, 'post_content' => $html, 'post_status' => $p->post_status === 'draft' ? 'publish' : $p->post_status);
+      if ($what === 'refund' && strpos($p->post_content, self::WC_REFUND_SAMPLE) !== false) { $upd['post_title'] = $info['title']; if ($p->post_status === 'draft' && !get_page_by_path('refund-policy', OBJECT, 'page')) $upd['post_name'] = 'refund-policy'; }
+      wp_update_post($upd);
       $out[$what] = 'filled';
     }
     if (class_exists('TJ_Frontend') && method_exists('TJ_Frontend', 'purge_cache')) TJ_Frontend::purge_cache();
@@ -380,24 +387,29 @@ class TJ_Pages {
     return $out;
   }
   public static function fill_once() {
-    if (get_option('tj_info_pages_v1') || !current_user_can('manage_options')) return;
+    if (!current_user_can('manage_options')) return;
+    if (!get_option('tj_refund_page_v1')) update_option('tj_refund_page_v1', self::fill(false, array('refund')), false);
+    if (get_option('tj_info_pages_v1')) return;
     update_option('tj_info_pages_v1', self::fill(false), false);
   }
   public static function fill_action() {
     if (!current_user_can('manage_options') || !check_admin_referer('tj_fill_pages')) wp_die('Not allowed');
-    $r = self::fill(true);
+    $r = !empty($_POST['tj_only']) && $_POST['tj_only'] === 'refund' ? self::fill(true, array('refund')) : self::fill(true);
     wp_safe_redirect(add_query_arg(array('page' => 'ticketjunkies', 'tj_pages' => rawurlencode(wp_json_encode($r))), admin_url('admin.php')));
     exit;
   }
   /** Box on TicketJunkies → Start here. */
   public static function admin_box() {
-    echo '<h2 style="margin-top:28px">About, Contact, Terms &amp; Privacy and Blog pages</h2>';
-    if (isset($_GET['tj_pages'])) echo '<div class="notice notice-success inline"><p>Done. The TicketJunkies text is on your About Us, Contact Us, Terms &amp; Conditions and Privacy Policy pages.</p></div>';
+    echo '<h2 style="margin-top:28px">About, Contact, Terms, Privacy, Refund Policy and Blog pages</h2>';
+    if (isset($_GET['tj_pages'])) echo '<div class="notice notice-success inline"><p>Done. The TicketJunkies text is on your pages.</p></div>';
     echo '<p>These pages are filled with TicketJunkies text automatically when they are empty. Edit them like any page (Pages → All Pages). Messages sent from the contact form are saved under <a href="' . esc_url(admin_url('edit.php?post_type=' . self::CPT)) . '">TicketJunkies → Contact messages</a> and emailed to you.</p><ul style="list-style:disc;padding-left:20px">';
-    foreach (array('about', 'contact', 'terms', 'privacy', 'blog') as $w) { $p = self::find_page($w); if ($p) echo '<li><a href="' . esc_url(get_permalink($p)) . '" target="_blank">' . esc_html(get_the_title($p)) . '</a> · <a href="' . esc_url(get_edit_post_link($p->ID)) . '">Edit</a></li>'; }
+    foreach (array('about', 'contact', 'terms', 'privacy', 'refund', 'blog') as $w) { $p = self::find_page($w); if ($p) echo '<li><a href="' . esc_url(get_permalink($p)) . '" target="_blank">' . esc_html(get_the_title($p)) . '</a> · <a href="' . esc_url(get_edit_post_link($p->ID)) . '">Edit</a></li>'; }
     echo '</ul><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     wp_nonce_field('tj_fill_pages');
-    echo '<input type="hidden" name="action" value="tj_fill_pages" /><button class="button" onclick="return confirm(\'Put the TicketJunkies text back on the About Us, Contact Us, Terms & Conditions, Privacy Policy and Blogs pages? Any changes you made to those pages will be replaced.\')">Put the TicketJunkies text back on these pages</button></form>';
+    echo '<input type="hidden" name="action" value="tj_fill_pages" /><button class="button" onclick="return confirm(\'Put the TicketJunkies text back on the About Us, Contact Us, Terms & Conditions, Privacy Policy, Refund Policy and Blogs pages? Any changes you made to those pages will be replaced.\')">Put the TicketJunkies text back on these pages</button></form>';
+    echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="margin-top:8px">';
+    wp_nonce_field('tj_fill_pages');
+    echo '<input type="hidden" name="action" value="tj_fill_pages" /><input type="hidden" name="tj_only" value="refund" /><button class="button" onclick="return confirm(\'Put the TicketJunkies refund policy on your Refund Policy page? Any text already on that page will be replaced.\')">Put the TicketJunkies text on the Refund Policy page only</button></form>';
   }
 
   // ---------- block helpers (the text is normal, editable WordPress blocks) ----------
@@ -429,7 +441,7 @@ class TJ_Pages {
 
   public static function content($what) {
     $u = array('home' => esc_url(self::url('home')), 'sell' => esc_url(self::url('sell')), 'signup' => esc_url(self::url('signup')), 'tickets' => esc_url(self::url('tickets')),
-      'contact' => esc_url(self::url('contact')), 'terms' => esc_url(self::url('terms')), 'privacy' => esc_url(self::url('privacy')));
+      'contact' => esc_url(self::url('contact')), 'terms' => esc_url(self::url('terms')), 'privacy' => esc_url(self::url('privacy')), 'refund' => esc_url(self::url('refund')));
     $a = function ($k, $t) use ($u) { return '<a href="' . $u[$k] . '">' . $t . '</a>'; };
     $date = self::UPDATED;
     if ($what === 'about') return self::wrap(
@@ -473,7 +485,7 @@ class TJ_Pages {
       . self::cards(array(
         array('🎟️', 'Where are my tickets?', 'Your tickets are emailed and texted to you, and every ticket is saved in My Dashboard.', '<a href="' . $u['tickets'] . '">Open My Dashboard →</a>'),
         array('📣', 'Selling tickets?', 'Create a free organizer account and put your event on sale in minutes.', '<a href="' . $u['sell'] . '">Start selling →</a>'),
-        array('↩️', 'Refunds', 'Refunds depend on the event and its organizer. See how refunds work in our Terms.', '<a href="' . $u['terms'] . '#refunds">Refund rules →</a>'),
+        array('↩️', 'Refunds', 'Ask at least 48 hours before the event starts. See what we need from you in our Refund Policy.', '<a href="' . $u['refund'] . '">Refund Policy →</a>'),
         array('❓', 'About a specific event?', 'Times, line-ups, age limits and dress codes are set by the organizer. Check the event page first.', '<a href="' . $u['home'] . '">Browse events →</a>'),
       ))
       . self::h2('Send us a message')
@@ -563,6 +575,67 @@ class TJ_Pages {
         . self::p('These Terms are governed by the laws of the Commonwealth of The Bahamas. Any dispute will be handled by the courts of The Bahamas, unless the law of the country where you live gives you the right to bring a claim there. We always prefer to sort out any problem with you directly first, so please ' . $a('contact', 'contact us') . '.')
         . self::h2('17. Contact us', 't-contact')
         . self::p('Questions about these Terms? Send us a message through our ' . $a('contact', 'Contact Us page') . ' and we\'ll be happy to help.')
+      );
+    }
+
+    if ($what === 'refund') {
+      $toc = array('r-request' => 'Asking for a refund', 'r-after' => 'No refunds after the event', 'r-cancel' => 'Cancelled events', 'r-moved' => 'Postponed or rescheduled events',
+        'r-weather' => 'Bad weather', 'r-how' => 'How to request a refund', 'r-paid' => 'How refunds are paid', 'r-disputes' => 'Chargebacks', 'r-contact' => 'Questions');
+      return self::wrap(
+        self::hero('Legal', 'Refund Policy', 'When you can get a refund for tickets bought on TicketJunkies, what we need from you, and how the money gets back to you.', '<p class="tj-info-updated">Last updated: ' . self::REFUND_UPDATED . '</p>')
+        . self::html('<div class="tj-info-band"><p><strong>The short version:</strong> ask for a refund at least <strong>48 hours before the event starts</strong>. Once an event has started or passed, tickets can\'t be refunded, even if you didn\'t attend. If an event is cancelled, including because of bad weather, you get your money back automatically.</p></div>')
+        . self::toc($toc)
+        . self::h2('1. Asking for a refund', 'r-request')
+        . self::ul(array(
+          'You can ask for a refund up to <strong>48 hours before the start time</strong> shown on your ticket and the event page.',
+          'Every request is reviewed with the event\'s Organizer. A refund is not guaranteed. If the event page shows its own refund rules, those rules apply.',
+          'A refund covers the whole order. All tickets on the order are cancelled when it is refunded.',
+          'Requests made less than 48 hours before the event starts may be declined, except in the cases described under Bad weather below.',
+        ))
+        . self::h2('2. No refunds after the event', 'r-after')
+        . self::p('Once an event has started or has passed, <strong>no refunds are given</strong>. This includes if you did not attend, arrived late, couldn\'t get to the venue or forgot your tickets.')
+        . self::p('Refunds are also not given when:')
+        . self::ul(array(
+          'You were refused entry or removed for breaking the event\'s rules or the law, including age, ID, dress-code and security rules.',
+          'Your ticket was shared or copied and someone else scanned it first.',
+          'The line-up, performers, start time or other details changed, unless the event is substantially different from what was advertised.',
+          'The tickets were bought from someone other than TicketJunkies, such as a reseller.',
+          'The tickets were free or complimentary.',
+        ))
+        . self::h2('3. Cancelled events', 'r-cancel')
+        . self::p('If the Organizer cancels an event and it is not rescheduled, you don\'t need to ask. We refund <strong>the full amount you paid, including the service fee</strong>, to your original payment method, and let you know by email and text message.')
+        . self::h2('4. Postponed or rescheduled events', 'r-moved')
+        . self::p('If an event moves to a new date, your tickets stay valid for the new date. You don\'t need to do anything.')
+        . self::p('If you can\'t make the new date, ask for a refund within <strong>14 days</strong> of the announcement, and at least 48 hours before the new start time. Refunds for rescheduled events are decided with the Organizer.')
+        . self::h2('5. Bad weather', 'r-weather')
+        . self::ul(array(
+          '<strong>Rain or shine.</strong> Most events go ahead in rain, wind or heat. If the event goes ahead, the weather on the day is not a reason for a refund.',
+          '<strong>Cancelled because of weather.</strong> If the event is cancelled because of bad weather, such as a tropical storm or hurricane, you get a full refund as described under Cancelled events.',
+          '<strong>Postponed because of weather.</strong> Your tickets move to the new date, as described under Postponed or rescheduled events.',
+          '<strong>Storm warnings.</strong> If the Government of The Bahamas issues a tropical storm or hurricane warning, or a curfew, for the island where the event takes place and the event still goes ahead, you may ask for a refund at any time before the event starts, even within the last 48 hours.',
+          'Safety decisions are made by the Organizer and the venue. Check the event page and your email for updates, and we\'ll let you know as soon as anything changes.',
+        ))
+        . self::h2('6. How to request a refund', 'r-how')
+        . self::p('Send us a message through our ' . $a('contact', 'Contact Us page') . ' and choose <strong>Refunds</strong> as the topic. Please use the email address you bought the tickets with, and include:')
+        . self::ul(array(
+          '<strong>Your order number.</strong> It is in your ticket confirmation email and next to each order in ' . $a('tickets', 'My Dashboard') . '.',
+          '<strong>Your full name and the email address</strong> used for the order.',
+          '<strong>The event name and date.</strong>',
+          '<strong>How many tickets</strong> are on the order.',
+          '<strong>The reason</strong> for your request.',
+        ))
+        . self::p('We reply within <strong>2 business days</strong>. Please don\'t use or share your tickets while we review your request.')
+        . self::h2('7. How refunds are paid', 'r-paid')
+        . self::ul(array(
+          'Approved refunds go back to the card or payment method used for the order. We can\'t refund in cash or to a different card.',
+          'You get back what you paid for the order. If you used a coupon code, the refund is the discounted amount you actually paid.',
+          'It can take <strong>5 to 10 business days</strong> for your bank to show the refund.',
+          'We confirm every refund by email and text message. Once an order is refunded, its tickets are cancelled and can no longer be used.',
+        ))
+        . self::h2('8. Chargebacks', 'r-disputes')
+        . self::p('Please contact us before disputing a payment with your bank. We can usually sort things out faster. Tickets on orders that are disputed or charged back are cancelled.')
+        . self::h2('9. Questions', 'r-contact')
+        . self::p('Questions about a refund? Send us a message through our ' . $a('contact', 'Contact Us page') . '. This policy is part of our ' . $a('terms', 'Terms &amp; Conditions') . '.')
       );
     }
 
