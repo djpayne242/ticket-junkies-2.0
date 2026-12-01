@@ -76,6 +76,8 @@ class TJ_Pages {
         'Topic' => get_post_meta($p->ID, '_tj_topic', true), 'Order / ticket number' => get_post_meta($p->ID, '_tj_order', true), 'Received' => get_the_date('l, F j, Y g:i a', $p));
       echo '<table class="form-table" role="presentation">';
       foreach ($rows as $k => $v) if ($v !== '') echo '<tr><th>' . esc_html($k) . '</th><td>' . ($k === 'Email' ? '<a href="mailto:' . esc_attr($v) . '">' . esc_html($v) . '</a>' : esc_html($v)) . '</td></tr>';
+      $ex = get_post_meta($p->ID, '_tj_extra', true);
+      if (is_array($ex)) foreach ($ex as $x) if (is_array($x) && count($x) === 2) echo '<tr><th>' . esc_html($x[0]) . '</th><td>' . esc_html($x[1]) . '</td></tr>';
       echo '</table><div style="background:#f6f7f7;border:1px solid #dcdcde;border-radius:6px;padding:14px 16px;font-size:14px;line-height:1.6;white-space:pre-wrap">' . esc_html($p->post_content) . '</div>';
       $e = get_post_meta($p->ID, '_tj_email', true);
       echo '<p style="margin-top:14px"><a class="button button-primary" href="mailto:' . esc_attr($e) . '?subject=' . rawurlencode('Re: ' . $p->post_title) . '">Reply by email</a> ';
@@ -105,22 +107,14 @@ class TJ_Pages {
     if ($u && $u->ID && $name === '') $name = $u->display_name;
     $email = $u && $u->ID ? $u->user_email : '';
     $id = 'tjc' . wp_rand(1000, 9999);
-    $opts = '';
-    foreach (self::topics() as $t) $opts .= '<option>' . esc_html($t) . '</option>';
+    $cfg = TJ_Forms::config('contactUs');
+    $trig = array();
+    foreach ($cfg['fields'] as $x) if ($x['k'] === 'topic' && empty($x['hidden'])) $trig = array_values(array_intersect(isset($x['options']) ? $x['options'] : array(), array('My tickets or order', 'Refunds')));
     ob_start(); ?>
 <form class="tj-contact" id="<?php echo esc_attr($id); ?>" novalidate>
-  <div class="tj-contact-row">
-    <label>Your name<input type="text" name="name" autocomplete="name" maxlength="80" required value="<?php echo esc_attr($name); ?>" /></label>
-    <label>Email<input name="email" type="email" autocomplete="email" maxlength="160" required value="<?php echo esc_attr($email); ?>" /></label>
-  </div>
-  <div class="tj-contact-row">
-    <label>Mobile number <span>(optional)</span><input name="phone" type="tel" autocomplete="tel" maxlength="30" /></label>
-    <label>What's it about?<select name="topic"><?php echo $opts; ?></select></label>
-  </div>
-  <label class="tj-contact-order" hidden>Order or ticket number <span>(if you have one)</span><input type="text" name="order" maxlength="60" placeholder="e.g. TJ-1A2B3C4D" /></label>
-  <label>Message<textarea name="message" rows="6" maxlength="5000" required placeholder="How can we help?"></textarea></label>
+  <?php echo TJ_Forms::contact_fields_html(array('name' => $name, 'email' => $email)); ?>
   <label class="tj-contact-hp" aria-hidden="true">Leave this empty<input type="text" name="website" tabindex="-1" autocomplete="off" /></label>
-  <button type="submit" class="tj-info-btn">Send message</button>
+  <button type="submit" class="tj-info-btn"><?php echo esc_html($cfg['button']); ?></button>
   <p class="tj-contact-note">We usually reply within one business day. By sending this message you agree to our <a href="<?php echo esc_url(self::url('privacy')); ?>">Privacy Policy</a>.</p>
   <div class="tj-contact-msg" role="status" aria-live="polite"></div>
 </form>
@@ -129,16 +123,20 @@ class TJ_Pages {
   var f = document.getElementById(<?php echo wp_json_encode($id); ?>); if (!f) return;
   var t0 = Date.now(), url = <?php echo wp_json_encode(esc_url_raw(rest_url('tj/v1/contact'))); ?>;
   var box = f.querySelector('.tj-contact-msg'), btn = f.querySelector('button[type=submit]'), ord = f.querySelector('.tj-contact-order');
-  var sync = function () { var v = f.topic.value; ord.hidden = !(v === 'My tickets or order' || v === 'Refunds'); };
-  f.topic.addEventListener('change', sync); sync();
+  var trig = <?php echo wp_json_encode($trig); ?>;
+  var sync = function () { if (!ord) return; ord.hidden = trig.length ? !(f.topic && trig.indexOf(f.topic.value) >= 0) : false; };
+  if (f.topic) f.topic.addEventListener('change', sync); sync();
   var say = function (m, ok) { box.textContent = m; box.className = 'tj-contact-msg ' + (ok ? 'ok' : 'err'); };
   f.addEventListener('submit', function (e) {
     e.preventDefault();
-    if (!f.name.value.trim()) { say('Please enter your name.'); f.name.focus(); return; }
+    var req = f.querySelectorAll('[data-req]');
+    for (var i = 0; i < req.length; i++) { var el = req[i]; if (el.closest('[hidden]')) continue; if (el.type === 'checkbox' ? !el.checked : !el.value.trim()) { say((el.type === 'checkbox' ? 'Please tick: ' : 'Please fill in: ') + el.getAttribute('data-req')); el.focus(); return; } }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(f.email.value.trim())) { say('Please enter a valid email address so we can reply.'); f.email.focus(); return; }
     if (f.message.value.trim().length < 10) { say('Please write a little more in your message.'); f.message.focus(); return; }
     btn.disabled = true; var label = btn.textContent; btn.textContent = 'Sending…'; say('', true);
-    var body = { name: f.name.value, email: f.email.value, phone: f.phone.value, topic: f.topic.value, order: ord.hidden ? '' : f.order.value, message: f.message.value, website: f.website.value, elapsed: Date.now() - t0, page: location.href };
+    var v = function (n) { return f.elements[n] ? f.elements[n].value : ''; };
+    var extra = {}; Array.prototype.forEach.call(f.querySelectorAll('[data-x]'), function (el) { extra[el.getAttribute('data-x')] = el.type === 'checkbox' ? el.checked : el.value; });
+    var body = { name: v('name'), email: v('email'), phone: v('phone'), topic: v('topic'), order: !ord || ord.hidden ? '' : v('order'), message: v('message'), extra: extra, website: f.website.value, elapsed: Date.now() - t0, page: location.href };
     fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'omit', body: JSON.stringify(body) })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (r) {
@@ -161,11 +159,20 @@ class TJ_Pages {
     $g = function ($k, $max) use ($b) { $v = isset($b[$k]) && is_scalar($b[$k]) ? trim(wp_strip_all_tags((string) $b[$k])) : ''; return function_exists('mb_substr') ? mb_substr($v, 0, $max) : substr($v, 0, $max); };
     // bots: filled the hidden field, or sent the form faster than a person can type → pretend it worked, keep nothing
     if ($g('website', 200) !== '' || (isset($b['elapsed']) && (int) $b['elapsed'] < 2500)) return new WP_REST_Response(array('ok' => true), 200);
-    $name = $g('name', 80); $email = sanitize_email($g('email', 160)); $phone = $g('phone', 30); $order = $g('order', 60);
-    $topic = $g('topic', 60); if (!in_array($topic, self::topics(), true)) $topic = 'General question';
+    try { $F = TJ_Forms::check('contactUs', $b); } catch (TJ_Fail $e) { return self::fail($e->status, $e->getMessage()); }
+    $cfg = $F['cfg']; $topics = array();
+    foreach ($cfg['fields'] as $x) if ($x['k'] === 'topic') $topics = isset($x['options']) ? $x['options'] : array();
+    $name = $F['shown']('name') ? $g('name', 80) : ''; $email = sanitize_email($g('email', 160)); $phone = $F['shown']('phone') ? $g('phone', 30) : ''; $order = $F['shown']('order') ? $g('order', 60) : '';
+    $topic = $F['shown']('topic') ? $g('topic', 80) : '';
+    if ($topic !== '' && !in_array($topic, $topics, true)) $topic = '';
+    if ($topic === '' && $F['need']('topic')) return self::fail(400, 'Please choose: ' . $F['label']('topic'));
+    if ($topic === '') $topic = 'General question';
+    if ($phone === '' && $F['need']('phone')) return self::fail(400, 'Please fill in: ' . $F['label']('phone'));
+    if ($order === '' && $F['need']('order') && in_array($topic, array('My tickets or order', 'Refunds'), true)) return self::fail(400, 'Please fill in: ' . $F['label']('order'));
     $msg = isset($b['message']) && is_string($b['message']) ? trim(sanitize_textarea_field($b['message'])) : '';
     $msg = function_exists('mb_substr') ? mb_substr($msg, 0, 5000) : substr($msg, 0, 5000);
-    if ($name === '') return self::fail(400, 'Please enter your name.');
+    if ($name === '' && $F['need']('name')) return self::fail(400, 'Please enter your name.');
+    $who = $name !== '' ? $name : $email;
     if (!$email || !is_email($email)) return self::fail(400, 'Please enter a valid email address so we can reply.');
     if (strlen($msg) < 10) return self::fail(400, 'Please write a little more in your message.');
     if (preg_match_all('~https?://~i', $msg) > 5) return self::fail(400, 'Please remove some of the links from your message.');
@@ -176,11 +183,11 @@ class TJ_Pages {
     if (count($hits) >= 5) return self::fail(429, 'You\'ve sent several messages already. Please wait a little while and try again.');
     $hits[] = time(); set_transient($key, $hits, HOUR_IN_SECONDS);
 
-    $title = $topic . ' — ' . $name;
+    $title = $topic . ' — ' . $who;
     $id = wp_insert_post(array('post_type' => self::CPT, 'post_status' => 'private', 'post_title' => $title, 'post_content' => $msg), true);
     if (is_wp_error($id) || !$id) return self::fail(500, 'Sorry, your message could not be sent. Please try again in a minute.');
     foreach (array('_tj_name' => $name, '_tj_email' => $email, '_tj_phone' => $phone, '_tj_topic' => $topic, '_tj_order' => $order, '_tj_ip' => $ip, '_tj_unread' => '1',
-      '_tj_from_page' => esc_url_raw($g('page', 300))) as $k => $v) update_post_meta($id, $k, $v);
+      '_tj_from_page' => esc_url_raw($g('page', 300)), '_tj_extra' => $F['extras']) as $k => $v) update_post_meta($id, $k, $v);
 
     // email the team (Reply-To = the sender) and send the sender a copy
     $to = class_exists('TJ_Notify') ? TJ_Notify::admin_recipients() : array();
@@ -192,18 +199,19 @@ class TJ_Pages {
     if ($phone !== '') $rows[] = array('Phone', $h($phone));
     $rows[] = array('Topic', $h($topic));
     if ($order !== '') $rows[] = array('Order / ticket', $h($order));
+    foreach ($F['extras'] as $x) $rows[] = array($h($x[0]), $h($x[1]));
     $table = class_exists('TJ_Notify') ? TJ_Notify::detail_table($rows) : '';
     $quote = '<div style="margin-top:16px;padding:14px 16px;background:#f6f7fb;border-radius:10px;white-space:pre-wrap">' . $h($msg) . '</div>';
     $layout = function ($heading, $body, $cta = null) use ($site) {
       return class_exists('TJ_Notify') ? TJ_Notify::email_layout(array('siteUrl' => $site, 'heading' => $heading, 'bodyHtml' => $body, 'cta' => $cta)) : '<h2>' . esc_html($heading) . '</h2>' . $body;
     };
     $from = !empty($n['emailFrom']) ? array('From: ' . $n['emailFrom']) : array();
-    $headers = array_merge(array('Content-Type: text/html; charset=UTF-8', 'Reply-To: ' . str_replace(array("\r", "\n", '<', '>', ','), '', $name) . ' <' . $email . '>'), $from);
-    $sent = wp_mail($to, '[Contact] ' . $topic . ' — ' . $name, $layout('New message from the Contact page', $table . $quote . '<p style="margin-top:14px">Just reply to this email to answer ' . $h($name) . '.</p>',
+    $headers = array_merge(array('Content-Type: text/html; charset=UTF-8', 'Reply-To: ' . ($name !== '' ? str_replace(array("\r", "\n", '<', '>', ','), '', $name) . ' <' . $email . '>' : $email)), $from);
+    $sent = wp_mail($to, '[Contact] ' . $topic . ' — ' . $who, $layout('New message from the Contact page', $table . $quote . '<p style="margin-top:14px">Just reply to this email to answer ' . $h($who) . '.</p>',
       array('label' => 'Open in WordPress', 'url' => admin_url('post.php?post=' . $id . '&action=edit'))), $headers);
     update_post_meta($id, '_tj_mail', $sent ? 'sent' : 'failed');
     $copy = array_merge(array('Content-Type: text/html; charset=UTF-8'), $from, !empty($n['replyTo']) ? array('Reply-To: ' . $n['replyTo']) : array());
-    wp_mail($email, 'We got your message — TicketJunkies', $layout('Thanks for getting in touch, ' . $h(strtok($name, ' ')) . '!',
+    wp_mail($email, 'We got your message — TicketJunkies', $layout($name !== '' ? 'Thanks for getting in touch, ' . $h(strtok($name, ' ')) . '!' : 'Thanks for getting in touch!',
       '<p>We\'ve received your message and a member of the TicketJunkies team will get back to you, usually within one business day.</p><p style="color:#6b7280;margin-bottom:4px">Your message (' . $h($topic) . '):</p>' . $quote,
       array('label' => 'Browse events', 'url' => $site)), $copy);
     return new WP_REST_Response(array('ok' => true), 200);
@@ -262,6 +270,12 @@ class TJ_Pages {
 .tj-contact textarea{resize:vertical;min-height:140px}
 .tj-contact-row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .tj-contact-hp{position:absolute!important;left:-9999px!important;width:1px;height:1px;overflow:hidden}
+.tj-contact-sec{border-top:1px solid var(--ti-line);padding-top:12px}
+.tj-contact-sec h3{margin:0}
+.tj-contact-sec p{margin:2px 0 0;color:var(--ti-muted)}
+.tj-contact-help{display:block;font-weight:500;font-size:.85rem;color:var(--ti-muted);margin-top:4px}
+.tj-contact .tj-contact-check{display:flex;align-items:center;gap:8px;font-weight:600}
+.tj-contact .tj-contact-check input{width:18px;height:18px;margin:0}
 .tj-contact .tj-info-btn{justify-self:start;padding:13px 28px}
 .tj-contact .tj-info-btn:disabled{opacity:.7;cursor:wait}
 .tj-contact-note{font-size:.88rem;color:var(--ti-muted);margin:0}

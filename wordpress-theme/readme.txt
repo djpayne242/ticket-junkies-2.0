@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.49 =
+* Released with plugin 2.0.49 (Admin Panel card menu and Forms editor). No theme changes.
+
 = 2.0.48 =
 * Released with plugin 2.0.48 (Contact organizer button). No theme changes.
 

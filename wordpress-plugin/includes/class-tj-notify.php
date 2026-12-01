@@ -302,12 +302,18 @@ class TJ_Notify {
   // ---------- templates ----------
   /** Admin alert: an organizer sent a payout request. */
   public static function payout_requested($p) {
-    $who = $p['firstName'] . ' ' . $p['lastName'];
+    $who = trim($p['firstName'] . ' ' . $p['lastName']);
+    if ($who === '') $who = $p['email'];
+    $rows = array(array('Name', self::h($who)), array('Email', self::h($p['email'])));
+    if ($p['organization']) $rows[] = array('Organizer account', self::h($p['organization']));
+    $rows[] = array('Amount', '<strong>' . self::money($p['amount']) . '</strong>');
+    if ($p['description'] !== '') $rows[] = array('Description', self::h($p['description']));
+    foreach ((isset($p['extra']) && is_array($p['extra']) ? $p['extra'] : array()) as $x) $rows[] = array(self::h($x[0]), self::h($x[1]));
+    if (!empty($p['idFile'])) $rows[] = array('ID file', self::h($p['idFile']['name']) . ' (open it in the Admin Panel)');
     self::mail(self::admin_recipients(), '[Admin] Payout request: ' . self::money($p['amount']) . ' from ' . $who, array(
       'tag' => 'admin.payoutRequest', 'heading' => 'New payout request',
       'preheader' => $who . ' asked for a payout of ' . self::money($p['amount']) . '.',
-      'body' => self::detail_table(array(array('Name', self::h($who)), array('Email', self::h($p['email'])), $p['organization'] ? array('Organizer account', self::h($p['organization'])) : null,
-        array('Amount', '<strong>' . self::money($p['amount']) . '</strong>'), $p['description'] !== '' ? array('Description', self::h($p['description'])) : null, array('Government ID', self::h($p['idFile']['name']) . ' (open it in the Admin Panel)'))),
+      'body' => self::detail_table($rows),
       'cta' => array('label' => 'Review in Admin Panel', 'url' => self::route('#/admin/payouts')),
       'footerNote' => 'You receive this because you are a TicketJunkies administrator.',
     ));

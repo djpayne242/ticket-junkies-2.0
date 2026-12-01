@@ -623,7 +623,7 @@ const Notify = {
     mail(adminRecipients(), `[Admin] Payout request: ${money(p.amount)} from ${p.firstName} ${p.lastName}`, {
       tag: 'admin.payoutRequest', heading: 'New payout request',
       preheader: `${p.firstName} ${p.lastName} asked for a payout of ${money(p.amount)}.`,
-      body: detailTable([['Name', h(`${p.firstName} ${p.lastName}`)], ['Email', h(p.email)], p.organization && ['Organizer account', h(p.organization)], ['Amount', `<strong>${money(p.amount)}</strong>`], p.description && ['Description', h(p.description)], ['Government ID', h(p.idFile.name) + ' (open it in the Admin Panel)']]),
+      body: detailTable([['Name', h(`${p.firstName} ${p.lastName}`.trim() || '—')], ['Email', h(p.email)], p.organization && ['Organizer account', h(p.organization)], ['Amount', `<strong>${money(p.amount)}</strong>`], p.description && ['Description', h(p.description)], ...(p.extra || []).map(([l, v]) => [h(l), h(v)]), p.idFile && ['ID file', h(p.idFile.name) + ' (open it in the Admin Panel)']]),
       cta: { label: 'Review in Admin Panel', url: `${site()}/#/admin/payouts` },
       footerNote: 'You receive this because you are a TicketJunkies administrator.',
     });
@@ -968,6 +968,7 @@ route('GET', '/api/meta', () => {
     clock: db.settings.clock,
     slider: sliderSettings(),
     pages: pagesSettings(),
+    forms: formsPublic(),
     security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword },
     weatherPlace: { name: m.weatherPlace, lat: m.weatherLat, lng: m.weatherLng },
   };
@@ -1593,16 +1594,116 @@ route('POST', '/api/upload', ({ req, body }) => {
   return { url: `/uploads/${name}` };
 });
 
+// ---------- editable forms (Admin Panel → Forms) ----------
+const FORM_DEFS = {"payout":{"name":"Payout request","where":"Organizer Dashboard → Request a payout","link":"#/payouts","title":"Request a payout","intro":"Fill in the form and we'll review your request. Fields marked * are required.","button":"Send payout request","fields":[{"k":"firstName","type":"text","label":"First name","width":"half","required":true,"max":60},{"k":"lastName","type":"text","label":"Last name","width":"half","required":true,"max":60},{"k":"email","type":"email","label":"Email address","width":"full","required":true,"lock":true,"max":160},{"k":"idFile","type":"file","label":"Government ID","width":"full","required":true,"help":"Passport, driver's licence or national ID card. PDF, JPG, PNG, WEBP or HEIC, up to 5MB. Only TicketJunkies admins can see it."},{"k":"amount","type":"number","label":"Payout amount","width":"full","required":true,"lock":true,"placeholder":"0.00"},{"k":"description","type":"textarea","label":"Description","width":"full","required":false,"max":1000}]},"contactOrganizer":{"name":"Contact organizer","where":"Event page → Organizers → Contact organizer","title":"Contact organizer","intro":"Have a question or concern about this event? Send the organizer a message and they'll reply to your email.","button":"Send message","fields":[{"k":"name","type":"text","label":"Your name","width":"half","required":true,"max":100},{"k":"email","type":"email","label":"Your email","width":"half","required":true,"lock":true,"max":160},{"k":"phone","type":"tel","label":"Phone","width":"full","required":false,"max":30},{"k":"message","type":"textarea","label":"Message","width":"full","required":true,"lock":true,"max":2000,"placeholder":"Write your question or concern…"}]},"newOrganizer":{"name":"New organizer","where":"Create event form → + Create new organizer","link":"#/create","title":"New organizer","intro":"","button":"Save organizer","fields":[{"k":"firstName","type":"text","label":"First name","width":"half","required":true,"lock":true,"max":50},{"k":"lastName","type":"text","label":"Last name","width":"half","required":true,"lock":true,"max":50},{"k":"phone","type":"tel","label":"Phone number","width":"half","required":true,"max":30,"placeholder":"242-555-1234"},{"k":"email","type":"email","label":"Email address","width":"half","required":true,"max":160},{"k":"logoUrl","type":"logo","label":"Logo","width":"full","required":true,"help":"PNG, JPG or WEBP, up to 5MB. Square logos look best."},{"k":"description","type":"textarea","label":"Description","width":"full","required":true,"max":600,"placeholder":"A sentence or two about this organizer"}]}};
+const FORM_CUSTOM_TYPES = ["text","textarea","email","tel","number","date","select","checkbox"];
+const fStr = (v, max) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, max);
+/** A form's fields as shown on the site: the defaults, with the admin's changes and added fields/sections. */
+function formConfig(key) {
+  const def = FORM_DEFS[key];
+  if (!def) return null;
+  const saved = (db.settings.forms || {})[key] || {};
+  const core = (f, s = {}) => {
+    const o = { ...f, core: true, lock: !!f.lock };
+    if (s.label) o.label = s.label;
+    for (const k of ['placeholder', 'help']) if (typeof s[k] === 'string') o[k] = s[k];
+    if (s.width === 'full' || s.width === 'half') o.width = s.width;
+    if (!f.lock) { if (typeof s.required === 'boolean') o.required = s.required; o.hidden = !!s.hidden; } else { o.required = true; o.hidden = false; }
+    if (f.type === 'select' && Array.isArray(s.options) && s.options.length) o.options = s.options;
+    return o;
+  };
+  let fields;
+  if (Array.isArray(saved.fields)) {
+    fields = [];
+    for (const s of saved.fields) {
+      const f = def.fields.find((x) => x.k === s.k);
+      if (f) fields.push(core(f, s));
+      else if (/^[cs]_[a-z0-9]{4,16}$/.test(s.k || '')) fields.push({ ...s, core: false, lock: false });
+    }
+    def.fields.forEach((f, i) => { if (!fields.some((x) => x.k === f.k)) fields.splice(Math.min(i, fields.length), 0, core(f)); });
+  } else fields = def.fields.map((f) => core(f));
+  return { key, name: def.name, where: def.where, link: def.link || '', title: saved.title || def.title, intro: typeof saved.intro === 'string' ? saved.intro : def.intro, button: saved.button || def.button, fields };
+}
+const formsPublic = () => Object.fromEntries(Object.keys(FORM_DEFS).map((k) => [k, formConfig(k)]));
+function cleanForm(key, b) {
+  const def = FORM_DEFS[key];
+  const out = { title: fStr(b.title, 80), intro: fStr(b.intro, 500), button: fStr(b.button, 40), fields: [] };
+  const list = Array.isArray(b.fields) ? b.fields : [];
+  if (list.length > 40) fail(400, 'A form can have at most 40 fields and sections');
+  const seen = new Set();
+  for (const x of list) {
+    const k = String(x?.k || '');
+    if (seen.has(k)) continue;
+    const f = def.fields.find((d) => d.k === k);
+    const isCustom = /^c_[a-z0-9]{4,16}$/.test(k), isSection = /^s_[a-z0-9]{4,16}$/.test(k);
+    if (!f && !isCustom && !isSection) continue;
+    seen.add(k);
+    if (isSection) { out.fields.push({ k, type: 'section', label: fStr(x.label, 100), help: fStr(x.help, 300) }); continue; }
+    const item = { k, label: fStr(x.label, 80), placeholder: fStr(x.placeholder, 120), help: fStr(x.help, 300), width: x.width === 'half' ? 'half' : 'full', required: !!x.required, hidden: !!x.hidden };
+    if (f) {
+      if (f.type === 'select') {
+        const opts = [...new Set((Array.isArray(x.options) ? x.options : []).map((o) => fStr(o, 80)).filter(Boolean))].slice(0, 30);
+        if (opts.length) item.options = opts;
+      }
+    } else {
+      item.type = FORM_CUSTOM_TYPES.includes(x.type) ? x.type : 'text';
+      if (!item.label) fail(400, 'Every field you add needs a label');
+      if (item.type === 'select') {
+        item.options = [...new Set((Array.isArray(x.options) ? x.options : []).map((o) => fStr(o, 80)).filter(Boolean))].slice(0, 30);
+        if (!item.options.length) fail(400, `Add at least one choice for "${item.label}"`);
+      }
+    }
+    out.fields.push(item);
+  }
+  return out;
+}
+/** Server-side checks for a form submission: which built-in fields are required, plus the admin's added fields (validated). */
+function formCheck(key, body) {
+  const cfg = formConfig(key);
+  const by = Object.fromEntries(cfg.fields.map((f) => [f.k, f]));
+  const shown = (k) => !!by[k] && !by[k].hidden;
+  const need = (k) => shown(k) && !!by[k].required;
+  const label = (k) => (by[k] && by[k].label) || k;
+  const extra = body && typeof body.extra === 'object' && body.extra ? body.extra : {};
+  const extras = [];
+  for (const f of cfg.fields) {
+    if (f.core || f.type === 'section' || f.hidden) continue;
+    const raw = extra[f.k];
+    let v;
+    if (f.type === 'checkbox') v = raw === true || raw === 'on' || raw === 'true' || raw === 'yes' ? 'Yes' : '';
+    else v = fStr(raw, f.type === 'textarea' ? 2000 : 500);
+    if (!v) { if (f.required) fail(400, f.type === 'checkbox' ? `Please tick "${f.label}"` : `${f.label} is required`); continue; }
+    if (f.type === 'email' && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) fail(400, `${f.label}: enter a valid email address`);
+    if (f.type === 'number' && !Number.isFinite(Number(v))) fail(400, `${f.label}: enter a number`);
+    if (f.type === 'date' && !/^\d{4}-\d{2}-\d{2}$/.test(v)) fail(400, `${f.label}: pick a date`);
+    if (f.type === 'select' && !(f.options || []).includes(v)) fail(400, `${f.label}: pick one of the choices`);
+    extras.push([f.label, v]);
+  }
+  return { cfg, shown, need, label, extras };
+}
+route('GET', '/api/admin/forms', ({ req }) => { requireAdmin(req); return { forms: formsPublic(), types: FORM_CUSTOM_TYPES }; });
+route('PUT', '/api/admin/forms', ({ req, body }) => {
+  requireAdmin(req);
+  const key = String(body.key || '');
+  if (!FORM_DEFS[key]) fail(404, 'Form not found');
+  db.settings.forms ||= {};
+  if (body.reset) delete db.settings.forms[key];
+  else db.settings.forms[key] = cleanForm(key, body.form || {});
+  saveDb();
+  return { form: formConfig(key), forms: formsPublic() };
+});
+
 // ---------- contact an event's organizer (form on the site, emailed to the organizer, Reply-To = the visitor) ----------
 route('POST', '/api/events/:id/contact-organizer', ({ req, params, body }) => {
   const ev = db.events.find((e) => e.id === params.id);
   if (!ev || ev.status !== 'published') fail(404, 'Event not found');
   if (String(body.website || '').trim()) return { ok: true };   // spam bot filled the hidden field
-  const name = str(body.name, { name: 'Your name', max: 100, required: true });
-  const email = str(body.email, { name: 'Your email', max: 160, required: true }).toLowerCase();
+  const F = formCheck('contactOrganizer', body);
+  const name = F.shown('name') ? str(body.name, { name: F.label('name'), max: 100, required: F.need('name') }) : '';
+  const email = str(body.email, { name: F.label('email'), max: 160, required: true }).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
-  const phone = str(body.phone, { name: 'Phone', max: 30 });
-  const message = str(body.message, { name: 'Message', max: 2000, required: true });
+  const phone = F.shown('phone') ? str(body.phone, { name: F.label('phone'), max: 30, required: F.need('phone') }) : '';
+  const message = str(body.message, { name: F.label('message'), max: 2000, required: true });
   if (message.length < 5) fail(400, 'Please write a little more in your message');
   const list = organizerProfiles(ev);
   const o = list[Math.max(0, Math.min(list.length - 1, Number(body.o) || 0))];
@@ -1610,15 +1711,16 @@ route('POST', '/api/events/:id/contact-organizer', ({ req, params, body }) => {
   const owner = db.users.find((u) => u.id === ev.organizerId);
   const to = o.email || (owner && owner.email);
   if (!to) fail(400, "This organizer can't be contacted online yet.");
-  mail(to, `Question about ${ev.title} from ${name}`, {
+  const who = name || email;
+  mail(to, `Question about ${ev.title} from ${who}`, {
     tag: 'organizer.contact', heading: 'New message about your event',
-    preheader: `${name} sent you a message about ${ev.title}.`,
+    preheader: `${who} sent you a message about ${ev.title}.`,
     body: `<p>Someone on TicketJunkies.com sent a message to <strong>${h(o.name)}</strong>. Reply to this email to answer them directly.</p>`
-      + detailTable([['From', h(name)], ['Email', `<a href="mailto:${h(email)}">${h(email)}</a>`], phone && ['Phone', h(phone)], ['Event', `<strong>${h(ev.title)}</strong><br>${h(when(ev.startsAt))}`]])
+      + detailTable([name && ['From', h(name)], ['Email', `<a href="mailto:${h(email)}">${h(email)}</a>`], phone && ['Phone', h(phone)], ...F.extras.map(([l, v]) => [h(l), h(v)]), ['Event', `<strong>${h(ev.title)}</strong><br>${h(when(ev.startsAt))}`]])
       + `<p style="margin-top:16px;white-space:pre-wrap;padding:14px;border-radius:10px;background:#f2f4f8">${h(message)}</p>`,
     cta: { label: 'View event', url: `${site()}${eventPath(ev).startsWith('/') ? eventPath(ev) : '/' + eventPath(ev)}` },
     footerNote: 'Sent with the Contact organizer form on TicketJunkies.com.',
-    replyTo: `${name.replace(/[<>",\r\n]/g, '')} <${email}>`,
+    replyTo: name ? `${name.replace(/[<>",\r\n]/g, '')} <${email}>` : email,
   });
   return { ok: true };
 });
@@ -1633,7 +1735,7 @@ function idFileKind(buf) {
   if (buf.length > 12 && buf.slice(4, 8).toString('latin1') === 'ftyp' && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|heif)$/.test(buf.slice(8, 12).toString('latin1'))) return 'heic';
   return null;
 }
-const payoutView = (p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, email: p.email, amount: p.amount, description: p.description || '', status: p.status, createdAt: p.createdAt, updatedAt: p.updatedAt || null, idFileName: p.idFile ? p.idFile.name : '' });
+const payoutView = (p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, email: p.email, amount: p.amount, description: p.description || '', extra: p.extra || [], status: p.status, createdAt: p.createdAt, updatedAt: p.updatedAt || null, idFileName: p.idFile ? p.idFile.name : '' });
 const byNewest = (a, b) => String(b.createdAt).localeCompare(String(a.createdAt));
 route('GET', '/api/payouts', ({ req }) => {
   const user = requireOrganizer(req);
@@ -1641,27 +1743,32 @@ route('GET', '/api/payouts', ({ req }) => {
 });
 route('POST', '/api/payouts', ({ req, body }) => {
   const user = requireOrganizer(req);
-  const firstName = str(body.firstName, { name: 'First name', max: 60, required: true });
-  const lastName = str(body.lastName, { name: 'Last name', max: 60, required: true });
-  const email = str(body.email, { name: 'Email address', max: 160, required: true }).toLowerCase();
+  const F = formCheck('payout', body);
+  const firstName = F.shown('firstName') ? str(body.firstName, { name: F.label('firstName'), max: 60, required: F.need('firstName') }) : '';
+  const lastName = F.shown('lastName') ? str(body.lastName, { name: F.label('lastName'), max: 60, required: F.need('lastName') }) : '';
+  const email = str(body.email, { name: F.label('email'), max: 160, required: true }).toLowerCase();
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
   const amount = Math.round(Number(body.amount) * 100) / 100;
-  if (body.amount === '' || body.amount == null || !Number.isFinite(amount) || amount <= 0) fail(400, 'Enter the payout amount');
+  if (body.amount === '' || body.amount == null || !Number.isFinite(amount) || amount <= 0) fail(400, `Enter the ${F.label('amount').toLowerCase()}`);
   if (amount > 1000000) fail(400, 'The payout amount is too large');
-  const description = str(body.description, { name: 'Description', max: 1000 });
-  const f = body.idFile && typeof body.idFile === 'object' ? body.idFile : {};
-  const m = /^data:[\w/+.-]*;base64,([A-Za-z0-9+/=]+)$/.exec(String(f.dataUrl || ''));
-  if (!m) fail(400, 'Upload a copy of your government ID');
-  const buf = Buffer.from(m[1], 'base64');
-  if (buf.length > 5 * 1024 * 1024) fail(413, 'The ID file must be 5MB or smaller');
-  const kind = idFileKind(buf);
-  if (!kind) fail(400, 'Upload your ID as a PDF, JPG, PNG, WEBP or HEIC file');
-  fs.mkdirSync(PAYOUT_DIR, { recursive: true });
-  const stored = `${crypto.randomBytes(16).toString('hex')}.${kind}`;
-  fs.writeFileSync(path.join(PAYOUT_DIR, stored), buf);
-  const name = (String(f.name || '').replace(/[^\w .()-]/g, '_').trim().slice(0, 120)) || `government-id.${kind}`;
-  const p = { id: newId('pay'), userId: user.id, organization: user.organization || user.name, firstName, lastName, email, amount, description,
-    idFile: { stored, name, kind, size: buf.length }, status: 'pending', createdAt: new Date().toISOString() };
+  const description = F.shown('description') ? str(body.description, { name: F.label('description'), max: 1000, required: F.need('description') }) : '';
+  let idFile = null;
+  const f = F.shown('idFile') && body.idFile && typeof body.idFile === 'object' ? body.idFile : null;
+  if (f || F.need('idFile')) {
+    const m = /^data:[\w/+.-]*;base64,([A-Za-z0-9+/=]+)$/.exec(String((f && f.dataUrl) || ''));
+    if (!m) fail(400, `Upload a copy of your ${F.label('idFile').toLowerCase()}`);
+    const buf = Buffer.from(m[1], 'base64');
+    if (buf.length > 5 * 1024 * 1024) fail(413, 'The file must be 5MB or smaller');
+    const kind = idFileKind(buf);
+    if (!kind) fail(400, 'Upload the file as a PDF, JPG, PNG, WEBP or HEIC');
+    fs.mkdirSync(PAYOUT_DIR, { recursive: true });
+    const stored = `${crypto.randomBytes(16).toString('hex')}.${kind}`;
+    fs.writeFileSync(path.join(PAYOUT_DIR, stored), buf);
+    const name = (String(f.name || '').replace(/[^\w .()-]/g, '_').trim().slice(0, 120)) || `government-id.${kind}`;
+    idFile = { stored, name, kind, size: buf.length };
+  }
+  const p = { id: newId('pay'), userId: user.id, organization: user.organization || user.name, firstName, lastName, email, amount, description, extra: F.extras,
+    idFile, status: 'pending', createdAt: new Date().toISOString() };
   (db.payouts ||= []).push(p); saveDb();
   Notify.payoutRequested(p);
   return { payout: payoutView(p) };
@@ -1862,19 +1969,21 @@ route('GET', '/api/directory', ({ req }) => {
 // Organizers and admins add a new organizer, with all of its details, from the create event form.
 route('POST', '/api/organizers', ({ req, body }) => {
   const user = requireOrganizer(req);
-  const firstName = str(body.firstName, { name: 'First name', max: 50, required: true });
-  const lastName = str(body.lastName, { name: 'Last name', max: 50, required: true });
-  const phone = normalizePhone(str(body.phone, { name: 'Phone number', max: 30, required: true }));
-  if (!phone) fail(400, 'Enter a valid phone number');
-  const email = str(body.email, { name: 'Email address', max: 160, required: true }).toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
-  const logoUrl = cleanLogoUrl(body.logoUrl);
-  if (!logoUrl) fail(400, 'Upload the organizer logo');
-  const description = str(body.description, { name: 'Description', max: 600, required: true });
+  const F = formCheck('newOrganizer', body);
+  const firstName = str(body.firstName, { name: F.label('firstName'), max: 50, required: true });
+  const lastName = str(body.lastName, { name: F.label('lastName'), max: 50, required: true });
+  const rawPhone = F.shown('phone') ? str(body.phone, { name: F.label('phone'), max: 30, required: F.need('phone') }) : '';
+  const phone = rawPhone ? normalizePhone(rawPhone) : '';
+  if (rawPhone && !phone) fail(400, 'Enter a valid phone number');
+  const email = F.shown('email') ? str(body.email, { name: F.label('email'), max: 160, required: F.need('email') }).toLowerCase() : '';
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  const logoUrl = F.shown('logoUrl') ? cleanLogoUrl(body.logoUrl) : '';
+  if (!logoUrl && F.need('logoUrl')) fail(400, `Upload the organizer ${F.label('logoUrl').toLowerCase()}`);
+  const description = F.shown('description') ? str(body.description, { name: F.label('description'), max: 600, required: F.need('description') }) : '';
   const name = `${firstName} ${lastName}`.replace(/\s+/g, ' ');
   db.organizers ||= [];
   if (db.organizers.some((o) => norm(o.name) === norm(name))) fail(409, `An organizer named "${name}" already exists. Pick it from the list instead.`);
-  const o = { id: newId('org'), name, firstName, lastName, email, phone, website: '', notes: '', logoUrl, description, userId: null, createdById: user.id, createdAt: new Date().toISOString() };
+  const o = { id: newId('org'), name, firstName, lastName, email, phone, website: '', notes: '', logoUrl, description, extra: F.extras, userId: null, createdById: user.id, createdAt: new Date().toISOString() };
   db.organizers.push(o); saveDb();
   return { organizer: { id: o.id, name: o.name } };
 });

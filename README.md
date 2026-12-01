@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.49 — Admin Panel menu and Forms editor
+
+- The Admin Panel menu is now 2 columns of cards (icon, name and a short line about each page). Cards lift and get an orange glow on hover; the page you are on has a blue outline.
+- New **📝 Forms** menu: edit the Payout request, Contact organizer and New organizer forms (and the Contact Us page form on WordPress). Change the title, intro and button text; rename fields, add placeholder and help text, make fields required or optional, hide them, set full or half width (2 per row) and reorder them; add your own fields (short text, paragraph, email, phone, number, date, dropdown, tick box) and section headings. Live preview, Save and Reset to default.
+- Fields the site needs (marked 🔒) always stay shown and required. Answers to added fields show in the Admin Panel (Payouts, Organizers), in the emails, and in WordPress → Contact messages.
+
 ## What's new in 2.0.48 — Contact organizer
 
 - Blue **Contact organizer** button on every organizer card on published event pages. It opens a form (#/contact-organizer/<event>) with name, email, phone (optional) and message.

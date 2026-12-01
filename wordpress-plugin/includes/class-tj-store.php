@@ -138,6 +138,8 @@ class TJ_Store {
       $s['cardHashKey'] = $out['cardHashKey'];
       update_option('tj_settings', $out, false);
     }
+    // Admin Panel → Forms (each form's saved fields; merged with the built-in fields in TJ_Forms::config)
+    $out['forms'] = isset($s['forms']) && is_array($s['forms']) ? $s['forms'] : array();
     // Admin → Settings → Page sections (ordered lists, so not merged with the defaults)
     $out['pages'] = array('home' => isset($s['pages']['home']) && is_array($s['pages']['home']) ? $s['pages']['home'] : array(), 'event' => isset($s['pages']['event']) && is_array($s['pages']['event']) ? $s['pages']['event'] : array());
     if (empty($out['notifications']['siteUrl'])) $out['notifications']['siteUrl'] = untrailingslashit(home_url());

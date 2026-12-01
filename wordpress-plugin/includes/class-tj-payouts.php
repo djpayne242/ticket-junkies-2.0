@@ -66,7 +66,7 @@ class TJ_Payouts {
   }
   private static function view($p) {
     return array('id' => $p['id'], 'firstName' => $p['firstName'], 'lastName' => $p['lastName'], 'email' => $p['email'], 'amount' => (float) $p['amount'],
-      'description' => (string) (isset($p['description']) ? $p['description'] : ''), 'status' => $p['status'], 'createdAt' => $p['createdAt'],
+      'description' => (string) (isset($p['description']) ? $p['description'] : ''), 'extra' => isset($p['extra']) && is_array($p['extra']) ? $p['extra'] : array(), 'status' => $p['status'], 'createdAt' => $p['createdAt'],
       'updatedAt' => isset($p['updatedAt']) ? $p['updatedAt'] : null, 'idFileName' => isset($p['idFile']['name']) ? $p['idFile']['name'] : '');
   }
   private static function newest(&$list) { usort($list, function ($a, $b) { return strcmp((string) $b['createdAt'], (string) $a['createdAt']); }); }
@@ -84,31 +84,38 @@ class TJ_Payouts {
     $key = 'tj_payout_rl_' . $u['id'];
     $hits = (int) get_transient($key);
     if ($hits >= 10) TJ_Rest::fail(429, 'Too many payout requests. Please try again later.');
-    $first = self::text(isset($b['firstName']) ? $b['firstName'] : '', 'First name', 60, true);
-    $last = self::text(isset($b['lastName']) ? $b['lastName'] : '', 'Last name', 60, true);
-    $email = strtolower(self::text(isset($b['email']) ? $b['email'] : '', 'Email address', 160, true));
+    $F = TJ_Forms::check('payout', $b);
+    $first = $F['shown']('firstName') ? self::text(isset($b['firstName']) ? $b['firstName'] : '', $F['label']('firstName'), 60, $F['need']('firstName')) : '';
+    $last = $F['shown']('lastName') ? self::text(isset($b['lastName']) ? $b['lastName'] : '', $F['label']('lastName'), 60, $F['need']('lastName')) : '';
+    $email = strtolower(self::text(isset($b['email']) ? $b['email'] : '', $F['label']('email'), 160, true));
     if (!is_email($email)) TJ_Rest::fail(400, 'Enter a valid email address');
     $raw = isset($b['amount']) ? $b['amount'] : '';
     $amount = is_numeric($raw) ? round((float) $raw, 2) : 0;
-    if ($amount <= 0) TJ_Rest::fail(400, 'Enter the payout amount');
+    if ($amount <= 0) TJ_Rest::fail(400, 'Enter the ' . strtolower($F['label']('amount')));
     if ($amount > 1000000) TJ_Rest::fail(400, 'The payout amount is too large');
-    $desc = isset($b['description']) && is_scalar($b['description']) ? trim(sanitize_textarea_field((string) $b['description'])) : '';
-    if ((function_exists('mb_strlen') ? mb_strlen($desc) : strlen($desc)) > 1000) TJ_Rest::fail(400, 'Description must be 1000 characters or less');
-    $f = isset($b['idFile']) && is_array($b['idFile']) ? $b['idFile'] : array();
-    $data = isset($f['dataUrl']) && is_string($f['dataUrl']) ? $f['dataUrl'] : '';
-    if (!preg_match('~^data:[\w/+.-]*;base64,([A-Za-z0-9+/=]+)$~', $data, $m)) TJ_Rest::fail(400, 'Upload a copy of your government ID');
-    $buf = base64_decode($m[1], true);
-    if ($buf === false || $buf === '') TJ_Rest::fail(400, 'Upload a copy of your government ID');
-    if (strlen($buf) > self::MAX_BYTES) TJ_Rest::fail(413, 'The ID file must be 5MB or smaller');
-    $kind = self::kind($buf);
-    if (!$kind) TJ_Rest::fail(400, 'Upload your ID as a PDF, JPG, PNG, WEBP or HEIC file');
-    $stored = bin2hex(random_bytes(16)) . '.' . $kind;
-    if (@file_put_contents(self::dir() . '/' . $stored, $buf) === false) TJ_Rest::fail(500, 'Could not save the ID file. Please try again.');
-    $name = isset($f['name']) && is_string($f['name']) ? trim(substr(preg_replace('/[^\w .()-]/', '_', $f['name']), 0, 120)) : '';
-    if ($name === '') $name = 'government-id.' . $kind;
+    $desc = $F['shown']('description') && isset($b['description']) && is_scalar($b['description']) ? trim(sanitize_textarea_field((string) $b['description'])) : '';
+    if ($desc === '' && $F['need']('description')) TJ_Rest::fail(400, $F['label']('description') . ' is required');
+    if ((function_exists('mb_strlen') ? mb_strlen($desc) : strlen($desc)) > 1000) TJ_Rest::fail(400, $F['label']('description') . ' must be 1000 characters or less');
+    $f = $F['shown']('idFile') && isset($b['idFile']) && is_array($b['idFile']) ? $b['idFile'] : array();
+    $idFile = null;
+    if ($f || $F['need']('idFile')) {
+      $data = isset($f['dataUrl']) && is_string($f['dataUrl']) ? $f['dataUrl'] : '';
+      $what = strtolower($F['label']('idFile'));
+      if (!preg_match('~^data:[\w/+.-]*;base64,([A-Za-z0-9+/=]+)$~', $data, $m)) TJ_Rest::fail(400, 'Upload a copy of your ' . $what);
+      $buf = base64_decode($m[1], true);
+      if ($buf === false || $buf === '') TJ_Rest::fail(400, 'Upload a copy of your ' . $what);
+      if (strlen($buf) > self::MAX_BYTES) TJ_Rest::fail(413, 'The file must be 5MB or smaller');
+      $kind = self::kind($buf);
+      if (!$kind) TJ_Rest::fail(400, 'Upload the file as a PDF, JPG, PNG, WEBP or HEIC');
+      $stored = bin2hex(random_bytes(16)) . '.' . $kind;
+      if (@file_put_contents(self::dir() . '/' . $stored, $buf) === false) TJ_Rest::fail(500, 'Could not save the file. Please try again.');
+      $name = isset($f['name']) && is_string($f['name']) ? trim(substr(preg_replace('/[^\w .()-]/', '_', $f['name']), 0, 120)) : '';
+      if ($name === '') $name = 'government-id.' . $kind;
+      $idFile = array('stored' => $stored, 'name' => $name, 'kind' => $kind, 'size' => strlen($buf));
+    }
     $p = array('id' => TJ_Store::new_id('pay'), 'userId' => (int) $u['id'], 'organization' => $u['organization'] ? $u['organization'] : $u['name'],
-      'firstName' => $first, 'lastName' => $last, 'email' => $email, 'amount' => $amount, 'description' => $desc,
-      'idFile' => array('stored' => $stored, 'name' => $name, 'kind' => $kind, 'size' => strlen($buf)), 'status' => 'pending', 'createdAt' => TJ_Store::now_iso());
+      'firstName' => $first, 'lastName' => $last, 'email' => $email, 'amount' => $amount, 'description' => $desc, 'extra' => $F['extras'],
+      'idFile' => $idFile, 'status' => 'pending', 'createdAt' => TJ_Store::now_iso());
     $all = self::all(); $all[] = $p; self::save($all);
     set_transient($key, $hits + 1, HOUR_IN_SECONDS);
     if (method_exists('TJ_Notify', 'payout_requested')) TJ_Notify::payout_requested($p);

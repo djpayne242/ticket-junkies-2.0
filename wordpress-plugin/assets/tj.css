@@ -1803,6 +1803,43 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .org-to { margin: 6px 0 14px; }
 .tj-root .hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
+/* Admin Panel menu: 2 columns of cards that lift and highlight on hover */
+.tj-root .admin-menu { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+.tj-root .am-card, .tj-root .fm-card { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); text-decoration: none; box-shadow: var(--shadow); transition: transform .18s ease, box-shadow .18s ease, border-color .18s ease; }
+.tj-root .am-card:hover, .tj-root .am-card:focus-visible, .tj-root .fm-card:hover, .tj-root .fm-card:focus-visible { transform: translateY(-3px); border-color: var(--orange); box-shadow: 0 0 0 2px rgba(235, 116, 42, .35), 0 12px 26px rgba(235, 116, 42, .22); color: var(--ink); text-decoration: none; outline: none; }
+.tj-root .am-card.active { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue), var(--shadow); }
+.tj-root .am-ico { flex: 0 0 42px; width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; font-size: 1.3rem; background: var(--bg); }
+.tj-root .am-card.active .am-ico { background: var(--blue); }
+.tj-root .am-txt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tj-root .am-txt strong { font-size: .98rem; line-height: 1.25; }
+.tj-root .am-txt span { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 560px) { .tj-root .admin-menu { gap: 8px; } .tj-root .am-card { padding: 10px; gap: 9px; } .tj-root .am-ico { flex-basis: 34px; width: 34px; height: 34px; font-size: 1.1rem; } .tj-root .am-txt strong { font-size: .9rem; } .tj-root .am-txt span { display: none; } }
+@media (hover: none) { .tj-root .am-card:hover, .tj-root .fm-card:hover { transform: none; } }
+@media print { .tj-root .admin-menu { display: none !important; } }
+/* Forms (Admin Panel → Forms) */
+.tj-root .form-sec { margin: 22px 0 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.tj-root .form-sec h3 { margin: 0; }
+.tj-root .form-sec p { margin: 3px 0 0; }
+.tj-root .fm-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+@media (max-width: 560px) { .tj-root .fm-list { grid-template-columns: 1fr; } }
+.tj-root .fm-card .am-txt span { white-space: normal; }
+.tj-root .fm-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); gap: 22px; align-items: start; }
+@media (max-width: 980px) { .tj-root .fm-grid { grid-template-columns: 1fr; } }
+.tj-root .fm-item { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: var(--card); }
+.tj-root .fm-item .field { margin-bottom: 10px; }
+.tj-root .fm-item .checks { margin: 0; }
+.tj-root .fm-item.off { opacity: .55; }
+.tj-root .fm-sec { border-style: dashed; }
+.tj-root .fm-item-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+.tj-root .fm-badge { font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--bg); color: var(--muted); }
+.tj-root .fm-badge.lock { color: var(--orange); }
+.tj-root .fm-badge.new { color: var(--blue); }
+.tj-root .fm-tools { margin-left: auto; display: flex; gap: 4px; }
+.tj-root .fm-tools .btn { padding: 4px 9px; }
+.tj-root .fm-save { margin-top: 14px; }
+.tj-root .fm-prev-box { position: sticky; top: 88px; }
+.tj-root .fm-preview { padding: 18px; box-shadow: none; border: 1px solid var(--line); max-height: calc(100vh - 140px); overflow: auto; }
+
 
 /* =========================================================
    WordPress / Elementor integration

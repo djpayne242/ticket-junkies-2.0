@@ -711,6 +711,7 @@ class TJ_Rest {
       'clock' => $s['clock'],
       'slider' => $s['slider'],
       'pages' => $s['pages'],
+      'forms' => class_exists('TJ_Forms') ? TJ_Forms::all_public() : (object) array(),
       'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword']),
       'weatherPlace' => array('name' => $m['weatherPlace'], 'lat' => $m['weatherLat'], 'lng' => $m['weatherLng']),
     );
@@ -1819,13 +1820,14 @@ class TJ_Rest {
     $b = $c['body'];
     if (trim((string) self::g($b, 'website', '')) !== '') return array('ok' => true);   // spam bot filled the hidden field
     self::rate_limit('contactOrg', 5, 15 * MINUTE_IN_SECONDS);
-    $name = self::str(self::g($b, 'name'), 'Your name', 100, true);
-    $email = strtolower(self::str(self::g($b, 'email'), 'Your email', 160, true));
+    $F = TJ_Forms::check('contactOrganizer', $b);
+    $name = $F['shown']('name') ? self::str(self::g($b, 'name'), $F['label']('name'), 100, $F['need']('name')) : '';
+    $email = strtolower(self::str(self::g($b, 'email'), $F['label']('email'), 160, true));
     if (!is_email($email)) self::fail(400, 'Enter a valid email address');
-    $phone = self::str(self::g($b, 'phone'), 'Phone', 30);
+    $phone = $F['shown']('phone') ? self::str(self::g($b, 'phone'), $F['label']('phone'), 30, $F['need']('phone')) : '';
     $raw = self::g($b, 'message');
     $message = is_scalar($raw) ? trim(sanitize_textarea_field((string) $raw)) : '';
-    if ($message === '') self::fail(400, 'Message is required');
+    if ($message === '') self::fail(400, $F['label']('message') . ' is required');
     if ((function_exists('mb_strlen') ? mb_strlen($message) : strlen($message)) > 2000) self::fail(400, 'Message must be 2000 characters or less');
     if ((function_exists('mb_strlen') ? mb_strlen($message) : strlen($message)) < 5) self::fail(400, 'Please write a little more in your message');
     $list = self::organizer_profiles($ev);
@@ -1835,18 +1837,22 @@ class TJ_Rest {
     $to = $o['email'] !== '' ? $o['email'] : ($owner ? $owner['email'] : '');
     if (!$to) self::fail(400, "This organizer can't be contacted online yet.");
     $h = function ($s) { return esc_html($s); };
-    $rows = array(array('From', $h($name)), array('Email', '<a href="mailto:' . esc_attr($email) . '">' . $h($email) . '</a>'));
+    $who = $name !== '' ? $name : $email;
+    $rows = array();
+    if ($name !== '') $rows[] = array('From', $h($name));
+    $rows[] = array('Email', '<a href="mailto:' . esc_attr($email) . '">' . $h($email) . '</a>');
     if ($phone !== '') $rows[] = array('Phone', $h($phone));
+    foreach ($F['extras'] as $x) $rows[] = array($h($x[0]), $h($x[1]));
     $rows[] = array('Event', '<strong>' . $h($ev['title']) . '</strong>');
-    TJ_Notify::mail($to, 'Question about ' . $ev['title'] . ' from ' . $name, array(
+    TJ_Notify::mail($to, 'Question about ' . $ev['title'] . ' from ' . $who, array(
       'tag' => 'organizer.contact', 'heading' => 'New message about your event',
-      'preheader' => $name . ' sent you a message about ' . $ev['title'] . '.',
+      'preheader' => $who . ' sent you a message about ' . $ev['title'] . '.',
       'body' => '<p>Someone on TicketJunkies.com sent a message to <strong>' . $h($o['name']) . '</strong>. Reply to this email to answer them directly.</p>'
         . TJ_Notify::detail_table($rows)
         . '<p style="margin-top:16px;white-space:pre-wrap;padding:14px;border-radius:10px;background:#f2f4f8">' . $h($message) . '</p>',
       'cta' => array('label' => 'View event', 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : home_url('/')),
       'footerNote' => 'Sent with the Contact organizer form on TicketJunkies.com.',
-      'replyTo' => str_replace(array('<', '>', '"', ',', "\r", "\n"), '', $name) . ' <' . $email . '>',
+      'replyTo' => $name !== '' ? str_replace(array('<', '>', '"', ',', "\r", "\n"), '', $name) . ' <' . $email . '>' : $email,
     ));
     return array('ok' => true);
   }
@@ -1854,20 +1860,22 @@ class TJ_Rest {
   public static function r_organizer_create($c) {
     $user = self::require_organizer();
     $b = $c['body'];
-    $first = self::str(self::g($b, 'firstName'), 'First name', 50, true);
-    $last = self::str(self::g($b, 'lastName'), 'Last name', 50, true);
-    $phone = TJ_Notify::normalize_phone(self::str(self::g($b, 'phone'), 'Phone number', 30, true));
-    if (!$phone) self::fail(400, 'Enter a valid phone number');
-    $email = strtolower(self::str(self::g($b, 'email'), 'Email address', 160, true));
-    if (!is_email($email)) self::fail(400, 'Enter a valid email address');
-    $logo = self::clean_logo_url(self::g($b, 'logoUrl'));
-    if ($logo === '') self::fail(400, 'Upload the organizer logo');
-    $desc = self::str(self::g($b, 'description'), 'Description', 600, true);
+    $F = TJ_Forms::check('newOrganizer', $b);
+    $first = self::str(self::g($b, 'firstName'), $F['label']('firstName'), 50, true);
+    $last = self::str(self::g($b, 'lastName'), $F['label']('lastName'), 50, true);
+    $rawPhone = $F['shown']('phone') ? self::str(self::g($b, 'phone'), $F['label']('phone'), 30, $F['need']('phone')) : '';
+    $phone = $rawPhone !== '' ? TJ_Notify::normalize_phone($rawPhone) : '';
+    if ($rawPhone !== '' && !$phone) self::fail(400, 'Enter a valid phone number');
+    $email = $F['shown']('email') ? strtolower(self::str(self::g($b, 'email'), $F['label']('email'), 160, $F['need']('email'))) : '';
+    if ($email !== '' && !is_email($email)) self::fail(400, 'Enter a valid email address');
+    $logo = $F['shown']('logoUrl') ? self::clean_logo_url(self::g($b, 'logoUrl')) : '';
+    if ($logo === '' && $F['need']('logoUrl')) self::fail(400, 'Upload the organizer ' . strtolower($F['label']('logoUrl')));
+    $desc = $F['shown']('description') ? self::str(self::g($b, 'description'), $F['label']('description'), 600, $F['need']('description')) : '';
     $name = preg_replace('/\s+/', ' ', $first . ' ' . $last);
     $all = TJ_Directory::organizers();
     if (TJ_Directory::find_org($all, $name)) self::fail(409, 'An organizer named "' . $name . '" already exists. Pick it from the list instead.');
     $o = array('id' => TJ_Store::new_id('org'), 'name' => $name, 'firstName' => $first, 'lastName' => $last, 'email' => $email, 'phone' => $phone, 'website' => '', 'notes' => '',
-      'logoUrl' => $logo, 'description' => $desc, 'userId' => null, 'createdById' => $user['id'], 'createdAt' => TJ_Store::now_iso());
+      'logoUrl' => $logo, 'description' => $desc, 'extra' => $F['extras'], 'userId' => null, 'createdById' => $user['id'], 'createdAt' => TJ_Store::now_iso());
     $all[] = $o; TJ_Directory::save_organizers($all);
     return array('organizer' => array('id' => $o['id'], 'name' => $o['name']));
   }

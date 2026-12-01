@@ -2058,16 +2058,11 @@ async function pageEventForm(id) {
             <div class="tag-add"><input id="orgInput" list="orgList" maxlength="100" placeholder="Type or pick an organizer, then press Add" aria-label="Add organizer" /><button type="button" class="btn btn-blue btn-sm" id="orgAdd">+ Add</button></div></div>
           <button type="button" class="btn btn-ghost btn-sm org-new-btn" id="orgNewBtn">+ Create new organizer</button>
           <div class="org-new hidden" id="orgNew">
-            <h4>New organizer</h4>
+            <h4>${esc(formCfg('newOrganizer').title)}</h4>
+            ${formCfg('newOrganizer').intro ? `<p class="muted small" style="margin-top:0">${esc(formCfg('newOrganizer').intro)}</p>` : ''}
             <div class="error hidden" id="orgNewErr"></div>
-            <div class="row"><div class="field"><label>First name <span class="req">*</span></label><input id="onFirst" maxlength="50" autocomplete="off" /></div>
-              <div class="field"><label>Last name <span class="req">*</span></label><input id="onLast" maxlength="50" autocomplete="off" /></div></div>
-            <div class="row"><div class="field"><label>Phone number <span class="req">*</span></label><input id="onPhone" type="tel" maxlength="30" placeholder="242-555-1234" autocomplete="off" /></div>
-              <div class="field"><label>Email address <span class="req">*</span></label><input id="onEmail" type="email" maxlength="160" autocomplete="off" /></div></div>
-            <div class="field"><label>Logo <span class="req">*</span></label><div class="org-new-logo"><span class="org-logo" id="onLogoPrev">?</span><input type="file" id="onLogo" accept="image/png,image/jpeg,image/webp,image/gif" /></div>
-              <span class="muted small">PNG, JPG or WEBP, up to 5MB. Square logos look best.</span></div>
-            <div class="field"><label>Description <span class="req">*</span></label><textarea id="onDesc" maxlength="600" style="min-height:80px" placeholder="A sentence or two about this organizer"></textarea></div>
-            <div class="actions"><button type="button" class="btn btn-primary btn-sm" id="onSave">Save organizer</button><button type="button" class="btn btn-ghost btn-sm" id="onCancel">Cancel</button></div>
+            ${formFieldsHtml(formCfg('newOrganizer'), { named: false })}
+            <div class="actions"><button type="button" class="btn btn-primary btn-sm" id="onSave">${esc(formCfg('newOrganizer').button)}</button><button type="button" class="btn btn-ghost btn-sm" id="onCancel">Cancel</button></div>
           </div>
           <span class="muted small">Pick a saved organizer or create a new one. Organizers are shown on the event page with their logo and contact details, and in tickets, emails and reports.</span></div>
         <div class="field"><label>Category</label><select name="category">${META.categories.map((c) => `<option ${c === v.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
@@ -2221,47 +2216,49 @@ async function pageEventForm(id) {
   document.getElementById('orgInput').addEventListener('change', (e) => { if (dir.organizers.some((o) => o.name === e.target.value)) addOrg(); });
   renderOrgs();
 
-  // ---- create a new organizer (all details required) ----
+  // ---- create a new organizer (fields set in Admin Panel → Forms → New organizer) ----
   const onBox = document.getElementById('orgNew');
-  let onLogoUrl = '';
+  const onCfg = formCfg('newOrganizer');
+  const onEl = (k) => onBox.querySelector(`[data-f="${k}"]`);
+  const onPrev = () => onBox.querySelector('[data-logo-prev]');
   function openNewOrg(typed) {
     onBox.classList.remove('hidden');
     document.getElementById('orgNewErr').classList.add('hidden');
     if (typed) {
       const p = typed.split(' ');
-      document.getElementById('onFirst').value = p.shift() || '';
-      document.getElementById('onLast').value = p.join(' ');
+      if (onEl('firstName')) onEl('firstName').value = p.shift() || '';
+      if (onEl('lastName')) onEl('lastName').value = p.join(' ');
       toast('New organizer: please add their details');
     }
-    document.getElementById('onFirst').focus();
+    const first = onBox.querySelector('input[data-f]:not([type=hidden]), textarea[data-f], select[data-f]');
+    if (first) first.focus();
   }
   const closeNewOrg = () => {
     onBox.classList.add('hidden');
-    ['onFirst', 'onLast', 'onPhone', 'onEmail', 'onDesc', 'onLogo'].forEach((id) => (document.getElementById(id).value = ''));
-    onLogoUrl = '';
-    document.getElementById('onLogoPrev').outerHTML = '<span class="org-logo" id="onLogoPrev">?</span>';
+    onBox.querySelectorAll('[data-f], [data-logo-file]').forEach((el) => { if (el.type === 'checkbox') el.checked = false; else el.value = ''; });
+    const pv = onPrev(); if (pv) pv.outerHTML = '<span class="org-logo" data-logo-prev>?</span>';
   };
   document.getElementById('orgNewBtn').onclick = () => openNewOrg('');
   document.getElementById('onCancel').onclick = closeNewOrg;
   onBox.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
-  document.getElementById('onLogo').onchange = async (e) => {
+  const onLogo = onBox.querySelector('[data-logo-file]');
+  if (onLogo) onLogo.onchange = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     try {
       toast('Uploading logo…');
-      onLogoUrl = await uploadLogo(f);
-      document.getElementById('onLogoPrev').outerHTML = `<img class="org-logo" id="onLogoPrev" src="${esc(onLogoUrl)}" alt="" />`;
+      const url = await uploadLogo(f);
+      onEl('logoUrl').value = url;
+      onPrev().outerHTML = `<img class="org-logo" data-logo-prev src="${esc(url)}" alt="" />`;
       toast('Logo uploaded');
-    } catch (err) { e.target.value = ''; onLogoUrl = ''; showErr('orgNewErr', err.message); }
+    } catch (err) { e.target.value = ''; onEl('logoUrl').value = ''; showErr('orgNewErr', err.message); }
   };
   document.getElementById('onSave').onclick = async () => {
-    const val = (id) => document.getElementById(id).value.trim();
-    const need = [['onFirst', 'first name'], ['onLast', 'last name'], ['onPhone', 'phone number'], ['onEmail', 'email address'], [null, 'logo'], ['onDesc', 'description']];
-    const miss = need.filter(([id]) => (id ? !val(id) : !onLogoUrl)).map(([, l]) => l);
-    if (miss.length) return showErr('orgNewErr', "Please add the organizer's " + miss.join(', ') + '.');
+    const { body, extra, missing } = readFormFields(onBox, onCfg);
+    if (missing.length) return showErr('orgNewErr', 'Please add: ' + missing.join(', ') + '.');
     if (orgs.length >= 10) return showErr('orgNewErr', 'An event can have up to 10 organizers');
     const btn = document.getElementById('onSave'); btn.disabled = true;
     try {
-      const { organizer } = await api('/api/organizers', { method: 'POST', body: { firstName: val('onFirst'), lastName: val('onLast'), phone: val('onPhone'), email: val('onEmail'), logoUrl: onLogoUrl, description: val('onDesc') } });
+      const { organizer } = await api('/api/organizers', { method: 'POST', body: { ...body, extra } });
       dir.organizers.push(organizer);
       document.getElementById('orgList').insertAdjacentHTML('beforeend', `<option value="${esc(organizer.name)}"></option>`);
       orgs.push(organizer.name); renderOrgs(); closeNewOrg();
@@ -2826,6 +2823,146 @@ async function renderCoupons(el, params, opts = {}) {
 
 // ---------- Email campaigns (Admin → Email campaigns, and the organizer's "Email your guests" page) ----------
 const campLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+// ---------- editable forms (Admin Panel → Forms) ----------
+const formCfg = (key) => (META.forms && META.forms[key]) || null;
+const FT_LABEL = { text: 'Short text', textarea: 'Paragraph', email: 'Email', tel: 'Phone', number: 'Number', date: 'Date', select: 'Dropdown', checkbox: 'Tick box', file: 'File upload', logo: 'Logo upload', section: 'Section heading' };
+function formFieldHtml(f, v, named) {
+  const nm = named ? ` name="${esc(f.core ? f.k : 'x_' + f.k)}"` : '';
+  const req = named && f.required ? ' required' : '';
+  const ph = f.placeholder ? ` placeholder="${esc(f.placeholder)}"` : '';
+  const max = ` maxlength="${f.max || (f.type === 'textarea' ? 2000 : 500)}"`;
+  const lbl = `<label>${esc(f.label)} ${f.required ? '<span class="req">*</span>' : '<span class="muted small">(optional)</span>'}</label>`;
+  const help = f.help ? `<span class="muted small">${esc(f.help)}</span>` : '';
+  const val = v == null ? '' : String(v);
+  const d = ` data-f="${esc(f.k)}"`;
+  let input;
+  if (f.type === 'checkbox') return `<div class="field"><label class="check"><input type="checkbox"${nm}${d}${req} ${val ? 'checked' : ''} /> ${esc(f.label)}${f.required ? ' <span class="req">*</span>' : ''}</label>${help}</div>`;
+  if (f.type === 'textarea') input = `<textarea${nm}${d}${req}${max}${ph} style="min-height:${f.k === 'message' ? 140 : 90}px">${esc(val)}</textarea>`;
+  else if (f.type === 'select') input = `<select${nm}${d}${req}>${f.required && val ? '' : '<option value="">— Choose —</option>'}${(f.options || []).map((o) => `<option ${o === val ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  else if (f.type === 'file') input = `<input type="file"${d}${req} accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" />`;
+  else if (f.type === 'logo') input = `<div class="org-new-logo"><span class="org-logo" data-logo-prev>?</span><input type="file" data-logo-file accept="image/png,image/jpeg,image/webp,image/gif" /><input type="hidden"${d} value="${esc(val)}" /></div>`;
+  else if (f.type === 'number') input = `<input type="number"${nm}${d}${req}${ph} ${f.core ? 'min="0.01" max="1000000" step="0.01"' : 'step="any"'} inputmode="decimal" value="${esc(val)}" />`;
+  else input = `<input type="${{ email: 'email', tel: 'tel', date: 'date' }[f.type] || 'text'}"${nm}${d}${req}${max}${ph} value="${esc(val)}"${f.type === 'email' ? ' autocomplete="email"' : f.type === 'tel' ? ' autocomplete="tel"' : ''} />`;
+  return `<div class="field">${lbl}${input}${help}</div>`;
+}
+/** A form's fields in the admin's order: half-width fields sit two to a row, section headings split the form. */
+function formFieldsHtml(cfg, { values = {}, named = true } = {}) {
+  const out = []; let pair = [];
+  const flush = () => { if (pair.length) out.push(`<div class="row">${pair.join('')}</div>`); pair = []; };
+  for (const f of cfg.fields) {
+    if (f.hidden) continue;
+    if (f.type === 'section') { flush(); out.push(`<div class="form-sec">${f.label ? `<h3>${esc(f.label)}</h3>` : ''}${f.help ? `<p class="muted small">${esc(f.help)}</p>` : ''}</div>`); continue; }
+    const h = formFieldHtml(f, values[f.k], named);
+    if (f.width === 'half') { pair.push(h); if (pair.length === 2) flush(); } else { flush(); out.push(h); }
+  }
+  flush();
+  return out.join('');
+}
+/** Values of a rendered form: built-in fields in body, added fields in extra, labels of empty required fields in missing. */
+function readFormFields(root, cfg) {
+  const body = {}, extra = {}, missing = [];
+  for (const f of cfg.fields) {
+    if (f.hidden || f.type === 'section' || f.type === 'file') continue;
+    const el = root.querySelector(`[data-f="${f.k}"]`);
+    if (!el) continue;
+    const v = f.type === 'checkbox' ? el.checked : el.value.trim();
+    if (f.required && !v) missing.push(f.label);
+    if (f.core) body[f.k] = v; else extra[f.k] = v;
+  }
+  return { body, extra, missing };
+}
+const extrasHtml = (list) => (list || []).map(([l, v]) => `<div class="muted small"><strong>${esc(l)}:</strong> ${esc(v)}</div>`).join('');
+
+async function adminForms(body, params) {
+  const { forms } = await api('/api/admin/forms');
+  const key = params.get('f');
+  if (!key || !forms[key]) {
+    body.innerHTML = `<p class="muted">Pick a form to change its text, fields and layout. You can rename fields, make them required or optional, hide them, put two side by side, reorder them, and add your own fields and section headings.</p>
+      <div class="fm-list">${Object.values(forms).map((f) => {
+        const n = f.fields.filter((x) => x.type !== 'section' && !x.hidden).length, added = f.fields.filter((x) => !x.core).length;
+        return `<a class="fm-card" href="#/admin/forms?f=${esc(f.key)}"><span class="am-ico">📝</span><span class="am-txt"><strong>${esc(f.name)}</strong><span>${esc(f.where)}</span><span>${n} field${n === 1 ? '' : 's'} shown${added ? ` · ${added} added by you` : ''}</span></span></a>`;
+      }).join('')}</div>`;
+    return;
+  }
+  let st = JSON.parse(JSON.stringify(forms[key]));
+  const uid = (p) => p + '_' + (Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)).replace(/[^a-z0-9]/g, '').slice(0, 10);
+  const noPh = (t) => ['file', 'logo', 'select', 'checkbox', 'section'].includes(t);
+  const itemHtml = (f, i) => {
+    const tools = `<span class="fm-tools"><button type="button" class="btn btn-ghost btn-sm" data-up="${i}" ${i === 0 ? 'disabled' : ''} title="Move up">▲</button><button type="button" class="btn btn-ghost btn-sm" data-down="${i}" ${i === st.fields.length - 1 ? 'disabled' : ''} title="Move down">▼</button>${!f.core ? `<button type="button" class="btn btn-danger btn-sm" data-del="${i}">✕ Remove</button>` : ''}</span>`;
+    const tag = f.type === 'section' ? '<span class="fm-badge new">Section</span>' : f.lock ? '<span class="fm-badge lock">🔒 Needed by the site</span>' : f.core ? '<span class="fm-badge">Built-in</span>' : '<span class="fm-badge new">Added by you</span>';
+    if (f.type === 'section') return `<div class="fm-item fm-sec" data-i="${i}"><div class="fm-item-head"><strong>📑 ${esc(f.label || 'Section')}</strong>${tag}${tools}</div>
+      <div class="row"><div class="field"><label>Heading</label><input data-p="label" maxlength="100" value="${esc(f.label)}" /></div><div class="field"><label>Text under the heading <span class="muted small">(optional)</span></label><input data-p="help" maxlength="300" value="${esc(f.help || '')}" /></div></div></div>`;
+    return `<div class="fm-item${f.hidden ? ' off' : ''}" data-i="${i}"><div class="fm-item-head"><strong>${esc(f.label || 'Untitled')}</strong><span class="fm-badge">${esc(FT_LABEL[f.type] || f.type)}</span>${tag}${tools}</div>
+      <div class="row"><div class="field"><label>Label</label><input data-p="label" maxlength="80" value="${esc(f.label)}" /></div>
+        ${f.core ? `<div class="field"><label>Width</label><select data-p="width"><option value="full" ${f.width !== 'half' ? 'selected' : ''}>Full width</option><option value="half" ${f.width === 'half' ? 'selected' : ''}>Half width (2 per row)</option></select></div>`
+          : `<div class="field"><label>Type</label><select data-p="type">${Object.keys(FT_LABEL).filter((t) => !['file', 'logo', 'section'].includes(t)).map((t) => `<option value="${t}" ${t === f.type ? 'selected' : ''}>${FT_LABEL[t]}</option>`).join('')}</select></div>`}</div>
+      ${f.core ? '' : `<div class="field"><label>Width</label><select data-p="width"><option value="full" ${f.width !== 'half' ? 'selected' : ''}>Full width</option><option value="half" ${f.width === 'half' ? 'selected' : ''}>Half width (2 per row)</option></select></div>`}
+      ${f.type === 'select' ? `<div class="field"><label>Choices <span class="muted small">(one per line)</span></label><textarea data-p="options" style="min-height:90px">${esc((f.options || []).join('\n'))}</textarea></div>` : ''}
+      <div class="row">${noPh(f.type) ? '' : `<div class="field"><label>Placeholder <span class="muted small">(grey hint inside the box)</span></label><input data-p="placeholder" maxlength="120" value="${esc(f.placeholder || '')}" /></div>`}
+        <div class="field"><label>Help text <span class="muted small">(under the box)</span></label><input data-p="help" maxlength="300" value="${esc(f.help || '')}" /></div></div>
+      <div class="checks"><label class="check"><input type="checkbox" data-p="required" ${f.required ? 'checked' : ''} ${f.lock ? 'disabled' : ''} /> Required</label>
+        <label class="check"><input type="checkbox" data-p="show" ${!f.hidden ? 'checked' : ''} ${f.lock ? 'disabled' : ''} /> Show on the form</label></div></div>`;
+  };
+  const preview = () => {
+    document.getElementById('fmPrev').innerHTML = `${st.title ? `<h2 style="margin-top:0">${esc(st.title)}</h2>` : ''}${st.intro ? `<p class="muted">${esc(st.intro)}</p>` : ''}
+      ${formFieldsHtml(st, { named: false })}<button type="button" class="btn ${key === 'contactOrganizer' ? 'btn-blue' : 'btn-primary'} btn-block" tabindex="-1">${esc(st.button || 'Send')}</button>`;
+  };
+  const renderItems = () => { document.getElementById('fmItems').innerHTML = st.fields.map(itemHtml).join(''); preview(); };
+  body.innerHTML = `<a href="#/admin/forms" class="small">← All forms</a>
+    <div class="section-head" style="margin-top:6px"><div><h2 style="margin:0">📝 ${esc(st.name)}</h2><div class="muted small">Shows on: ${esc(st.where)}${st.link ? ` · <a href="${esc(st.link)}" target="_blank" rel="noopener">Open the form ↗</a>` : ''}</div></div></div>
+    ${errBox('fmErr')}
+    <div class="fm-grid">
+      <div class="fm-edit">
+        <div class="fm-item"><div class="fm-item-head"><strong>Form text</strong></div>
+          <div class="row"><div class="field"><label>Title</label><input id="fmTitle" maxlength="80" value="${esc(st.title)}" /></div><div class="field"><label>Button</label><input id="fmButton" maxlength="40" value="${esc(st.button)}" /></div></div>
+          <div class="field"><label>Intro text <span class="muted small">(optional)</span></label><textarea id="fmIntro" maxlength="500" style="min-height:60px">${esc(st.intro || '')}</textarea></div></div>
+        <h3 style="margin:18px 0 8px">Fields &amp; sections</h3>
+        <p class="muted small" style="margin-top:0">Fields marked 🔒 are needed by the site, so they always show and stay required. Built-in fields can be hidden; fields and sections you add can be removed.</p>
+        <div id="fmItems"></div>
+        <div class="actions"><button type="button" class="btn btn-ghost" id="fmAddField">+ Add field</button><button type="button" class="btn btn-ghost" id="fmAddSec">+ Add section heading</button></div>
+        <div class="actions fm-save"><button type="button" class="btn btn-primary" id="fmSave">Save changes</button><button type="button" class="btn btn-ghost" id="fmReset">Reset to default</button></div>
+      </div>
+      <div class="fm-prev"><div class="fm-prev-box"><div class="muted small" style="margin-bottom:8px">👀 Preview</div><div class="form-card fm-preview" id="fmPrev"></div></div></div>
+    </div>`;
+  renderItems();
+  ['Title', 'Button', 'Intro'].forEach((n) => document.getElementById('fm' + n).addEventListener('input', (e) => { st[n.toLowerCase()] = e.target.value; preview(); }));
+  const items = document.getElementById('fmItems');
+  const onEdit = (e) => {
+    const el = e.target; const p = el.dataset.p; const box = el.closest('[data-i]'); if (!p || !box) return;
+    const f = st.fields[Number(box.dataset.i)];
+    if (p === 'required') f.required = el.checked;
+    else if (p === 'show') { f.hidden = !el.checked; box.classList.toggle('off', f.hidden); }
+    else if (p === 'options') f.options = el.value.split('\n').map((x) => x.trim()).filter(Boolean);
+    else if (p === 'type') { f.type = el.value; if (f.type === 'select' && !(f.options || []).length) f.options = ['Option 1', 'Option 2']; renderItems(); return; }
+    else f[p] = el.value;
+    if (p === 'label') box.querySelector('.fm-item-head strong').textContent = (f.type === 'section' ? '📑 ' : '') + (el.value || 'Untitled');
+    preview();
+  };
+  items.addEventListener('input', onEdit);
+  items.addEventListener('change', (e) => { if (e.target.type === 'checkbox' || e.target.tagName === 'SELECT') onEdit(e); });
+  items.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const swap = (i, j) => { [st.fields[i], st.fields[j]] = [st.fields[j], st.fields[i]]; renderItems(); };
+    if (b.dataset.up) swap(Number(b.dataset.up), Number(b.dataset.up) - 1);
+    else if (b.dataset.down) swap(Number(b.dataset.down), Number(b.dataset.down) + 1);
+    else if (b.dataset.del) { const f = st.fields[Number(b.dataset.del)]; if (!confirm(`Remove "${f.label || 'this section'}" from the form?`)) return; st.fields.splice(Number(b.dataset.del), 1); renderItems(); }
+  });
+  const add = (item) => { st.fields.push(item); renderItems(); const last = items.lastElementChild; if (last) { last.scrollIntoView({ behavior: 'smooth', block: 'center' }); const i = last.querySelector('[data-p="label"]'); if (i) i.select(); } };
+  document.getElementById('fmAddField').onclick = () => add({ k: uid('c'), type: 'text', label: 'New field', width: 'full', required: false, hidden: false, placeholder: '', help: '', core: false });
+  document.getElementById('fmAddSec').onclick = () => add({ k: uid('s'), type: 'section', label: 'New section', help: '', core: false });
+  const saved = async (r, msg) => { META.forms = r.forms; st = JSON.parse(JSON.stringify(r.form)); ['Title', 'Button'].forEach((n) => (document.getElementById('fm' + n).value = st[n.toLowerCase()])); document.getElementById('fmIntro').value = st.intro || ''; renderItems(); document.getElementById('fmErr').classList.add('hidden'); toast(msg); };
+  document.getElementById('fmSave').onclick = async () => {
+    try {
+      const fields = st.fields.map((f) => ({ k: f.k, type: f.type, label: f.label, placeholder: f.placeholder || '', help: f.help || '', width: f.width, required: !!f.required, hidden: !!f.hidden, options: f.options }));
+      saved(await api('/api/admin/forms', { method: 'PUT', body: { key, form: { title: st.title, intro: st.intro, button: st.button, fields } } }), 'Form saved');
+    } catch (err) { showErr('fmErr', err.message); }
+  };
+  document.getElementById('fmReset').onclick = async () => {
+    if (!confirm(`Put the "${st.name}" form back to how it came? Your changes and the fields you added will be removed.`)) return;
+    try { saved(await api('/api/admin/forms', { method: 'PUT', body: { key, reset: true } }), 'Form reset'); } catch (err) { showErr('fmErr', err.message); }
+  };
+}
+
 // ---------- Organizers on the event page (logo, name, short description, contact) ----------
 function orgCardsHtml(ev, s) {
   const list = (ev.organizerProfiles || []).filter((o) => o && o.name);
@@ -2872,23 +3009,18 @@ const PO_BADGE = { pending: 'draft', paid: 'published', declined: 'cancelled' };
 async function pagePayouts(sent) {
   loading();
   const { payouts } = await api('/api/payouts');
+  const cfg = formCfg('payout');
   const parts = String(me.name || '').trim().split(/\s+/);
   const first = parts.shift() || '';
   $app.innerHTML = `<div class="form-page"><div class="form-card">
     <a href="#/dashboard" class="small">← Organizer Dashboard</a>
-    <h1 class="display" style="font-size:2rem">Request a payout</h1>
-    <p class="muted">Fill in the form and we'll review your request. Fields marked <span class="req">*</span> are required.</p>
+    <h1 class="display" style="font-size:2rem">${esc(cfg.title)}</h1>
+    ${cfg.intro ? `<p class="muted">${esc(cfg.intro)}</p>` : ''}
     ${sent ? '<div class="notice">✅ Thanks! Your payout request was sent. We\'ll review it and get back to you.</div>' : ''}
     ${errBox('poErr')}
     <form id="poForm">
-      <div class="row"><div class="field"><label>First name <span class="req">*</span></label><input name="firstName" required maxlength="60" autocomplete="given-name" value="${esc(first)}" /></div>
-        <div class="field"><label>Last name <span class="req">*</span></label><input name="lastName" required maxlength="60" autocomplete="family-name" value="${esc(parts.join(' '))}" /></div></div>
-      <div class="field"><label>Email address <span class="req">*</span></label><input name="email" type="email" required maxlength="160" autocomplete="email" value="${esc(me.email || '')}" /></div>
-      <div class="field"><label>Government ID <span class="req">*</span></label><input type="file" id="poId" required accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" />
-        <span class="muted small">Passport, driver's licence or national ID card. PDF, JPG, PNG, WEBP or HEIC, up to 5MB. Only TicketJunkies admins can see it.</span></div>
-      <div class="field"><label>Payout amount <span class="req">*</span></label><input name="amount" type="number" required min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="0.00" /></div>
-      <div class="field"><label>Description</label><textarea name="description" maxlength="1000" style="min-height:90px"></textarea></div>
-      <button class="btn btn-primary btn-block" id="poBtn">Send payout request</button>
+      ${formFieldsHtml(cfg, { values: { firstName: first, lastName: parts.join(' '), email: me.email || '' } })}
+      <button class="btn btn-primary btn-block" id="poBtn">${esc(cfg.button)}</button>
     </form>
     ${payouts.length ? `<h3 style="margin-top:28px">Your payout requests</h3>
     <div class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
@@ -2897,18 +3029,21 @@ async function pagePayouts(sent) {
   </div></div>`;
   document.getElementById('poForm').onsubmit = async (e) => {
     e.preventDefault();
-    const fields = Object.fromEntries(new FormData(e.target));
-    const f = document.getElementById('poId').files[0];
-    if (!f) return showErr('poErr', 'Upload a copy of your government ID');
-    if (f.size > 5 * 1024 * 1024) return showErr('poErr', 'The ID file must be 5MB or smaller');
-    if (!/\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name)) return showErr('poErr', 'Upload your ID as a PDF, JPG, PNG, WEBP or HEIC file');
+    const { body, extra, missing } = readFormFields(e.target, cfg);
+    if (missing.length) return showErr('poErr', 'Please fill in: ' + missing.join(', '));
+    const fc = cfg.fields.find((x) => x.k === 'idFile');
+    const fi = e.target.querySelector('[data-f="idFile"]');
+    const f = fi && fi.files[0];
+    if (fi && fc.required && !f) return showErr('poErr', `Upload your ${fc.label.toLowerCase()}`);
+    if (f && f.size > 5 * 1024 * 1024) return showErr('poErr', 'The file must be 5MB or smaller');
+    if (f && !/\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name)) return showErr('poErr', 'Upload the file as a PDF, JPG, PNG, WEBP or HEIC');
     const btn = document.getElementById('poBtn'); btn.disabled = true; btn.textContent = 'Sending…';
     try {
-      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(f); });
-      await api('/api/payouts', { method: 'POST', body: { ...fields, idFile: { name: f.name, dataUrl } } });
+      const dataUrl = f ? await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(f); }) : '';
+      await api('/api/payouts', { method: 'POST', body: { ...body, extra, idFile: f ? { name: f.name, dataUrl } : null } });
       await pagePayouts(true);
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    } catch (err) { showErr('poErr', err.message); btn.disabled = false; btn.textContent = 'Send payout request'; }
+    } catch (err) { showErr('poErr', err.message); btn.disabled = false; btn.textContent = cfg.button; }
   };
 }
 async function adminPayouts(body, params, reload) {
@@ -2922,8 +3057,8 @@ async function adminPayouts(body, params, reload) {
         <td class="small">${esc(fmtShort(p.createdAt))}</td>
         <td><strong>${esc(p.firstName + ' ' + p.lastName)}</strong><div class="muted small">${esc(p.email)}</div>${p.organization ? `<div class="muted small">${p.userId ? `<a href="#/admin/user/${esc(p.userId)}">${esc(p.organization)}</a>` : esc(p.organization)}</div>` : ''}</td>
         <td><strong>${money(p.amount)}</strong></td>
-        <td class="small" style="max-width:280px">${p.description ? esc(p.description) : '<span class="muted">—</span>'}</td>
-        <td class="small"><a href="/api/admin/payouts/${esc(p.id)}/file" target="_blank" rel="noopener">📄 View ID</a><div class="muted">${esc(p.idFileName)}</div></td>
+        <td class="small" style="max-width:280px">${p.description ? esc(p.description) : (p.extra || []).length ? '' : '<span class="muted">—</span>'}${extrasHtml(p.extra)}</td>
+        <td class="small">${p.idFileName ? `<a href="/api/admin/payouts/${esc(p.id)}/file" target="_blank" rel="noopener">📄 View ID</a><div class="muted">${esc(p.idFileName)}</div>` : '<span class="muted">—</span>'}</td>
         <td><select data-po="${esc(p.id)}" aria-label="Status">${Object.entries(PO_LABEL).map(([v, l]) => `<option value="${v}" ${v === p.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}
     </tbody></table></div>`
     : '<div class="empty"><div class="big">💸</div><h3>No payout requests yet</h3><p class="muted">Organizers send them from their dashboard.</p></div>'}`;
@@ -2938,6 +3073,7 @@ async function adminPayouts(body, params, reload) {
 async function pageContactOrganizer(eventId, params) {
   loading();
   const { event: ev } = await api('/api/events/' + encodeURIComponent(eventId));
+  const cfg = formCfg('contactOrganizer');
   const list = (ev.organizerProfiles || []).filter((o) => o && o.name);
   const idx = Math.max(0, Math.min(list.length - 1, Number(params.get('o')) || 0));
   const o = list[idx];
@@ -2945,33 +3081,32 @@ async function pageContactOrganizer(eventId, params) {
   if (!o) { $app.innerHTML = `<div class="empty"><div class="big">✉️</div><h2>Organizer not found</h2><a class="btn btn-primary" href="${esc(back)}">Back to the event</a></div>`; return; }
   $app.innerHTML = `<div class="form-page"><div class="form-card">
     <a href="${esc(back)}" class="small">← ${esc(ev.title)}</a>
-    <h1 class="display" style="font-size:2rem">Contact organizer</h1>
+    <h1 class="display" style="font-size:2rem">${esc(cfg.title)}</h1>
     <div class="org-card org-to">
       ${o.logoUrl ? `<img class="org-logo" src="${esc(o.logoUrl)}" alt="${esc(o.name)} logo" />` : `<span class="org-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
       <div class="org-info"><strong class="org-name">${esc(o.name)}</strong><span class="muted small">About: ${esc(ev.title)} · ${esc(fmtShort(ev.startsAt))}</span></div>
     </div>
-    <p class="muted">Have a question or concern about this event? Send the organizer a message and they'll reply to your email.</p>
+    ${cfg.intro ? `<p class="muted">${esc(cfg.intro)}</p>` : ''}
     ${errBox('coErr')}
     <div id="coDone"></div>
     <form id="coForm">
-      <div class="row"><div class="field"><label>Your name <span class="req">*</span></label><input name="name" required maxlength="100" autocomplete="name" value="${esc(me ? me.name : '')}" /></div>
-        <div class="field"><label>Your email <span class="req">*</span></label><input name="email" type="email" required maxlength="160" autocomplete="email" value="${esc(me ? me.email : '')}" /></div></div>
-      <div class="field"><label>Phone <span class="muted small">(optional)</span></label><input name="phone" type="tel" maxlength="30" autocomplete="tel" value="${esc(me && me.phone ? me.phone : '')}" /></div>
-      <div class="field"><label>Message <span class="req">*</span></label><textarea name="message" required maxlength="2000" style="min-height:140px" placeholder="Write your question or concern…"></textarea></div>
+      ${formFieldsHtml(cfg, { values: { name: me ? me.name : '', email: me ? me.email : '', phone: me && me.phone ? me.phone : '' } })}
       <div class="hp-field" aria-hidden="true"><label>Website</label><input name="website" tabindex="-1" autocomplete="off" /></div>
-      <button class="btn btn-blue btn-block" id="coBtn">Send message</button>
+      <button class="btn btn-blue btn-block" id="coBtn">${esc(cfg.button)}</button>
     </form>
   </div></div>`;
   document.getElementById('coForm').onsubmit = async (e) => {
     e.preventDefault();
+    const { body, extra, missing } = readFormFields(e.target, cfg);
+    if (missing.length) return showErr('coErr', 'Please fill in: ' + missing.join(', '));
     const btn = document.getElementById('coBtn'); btn.disabled = true; btn.textContent = 'Sending…';
     try {
-      await api('/api/events/' + encodeURIComponent(ev.id) + '/contact-organizer', { method: 'POST', body: { ...Object.fromEntries(new FormData(e.target)), o: idx } });
-      const email = e.target.email.value;
+      await api('/api/events/' + encodeURIComponent(ev.id) + '/contact-organizer', { method: 'POST', body: { ...body, extra, website: e.target.website.value, o: idx } });
+      const email = body.email;
       e.target.remove(); document.getElementById('coErr').classList.add('hidden');
       document.getElementById('coDone').innerHTML = `<div class="notice">✅ Your message was sent to <strong>${esc(o.name)}</strong>. They'll reply to <strong>${esc(email)}</strong>.</div>
         <a class="btn btn-ghost" href="${esc(back)}">← Back to the event</a>`;
-    } catch (err) { showErr('coErr', err.message); btn.disabled = false; btn.textContent = 'Send message'; }
+    } catch (err) { showErr('coErr', err.message); btn.disabled = false; btn.textContent = cfg.button; }
   };
 }
 
@@ -3179,11 +3314,26 @@ async function bindContactsSettings() {
   };
 }
 
+const ADMIN_MENU = [
+  ['overview', '📊', 'Overview', 'Sales, accounts and activity at a glance'],
+  ['users', '👥', 'Users', 'Accounts, roles and access'],
+  ['organizers', '📣', 'Organizers', 'Saved organizers, logos and contacts'],
+  ['venues', '📍', 'Venues', 'Venue pages, photos and maps'],
+  ['cities', '🏙️', 'Cities', 'Popular cities on the home page'],
+  ['events', '🎪', 'Events', 'Every event on the site'],
+  ['orders', '🧾', 'Orders', 'Ticket orders and refunds'],
+  ['reports', '📈', 'Reports', 'Sales reports and downloads'],
+  ['campaigns', '✉️', 'Email campaigns', 'Emails to attendees and organizers'],
+  ['coupons', '🏷️', 'Coupons', 'Discount codes'],
+  ['payouts', '💸', 'Payouts', 'Organizer payout requests'],
+  ['forms', '📝', 'Forms', "Edit the site's forms and their fields"],
+  ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
+  ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
+];
 function adminShell(tab, inner) {
-  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['cities', '🏙️ Cities'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['coupons', '🏷️ Coupons'], ['payouts', '💸 Payouts'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
   $app.innerHTML = `
     <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div></div>
-    <div class="admin-tabs">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${tab === k ? 'active' : ''}">${l}</a>`).join('')}</div>
+    <nav class="admin-menu" aria-label="Admin Panel menu">${ADMIN_MENU.map(([k, i, l, d]) => `<a href="#/admin/${k}" class="am-card${tab === k ? ' active' : ''}"${tab === k ? ' aria-current="page"' : ''}><span class="am-ico" aria-hidden="true">${i}</span><span class="am-txt"><strong>${l}</strong><span>${d}</span></span></a>`).join('')}</nav>
     <div id="adminBody">${inner}</div>`;
 }
 
@@ -3356,6 +3506,7 @@ async function pageAdmin(tab, sub, params) {
   }
 
   if (tab === 'payouts') return adminPayouts(body, params, reload);
+  if (tab === 'forms') return adminForms(body, params);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });
   if (tab === 'messages') return adminMessages(body, params);
@@ -3374,7 +3525,7 @@ async function adminOrganizers(body, params, reload) {
     <p class="muted small">${organizers.length} organizer${organizers.length === 1 ? '' : 's'}. These are the names organizers pick from when they create an event. Renaming one here also renames it on every event that uses it.</p>
     ${organizers.length ? `<div class="table-wrap"><table><thead><tr><th>Organizer</th><th>Contact</th><th>Linked account</th><th>Events</th><th>Tickets sold</th><th></th></tr></thead><tbody>
       ${organizers.map((o) => `<tr>
-        <td><strong>${esc(o.name)}</strong>${o.website ? `<div class="small"><a href="${esc(/^https?:/i.test(o.website) ? o.website : 'https://' + o.website)}" target="_blank" rel="noopener">${esc(o.website)}</a></div>` : ''}${o.notes ? `<div class="muted small">${esc(o.notes)}</div>` : ''}</td>
+        <td><strong>${esc(o.name)}</strong>${o.website ? `<div class="small"><a href="${esc(/^https?:/i.test(o.website) ? o.website : 'https://' + o.website)}" target="_blank" rel="noopener">${esc(o.website)}</a></div>` : ''}${o.notes ? `<div class="muted small">${esc(o.notes)}</div>` : ''}${extrasHtml(o.extra)}</td>
         <td class="small">${esc(o.email || '—')}<div class="muted">${esc(o.phone || '')}</div></td>
         <td class="small">${o.account ? `<a href="#/admin/user/${esc(o.account.id)}">${esc(o.account.name)}</a><div class="muted">${esc(o.account.email)}</div>` : '<span class="muted">—</span>'}</td>
         <td>${o.events}<div class="muted small">${o.upcoming} upcoming</div></td><td>${o.ticketsSold}</td>
