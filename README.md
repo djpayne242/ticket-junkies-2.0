@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.45 — organizer welcome email
+
+- New organizers now get a short welcome email when they sign up: "Welcome to TicketJunkies — thanks for signing up to sell tickets".
+- It thanks them, says in one line what TicketJunkies is, gives 4 quick steps to sell tickets (create the event, add ticket types and prices, publish and share, scan at the door) and explains pricing: they set their price and the buyer pays the service fee on top (shows your current fee from Admin → Settings, with a $25 example).
+- Ends with a **Create your first event** button and a "Welcome aboard, The TicketJunkies Team" sign-off. Attendees still get their usual welcome email.
+
 ## What's new in 2.0.44 — similar events
 
 - New **Similar Events** section at the very bottom of every single event page, with the line "You might also want to check out these events" (or "this event" when there is only one).

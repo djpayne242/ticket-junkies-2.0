@@ -98,6 +98,7 @@ class TJ_Notify {
       <tr><td style="font-size:24px;font-weight:800;padding-bottom:12px;color:#1b1f2a">' . self::h($a['heading']) . '</td></tr>
       <tr><td style="font-size:15px;line-height:1.6;color:#374151">' . $a['bodyHtml'] . '</td></tr>
       ' . $btn . '
+      ' . (!empty($a['afterHtml']) ? '<tr><td style="font-size:15px;line-height:1.6;color:#374151;padding-top:18px">' . $a['afterHtml'] . '</td></tr>' : '') . '
     </table>
   </td></tr>
   <tr><td style="padding:18px 28px;background:#12161f;color:#9aa3b2;font-size:12px;line-height:1.5">
@@ -281,7 +282,7 @@ class TJ_Notify {
     $pre = isset($o['preheader']) ? $o['preheader'] : '';
     self::email(array(
       'to' => $to, 'subject' => $subject, 'tag' => $tag, 'attachments' => isset($o['attachments']) ? $o['attachments'] : array(),
-      'html' => self::email_layout(array('siteUrl' => self::site(), 'heading' => $o['heading'], 'preheader' => $pre, 'bodyHtml' => $body, 'cta' => $cta, 'footerNote' => isset($o['footerNote']) ? $o['footerNote'] : '')),
+      'html' => self::email_layout(array('siteUrl' => self::site(), 'heading' => $o['heading'], 'preheader' => $pre, 'bodyHtml' => $body, 'cta' => $cta, 'footerNote' => isset($o['footerNote']) ? $o['footerNote'] : '', 'afterHtml' => isset($o['after']) ? $o['after'] : '')),
       'text' => $o['heading'] . "\n\n" . $pre . "\n\n" . ($cta ? $cta['label'] . ': ' . $cta['url'] : ''),
     ));
   }
@@ -298,6 +299,22 @@ class TJ_Notify {
   }
 
   // ---------- templates ----------
+  /** Welcome email for new organizers: what we are, how to sell, pricing (current service fee) and a sign-off. */
+  private static function organizer_welcome_body($u) {
+    $s = TJ_Store::settings();
+    $p = (float) $s['feePercent']; $x = (float) $s['feeFixed'];
+    $pct = rtrim(rtrim(number_format($p * 100, 2, '.', ''), '0'), '.') . '%';
+    $fee = $x ? $pct . ' + ' . self::money($x) : $pct;
+    $ex = round(25 + 25 * $p + $x, 2);
+    $ol = 'style="margin:0 0 16px;padding-left:20px"'; $li = 'style="margin:0 0 6px"';
+    return '<p>Thanks for signing up to sell tickets on TicketJunkies' . (!empty($u['organization']) ? ', <strong>' . self::h($u['organization']) . '</strong>' : '') . '. We\'re glad to have you.</p>'
+      . '<p style="margin:18px 0 6px"><strong>What we are</strong></p>'
+      . '<p>TicketJunkies is a ticketing site for parties, concerts, comedy shows, festivals and more. Fans find your event, buy tickets online and get QR-code tickets by email.</p>'
+      . '<p style="margin:18px 0 6px"><strong>How to sell tickets</strong></p>'
+      . '<ol ' . $ol . '><li ' . $li . '>Create your event: date, venue, flyer and description.</li><li ' . $li . '>Add your ticket types (General, VIP, Table…) and set a price for each. Free tickets work too.</li><li ' . $li . '>Publish and share your event link.</li><li ' . $li . '>Scan tickets at the door with the Ticket Scanner.</li></ol>'
+      . '<p style="margin:18px 0 6px"><strong>Pricing</strong></p>'
+      . '<p>You set your own ticket prices. We add a small service fee of <strong>' . $fee . '</strong> per paid ticket, paid by the buyer on top of your price. Free tickets have no fee.<br><span style="color:#6b7280">Example: a ' . self::money(25) . ' ticket → the buyer pays ' . self::money($ex) . '.</span></p>';
+  }
   public static function registered($u) {
     $org = $u['role'] === 'organizer';
     self::alert_admin($org ? 'organizerSignup' : 'userSignup', $org ? 'New organizer: ' . ($u['organization'] ? $u['organization'] : $u['name']) : 'New user: ' . $u['name'], array(
@@ -306,14 +323,15 @@ class TJ_Notify {
       'body' => self::detail_table(array(array('Name', self::h($u['name'])), array('Email', self::h($u['email'])), $u['phone'] ? array('Phone', self::h($u['phone'])) : null, array('Account type', $org ? 'Organizer' : 'Attendee'), $org ? array('Organizer name', self::h($u['organization'])) : null, array('Joined', self::h(self::when($u['createdAt']))))),
       'cta' => array('label' => 'View in Admin Panel', 'url' => self::route('#/admin/user/' . $u['id'])),
     ));
-    self::mail($u['email'], $org ? 'Welcome to TicketJunkies — start selling tickets' : 'Welcome to TicketJunkies!', array(
+    self::mail($u['email'], $org ? 'Welcome to TicketJunkies — thanks for signing up to sell tickets' : 'Welcome to TicketJunkies!', array(
       'tag' => 'user.welcome',
       'heading' => 'Welcome, ' . self::first_name($u['name']) . '!',
-      'preheader' => $org ? 'Your organizer account is ready.' : 'Your account is ready.',
+      'preheader' => $org ? 'Your organizer account is ready. Here is how selling on TicketJunkies works.' : 'Your account is ready.',
       'body' => $org
-        ? '<p>Your organizer account for <strong>' . self::h($u['organization']) . '</strong> is ready. Create your first event, set your ticket types and start selling in minutes.</p><p>We\'ll email you every time you sell tickets, so you always know how your events are doing.</p>'
+        ? self::organizer_welcome_body($u)
         : '<p>Your TicketJunkies account is ready. Discover parties, concerts, comedy shows and festivals, and get your tickets in seconds.</p>',
-      'cta' => $org ? array('label' => 'Create an event', 'url' => self::route('#/create')) : array('label' => 'Browse events', 'url' => home_url('/')),
+      'cta' => $org ? array('label' => 'Create your first event', 'url' => self::route('#/create')) : array('label' => 'Browse events', 'url' => home_url('/')),
+      'after' => $org ? '<p>Questions? Just reply to this email.</p><p>Welcome aboard,<br><strong>The TicketJunkies Team</strong></p>' : '',
     ));
   }
 

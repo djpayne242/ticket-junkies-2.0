@@ -95,7 +95,7 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
 }
 
 // ---------- branded email layout ----------
-export function emailLayout({ siteUrl, preheader = '', heading, bodyHtml, cta, footerNote = '', footerHtml = '' }) {
+export function emailLayout({ siteUrl, preheader = '', heading, bodyHtml, cta, footerNote = '', footerHtml = '', afterHtml = '' }) {
   const btn = cta ? `<tr><td style="padding:8px 0 4px"><a href="${escHtml(cta.url)}" style="display:inline-block;background:#eb742a;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 24px;border-radius:10px;font-size:15px">${escHtml(cta.label)}</a></td></tr>` : '';
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escHtml(heading)}</title></head>
 <body style="margin:0;padding:0;background:#f2f4f8;font-family:Helvetica,Arial,sans-serif;color:#1b1f2a">
@@ -108,6 +108,7 @@ export function emailLayout({ siteUrl, preheader = '', heading, bodyHtml, cta, f
       <tr><td style="font-size:24px;font-weight:800;padding-bottom:12px;color:#1b1f2a">${escHtml(heading)}</td></tr>
       <tr><td style="font-size:15px;line-height:1.6;color:#374151">${bodyHtml}</td></tr>
       ${btn}
+      ${afterHtml ? `<tr><td style="font-size:15px;line-height:1.6;color:#374151;padding-top:18px">${afterHtml}</td></tr>` : ''}
     </table>
   </td></tr>
   <tr><td style="padding:18px 28px;background:#12161f;color:#9aa3b2;font-size:12px;line-height:1.5">

@@ -555,6 +555,20 @@ const notifier = createNotifier({
 const N = () => db.settings.notifications;
 const site = () => N().siteUrl.replace(/\/+$/, '');
 const money = (n) => '$' + Number(n).toFixed(2);
+// Welcome email for new organizers: what we are, how to sell, pricing (current service fee) and a sign-off.
+function organizerWelcomeBody(u) {
+  const p = Number(db.settings.feePercent) || 0, x = Number(db.settings.feeFixed) || 0;
+  const pct = +(p * 100).toFixed(2) + '%';
+  const fee = x ? `${pct} + ${money(x)}` : pct;
+  const ex = Math.round((25 + 25 * p + x) * 100) / 100;
+  return `<p>Thanks for signing up to sell tickets on TicketJunkies${u.organization ? `, <strong>${h(u.organization)}</strong>` : ''}. We're glad to have you.</p>
+<p style="margin:18px 0 6px"><strong>What we are</strong></p>
+<p>TicketJunkies is a ticketing site for parties, concerts, comedy shows, festivals and more. Fans find your event, buy tickets online and get QR-code tickets by email.</p>
+<p style="margin:18px 0 6px"><strong>How to sell tickets</strong></p>
+<ol style="margin:0 0 16px;padding-left:20px"><li style="margin:0 0 6px">Create your event: date, venue, flyer and description.</li><li style="margin:0 0 6px">Add your ticket types (General, VIP, Table…) and set a price for each. Free tickets work too.</li><li style="margin:0 0 6px">Publish and share your event link.</li><li style="margin:0 0 6px">Scan tickets at the door with the Ticket Scanner.</li></ol>
+<p style="margin:18px 0 6px"><strong>Pricing</strong></p>
+<p>You set your own ticket prices. We add a small service fee of <strong>${fee}</strong> per paid ticket, paid by the buyer on top of your price. Free tickets have no fee.<br><span style="color:#6b7280">Example: a ${money(25)} ticket → the buyer pays ${money(ex)}.</span></p>`;
+}
 const when = (iso) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const adminRecipients = () => (N().adminEmail ? N().adminEmail.split(/[,;\s]+/).filter(Boolean) : activeAdmins().map((u) => u.email));
 const organizerOf = (ev) => db.users.find((u) => u.id === ev.organizerId);
@@ -574,8 +588,8 @@ function attendeeTable(o) {
 const eventLink = (ev) => `${site()}/#/event/${ev.id}`;
 const evRows = (ev) => [['Event', `<strong>${h(ev.title)}</strong>`], ['When', h(when(ev.startsAt))], ['Where', h([ev.venue, ev.address, ev.city].filter(Boolean).join(', '))]];
 
-function mail(to, subject, { heading, preheader, body, cta, footerNote, tag, attachments }) {
-  notifier.email({ to, subject, tag, attachments, html: emailLayout({ siteUrl: site(), heading, preheader, bodyHtml: body, cta, footerNote }), text: `${heading}\n\n${preheader || ''}\n\n${cta ? cta.label + ': ' + cta.url : ''}` });
+function mail(to, subject, { heading, preheader, body, cta, footerNote, tag, attachments, after }) {
+  notifier.email({ to, subject, tag, attachments, html: emailLayout({ siteUrl: site(), heading, preheader, bodyHtml: body, cta, footerNote, afterHtml: after || '' }), text: `${heading}\n\n${preheader || ''}\n\n${cta ? cta.label + ': ' + cta.url : ''}` });
 }
 function alertAdmin(kind, subject, opts) {
   if (!N().adminAlerts[kind]) return;
@@ -600,14 +614,15 @@ const Notify = {
       body: detailTable([['Name', h(u.name)], ['Email', h(u.email)], u.phone && ['Phone', h(u.phone)], ['Account type', organizer ? 'Organizer' : 'Attendee'], organizer && ['Organizer name', h(u.organization)], ['Joined', h(when(u.createdAt))]]),
       cta: { label: 'View in Admin Panel', url: `${site()}/#/admin/user/${u.id}` },
     });
-    mail(u.email, organizer ? 'Welcome to TicketJunkies — start selling tickets' : 'Welcome to TicketJunkies!', {
+    mail(u.email, organizer ? 'Welcome to TicketJunkies — thanks for signing up to sell tickets' : 'Welcome to TicketJunkies!', {
       tag: 'user.welcome',
       heading: `Welcome, ${u.name.split(' ')[0]}!`,
-      preheader: organizer ? 'Your organizer account is ready.' : 'Your account is ready.',
+      preheader: organizer ? 'Your organizer account is ready. Here is how selling on TicketJunkies works.' : 'Your account is ready.',
       body: organizer
-        ? `<p>Your organizer account for <strong>${h(u.organization)}</strong> is ready. Create your first event, set your ticket types and start selling in minutes.</p><p>We'll email you every time you sell tickets, so you always know how your events are doing.</p>`
+        ? organizerWelcomeBody(u)
         : '<p>Your TicketJunkies account is ready. Discover parties, concerts, comedy shows and festivals, and get your tickets in seconds.</p>',
-      cta: organizer ? { label: 'Create an event', url: `${site()}/#/create` } : { label: 'Browse events', url: site() },
+      cta: organizer ? { label: 'Create your first event', url: `${site()}/#/create` } : { label: 'Browse events', url: site() },
+      after: organizer ? '<p>Questions? Just reply to this email.</p><p>Welcome aboard,<br><strong>The TicketJunkies Team</strong></p>' : '',
     });
   },
 
