@@ -2103,6 +2103,38 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
   .tj-root .cal-card[data-view="day"] .cal-pop-body h4 { font-size: 1.35rem; }
 }
 
+/* ---------- Admin Panel → Speed & Security ---------- */
+.tj-root .pf-h { margin: 26px 0 10px; font-size: 1.15rem; }
+.tj-root .pf-status { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.tj-root .pf-st { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tj-root .pf-st strong { display: block; margin-bottom: 2px; }
+.tj-root .pf-st .small { color: var(--muted); line-height: 1.45; }
+.tj-root .pf-st.ok { border-color: rgba(46, 160, 67, .45); background: rgba(46, 160, 67, .07); }
+.tj-root .pf-st.warn { border-color: rgba(235, 116, 42, .6); background: rgba(235, 116, 42, .09); }
+.tj-root .pf-st-i { font-size: 1.25rem; line-height: 1.2; }
+.tj-root .pf-st .btn { margin-top: 6px; }
+.tj-root .pf-rows { display: grid; gap: 8px; }
+.tj-root .pf-row { display: flex; gap: 14px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); cursor: pointer; }
+.tj-root .pf-row:hover { border-color: var(--blue); }
+.tj-root .pf-row > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.tj-root .pf-row .small { line-height: 1.45; }
+.tj-root .pf-sw { position: relative; flex: none; width: 46px; height: 26px; margin-top: 2px; }
+.tj-root .pf-sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
+.tj-root .pf-sw i { position: absolute; inset: 0; border-radius: 99px; background: #c9ced8; transition: background .15s; }
+.tj-root .pf-sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+.tj-root .pf-sw input:checked + i { background: #2ea043; }
+.tj-root .pf-sw input:checked + i::after { transform: translateX(20px); }
+.tj-root .pf-sw input:focus-visible + i { outline: 3px solid rgba(55, 110, 184, .5); outline-offset: 2px; }
+:root[data-theme="dark"] .tj-root .pf-sw i { background: #4a5163; }
+.tj-root .pf-save { display: flex; align-items: center; gap: 12px; margin: 18px 0 6px; }
+.tj-root .pf-total { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
+.tj-root .pf-big { font-size: 2.2rem; font-weight: 800; color: var(--orange, #eb742a); }
+.tj-root .pf-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.tj-root .pf-chip { padding: 5px 12px; border-radius: 99px; background: var(--soft, rgba(0, 0, 0, .05)); border: 1px solid var(--line); font-size: .9rem; }
+.tj-root .pf-log td { vertical-align: top; }
+.tj-root .pf-ua { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) { .tj-root .pf-ua { max-width: 180px; } .tj-root .pf-log th:last-child, .tj-root .pf-log td:last-child { display: none; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

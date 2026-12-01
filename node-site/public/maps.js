@@ -298,7 +298,17 @@ const TJGeo = (() => {
   };
   const deg = (n) => `${Math.round(n)}°`;
   const inTz = (unix, tz, opts) => new Date(unix * 1000).toLocaleString(undefined, { timeZone: tz, ...opts });
-  const getForecast = (lat, lng) => fetch(`/api/weather?lat=${lat}&lng=${lng}`).then((r) => r.ok ? r.json() : Promise.reject(new Error('Weather unavailable'))).then((d) => d.forecast);
+  // One weather request per place: the weather bar, calendar and event page share it (kept for 10 minutes)
+  const wxCache = new Map();
+  const getForecast = (lat, lng) => {
+    const k = Number(lat).toFixed(3) + ',' + Number(lng).toFixed(3);
+    const hit = wxCache.get(k);
+    if (hit && Date.now() - hit.at < 600000) return hit.p;
+    const p = fetch(`/api/weather?lat=${lat}&lng=${lng}`).then((r) => r.ok ? r.json() : Promise.reject(new Error('Weather unavailable'))).then((d) => d.forecast);
+    p.catch(() => wxCache.delete(k));
+    wxCache.set(k, { p, at: Date.now() });
+    return p;
+  };
 
   async function homeWeather(el, place) {
     try {

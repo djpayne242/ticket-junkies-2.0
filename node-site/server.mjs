@@ -3410,13 +3410,87 @@ function serveStatic(req, res, pathname, search = '') {
   res.end(req.method === 'HEAD' ? undefined : body);
 }
 
+// ---------- Speed & Security (Admin Panel → Speed & Security) ----------
+// Blocks AI scrapers and AI assistants, hacking tools and web addresses that look like attacks. Admins are never blocked.
+const PROTECT_DEFAULTS = { aiTrain: true, aiAssist: true, scanners: true, firewall: true };
+const protectSettings = () => ({ ...PROTECT_DEFAULTS, ...(db.settings.protect || {}) });
+const AI_TRAIN = ['GPTBot', 'ClaudeBot', 'Claude-Web', 'anthropic-ai', 'CCBot', 'Bytespider', 'Amazonbot', 'meta-externalagent', 'FacebookBot', 'Diffbot', 'ImagesiftBot', 'Omgilibot', 'Omgili', 'cohere-ai', 'cohere-training-data-crawler', 'PerplexityBot', 'YouBot', 'Timpibot', 'AI2Bot', 'Ai2Bot-Dolma', 'PanguBot', 'Kangaroo Bot', 'Scrapy', 'img2dataset', 'VelenPublicWebCrawler', 'ICC-Crawler', 'Brightbot', 'TikTokSpider', 'QualifiedBot', 'Crawlspace', 'Factset_spyderbot', 'FirecrawlAgent', 'Webzio', 'ChatGLM-Spider', 'Sidetrade', 'iaskspider', 'Andibot', 'bigsur.ai', 'Cotoyogi', 'aiHitBot', 'Thinkbot', 'SBIntuitionsBot', 'LinerBot', 'Novellum', 'Google-CloudVertexBot', 'EchoboxBot', 'Datenbank Crawler', 'Spider/1.0 (OAI)'];
+const AI_ASSIST = ['ChatGPT-User', 'OAI-SearchBot', 'ChatGPT Agent', 'Claude-User', 'Claude-SearchBot', 'Perplexity-User', 'DuckAssistBot', 'MistralAI-User', 'meta-externalfetcher', 'Gemini-Deep-Research', 'Amzn-User', 'NovaAct', 'Devin/', 'YandexAdditional', 'Operator/', 'Manus-User'];
+const AI_TOKENS = ['Google-Extended', 'Applebot-Extended', 'Webzio-Extended', 'cohere-ai'];
+const SCANNERS = ['sqlmap', 'nikto', 'wpscan', 'nuclei', 'masscan', 'zgrab', 'acunetix', 'netsparker', 'nessus', 'openvas', 'nmap scripting', 'dirbuster', 'gobuster', 'ffuf', 'feroxbuster', 'whatweb', 'wfuzz', 'jorgee', 'w3af', 'arachni', 'commix', 'fimap', 'skipfish', 'xsstrike', 'dotdotpwn', 'zmeu', 'morfeus', 'httrack', 'havij', 'paros', 'webinspect', 'appscan', 'jaeles', 'dalfox', 'CensysInspect', 'Expanse, a Palo Alto', 'InternetMeasurement', 'l9explore', 'l9tcpid', 'Nimbostratus', 'masscan-ng', 'Hello, World', 'sysscan', 'zgrab2'];
+const FIREWALL = [
+  ['SQL injection', /union(?:\s|\+|\/\*.*?\*\/)+(?:all(?:\s|\+)+)?select\b|information_schema|load_file\s*\(|into\s+(?:out|dump)file|benchmark\s*\(|\bsleep\s*\(\s*\d|waitfor\s+delay|'\s*or\s+'?\d+'?\s*=\s*'?\d+/i],
+  ['Script injection', /<\s*\/?\s*script\b|javascript\s*:|<[^>]*\bon(?:error|load|mouseover|focus|toggle|animationstart)\s*=|<\s*iframe\b|document\.cookie/i],
+  ['Path probing', /\.\.\/|\.\.\\|\/etc\/passwd|\/proc\/self|\b(?:php|phar|expect|zip|glob):\/\//i],
+  ['Code injection', /base64_decode\s*\(|\beval\s*\(|\bassert\s*\(|shell_exec|passthru\s*\(|\bsystem\s*\(|\$\{jndi:|<\?php/i],
+];
+const FILE_PROBE = /\/(?:\.env|\.git|\.svn|\.hg|\.ds_store|\.aws|\.ssh|\.htpasswd|\.htaccess|phpmyadmin|adminer\.php|cgi-bin|vendor\/phpunit|wp-config\.php[^/?]*|wp-login\.php|xmlrpc\.php|wp-admin|[^/?]*\.(?:sql|bak|old|swp|orig|php\d?))(?:\/|$)/i;
+const protectLog = { days: {}, recent: [] }; // kept in memory (starts again when the server restarts)
+function protectRecord(req, why, what, pathname) {
+  const day = siteParts(new Date()).date;
+  (protectLog.days[day] ||= {})[why] = (protectLog.days[day][why] || 0) + 1;
+  for (const k of Object.keys(protectLog.days).sort().reverse().slice(14)) delete protectLog.days[k];
+  const ip = clientIp(req);
+  const masked = /^(\d+\.\d+\.\d+)\.\d+$/.test(ip) ? ip.replace(/\.\d+$/, '.x') : ip.includes(':') ? ip.split(':').slice(0, 3).join(':') + ':…' : ip;
+  protectLog.recent.unshift({ t: Math.floor(Date.now() / 1000), why, what: String(what || '').slice(0, 160), path: String(pathname || '').slice(0, 120), ip: masked, ua: String(req.headers['user-agent'] || '').slice(0, 140) });
+  protectLog.recent.length = Math.min(protectLog.recent.length, 50);
+}
+// Returns true when the request was blocked (the response is already sent)
+function protectGate(req, res, url) {
+  const s = protectSettings();
+  const ua = String(req.headers['user-agent'] || '');
+  const hit = (list) => ua && list.find((n) => ua.toLowerCase().includes(n.toLowerCase()));
+  let why = null, what = '', code = 403, n;
+  if (s.scanners && (n = hit(SCANNERS))) { why = 'Hacking tool'; what = n; }
+  else if (s.aiTrain && (n = hit(AI_TRAIN))) { why = 'AI scraper'; what = n; }
+  else if (s.aiAssist && (n = hit(AI_ASSIST))) { why = 'AI assistant'; what = n; }
+  else if ((s.aiTrain || s.aiAssist) && /^\/(?:llms(?:-full)?\.txt|openapi\.json|ai\.txt|\.well-known\/(?:api-catalog|auth\.md|ard\.json|mcp(?:\.json|\/.*)?|agent\.json|ai-plugin\.json))$/i.test(url.pathname)) { why = 'AI agent file'; what = url.pathname; code = 404; }
+  else if (s.firewall) {
+    if (FILE_PROBE.test(url.pathname)) { why = 'File probing'; what = url.pathname; code = 404; }
+    else {
+      let dec = req.url;
+      try { dec = decodeURIComponent(decodeURIComponent(req.url.replace(/\+/g, ' '))); } catch { try { dec = decodeURIComponent(req.url); } catch {} }
+      for (const [w, re] of FIREWALL) if (re.test(dec)) { why = w; what = dec.slice(0, 160); break; }
+    }
+  }
+  if (!why) return false;
+  const u = currentUser(req);
+  if (u && u.role === 'admin') return false; // admins are never blocked
+  protectRecord(req, why, what, url.pathname);
+  res.writeHead(code, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex, nofollow' });
+  res.end(code === 404 ? 'Not found' : 'Access denied');
+  return true;
+}
+function protectRobots() {
+  const s = protectSettings();
+  if (!s.aiTrain && !s.aiAssist) return '';
+  const names = [...new Set([...(s.aiTrain ? [...AI_TRAIN, ...AI_TOKENS] : []), ...(s.aiAssist ? AI_ASSIST : [])].map((n) => n.replace(/[^A-Za-z0-9._-].*$/, '').trim()).filter(Boolean))];
+  return `\n# BEGIN TicketJunkies: no AI bots\n${names.map((n) => `User-agent: ${n}\n`).join('')}Disallow: /\n# END TicketJunkies: no AI bots\n`;
+}
+route('GET', '/api/admin/protect', ({ req }) => {
+  requireAdmin(req);
+  return { settings: protectSettings(), status: { platform: 'node', https: requestOrigin(req).startsWith('https:') }, log: protectLog };
+});
+route('PUT', '/api/admin/protect', ({ req, body }) => {
+  requireAdmin(req);
+  if (body && body.clearLog) { protectLog.days = {}; protectLog.recent = []; }
+  else {
+    const cur = protectSettings();
+    const inp = body && typeof body.settings === 'object' && body.settings ? body.settings : {};
+    for (const k of Object.keys(PROTECT_DEFAULTS)) if (k in inp) cur[k] = !!inp[k];
+    db.settings.protect = cur;
+    saveDb();
+  }
+  return { settings: protectSettings(), status: { platform: 'node', https: requestOrigin(req).startsWith('https:') }, log: protectLog };
+});
+
 // ---------- SEO: robots.txt + sitemap.xml ----------
 function seoFile(req, res, name) {
   const origin = requestOrigin(req);
   let body, type;
   if (name === 'robots') {
     type = 'text/plain; charset=utf-8';
-    body = `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n`;
+    body = `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n` + protectRobots();
   } else {
     type = 'application/xml; charset=utf-8';
     const now = Date.now();
@@ -3535,6 +3609,8 @@ const server = http.createServer(async (req, res) => {
   if (requestOrigin(req).startsWith('https:')) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400); return res.end('Bad request'); }
+  if (protectGate(req, res, url)) return;
+  if (protectSettings().aiTrain) res.setHeader('X-Robots-Tag', 'noai, noimageai');
   const qr = /^\/qr\/(TJ-[0-9A-F]{8})\.(png|svg)$/.exec(url.pathname);
   if (qr) {
     const png = qr[2] === 'png';

@@ -19,6 +19,11 @@ class TJ_Rest {
   // =====================================================================
   public static function init() {
     add_action('rest_api_init', array(__CLASS__, 'register_routes'));
+    // Speed: anything that changes what visitors see empties the short data cache
+    foreach (array('tj_event_saved', 'tj_event_deleted', 'tj_data_changed') as $hk) add_action($hk, array(__CLASS__, 'bump_cache'));
+    $watch = function ($name) { if (in_array($name, array('tj_settings', 'tj_venues', 'tj_organizers', 'tj_cities', 'tj_ui', 'tj_pages', 'tj_protect'), true)) TJ_Rest::bump_cache(); };
+    add_action('updated_option', $watch);
+    add_action('added_option', $watch);
     add_action('init', array(__CLASS__, 'on_init'), 20);
     self::security_hooks();
     add_filter('query_vars', function ($v) { $v[] = 'tj_share'; return $v; });
@@ -75,7 +80,24 @@ class TJ_Rest {
     }
   }
 
+  /** Public data that is the same for every visitor who isn't logged in: kept for a short time (seconds) */
+  private static $CACHE_TTL = array('r_meta' => 300, 'r_search_options' => 300, 'r_calendar' => 120, 'r_events' => 60, 'r_past_events' => 300, 'r_event_get' => 60,
+    'r_slider' => 120, 'r_venues' => 300, 'r_venue_get' => 300, 'r_cities' => 300, 'r_city_get' => 300, 'r_weather' => 900);
+  public static function bump_cache() { update_option('tj_cache_ver', (string) microtime(true), true); }
+
   public static function dispatch($request, $handler) {
+    $cache_key = null;
+    if ($request->get_method() === 'GET' && isset(self::$CACHE_TTL[$handler]) && get_current_user_id() === 0 && (!class_exists('TJ_Protect') || TJ_Protect::on('dataCache'))) {
+      $q = $request->get_query_params(); ksort($q);
+      $cache_key = 'tj_rc_' . md5($handler . '|' . wp_json_encode($request->get_url_params()) . '|' . wp_json_encode($q) . '|' . get_option('tj_cache_ver', '0'));
+      $hit = get_transient($cache_key);
+      if (is_array($hit)) {
+        $res = new WP_REST_Response($hit, 200);
+        $res->header('Cache-Control', 'no-store');
+        $res->header('X-TJ-Cache', 'hit');
+        return $res;
+      }
+    }
     $body = array();
     if (in_array($request->get_method(), array('POST', 'PUT', 'PATCH'), true)) {
       $j = $request->get_json_params();
@@ -86,6 +108,7 @@ class TJ_Rest {
     try {
       $result = call_user_func(array(__CLASS__, $handler), $ctx);
       $res = new WP_REST_Response($result, 200);
+      if ($cache_key && is_array($result)) set_transient($cache_key, $result, self::$CACHE_TTL[$handler]);
     } catch (TJ_Fail $e) {
       $res = new WP_REST_Response(array('error' => $e->getMessage()), $e->status);
     } catch (Throwable $e) {
@@ -94,6 +117,46 @@ class TJ_Rest {
     }
     $res->header('Cache-Control', 'no-store');
     return $res;
+  }
+
+  /**
+   * Speed: the data a page asks for as soon as it opens (site settings, who is logged in, events, calendar…) is sent
+   * inside the page itself, so the page doesn't have to wait for one request after another.
+   * Keys are the app's own addresses ('/api/meta'); the app uses them once, in the first seconds after the page opens.
+   */
+  public static function preload() {
+    if (class_exists('TJ_Protect') && !TJ_Protect::on('preload')) return array();
+    if (is_admin() || is_feed() || is_404()) return array();
+    $want = array('/api/meta' => array('meta', array()), '/api/auth/me' => array('auth/me', array()));
+    $pages = get_option('tj_pages', array());
+    $qid = (int) get_queried_object_id();
+    $is_home = is_front_page() || (!empty($pages['home']) && (int) $pages['home'] === $qid);
+    $ev_id = '';
+    if (class_exists('TJ_Permalinks')) { $pc = TJ_Permalinks::config(); if (!empty($pc['eventRoute']['hash']) && preg_match('~#/event/([A-Za-z0-9_-]+)~', $pc['eventRoute']['hash'], $m)) $ev_id = $m[1]; }
+    if ($ev_id !== '') {
+      $want['/api/events/' . $ev_id] = array('events/' . $ev_id, array());
+      $want['/api/slider?exclude=' . $ev_id] = array('slider', array('exclude' => $ev_id));
+      $want['/api/events'] = array('events', array());
+    } elseif ($is_home && empty($_GET)) {
+      $want['/api/search-options'] = array('search-options', array());
+      $want['/api/events'] = array('events', array());
+      $want['/api/calendar?month=' . wp_date('Y-m')] = array('calendar', array('month' => wp_date('Y-m')));
+      $want['/api/slider?exclude='] = array('slider', array('exclude' => ''));
+      $want['/api/past-events'] = array('past-events', array());
+      $want['/api/venues'] = array('venues', array());
+      $want['/api/cities'] = array('cities', array());
+    }
+    $out = array();
+    foreach ($want as $key => $w) {
+      try {
+        $req = new WP_REST_Request('GET', '/' . self::NS . '/' . $w[0]);
+        foreach ($w[1] as $k => $v) $req->set_param($k, $v);
+        $req->set_query_params($w[1]);
+        $r = rest_do_request($req);
+        if ($r->get_status() === 200) $out[$key] = $r->get_data();
+      } catch (Throwable $e) { /* the app just asks for it the normal way */ }
+    }
+    return $out;
   }
 
   private static function define_routes() {

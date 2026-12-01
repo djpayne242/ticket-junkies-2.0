@@ -154,6 +154,7 @@ class TJ_Store {
     self::$settings_cache = null;
     update_option('tj_settings', $s, false);
     self::$settings_cache = null;
+    do_action('tj_data_changed');
     return self::settings();
   }
 
@@ -253,6 +254,7 @@ class TJ_Store {
     if (self::order_exists($o['id'])) $wpdb->update(self::table('orders'), $row, array('id' => $o['id']));
     else { $row['id'] = $o['id']; $wpdb->insert(self::table('orders'), $row); }
     self::$orders_cache = null;
+    do_action('tj_data_changed');
     return $o;
   }
   public static function delete_test_orders() {

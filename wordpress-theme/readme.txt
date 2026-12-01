@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.55 =
+* Released with plugin 2.0.55 (Speed & Security). No theme changes.
+
 = 2.0.54 =
 * Released with plugin 2.0.54 (bigger calendar text). No theme changes.
 

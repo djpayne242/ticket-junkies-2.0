@@ -105,7 +105,20 @@ const fmtDay = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: '
 const cardWhen = (ev) => multiDay(ev) ? `${fmtDay(ev.startsAt)} – ${fmtDay(ev.endsAt)}` : fmtShort(ev.startsAt);
 const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
+// Speed: data the page was sent with (TJ_CONFIG.preload / TJ_PRELOAD) is used for the first seconds after it opens,
+// and identical requests made at the same moment share one answer.
+let API_PRELOAD = (typeof window !== 'undefined' && ((window.TJ_CONFIG && window.TJ_CONFIG.preload) || window.TJ_PRELOAD)) || null;
+if (API_PRELOAD) setTimeout(() => { API_PRELOAD = null; }, 20000);
+const API_PENDING = new Map();
+const apiCopy = (d) => { try { return typeof structuredClone === 'function' ? structuredClone(d) : JSON.parse(JSON.stringify(d)); } catch { return JSON.parse(JSON.stringify(d)); } };
 async function api(url, { method = 'GET', body } = {}) {
+  if (method !== 'GET') { API_PRELOAD = null; return apiFetch(url, method, body); }
+  const key = String(url).replace(/[?&]+$/, '');
+  if (API_PRELOAD && Object.prototype.hasOwnProperty.call(API_PRELOAD, key)) return apiCopy(API_PRELOAD[key]);
+  if (!API_PENDING.has(key)) API_PENDING.set(key, apiFetch(url, 'GET').finally(() => API_PENDING.delete(key)));
+  return apiCopy(await API_PENDING.get(key));
+}
+async function apiFetch(url, method, body) {
   const headers = { 'X-WP-Nonce': TJ.nonce };
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(tjApi(url), { method, credentials: 'same-origin', headers, body: body ? JSON.stringify(body) : undefined });
@@ -3238,6 +3251,74 @@ function readFormFields(root, cfg) {
 }
 const extrasHtml = (list) => (list || []).map(([l, v]) => `<div class="muted small"><strong>${esc(l)}:</strong> ${esc(v)}</div>`).join('');
 
+// ---------- Admin Panel → Speed & Security ----------
+const PROTECT_ROWS = [
+  // [key, group, title, what it does, WordPress only]
+  ['aiTrain', 'sec', '🤖 Block AI scrapers', 'Stops AI companies copying your pages, flyers and event details to train their AI (ChatGPT/GPTBot, Claude, Meta AI, ByteDance, Common Crawl and 50+ more). Google and Bing search still work.', false],
+  ['aiAssist', 'sec', '🧠 Block AI assistants & AI agents', 'Stops ChatGPT, Claude, Perplexity and other AI tools reading your pages for their users, and removes the AI-agent files Elementor adds (llms.txt, API lists). Turn off if you want AI chat apps to recommend your events.', false],
+  ['scanners', 'sec', '🕵️ Block hacking tools', 'Turns away the tools hackers use to look for weak spots (WPScan, sqlmap, Nikto, Nuclei…).', false],
+  ['firewall', 'sec', '🧱 Firewall', 'Blocks web addresses that try to break in: database attacks (SQL injection), hidden scripts, reading private server files, and probing for backups and passwords.', false],
+  ['loginGuard', 'sec', '🔐 Lock out password guessers on wp-login.php', 'After the number of wrong tries set in Settings → Security, that address must wait before trying again. Wrong name and wrong password show the same message, so bots can\'t find real accounts.', true],
+  ['serverFiles', 'sec', '🗄️ Lock server files', 'Blocks wp-config.php, backups, logs and files that show your WordPress version, and stops scripts running from the uploads folder (written to .htaccess; checked automatically and undone if the server doesn\'t accept it).', true],
+  ['xmlrpcOff', 'sec', '📵 Turn off XML-RPC', 'An old remote-control door bots use to guess passwords. Only turn this off if you use Jetpack or the WordPress phone app.', true],
+  ['fileEditOff', 'sec', '✏️ Turn off the theme & plugin file editor', 'If someone ever got into an admin account, they couldn\'t change the site\'s code from the dashboard.', true],
+  ['preload', 'speed', '⚡ Send page data with the page', 'Settings, events and the calendar arrive inside the page, so pages don\'t wait for one request after another.', true],
+  ['dataCache', 'speed', '🗃️ Short data cache', 'Visitors who aren\'t logged in get event lists and settings from a cache (1–5 minutes) that empties as soon as you change anything.', true],
+  ['prefetch', 'speed', '🚀 Open pages instantly', 'When a visitor points at a link (or touches it on a phone), the page starts loading straight away, so it opens almost instantly on click.', true],
+  ['trimScripts', 'speed', '✂️ Trim scripts', 'Shop scripts only load on cart, checkout and account pages; old jQuery Migrate is skipped; faster connections to fonts and maps.', true],
+];
+async function adminProtect(body) {
+  let d = await api('/api/admin/protect');
+  const wp = d.status && d.status.platform === 'wordpress';
+  const when = (t) => new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const statusHtml = () => {
+    const s = d.status || {};
+    const items = [];
+    if (wp) {
+      const lsc = s.lscache ? (s.lscacheOn === false ? ['warn', 'LiteSpeed page cache is OFF', 'This is the biggest speed boost. In your dashboard go to <b>LiteSpeed Cache → Cache</b>, set <b>Enable Cache</b> to <b>ON</b> and click <b>Save Changes</b>.'] : ['ok', 'LiteSpeed page cache is on', 'Pages are kept ready-made, so they open in a fraction of a second. Purge it after big changes (it also empties by itself when you save events and settings).'])
+        : s.liteSpeedServer ? ['warn', 'LiteSpeed Cache plugin not active', 'Your server is LiteSpeed. Install and activate the free <b>LiteSpeed Cache</b> plugin (Plugins → Add New), then set <b>Enable Cache</b> to <b>ON</b>. This is the biggest speed boost.']
+          : ['info', 'No page cache plugin found', 'Ask your host which page cache works best on your server.'];
+      items.push(lsc);
+      const sf = s.serverFiles;
+      items.push(!d.settings.serverFiles ? ['info', 'Server file lock is off', ''] : sf && sf.ok ? ['ok', 'Server files locked', 'wp-config.php, backups, logs and scripts in uploads are blocked.'] : ['warn', 'Server file lock not active', esc((sf && sf.msg) || 'Not checked yet.') + ' <button type="button" class="btn btn-ghost btn-sm" id="pfRecheck">Check again</button>']);
+      items.push(s.objectCache ? ['ok', 'Object cache on', 'The database is helped by a memory cache.'] : ['info', 'No object cache', 'Optional: if your host offers Redis or Memcached, turn it on in LiteSpeed Cache → Cache → Object for a little more speed.']);
+    }
+    items.push(s.https ? ['ok', 'Secure connection (https)', 'Browsers are told to always use https.'] : ['warn', 'Not using https', 'Turn on SSL with your host and use https in Settings → General.']);
+    return `<div class="pf-status">${items.map(([k, t, x]) => `<div class="pf-st ${k}"><span class="pf-st-i">${k === 'ok' ? '✅' : k === 'warn' ? '⚠️' : 'ℹ️'}</span><div><strong>${t}</strong>${x ? `<div class="small">${x}</div>` : ''}</div></div>`).join('')}</div>`;
+  };
+  const rowHtml = ([k, , title, desc]) => `<label class="pf-row"><span class="pf-sw"><input type="checkbox" data-k="${k}" ${d.settings[k] ? 'checked' : ''} /><i></i></span><span><strong>${title}</strong><span class="small muted">${desc}</span></span></label>`;
+  const logHtml = () => {
+    const days = d.log.days || {}, recent = d.log.recent || [];
+    const keys = Object.keys(days).sort().reverse().slice(0, 7);
+    const by = {}; let total = 0;
+    keys.forEach((day) => Object.entries(days[day]).forEach(([why, n]) => { by[why] = (by[why] || 0) + n; total += n; }));
+    const sum = Object.entries(by).sort((a, b) => b[1] - a[1]).map(([why, n]) => `<span class="pf-chip"><b>${n.toLocaleString()}</b> ${esc(why)}</span>`).join('');
+    return `<div class="pf-total"><span class="pf-big">${total.toLocaleString()}</span><span>blocked in the last 7 days</span></div>
+      ${sum ? `<div class="pf-chips">${sum}</div>` : '<p class="muted">Nothing blocked yet.</p>'}
+      ${recent.length ? `<div class="table-wrap"><table class="table pf-log"><thead><tr><th>When</th><th>Why</th><th>What</th><th>From</th></tr></thead><tbody>${recent.slice(0, 25).map((r) => `<tr><td>${esc(when(r.t))}</td><td><span class="badge">${esc(r.why)}</span></td><td class="small">${esc(r.what || r.path)}${r.ua ? `<div class="muted pf-ua">${esc(r.ua)}</div>` : ''}</td><td class="small">${esc(r.ip || '')}</td></tr>`).join('')}</tbody></table></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="pfClear">Clear the list</button>` : ''}`;
+  };
+  const render = () => {
+    const rows = PROTECT_ROWS.filter((r) => wp || !r[4]);
+    body.innerHTML = `<p class="muted">Keep TicketJunkies fast and shut the door on hackers, password guessers and AI bots. Everything is on by default; switch off anything you don't want.${wp ? '' : ' (Some options only apply to the WordPress version of the site.)'}</p>
+      <h3 class="pf-h">Status</h3>${statusHtml()}
+      <h3 class="pf-h">🛡️ Security</h3><div class="pf-rows">${rows.filter((r) => r[1] === 'sec').map(rowHtml).join('')}</div>
+      ${wp ? `<h3 class="pf-h">⚡ Speed</h3><div class="pf-rows">${rows.filter((r) => r[1] === 'speed').map(rowHtml).join('')}</div>` : ''}
+      <div class="pf-save"><button type="button" class="btn btn-primary" id="pfSave">Save</button><span class="muted small" id="pfMsg"></span></div>
+      <h3 class="pf-h">🚫 Blocked visitors</h3><div id="pfLog">${logHtml()}</div>`;
+    const save = async (extra = {}) => {
+      const btn = document.getElementById('pfSave'); btn.disabled = true;
+      const settings = {}; body.querySelectorAll('[data-k]').forEach((i) => { settings[i.dataset.k] = i.checked; });
+      try { d = await api('/api/admin/protect', { method: 'PUT', body: { settings, ...extra } }); render(); toast(extra.clearLog ? 'List cleared' : 'Saved — speed & security settings are active'); }
+      catch (e) { toast(e.message, true); btn.disabled = false; }
+    };
+    document.getElementById('pfSave').onclick = () => save();
+    const rc = document.getElementById('pfRecheck'); if (rc) rc.onclick = () => save({ recheck: true });
+    const cl = document.getElementById('pfClear'); if (cl) cl.onclick = () => { if (confirm('Clear the list of blocked visitors?')) save({ clearLog: true }); };
+  };
+  render();
+}
+
 async function adminForms(body, params) {
   const { forms } = await api('/api/admin/forms');
   const key = params.get('f');
@@ -3693,6 +3774,7 @@ const ADMIN_MENU = [
   ['payouts', '💸', 'Payouts', 'Organizer payout requests'],
   ['hero', '🖼️', 'Hero carousel', 'Background images behind the search box'],
   ['forms', '📝', 'Forms', "Edit the site's forms and their fields"],
+  ['protect', '🛡️', 'Speed & Security', 'Block hackers and AI bots; faster pages'],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
 ];
@@ -3873,6 +3955,7 @@ async function pageAdmin(tab, sub, params) {
 
   if (tab === 'payouts') return adminPayouts(body, params, reload);
   if (tab === 'forms') return adminForms(body, params);
+  if (tab === 'protect') return adminProtect(body);
   if (tab === 'hero') return adminHero(body);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });
@@ -5974,8 +6057,7 @@ async function pagePublicTickets(id, key) {
 // ---------- boot ----------
 (async function boot() {
   const y = document.getElementById('year'); if (y) y.textContent = new Date().getFullYear();
-  try { META = await api('/api/meta'); } catch {}
-  try { me = (await api('/api/auth/me')).user; } catch {}
+  await Promise.all([api('/api/meta').then((m) => { META = m; }, () => {}), api('/api/auth/me').then((r) => { me = r.user; }, () => {})]);
   renderNav();
   tjMountAll(document);
   tjBooted = true;
@@ -6300,7 +6382,8 @@ window.addEventListener('elementor/frontend/init', () => {
   if (!window.elementorFrontend || !elementorFrontend.hooks) return;
   elementorFrontend.hooks.addAction('frontend/element_ready/global', ($scope) => {
     const node = $scope && $scope[0];
-    if (!node || !tjBooted) return;
+    // only in the Elementor editor: on the live site Elementor also announces every block once when the page opens
+    if (!node || !tjBooted || !TJ_EDITING) return;
     node.querySelectorAll('[data-tj-widget]').forEach((el) => {
       if (el.dataset.tjWidget === 'screen' && TJ_SCREEN && TJ_SCREEN.el !== el) { TJ_SCREEN = null; }
       delete el.dataset.tjMounted;

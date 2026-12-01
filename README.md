@@ -22,6 +22,27 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.55 — Speed & Security
+
+New Admin Panel card **🛡️ Speed & Security**. Everything is on by default and each part can be switched off.
+
+**Speed**
+- Pages no longer wait for one request after another: site settings, the logged-in account, events, the calendar, the slider, venues and cities are sent inside the page. The home page went from 12 data requests to 1 (on the test store, content appeared in 1.3 seconds instead of 6.9).
+- Short data cache (1 to 5 minutes) for visitors who aren't logged in; it empties as soon as events, orders or settings change.
+- Pages start loading when a visitor points at or touches a link, so they open almost instantly on click.
+- Shop scripts only load on cart, checkout and account pages; jQuery Migrate is skipped; faster connections to fonts and maps; the weather is fetched once per page instead of up to four times.
+- Fixed: on the live site Elementor's "block ready" signal could draw TicketJunkies blocks twice.
+- The status panel shows whether the LiteSpeed page cache is on (the biggest speed boost; turn on in LiteSpeed Cache → Cache).
+
+**Security**
+- Blocks 60+ AI scrapers (GPTBot, ClaudeBot, Meta AI, ByteDance, Common Crawl…) and AI assistants/agents (ChatGPT-User, Claude-User, Perplexity…), adds them to robots.txt, removes Elementor's "Agent Ready" robots.txt section, its llms.txt / openapi.json / markdown files and AI-agent links. Google, Bing and social link previews still work.
+- Blocks hacking tools (WPScan, sqlmap, Nikto, Nuclei…) and a firewall blocks addresses that try SQL injection, script injection, reading server files, or probing for backups and secrets.
+- wp-login.php: lockout after too many wrong tries, and one message for wrong name or password.
+- Server files locked via .htaccess (wp-config.php, readme.html, backups, logs, xmlrpc.php, scripts in uploads). The site checks itself after writing the rules and takes them out again if the server doesn't accept them.
+- XML-RPC fully off, the dashboard theme/plugin file editor off, the PHP version header removed.
+- A list of blocked visitors (why, what, when, masked address) for the last 7 days.
+- Admins are never blocked.
+
 ## What's new in 2.0.54 — Bigger calendar text
 
 - Everything in the home page **Calendar of Events** is much larger: the month title, the Day / Week / Month tabs, the weekday names, the dates (now in bigger circles), the weather (temperature and chance of rain, about 22 px on computers), the event names (now on up to 2 lines instead of 1), the holidays and the legend. Days are taller to fit.

@@ -288,6 +288,7 @@ final class TJ_Frontend {
       'autoHero' => (bool) apply_filters('tj_auto_hero', true),
       'autoCalendar' => (bool) apply_filters('tj_auto_calendar', true),
     ];
+    if (!self::is_editor() && class_exists('TJ_Rest') && method_exists('TJ_Rest', 'preload')) $cfg['preload'] = TJ_Rest::preload();
     if (class_exists('TJ_Permalinks')) $cfg = array_merge($cfg, TJ_Permalinks::config());
     if ($cfg['editor']) {
       $r = rest_do_request(new WP_REST_Request('GET', '/tj/v1/events'));
@@ -303,7 +304,7 @@ final class TJ_Frontend {
     // 'defer' lets the page draw before the scripts run (WordPress 6.3+; older versions just load them in the footer)
     wp_enqueue_script('tj-maps', TJ_URL . 'assets/tj-maps.js', [], TJ_VERSION . '-' . filemtime(TJ_DIR . 'assets/tj-maps.js'), ['in_footer' => true, 'strategy' => 'defer']);
     wp_enqueue_script('tj-app', TJ_URL . 'assets/tj-app.js', ['tj-maps'], TJ_VERSION . '-' . filemtime(TJ_DIR . 'assets/tj-app.js'), ['in_footer' => true, 'strategy' => 'defer']);
-    wp_add_inline_script('tj-maps', 'window.TJ_CONFIG = ' . wp_json_encode(self::config()) . ';', 'before');
+    wp_add_inline_script('tj-maps', 'window.TJ_CONFIG = ' . wp_json_encode(self::config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_UNESCAPED_UNICODE) . ';', 'before');
     // Admin Panel → Hero carousel: "Choose from Media Library" (admins only, on the Admin Panel page)
     $pg = get_option('tj_pages', []);
     if (!empty($pg['admin']) && is_page((int) $pg['admin']) && current_user_can('manage_options') && current_user_can('upload_files') && function_exists('wp_enqueue_media')) {
