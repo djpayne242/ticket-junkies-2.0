@@ -72,48 +72,161 @@ const TJGeo = (() => {
   }
 
   // ---------- front-page map of all live events ----------
-  async function eventsMap(el, events, { googleKey, center }) {
-    const pts = spread(events.filter((e) => Number.isFinite(e.lat) && Number.isFinite(e.lng)));
-    el.innerHTML = '';
+  // Road / Satellite / Hybrid / Terrain views (the visitor's choice is remembered) and a search box for events or places.
+  const MAP_TYPES = [['road', 'Road'], ['satellite', 'Satellite'], ['hybrid', 'Hybrid'], ['terrain', 'Terrain']];
+  const MAP_TYPE_KEY = 'tj_map_type';
+  const normT = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const evText = (e) => ' ' + normT([e.title, e.venue, e.city, e.address, e.category, e.organizer, e.organizerName, ...(Array.isArray(e.organizers) ? e.organizers : []), ...(Array.isArray(e.extraVenues) ? e.extraVenues.map((v) => (v && v.name) || v) : [])].join(' ')) + ' ';
+  const kmBetween = (a, b) => { const r = Math.PI / 180, dLat = (b.lat - a.lat) * r, dLng = (b.lng - a.lng) * r; const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLng / 2) ** 2; return 12742 * Math.asin(Math.sqrt(x)); };
+  async function findPlace(q) {
+    const home = typeof META !== 'undefined' && META && META.maps && META.maps.country ? String(META.maps.country) : '';
+    if (home && !normT(q).includes(normT(home))) { const hit = await findPlace1(q + ', ' + home); if (hit) return hit; }
+    return findPlace1(q, true); // anywhere else: towns, islands and regions only, not shops or clubs with that name
+  }
+  async function findPlace1(q, placesOnly) {
+    try {
+      const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const t = ctl ? setTimeout(() => ctl.abort(), 7000) : 0;
+      const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&accept-language=en&q=${encodeURIComponent(q)}`, { credentials: 'omit', signal: ctl ? ctl.signal : undefined }).finally(() => clearTimeout(t));
+      const h = r.ok ? (await r.json())[0] : null;
+      if (!h || (placesOnly && !['place', 'boundary', 'natural'].includes(h.category))) return null;
+      const kind = h.addresstype || h.type || '';
+      const zoom = kind === 'country' ? 6 : ['state', 'region', 'island', 'archipelago'].includes(kind) ? 9 : ['city', 'town', 'municipality', 'county'].includes(kind) ? 12 : 14;
+      return { name: String(h.display_name || q).split(',').slice(0, 2).join(','), lat: Number(h.lat), lng: Number(h.lon), zoom };
+    } catch { return null; }
+  }
+  async function eventsMap(el, events, { googleKey, center, allEvents }) {
+    const pool = Array.isArray(allEvents) && allEvents.length ? allEvents : events;
+    const pinsOf = (list) => spread(list.filter((e) => Number.isFinite(e.lat) && Number.isFinite(e.lng)));
+    let type = 'road';
+    try { const t = localStorage.getItem(MAP_TYPE_KEY); if (MAP_TYPES.some(([k]) => k === t)) type = t; } catch {}
+    el.innerHTML = `<form class="em-search" role="search" novalidate>
+        <input type="search" class="em-q" placeholder="Search events, venues or places…" aria-label="Search the map for events" maxlength="80" autocomplete="off" />
+        <button type="button" class="em-clear" aria-label="Clear the search" hidden>✕</button>
+        <button type="submit" class="em-go">🔍 <span>Search</span></button>
+      </form>
+      <div class="em-types" role="group" aria-label="Map view">${MAP_TYPES.map(([k, l]) => `<button type="button" class="em-type" data-type="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+      <div class="em-msg" role="status" hidden></div>
+      <div class="em-canvas"></div>`;
+    const canvas = el.querySelector('.em-canvas');
+    let ctl = null;
     if (googleKey) {
-      try { return await googleEventsMap(el, pts, center, googleKey); }
-      catch (e) { console.warn(e); el.innerHTML = ''; }
+      try { ctl = await googleEventsMap(canvas, center, googleKey); }
+      catch (e) { console.warn(e); canvas.innerHTML = ''; }
     }
-    const L = await loadLeaflet();
-    const map = L.map(el, { scrollWheelZoom: false, zoomControl: true }).setView([center.lat, center.lng], 12);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
-    const markers = pts.map(({ ev, lat, lng }) => {
-      const [color, icon] = catOf(ev.category);
-      const m = L.marker([lat, lng], {
-        title: ev.title, riseOnHover: true,
-        icon: L.divIcon({ className: 'tj-pin-wrap', html: `<div class="tj-pin" style="--c:${color}"><span>${icon}</span></div>`, iconSize: [40, 48], iconAnchor: [20, 46], popupAnchor: [0, -42] }),
-      }).addTo(map).bindPopup(popupHtml(ev), { minWidth: 260, maxWidth: 280, className: 'tj-popup' });
-      return m;
-    });
-    if (markers.length) map.fitBounds(L.featureGroup(markers).getBounds().pad(0.25), { maxZoom: 15 });
-    el.addEventListener('click', () => map.scrollWheelZoom.enable(), { once: true });
-    setTimeout(() => map.invalidateSize(), 50);
-    return map;
+    if (!ctl) ctl = await leafletEventsMap(canvas, center);
+    const typeBtns = [...el.querySelectorAll('.em-type')];
+    const markType = () => typeBtns.forEach((b) => { const on = b.dataset.type === type; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    ctl.setType(type); markType();
+    typeBtns.forEach((b) => { b.onclick = () => { type = b.dataset.type; try { localStorage.setItem(MAP_TYPE_KEY, type); } catch {} ctl.setType(type); markType(); }; });
+    ctl.show(pinsOf(events), true);
+    // search
+    const form = el.querySelector('.em-search'), input = el.querySelector('.em-q'), clear = el.querySelector('.em-clear'), go = el.querySelector('.em-go'), msg = el.querySelector('.em-msg');
+    const say = (html) => { msg.hidden = !html; msg.innerHTML = html || ''; };
+    let seq = 0;
+    const reset = () => { seq++; input.value = ''; clear.hidden = true; go.disabled = false; say(''); ctl.show(pinsOf(events), true); };
+    clear.onclick = () => { reset(); input.focus(); };
+    input.addEventListener('input', () => { clear.hidden = !input.value; if (!input.value) reset(); });
+    form.onsubmit = async (ev) => {
+      ev.preventDefault();
+      const q = input.value.trim().slice(0, 80);
+      if (!q) { reset(); return; }
+      const my = ++seq;
+      clear.hidden = false;
+      const words = normT(q).split(' ').filter(Boolean);
+      const hits = pool.filter((e) => { const t = evText(e); return words.every((w) => t.includes(' ' + w) || (w.length > 3 && t.includes(w))); });
+      const pinned = pinsOf(hits);
+      const s = (n) => (n === 1 ? '' : 's');
+      if (pinned.length) {
+        ctl.show(pinned, true);
+        say(`<b>${hits.length}</b> event${s(hits.length)} match “${escH(q)}”${hits.length > pinned.length ? ` · ${hits.length - pinned.length} without a map pin` : ''}`);
+        return;
+      }
+      if (hits.length) { ctl.show([], false); say(`${hits.length} event${s(hits.length)} match “${escH(q)}”, but ${hits.length === 1 ? 'it has' : 'they have'} no map pin yet.`); return; }
+      // No event matches: treat it as a place (town, island, area) and show the events around it
+      say('Looking for that place…'); go.disabled = true;
+      const place = await findPlace(q);
+      if (my !== seq) return;
+      go.disabled = false;
+      if (!place) { say(`Nothing found for “${escH(q)}”. Try an event name, venue, category or town.`); return; }
+      const all = pinsOf(pool);
+      ctl.show(all, false);
+      ctl.goTo(place.lat, place.lng, place.zoom);
+      const near = all.filter((p) => kmBetween(p, place) <= (place.zoom <= 9 ? 250 : 40)).length;
+      say(`No events named “${escH(q)}”. Showing <b>${escH(place.name)}</b> · ${near ? `${near} event${s(near)} nearby` : 'no events there yet'}`);
+    };
+    return ctl.map;
   }
 
-  async function googleEventsMap(el, pts, center, key) {
+  async function leafletEventsMap(canvas, center) {
+    const L = await loadLeaflet();
+    const map = L.map(canvas, { scrollWheelZoom: false, zoomControl: false }).setView([center.lat, center.lng], 12);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    const esri = (p) => `https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
+    const esriAttr = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
+    const LAYERS = {
+      road: () => [L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' })],
+      satellite: () => [L.tileLayer(esri('World_Imagery'), { maxZoom: 19, attribution: esriAttr })],
+      hybrid: () => [L.tileLayer(esri('World_Imagery'), { maxZoom: 19, attribution: esriAttr }), L.tileLayer(esri('Reference/World_Transportation'), { maxZoom: 19 }), L.tileLayer(esri('Reference/World_Boundaries_and_Places'), { maxZoom: 19, attribution: 'Labels &copy; Esri' })],
+      terrain: () => [L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { maxZoom: 17, attribution: 'Map data &copy; OpenStreetMap contributors, SRTM · Style &copy; OpenTopoMap (CC-BY-SA)' })],
+    };
+    let base = [];
+    const group = L.featureGroup().addTo(map);
+    canvas.addEventListener('click', () => map.scrollWheelZoom.enable(), { once: true });
+    setTimeout(() => map.invalidateSize(), 50);
+    return {
+      map,
+      setType(t) {
+        base.forEach((l) => map.removeLayer(l));
+        base = (LAYERS[t] || LAYERS.road)();
+        base.forEach((l, i) => l.addTo(map).setZIndex(i + 1));
+        map.setMaxZoom(t === 'terrain' ? 17 : 19);
+      },
+      show(pts, fit) {
+        group.clearLayers();
+        for (const { ev, lat, lng } of pts) {
+          const [color, icon] = catOf(ev.category);
+          L.marker([lat, lng], {
+            title: ev.title, riseOnHover: true,
+            icon: L.divIcon({ className: 'tj-pin-wrap', html: `<div class="tj-pin" style="--c:${color}"><span>${icon}</span></div>`, iconSize: [40, 48], iconAnchor: [20, 46], popupAnchor: [0, -42] }),
+          }).addTo(group).bindPopup(popupHtml(ev), { minWidth: 260, maxWidth: 280, className: 'tj-popup', autoPanPaddingTopLeft: [16, 120], autoPanPaddingBottomRight: [16, 50] });
+        }
+        if (fit && pts.length) map.fitBounds(group.getBounds().pad(0.25), { maxZoom: 15 });
+      },
+      goTo(lat, lng, zoom) { map.setView([lat, lng], zoom); },
+    };
+  }
+
+  async function googleEventsMap(canvas, center, key) {
     const gm = await loadGoogle(key);
-    const map = new gm.Map(el, { center, zoom: 12, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, gestureHandling: 'cooperative' });
+    const map = new gm.Map(canvas, { center, zoom: 12, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, fullscreenControlOptions: { position: gm.ControlPosition.RIGHT_BOTTOM }, gestureHandling: 'cooperative' });
     const info = new gm.InfoWindow();
-    const bounds = new gm.LatLngBounds();
-    for (const { ev, lat, lng } of pts) {
-      const [color, icon] = catOf(ev.category);
-      const marker = new gm.Marker({
-        map, position: { lat, lng }, title: ev.title,
-        icon: { path: gm.SymbolPath.CIRCLE, scale: 17, fillColor: color, fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 },
-        label: { text: icon, fontSize: '16px' },
-      });
-      marker.addListener('click', () => { info.setContent(popupHtml(ev)); info.open({ map, anchor: marker }); });
-      bounds.extend({ lat, lng });
-    }
-    if (pts.length > 1) map.fitBounds(bounds, 60);
-    else if (pts.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
-    return map;
+    const TYPES = { road: 'roadmap', satellite: 'satellite', hybrid: 'hybrid', terrain: 'terrain' };
+    let markers = [];
+    return {
+      map,
+      setType(t) { map.setMapTypeId(TYPES[t] || 'roadmap'); },
+      show(pts, fit) {
+        info.close();
+        markers.forEach((m) => m.setMap(null));
+        const bounds = new gm.LatLngBounds();
+        markers = pts.map(({ ev, lat, lng }) => {
+          const [color, icon] = catOf(ev.category);
+          const marker = new gm.Marker({
+            map, position: { lat, lng }, title: ev.title,
+            icon: { path: gm.SymbolPath.CIRCLE, scale: 17, fillColor: color, fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 },
+            label: { text: icon, fontSize: '16px' },
+          });
+          marker.addListener('click', () => { info.setContent(popupHtml(ev)); info.open({ map, anchor: marker }); });
+          bounds.extend({ lat, lng });
+          return marker;
+        });
+        if (!fit) return;
+        if (pts.length > 1) map.fitBounds(bounds, 60);
+        else if (pts.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
+      },
+      goTo(lat, lng, zoom) { map.setCenter({ lat, lng }); map.setZoom(zoom); },
+    };
   }
 
   // ---------- single event: Google close-up of the venue ----------

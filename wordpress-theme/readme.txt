@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.51 =
+* Released with plugin 2.0.51 (calendar Day / Week / Month views, map views and map search). No theme changes.
+
 = 2.0.50 =
 * Released with plugin 2.0.50 (Hero carousel). The theme's button and input styles no longer change the look of the WordPress Media Library picker.
 

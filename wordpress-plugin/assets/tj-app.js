@@ -896,16 +896,20 @@ function infoBarHtml(o = {}) {
   </div>`;
 }
 
-// ---------- Calendar of events (month view, days with events highlighted) ----------
+// ---------- Calendar of events (day, week and month views) ----------
 const CAL_WD = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const CAL_VIEWS = [['day', 'Day'], ['week', 'Week'], ['month', 'Month']];
 function calendarHtml(o = {}) {
   return `<section class="cal-section">
     <div class="section-head"><h2>${esc(o.title || pageSection('home', 'calendar').title)}</h2><span class="muted small cal-count"></span></div>
     <div class="cal-card">
       <div class="cal-top">
-        <button type="button" class="cal-nav" data-step="-1" aria-label="Previous month">‹</button>
-        <h3 class="cal-title">&nbsp;</h3>
-        <button type="button" class="cal-nav" data-step="1" aria-label="Next month">›</button>
+        <div class="cal-views" role="group" aria-label="Calendar view">${CAL_VIEWS.map(([k, l]) => `<button type="button" class="cal-view" data-view="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+        <div class="cal-move">
+          <button type="button" class="cal-nav" data-step="-1" aria-label="Previous month">‹</button>
+          <h3 class="cal-title">&nbsp;</h3>
+          <button type="button" class="cal-nav" data-step="1" aria-label="Next month">›</button>
+        </div>
         <button type="button" class="cal-today">Today</button>
       </div>
       <div class="cal-grid"><div class="loading" style="grid-column:1/-1">Loading calendar…</div></div>
@@ -913,19 +917,15 @@ function calendarHtml(o = {}) {
     </div></section>`;
 }
 function calMoney(n, kind) { return n === null || n === undefined ? '' : priceText(kind || (n > 0 ? 'paid' : 'free'), n); }
-function openCalendarDay(day, evs, hols, routeFix) {
-  document.getElementById('calModal')?.remove();
-  const label = new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
-  const wrap = document.createElement('div');
-  wrap.id = 'calModal'; wrap.className = 'modal-backdrop tj-root';
-  const holHtml = hols.map((h) => `<div class="cal-pop-hol">🎉 <strong>${esc(h.name)}</strong>${h.note ? ` <span class="muted small">(${esc(h.note)})</span>` : ''} <span class="muted small">· Public holiday</span></div>`).join('');
-  const evHtml = evs.map((e) => {
-    const link = '#/event/' + encodeURIComponent(e.id);
-    const img = e.imageUrl
-      ? `<img src="${esc(e.imageUrl)}" alt="${esc(e.title)} flyer" loading="lazy" decoding="async" />`
-      : `<div class="cal-pop-noimg" style="background:linear-gradient(135deg,${(CAT_STYLE[e.category] || ['#376eb8', '#84d65f'])[0]},${(CAT_STYLE[e.category] || ['#376eb8', '#84d65f'])[1]})"><span>${(CAT_STYLE[e.category] || [, , '🎟️'])[2]}</span></div>`;
-    const price = e.ended ? '<span class="badge">Ended</span>' : e.soldOut ? '<span class="badge soldout">Sold out</span>' : e.priceFrom === null && e.salesStart ? '<span class="badge soon">On sale soon</span>' : e.salesClosed ? '<span class="badge">Sales ended</span>' : `<strong class="cal-pop-price">${esc(calMoney(e.priceFrom, e.priceKind))}</strong>`;
-    return `<article class="cal-pop-ev${e.ended ? ' ended' : ''}">
+const calHolHtml = (h) => `<div class="cal-pop-hol">🎉 <strong>${esc(h.name)}</strong>${h.note ? ` <span class="muted small">(${esc(h.note)})</span>` : ''} <span class="muted small">· Public holiday</span></div>`;
+// One event with its flyer, time, place, price and Get tickets button (day pop-up and Day view)
+function calEventHtml(e, day) {
+  const link = '#/event/' + encodeURIComponent(e.id);
+  const img = e.imageUrl
+    ? `<img src="${esc(e.imageUrl)}" alt="${esc(e.title)} flyer" loading="lazy" decoding="async" />`
+    : `<div class="cal-pop-noimg" style="background:linear-gradient(135deg,${(CAT_STYLE[e.category] || ['#376eb8', '#84d65f'])[0]},${(CAT_STYLE[e.category] || ['#376eb8', '#84d65f'])[1]})"><span>${(CAT_STYLE[e.category] || [, , '🎟️'])[2]}</span></div>`;
+  const price = e.ended ? '<span class="badge">Ended</span>' : e.soldOut ? '<span class="badge soldout">Sold out</span>' : e.priceFrom === null && e.salesStart ? '<span class="badge soon">On sale soon</span>' : e.salesClosed ? '<span class="badge">Sales ended</span>' : `<strong class="cal-pop-price">${esc(calMoney(e.priceFrom, e.priceKind))}</strong>`;
+  return `<article class="cal-pop-ev${e.ended ? ' ended' : ''}">
       <a class="cal-pop-flyer" href="${link}">${img}</a>
       <div class="cal-pop-body">
         <div class="card-date">${esc(e.startDay === day ? e.time : 'Continues')} – ${esc(e.endTime)}${e.sessionLabel ? ' · ' + esc(e.sessionLabel) : ''}</div>
@@ -936,7 +936,14 @@ function openCalendarDay(day, evs, hols, routeFix) {
         ${e.summary ? `<p class="cal-pop-desc">${esc(e.summary)}</p>` : ''}
         <div class="cal-pop-foot">${price}<a class="btn btn-primary btn-sm" href="${link}">${e.ended ? 'View event' : e.soldOut ? 'View event' : 'Get tickets →'}</a></div>
       </div></article>`;
-  }).join('');
+}
+function openCalendarDay(day, evs, hols, routeFix) {
+  document.getElementById('calModal')?.remove();
+  const label = new Date(day + 'T12:00:00Z').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  const wrap = document.createElement('div');
+  wrap.id = 'calModal'; wrap.className = 'modal-backdrop tj-root';
+  const holHtml = hols.map(calHolHtml).join('');
+  const evHtml = evs.map((e) => calEventHtml(e, day)).join('');
   wrap.innerHTML = `<div class="modal cal-pop" role="dialog" aria-modal="true" aria-label="${esc(label)}">
     <div class="modal-head"><h3>📅 ${esc(label)}</h3><button class="modal-x" aria-label="Close">×</button></div>
     ${holHtml}${evHtml || (hols.length ? '<p class="muted small" style="margin:10px 0 0">No events on this day yet.</p>' : '')}
@@ -953,48 +960,111 @@ function openCalendarDay(day, evs, hols, routeFix) {
 }
 function mountCalendar(sec) {
   if (!sec) return;
-  const grid = sec.querySelector('.cal-grid'), title = sec.querySelector('.cal-title'), dayEl = sec.querySelector('.cal-day'), countEl = sec.querySelector('.cal-count');
-  let data = null;
-  const ym = (m) => [Number(m.slice(0, 4)), Number(m.slice(5, 7))];
-  const monthName = (m) => { const [y, mo] = ym(m); return new Date(Date.UTC(y, mo - 1, 1)).toLocaleDateString(undefined, { month: 'long', year: 'numeric', timeZone: 'UTC' }); };
-  const shift = (m, n) => { const [y, mo] = ym(m); return new Date(Date.UTC(y, mo - 1 + n, 1)).toISOString().slice(0, 7); };
-  const byDay = () => { const map = {}; for (const e of data.events) for (const d of e.days) (map[d] ||= []).push(e); return map; };
-  const holDay = () => { const map = {}; for (const h of data.holidays || []) (map[h.date] ||= []).push(h); return map; };
+  const card = sec.querySelector('.cal-card'), grid = sec.querySelector('.cal-grid'), title = sec.querySelector('.cal-title'), dayEl = sec.querySelector('.cal-day'), countEl = sec.querySelector('.cal-count');
+  const pad = (n) => String(n).padStart(2, '0');
+  // "Today" comes from the visitor's own clock, so the calendar never opens on the wrong day or month
+  // (the server's clock can already be on tomorrow, and a cached page can be from yesterday).
+  const localToday = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+  const toUTC = (k) => new Date(Date.UTC(Number(k.slice(0, 4)), Number(k.slice(5, 7)) - 1, Number(k.slice(8, 10))));
+  const keyOf = (d) => d.toISOString().slice(0, 10);
+  const addDays = (k, n) => { const d = toUTC(k); d.setUTCDate(d.getUTCDate() + n); return keyOf(d); };
+  const addMonths = (k, n) => { const y = Number(k.slice(0, 4)), m = Number(k.slice(5, 7)) - 1 + n, dd = Number(k.slice(8, 10)); const last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate(); return keyOf(new Date(Date.UTC(y, m, Math.min(dd, last)))); };
+  const weekStart = (k) => addDays(k, -toUTC(k).getUTCDay());
+  const fmt = (k, o) => toUTC(k).toLocaleDateString(undefined, { ...o, timeZone: 'UTC' });
+  const monthName = (k) => fmt(k, { month: 'long', year: 'numeric' });
+  const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  let view = 'month';
+  try { const v = localStorage.getItem('tj_cal_view'); if (CAL_VIEWS.some(([k]) => k === v)) view = v; } catch {}
+  let anchor = localToday();
+  const cache = {};
+  let areaP = null;
+  const area = () => (areaP ||= TJArea.current().catch(() => ({ scope: 'all', place: null })));
+  const getMonth = (m) => (cache[m] ||= (async () => {
+    const d = await api('/api/calendar?month=' + m);
+    const a = await area(); // only events in the visitor's area
+    d.events = (d.events || []).filter((e) => TJArea.match(e, a.scope, a.place));
+    return d;
+  })().catch((e) => { delete cache[m]; throw e; }));
   const fix = (root) => { if (typeof tjFixLinks === 'function') tjFixLinks(root); };
-  const render = () => {
-    const map = byDay(), hmap = holDay(); const [y, mo] = ym(data.month);
-    const first = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay(), n = new Date(Date.UTC(y, mo, 0)).getUTCDate();
-    title.textContent = monthName(data.month);
-    const cells = CAL_WD.map((w) => `<div class="cal-wd">${w}</div>`);
-    for (let i = 0; i < first; i++) cells.push('<div class="cal-cell blank" aria-hidden="true"></div>');
-    for (let d = 1; d <= n; d++) {
-      const key = `${data.month}-${String(d).padStart(2, '0')}`, evs = map[key] || [], hols = hmap[key] || [];
-      const cls = ['cal-cell', evs.length ? 'has-ev' : '', hols.length ? 'has-hol' : '', key === data.today ? 'today' : '', key < data.today ? 'past' : ''].filter(Boolean).join(' ');
-      const inner = `<span class="cal-num">${d}</span>${hols.slice(0, 1).map((h) => `<span class="cal-hol" title="${esc(h.name)}">🎉 ${esc(h.name)}</span>`).join('')}${evs.slice(0, hols.length ? 1 : 2).map((e) => `<span class="cal-ev">${esc(e.title)}</span>`).join('')}${evs.length > (hols.length ? 1 : 2) ? `<span class="cal-more">+${evs.length - (hols.length ? 1 : 2)} more</span>` : ''}${evs.length || hols.length ? `<span class="cal-dots">${hols.length ? '<i class="h"></i>' : ''}${evs.slice(0, 3).map(() => '<i></i>').join('')}</span>` : ''}`;
-      const aria = [...hols.map((h) => h.name + ' (public holiday)'), ...evs.map((e) => e.title)].join(', ');
-      cells.push(evs.length || hols.length ? `<button type="button" class="${cls}" data-day="${key}" aria-label="${esc(d + ' ' + monthName(data.month) + ': ' + aria)}">${inner}</button>` : `<div class="${cls}">${inner}</div>`);
-    }
-    grid.innerHTML = cells.join('');
-    const c = data.events.length, hc = (data.holidays || []).length;
-    countEl.textContent = (c ? `${c} event${c === 1 ? '' : 's'}` : 'No events') + ` in ${monthName(data.month)}` + (hc ? ` · ${hc} public holiday${hc === 1 ? '' : 's'}` : '');
-    grid.querySelectorAll('button[data-day]').forEach((b) => { b.onclick = () => openCalendarDay(b.dataset.day, map[b.dataset.day] || [], hmap[b.dataset.day] || [], fix); });
-    dayEl.innerHTML = `<div class="cal-legend"><span><i class="lg-ev"></i>Event day — tap to see the flyer & details</span>${hc || data.holidayCountry ? `<span><i class="lg-hol"></i>Public holiday${data.holidayCountry ? ' in ' + esc(data.holidayCountry) : ''}</span>` : ''}<span><i class="lg-today"></i>Today</span></div>`;
-  };
-  const load = async (m) => {
+  let token = 0;
+  const render = async () => {
+    const my = ++token;
+    card.dataset.view = view;
+    sec.querySelectorAll('.cal-view').forEach((b) => { const on = b.dataset.view === view; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
+    sec.querySelectorAll('.cal-nav').forEach((b) => b.setAttribute('aria-label', (Number(b.dataset.step) < 0 ? 'Previous ' : 'Next ') + view));
+    const today = localToday();
+    const start = view === 'week' ? weekStart(anchor) : view === 'day' ? anchor : anchor.slice(0, 8) + '01';
+    const end = view === 'week' ? addDays(start, 6) : view === 'day' ? anchor : addDays(addMonths(start, 1), -1);
+    const months = [...new Set([start.slice(0, 7), end.slice(0, 7)])];
     grid.style.opacity = '.5';
-    try {
-      data = await api('/api/calendar' + (m ? '?month=' + m : ''));
-      // only events in the visitor's area
-      const a = await TJArea.current();
-      data.events = (data.events || []).filter((e) => TJArea.match(e, a.scope, a.place));
-    }
-    catch (e) { grid.style.opacity = ''; grid.innerHTML = `<div class="error" style="grid-column:1/-1">${esc(e.message)}</div>`; return; }
+    let list;
+    try { list = await Promise.all(months.map(getMonth)); }
+    catch (e) { if (my !== token) return; grid.style.opacity = ''; grid.innerHTML = `<div class="error" style="grid-column:1/-1">${esc(e.message)}</div>`; return; }
+    if (my !== token) return;
     grid.style.opacity = '';
-    render();
+    const map = {}, hmap = {};
+    for (const d of list) {
+      for (const e of d.events) for (const k of e.days) (map[k] ||= []).push(e);
+      for (const h of d.holidays || []) (hmap[h.date] ||= []).push(h);
+    }
+    const holidayCountry = list[0].holidayCountry;
+    const inRange = (k) => k >= start && k <= end;
+    const ids = new Set(); let hc = 0;
+    Object.keys(map).filter(inRange).forEach((k) => map[k].forEach((e) => ids.add(e.id)));
+    Object.keys(hmap).filter(inRange).forEach((k) => { hc += hmap[k].length; });
+    const c = ids.size;
+    const holText = hc ? ` · ${plural(hc, 'public holiday')}` : '';
+    const legend = `<div class="cal-legend"><span><i class="lg-ev"></i>Event day — tap to see the flyer & details</span>${hc || holidayCountry ? `<span><i class="lg-hol"></i>Public holiday${holidayCountry ? ' in ' + esc(holidayCountry) : ''}</span>` : ''}<span><i class="lg-today"></i>Today</span></div>`;
+    if (view === 'month') {
+      title.textContent = monthName(start);
+      const n = Number(end.slice(8, 10)), first = toUTC(start).getUTCDay();
+      const cells = CAL_WD.map((w) => `<div class="cal-wd">${w}</div>`);
+      for (let i = 0; i < first; i++) cells.push('<div class="cal-cell blank" aria-hidden="true"></div>');
+      for (let d = 1; d <= n; d++) {
+        const key = start.slice(0, 8) + pad(d), evs = map[key] || [], hols = hmap[key] || [];
+        const cls = ['cal-cell', evs.length ? 'has-ev' : '', hols.length ? 'has-hol' : '', key === today ? 'today' : '', key < today ? 'past' : ''].filter(Boolean).join(' ');
+        const inner = `<span class="cal-num">${d}</span>${hols.slice(0, 1).map((h) => `<span class="cal-hol" title="${esc(h.name)}">🎉 ${esc(h.name)}</span>`).join('')}${evs.slice(0, hols.length ? 1 : 2).map((e) => `<span class="cal-ev">${esc(e.title)}</span>`).join('')}${evs.length > (hols.length ? 1 : 2) ? `<span class="cal-more">+${evs.length - (hols.length ? 1 : 2)} more</span>` : ''}${evs.length || hols.length ? `<span class="cal-dots">${hols.length ? '<i class="h"></i>' : ''}${evs.slice(0, 3).map(() => '<i></i>').join('')}</span>` : ''}`;
+        const aria = [...hols.map((h) => h.name + ' (public holiday)'), ...evs.map((e) => e.title)].join(', ');
+        cells.push(evs.length || hols.length ? `<button type="button" class="${cls}" data-day="${key}" aria-label="${esc(d + ' ' + monthName(start) + ': ' + aria)}">${inner}</button>` : `<div class="${cls}">${inner}</div>`);
+      }
+      grid.innerHTML = cells.join('');
+      countEl.textContent = (c ? plural(c, 'event') : 'No events') + ` in ${monthName(start)}` + holText;
+      grid.querySelectorAll('button[data-day]').forEach((b) => { b.onclick = () => openCalendarDay(b.dataset.day, map[b.dataset.day] || [], hmap[b.dataset.day] || [], fix); });
+      dayEl.innerHTML = legend;
+    } else if (view === 'week') {
+      const sameYear = start.slice(0, 4) === end.slice(0, 4);
+      title.textContent = `${fmt(start, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })} – ${fmt(end, { month: 'short', day: 'numeric', year: 'numeric' })}`;
+      grid.innerHTML = [...Array(7)].map((_, i) => {
+        const k = addDays(start, i), evs = map[k] || [], hols = hmap[k] || [];
+        const cls = ['cal-wcol', evs.length ? 'has-ev' : '', hols.length ? 'has-hol' : '', k === today ? 'today' : '', k < today ? 'past' : ''].filter(Boolean).join(' ');
+        const items = evs.map((e) => `<a class="cal-witem${e.ended ? ' ended' : ''}" href="#/event/${encodeURIComponent(e.id)}"><span class="cal-wtime">${esc(e.startDay === k ? e.time : 'Continues')}</span><span class="cal-wtitle">${esc(e.title)}</span><span class="cal-wvenue">📍 ${esc(e.venue)}</span></a>`).join('');
+        return `<div class="${cls}">
+          <button type="button" class="cal-whead" data-goday="${k}" aria-label="${esc('Show ' + fmt(k, { weekday: 'long', month: 'long', day: 'numeric' }))}"><span class="cal-wname">${fmt(k, { weekday: 'short' })}</span><span class="cal-num">${Number(k.slice(8, 10))}</span></button>
+          <div class="cal-wbody">${hols.map((h) => `<span class="cal-hol cal-whol" title="${esc(h.name)}">🎉 ${esc(h.name)}</span>`).join('')}${items || (hols.length ? '' : '<span class="cal-wnone">No events</span>')}</div>
+        </div>`;
+      }).join('');
+      countEl.textContent = (c ? plural(c, 'event') : 'No events') + ` from ${fmt(start, { month: 'short', day: 'numeric' })} to ${fmt(end, { month: 'short', day: 'numeric' })}` + holText;
+      dayEl.innerHTML = legend;
+    } else {
+      title.textContent = fmt(anchor, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
+      const evs = map[anchor] || [], hols = hmap[anchor] || [];
+      grid.innerHTML = hols.map(calHolHtml).join('') + (evs.map((e) => calEventHtml(e, anchor)).join('')
+        || `<div class="cal-dnone"><div class="big">📅</div><p>${anchor < today ? 'There were no events on this day.' : 'No events on this day yet.'}</p><button type="button" class="cal-goweek" data-goview="week">See the whole week</button></div>`);
+      countEl.textContent = (c ? plural(c, 'event') : 'No events') + (anchor === today ? ' today' : ' on this day') + holText;
+      dayEl.innerHTML = '';
+    }
+    fix(grid);
   };
-  sec.querySelectorAll('.cal-nav').forEach((b) => { b.onclick = () => data && load(shift(data.month, Number(b.dataset.step))); });
-  sec.querySelector('.cal-today').onclick = () => load('');
-  load('');
+  sec.querySelectorAll('.cal-view').forEach((b) => { b.onclick = () => { view = b.dataset.view; try { localStorage.setItem('tj_cal_view', view); } catch {} render(); }; });
+  sec.querySelectorAll('.cal-nav').forEach((b) => {
+    b.onclick = () => { const s = Number(b.dataset.step); anchor = view === 'day' ? addDays(anchor, s) : view === 'week' ? addDays(anchor, 7 * s) : addMonths(anchor, s); render(); };
+  });
+  sec.querySelector('.cal-today').onclick = () => { anchor = localToday(); render(); };
+  grid.addEventListener('click', (e) => {
+    const d = e.target.closest('[data-goday]'); if (d) { view = 'day'; anchor = d.dataset.goday; render(); return; }
+    const w = e.target.closest('[data-goview]'); if (w) { view = w.dataset.goview; render(); }
+  });
+  render();
 }
 
 // ---------- pages ----------
@@ -1062,7 +1132,7 @@ async function pageHome(params) {
   if (mapEl) {
     const pinned = events.filter((e) => Number.isFinite(e.lat));
     document.getElementById('mapCount').textContent = pinned.length ? `${pinned.length} event${pinned.length === 1 ? '' : 's'}${where} · tap a pin to see the event` : `No mapped events${where} yet`;
-    TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: await TJArea.center() })
+    TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: await TJArea.center(), allEvents: all })
       .catch(() => { mapEl.innerHTML = '<div class="empty" style="box-shadow:none">Map could not be loaded right now.</div>'; });
   }
   const grid = document.getElementById('grid');
@@ -5986,7 +6056,7 @@ const TJ_WIDGETS = {
       const pinned = events.filter((e) => Number.isFinite(e.lat));
       const c = el.querySelector('.tj-map-count');
       if (c) c.textContent = pinned.length ? `${pinned.length} event${pinned.length === 1 ? '' : 's'}${where} · tap a pin to see the event` : `No mapped events${where} yet`;
-      await TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: await TJArea.center() });
+      await TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: await TJArea.center(), allEvents: all });
     } catch { mapEl.innerHTML = '<div class="empty" style="box-shadow:none">Map could not be loaded right now.</div>'; }
   },
   async grid(el, o) {

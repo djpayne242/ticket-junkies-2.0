@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.51 — Calendar views, map views and map search
+
+- **Calendar of Events:** new **Day**, **Week** and **Month** tabs. Week shows the 7 days with each event's time, name and venue (tap a day's name to open that day). Day shows each event with its flyer, time, place, price and Get tickets button. The arrows move by a day, a week or a month, **Today** jumps back, and the visitor's choice of tab is remembered on their device. On phones the week is shown as a list of days.
+- **Calendar date fix:** the calendar now takes today's date from the visitor's own phone or computer. Before, it used the server's clock, so in the evening (when it is already the next day in UTC, or when the WordPress time zone is not set to Nassau) it could open on the next month, for example December on November 30.
+- **Events map:** new **Road**, **Satellite**, **Hybrid** (satellite with street names) and **Terrain** buttons on the map; the visitor's choice is remembered. Works with Google Maps (when a key is set) and with the free OpenStreetMap / Esri maps.
+- **Map search:** a search box with a **Search** button on the map. It finds events by name, venue, organizer, category or town and shows only those pins. If no event matches, it looks for the place (for example Freeport or Exuma, The Bahamas first) and moves the map there. The ✕ button clears the search.
+
 ## What's new in 2.0.50 — Hero carousel
 
 - The orange and blue box around the home page search can now play background images. Add them in the new **🖼️ Hero carousel** card in the Admin Panel. On WordPress, pick or upload them from the **Media Library**; on the stand-alone site, upload them from your computer. Up to 20 images; move them up or down, remove them, and choose which part of each photo to keep in view (centre, top or bottom).
