@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.43 — separate event and ticket clocks
+
+- **Admin → Settings → Countdown clock** now has two pickers: **🎪 Event clocks** (event page, event cards on the home page, calendar) and **🎟️ Ticket clocks** (ticket types' "On sale in" / "Sales end in" and the countdown on each order in My Tickets). Each has its own look (Classic, Midnight, Flip, Light, Neon) and its own **Show seconds** switch.
+- Until a ticket look is saved, ticket clocks keep using the event look, so nothing changes after updating.
+
 ## What's new in 2.0.42 — venue pictures
 
 - Every venue in the **Venues** section now has a picture. Real Nassau places get real photos (Arawak Cay, Rawson Square, the harbour for Captain's Deck); the made-up demo venues get a fitting one (Club Velocity: a laser-lit dance floor; The Grand Theatre: a red-curtain stage; Innovation Hub: a coworking space; Paradise Beach Grounds: a beach club). All are free-licence Wikimedia Commons photos, credited on the venue page.

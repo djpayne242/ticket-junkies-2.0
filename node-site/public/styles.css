@@ -1758,3 +1758,8 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 @media (max-width: 560px) { .ct-hero { height: 260px; } .ct-hero-text h1 { font-size: 1.8rem; } }
 
 .vn-page .ct-credit:empty { display: none; }
+
+/* Countdown clock settings: separate event / ticket pickers */
+.clock-sec { margin: 18px 0 2px; }
+.clock-sec:first-of-type { margin-top: 6px; }
+.clock-sec-help { margin: 0 0 8px; }

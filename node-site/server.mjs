@@ -2664,6 +2664,9 @@ route('PUT', '/api/admin/clock', ({ req, body }) => {
   const c = { ...db.settings.clock };
   if (body.style !== undefined) { if (!CLOCK_STYLES.includes(body.style)) fail(400, 'Pick one of the clock styles'); c.style = body.style; }
   if (body.seconds !== undefined) c.seconds = !!body.seconds;
+  // ticket clocks (ticket types, My Tickets) can have their own look
+  if (body.ticketStyle !== undefined) { if (!CLOCK_STYLES.includes(body.ticketStyle)) fail(400, 'Pick one of the clock styles for tickets'); c.ticketStyle = body.ticketStyle; }
+  if (body.ticketSeconds !== undefined) c.ticketSeconds = !!body.ticketSeconds;
   db.settings.clock = c;
   saveDb();
   return { settings: settingsView() };

@@ -1759,6 +1759,11 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 
 .tj-root .vn-page .ct-credit:empty { display: none; }
 
+/* Countdown clock settings: separate event / ticket pickers */
+.tj-root .clock-sec { margin: 18px 0 2px; }
+.tj-root .clock-sec:first-of-type { margin-top: 6px; }
+.tj-root .clock-sec-help { margin: 0 0 8px; }
+
 
 /* =========================================================
    WordPress / Elementor integration

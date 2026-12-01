@@ -2502,6 +2502,9 @@ class TJ_Rest {
     $k = $s['clock'];
     if (self::has($b, 'style')) { if (!in_array($b['style'], self::$CLOCK_STYLES, true)) self::fail(400, 'Pick one of the clock styles'); $k['style'] = $b['style']; }
     if (self::has($b, 'seconds')) $k['seconds'] = (bool) $b['seconds'];
+    // ticket clocks (ticket types, My Tickets) can have their own look
+    if (self::has($b, 'ticketStyle')) { if (!in_array($b['ticketStyle'], self::$CLOCK_STYLES, true)) self::fail(400, 'Pick one of the clock styles for tickets'); $k['ticketStyle'] = $b['ticketStyle']; }
+    if (self::has($b, 'ticketSeconds')) $k['ticketSeconds'] = (bool) $b['ticketSeconds'];
     $s['clock'] = $k;
     TJ_Store::save_settings($s);
     do_action('litespeed_purge_all'); // cached pages would otherwise keep the old clock look

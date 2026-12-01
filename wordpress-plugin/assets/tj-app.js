@@ -181,12 +181,16 @@ function countdownState(startsAt, endsAt) {
   const now = Date.now(), st = new Date(startsAt).getTime(), en = new Date(endsAt).getTime();
   return now < st ? 'soon' : now < en ? 'live' : 'ended';
 }
-// One clock design everywhere (event page, event cards, calendar, ticket types, My Tickets).
-// The look is picked in Admin Panel → Settings → Countdown clock.
+// Two clock designs, picked in Admin Panel → Settings → Countdown clock:
+// event clocks (event page, event cards, calendar) and ticket clocks (ticket types "On sale in" / "Sales end in", My Tickets).
 const CLOCK_STYLES = [['classic', 'Classic (blue → orange)'], ['midnight', 'Midnight'], ['flip', 'Flip clock'], ['light', 'Light'], ['neon', 'Neon']];
-function clockStyle() {
+function clockStyle(kind = 'event') {
   const c = META.clock || {};
-  return { style: CLOCK_STYLES.some(([k]) => k === c.style) ? c.style : 'classic', seconds: c.seconds !== false };
+  const ok = (v) => CLOCK_STYLES.some(([k]) => k === v);
+  const ev = { style: ok(c.style) ? c.style : 'classic', seconds: c.seconds !== false };
+  if (kind !== 'ticket') return ev;
+  // tickets follow the event clock until a separate ticket look is saved
+  return { style: ok(c.ticketStyle) ? c.ticketStyle : ev.style, seconds: typeof c.ticketSeconds === 'boolean' ? c.ticketSeconds : ev.seconds };
 }
 function clockHtml({ start, end, size = 'big', label = '⏳ This event goes live in', kind = '', look = null }) {
   const cs = look ? { ...clockStyle(), ...look } : clockStyle();
@@ -194,9 +198,9 @@ function clockHtml({ start, end, size = 'big', label = '⏳ This event goes live
   const cls = `cd-big${size === 'big' ? '' : ' cd-' + size} cd-s-${cs.style}${cs.seconds ? '' : ' cd-nosec'}`;
   return `<div class="${cls}" data-cd="${esc(start)}" data-cd-end="${esc(end || start)}"${kind ? ` data-cd-kind="${kind}"` : ''} aria-live="off"><div class="cd-big-label">${label}</div><div class="cd-big-boxes">${units.map((l, i) => `<div class="cd-box"><b data-cd-u="${i}">--</b><span>${l}</span></div>`).join('')}</div><div class="cd-big-msg"></div></div>`;
 }
-function countdownHtml(ev, big = false) {
-  if (big === true) return clockHtml({ start: ev.startsAt, end: ev.endsAt, size: 'big' });
-  return clockHtml({ start: ev.startsAt, end: ev.endsAt, size: 'card', label: '⏳ Goes live in' });
+function countdownHtml(ev, big = false, look = null) {
+  if (big === true) return clockHtml({ start: ev.startsAt, end: ev.endsAt, size: 'big', look });
+  return clockHtml({ start: ev.startsAt, end: ev.endsAt, size: 'card', label: '⏳ Goes live in', look });
 }
 function tickCountdowns() {
   document.querySelectorAll('[data-cd]').forEach((el) => {
@@ -1168,7 +1172,7 @@ async function pageEvent(id) {
           <div class="small">${tierKindOf(t) === 'donation' ? `<span class="kind-badge donation">💝 Donation</span> ${t.price > 0 ? 'Minimum ' + money(t.price) : 'Pay what you want'}` : tierKindOf(t) === 'free' || t.price === 0 ? '<span class="kind-badge free">🎁 Free</span>' : `<strong>${money(t.price)}</strong> <span class="muted">+ ${money(t.fee)} fee</span>`}</div>
           <div class="muted small">On sale ${esc(fmtLong(t.salesStart))}${t.salesEnd ? ` · until ${esc(fmtLong(t.salesEnd))}` : ''}</div></div>
         <span class="badge soon">Coming soon</span>
-        <div class="tier-cd">${clockHtml({ start: t.salesStart, end: ev.endsAt, size: 'tier', kind: 'sale', label: '🕒 On sale in' })}</div>
+        <div class="tier-cd">${clockHtml({ start: t.salesStart, end: ev.endsAt, size: 'tier', kind: 'sale', label: '🕒 On sale in', look: clockStyle('ticket') })}</div>
       </div>`;
       if (tierSaleState(t) === 'closed') return `<div class="tier tier-closed">
         <div><div class="tier-name">${esc(t.name)}</div>
@@ -1189,7 +1193,7 @@ async function pageEvent(id) {
           ${t.maxPerPerson ? `<div class="limit-note">👤 Limit ${t.maxPerPerson} per person${t.boughtByYou ? ` · you have ${t.boughtByYou}` : ''}</div>` : ''}
           </div>
         ${t.remaining > 0 && buyable ? (max > 0 ? `<select data-tier="${esc(t.id)}">${opts}</select>` : '<span class="badge">Limit reached</span>') : '<span class="badge soldout">Sold out</span>'}
-        ${t.salesEnd && t.remaining > 0 && buyable ? `<div class="tier-cd">${clockHtml({ start: t.salesEnd, end: t.salesEnd, size: 'tier', kind: 'saleEnd', label: '⌛ Sales end in' })}</div>` : ''}
+        ${t.salesEnd && t.remaining > 0 && buyable ? `<div class="tier-cd">${clockHtml({ start: t.salesEnd, end: t.salesEnd, size: 'tier', kind: 'saleEnd', label: '⌛ Sales end in', look: clockStyle('ticket') })}</div>` : ''}
       </div>`;
     }).join('');
     const tt = totals();
@@ -1949,7 +1953,7 @@ function orderBlock(o) {
         <div class="muted small">${o.cardLast4 ? esc(o.cardBrand || 'Card') + ' •••• ' + esc(o.cardLast4) : o.comp ? `From ${esc(o.issuedBy || 'the organizer')}` : 'Free'}</div>
       </div>
     </div>
-    ${ev.startsAt && ev.status !== 'cancelled' && o.status !== 'refunded' && new Date(ev.endsAt || ev.startsAt) > new Date() ? `<div class="order-cd">${countdownHtml(ev, 'card')}</div>` : ''}
+    ${ev.startsAt && ev.status !== 'cancelled' && o.status !== 'refunded' && new Date(ev.endsAt || ev.startsAt) > new Date() ? `<div class="order-cd">${countdownHtml(ev, 'card', clockStyle('ticket'))}</div>` : ''}
     <div class="stubs">${o.tickets.map((t) => stub(t, ev)).join('')}</div>
     ${o.status !== 'refunded' ? `<div class="order-actions">
       <span class="muted small">Didn't get your email or text?</span>
@@ -4300,35 +4304,45 @@ function bindSliderSettings() {
 }
 
 // ---------- Countdown clock look (Admin → Settings) ----------
-function clockPicksHtml(sel, seconds) {
+function clockPicksHtml(sel, seconds, name = 'style', label = '⏳ Goes live in') {
   // preview counts down to a date a few days away so every style shows real numbers
   const soon = new Date(Date.now() + ((3 * 24 + 5) * 3600 + 42 * 60 + 18) * 1000).toISOString();
   const later = new Date(Date.now() + 400 * 86400000).toISOString();
-  return CLOCK_STYLES.map(([k, l]) => `<label class="clock-pick"><input type="radio" name="style" value="${k}" ${sel === k ? 'checked' : ''} /><span class="clock-pick-name">${esc(l)}</span>${clockHtml({ start: soon, end: later, size: 'card', label: '⏳ Goes live in', look: { style: k, seconds } })}</label>`).join('');
+  return CLOCK_STYLES.map(([k, l]) => `<label class="clock-pick"><input type="radio" name="${name}" value="${k}" ${sel === k ? 'checked' : ''} /><span class="clock-pick-name">${esc(l)}</span>${clockHtml({ start: soon, end: later, size: 'card', label, look: { style: k, seconds } })}</label>`).join('');
 }
 function clockSettingsHtml(settings) {
-  const c = { style: 'classic', seconds: true, ...(settings.clock || {}) };
+  const saved = META.clock; META.clock = settings.clock || {};
+  const ev = clockStyle('event'), tk = clockStyle('ticket');
+  META.clock = saved;
   return `
   <div class="form-card" style="max-width:820px;margin-top:20px" id="clockCard">
     <h3>⏱️ Countdown clock</h3>
-    <p class="muted small">One clock design is used everywhere: the event page, the event cards on the home page, the calendar, the ticket types ("On sale in" and "Sales end in") and My Tickets. Pick the look you like. The previews are live.</p>
+    <p class="muted small">Pick one look for event countdowns and another for ticket countdowns. The previews are live.</p>
     ${errBox('clkErr')}
     <form id="clkForm">
-      <div class="clock-picks">${clockPicksHtml(c.style, c.seconds)}</div>
-      <label class="check"><input type="checkbox" name="seconds" ${c.seconds ? 'checked' : ''} /> Show seconds</label>
-      <div style="display:flex;gap:10px;flex-wrap:wrap"><button class="btn btn-primary">Save clock</button></div>
+      <h4 class="clock-sec">🎪 Event clocks</h4>
+      <p class="muted small clock-sec-help">The event page, the event cards on the home page and the calendar.</p>
+      <div class="clock-picks" data-for="style">${clockPicksHtml(ev.style, ev.seconds, 'style', '⏳ Goes live in')}</div>
+      <label class="check"><input type="checkbox" name="seconds" ${ev.seconds ? 'checked' : ''} /> Show seconds on event clocks</label>
+      <h4 class="clock-sec">🎟️ Ticket clocks</h4>
+      <p class="muted small clock-sec-help">The ticket types on the event page ("On sale in" and "Sales end in") and the countdown on each order in My Tickets.</p>
+      <div class="clock-picks" data-for="ticketStyle">${clockPicksHtml(tk.style, tk.seconds, 'ticketStyle', '🕒 On sale in')}</div>
+      <label class="check"><input type="checkbox" name="ticketSeconds" ${tk.seconds ? 'checked' : ''} /> Show seconds on ticket clocks</label>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:6px"><button class="btn btn-primary">Save clocks</button></div>
     </form>
   </div>`;
 }
 function bindClockSettings() {
   const f = document.getElementById('clkForm');
   if (!f) return;
-  const picks = f.querySelector('.clock-picks');
-  const val = () => ({ style: (f.querySelector('input[name="style"]:checked') || {}).value || 'classic', seconds: f.seconds.checked });
-  f.seconds.onchange = () => { picks.innerHTML = clockPicksHtml(val().style, f.seconds.checked); };
+  const pick = (n) => (f.querySelector(`input[name="${n}"]:checked`) || {}).value || 'classic';
+  const val = () => ({ style: pick('style'), seconds: f.seconds.checked, ticketStyle: pick('ticketStyle'), ticketSeconds: f.ticketSeconds.checked });
+  const evPicks = f.querySelector('[data-for="style"]'), tkPicks = f.querySelector('[data-for="ticketStyle"]');
+  f.seconds.onchange = () => { evPicks.innerHTML = clockPicksHtml(pick('style'), f.seconds.checked, 'style', '⏳ Goes live in'); };
+  f.ticketSeconds.onchange = () => { tkPicks.innerHTML = clockPicksHtml(pick('ticketStyle'), f.ticketSeconds.checked, 'ticketStyle', '🕒 On sale in'); };
   f.onsubmit = async (e) => {
     e.preventDefault();
-    try { const r = await api('/api/admin/clock', { method: 'PUT', body: val() }); META.clock = r.settings.clock; toast('Clock saved: every countdown now uses this look'); }
+    try { const r = await api('/api/admin/clock', { method: 'PUT', body: val() }); META.clock = r.settings.clock; toast('Clocks saved'); }
     catch (err) { showErr('clkErr', err.message); }
   };
 }
