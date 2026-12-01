@@ -1080,7 +1080,8 @@ async function pageEvent(id) {
       if (t.visibility === 'private') return `<div class="tier tier-private">
         <div><div class="tier-name">${t.cancelled ? '🚫' : '🔒'} ${esc(t.name)} <span class="badge private">${t.cancelled ? 'Sales cancelled' : 'Private'}</span></div>
           ${t.description ? `<div class="tier-desc">${esc(t.description)}</div>` : ''}
-          <div class="muted small">Hidden from the public · ${t.remaining} left · <a href="#/attendees/${esc(ev.id)}">Send complimentary tickets</a></div></div>
+          <div class="muted small">Hidden from the public · ${t.remaining} left</div>
+          <a class="btn btn-green btn-sm comp-tab" href="#/attendees/${esc(ev.id)}">🎁 Send complimentary tickets</a></div>
       </div>`;
       if (tierSaleState(t) === 'soon') return `<div class="tier tier-soon">
         <div><div class="tier-name">${esc(t.name)}</div>

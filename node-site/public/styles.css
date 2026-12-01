@@ -623,6 +623,8 @@ body { overflow-x: hidden; }
 .tier-private { opacity: .9; background: repeating-linear-gradient(135deg, transparent 0 10px, rgba(55,110,184,.05) 10px 20px); border-radius: 10px; padding-left: 10px; padding-right: 10px; }
 .badge.private { background: #e8eefa; color: var(--blue-d); vertical-align: middle; margin-left: 4px; }
 .badge.comp { background: #fdeee4; color: var(--orange-d); }
+/* private ticket type: green "Send complimentary tickets" button, always on one line */
+.comp-tab { display: inline-flex; align-items: center; gap: 6px; margin-top: 8px; white-space: nowrap; max-width: 100%; font-size: .84rem; }
 :root[data-theme="dark"] .badge.private { background: #1f2a44; color: #9fc0ef; }
 :root[data-theme="dark"] .badge.comp { background: #3a2416; color: #f3a774; }
 .tier-row { grid-template-columns: 2fr 1fr 1fr 1.4fr auto; }

@@ -22,6 +22,10 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.40 — complimentary tickets button
+
+- On the event page, private ticket types (comps, guest list, staff…) that the organizer and admins see now have a green **🎁 Send complimentary tickets** button that always stays on one line (it used to be a link that wrapped onto two lines). It opens the event's attendees page where complimentary tickets are sent.
+
 ## What's new in 2.0.39 — venue hover & edit button
 
 - Venue cards in the **Venues** section get a thin red glow around them when the mouse is over them (also when reached with the keyboard).
