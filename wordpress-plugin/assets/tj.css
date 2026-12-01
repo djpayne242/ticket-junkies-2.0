@@ -1757,6 +1757,8 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .ct-credit { margin-top: 30px; }
 @media (max-width: 560px) { .tj-root .ct-hero { height: 260px; } .tj-root .ct-hero-text h1 { font-size: 1.8rem; } }
 
+.tj-root .vn-page .ct-credit:empty { display: none; }
+
 
 /* =========================================================
    WordPress / Elementor integration

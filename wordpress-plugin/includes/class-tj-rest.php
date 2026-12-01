@@ -2223,7 +2223,8 @@ class TJ_Rest {
     if (count($gallery) > 8) self::fail(400, 'A venue can have up to 8 extra photos');
     $l = self::g($b, 'listed');
     $listed = $l === null ? true : !($l === false || $l === 'false' || $l === '' || $l === 0 || $l === '0');
-    return array('description' => $description, 'email' => $email, 'website' => $website, 'socials' => $socials, 'imageUrl' => $imageUrl, 'gallery' => $gallery, 'listed' => $listed);
+    $photoCredit = sanitize_text_field(self::str(self::g($b, 'photoCredit'), 'Photo credit', 200));
+    return array('description' => $description, 'email' => $email, 'website' => $website, 'socials' => $socials, 'imageUrl' => $imageUrl, 'gallery' => $gallery, 'listed' => $listed, 'photoCredit' => $photoCredit);
   }
   private static function venue_events_of($v) {
     $n = TJ_Directory::norm($v['name']); $out = array();
@@ -2247,7 +2248,37 @@ class TJ_Rest {
       'capacity' => self::g($v, 'capacity') ? (int) $v['capacity'] : null, 'lat' => self::geo_num(self::g($v, 'lat')), 'lng' => self::geo_num(self::g($v, 'lng')), 'geoPrecision' => self::g($v, 'geoPrecision') ? $v['geoPrecision'] : null,
       'description' => (string) self::g($v, 'description', ''), 'email' => (string) self::g($v, 'email', ''), 'website' => (string) self::g($v, 'website', ''),
       'socials' => (object) (is_array(self::g($v, 'socials')) || is_object(self::g($v, 'socials')) ? (array) $v['socials'] : array()),
-      'imageUrl' => (string) self::g($v, 'imageUrl', ''), 'gallery' => is_array(self::g($v, 'gallery')) ? array_values($v['gallery']) : array());
+      'photoCredit' => (string) self::g($v, 'photoCredit', ''), 'imageUrl' => (string) self::g($v, 'imageUrl', ''), 'gallery' => is_array(self::g($v, 'gallery')) ? array_values($v['gallery']) : array());
+  }
+  /** Bundled photos (assets/seed/venues) for saved venues that have none yet; each venue gets its photo once (a photo the admin removes is not put back). */
+  public static function seed_venue_photos() {
+    $file = TJ_DIR . 'assets/seed/venues/venues.json';
+    if (!file_exists($file) || get_transient('tj_seeding_venue_photos')) return;
+    $done = get_option('tj_venue_photos_done'); if (!is_array($done)) $done = array();
+    $all = TJ_Directory::venues(); $todo = false;
+    foreach ($all as $v) if (!isset($done[$v['id']])) { $todo = true; break; }
+    if (!$todo) return;
+    set_transient('tj_seeding_venue_photos', 1, 300);
+    $seed = json_decode(file_get_contents($file), true); $seed = is_array($seed) ? $seed : array();
+    $changed = false;
+    foreach ($all as $k => $v) {
+      if (isset($done[$v['id']])) continue;
+      $done[$v['id']] = '';
+      foreach ($seed as $p) {
+        if ($p['slug'] === 'default') continue;
+        $hit = false; foreach ($p['names'] as $n) if (TJ_Directory::norm($n) === TJ_Directory::norm($v['name'])) $hit = true;
+        if (!$hit) continue;
+        $done[$v['id']] = $p['slug'];
+        if (!empty($v['imageUrl'])) break;
+        $src = TJ_DIR . 'assets/seed/venues/' . basename($p['image']);
+        $url = file_exists($src) ? self::save_upload('tj-venue-' . basename($p['image']), file_get_contents($src), $v['name']) : '';
+        if ($url) { $all[$k]['imageUrl'] = $url; $all[$k]['photoCredit'] = $p['photoCredit']; $changed = true; }
+        break;
+      }
+    }
+    if ($changed) TJ_Directory::save_venues($all);
+    update_option('tj_venue_photos_done', $done, false);
+    delete_transient('tj_seeding_venue_photos');
   }
   public static function r_venues($c) {
     $now = self::now_ms(); $list = array();

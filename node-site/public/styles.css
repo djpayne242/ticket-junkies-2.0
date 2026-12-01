@@ -1756,3 +1756,5 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .ct-about { font-size: 1.05rem; line-height: 1.6; margin: 18px 0 0; max-width: 820px; }
 .ct-credit { margin-top: 30px; }
 @media (max-width: 560px) { .ct-hero { height: 260px; } .ct-hero-text h1 { font-size: 1.8rem; } }
+
+.vn-page .ct-credit:empty { display: none; }

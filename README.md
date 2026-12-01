@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.42 — venue pictures
+
+- Every venue in the **Venues** section now has a picture. Real Nassau places get real photos (Arawak Cay, Rawson Square, the harbour for Captain's Deck); the made-up demo venues get a fitting one (Club Velocity: a laser-lit dance floor; The Grand Theatre: a red-curtain stage; Innovation Hub: a coworking space; Paradise Beach Grounds: a beach club). All are free-licence Wikimedia Commons photos, credited on the venue page.
+- The photos are added once, only to venues that have no photo; a photo you upload is never replaced, and a removed one is not put back.
+- Any other venue without a photo shows a concert-stage picture instead of the empty 📍 box (cards and venue page).
+- Admin → Venues → Edit has a **Photo credit** box (cleared automatically when you upload your own photo).
+
 ## What's new in 2.0.41 — venues restyle & popular cities
 
 - **Venues** section: a cleaner card (photo, name, city, upcoming events), **3 side by side** (2 on tablets, 1 on phones). Hovering a card makes it pop out with a thin red outline. Shows 3 at first with a **Load more venues** button.

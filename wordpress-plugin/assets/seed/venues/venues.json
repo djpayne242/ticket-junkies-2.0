@@ -1,0 +1,67 @@
+[
+ {
+  "slug": "arawak-cay",
+  "image": "arawak-cay.jpg",
+  "names": [
+   "Arawak Cay"
+  ],
+  "photoCredit": "Photo: LittleT889, CC BY 4.0 (Wikimedia Commons)"
+ },
+ {
+  "slug": "rawson-square",
+  "image": "rawson-square.jpg",
+  "names": [
+   "Rawson Square"
+  ],
+  "photoCredit": "Photo: Rüdiger Stehn from Kiel, Deutschland, CC BY-SA 2.0 (Wikimedia Commons)"
+ },
+ {
+  "slug": "paradise-beach-grounds",
+  "image": "paradise-beach-grounds.jpg",
+  "names": [
+   "Paradise Beach Grounds"
+  ],
+  "photoCredit": "Photo: Rüdiger Stehn from Kiel, Deutschland, CC BY-SA 2.0 (Wikimedia Commons)"
+ },
+ {
+  "slug": "club-velocity",
+  "image": "club-velocity.jpg",
+  "names": [
+   "Club Velocity"
+  ],
+  "photoCredit": "Photo: Lanisha Cole, CC BY-SA 4.0 (Wikimedia Commons)"
+ },
+ {
+  "slug": "the-grand-theatre",
+  "image": "the-grand-theatre.jpg",
+  "names": [
+   "The Grand Theatre",
+   "Grand Theatre"
+  ],
+  "photoCredit": "Photo: Brian, CC BY 2.0 (Wikimedia Commons)"
+ },
+ {
+  "slug": "innovation-hub",
+  "image": "innovation-hub.jpg",
+  "names": [
+   "Innovation Hub"
+  ],
+  "photoCredit": "Photo: WAO Coworking, CC BY-SA 4.0 (Wikimedia Commons)"
+ },
+ {
+  "slug": "captains-deck",
+  "image": "captains-deck.jpg",
+  "names": [
+   "Captain's Deck Nassau, Bahamas",
+   "Captain's Deck",
+   "Captains Deck"
+  ],
+  "photoCredit": "Photo: Larry D. Moore, CC BY 4.0 (Wikimedia Commons)"
+ },
+ {
+  "slug": "default",
+  "image": "default.jpg",
+  "names": [],
+  "photoCredit": "Photo: PinkBeachPlanet, CC BY-SA 4.0 (Wikimedia Commons)"
+ }
+]

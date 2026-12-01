@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.42 =
+* Released with plugin 2.0.42 (venue pictures). No theme changes.
+
 = 2.0.41 =
 * Released with plugin 2.0.41 (venues restyle, Popular Cities). No theme changes.
 

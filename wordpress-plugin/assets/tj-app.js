@@ -3290,6 +3290,7 @@ async function adminVenues(body, params, reload) {
       <div class="vn-form-sec"><h4>🖼️ Graphics</h4>
         <div class="field"><label>Main photo / banner <span class="muted small">(shown on the venue card and at the top of the venue page)</span></label>
           <div id="vnMain" class="vn-main-pick"></div><input type="file" id="vnMainFile" accept="image/*" hidden /></div>
+        <div class="field"><label>Photo credit <span class="muted small">(shown small on the venue page; leave empty for your own photos)</span></label><input name="photoCredit" maxlength="200" value="${esc(x?.photoCredit || '')}" /></div>
         <div class="field"><label>More photos <span class="muted small">(up to 8)</span></label>
           <div id="vnGal" class="vn-gal-pick"></div><input type="file" id="vnGalFile" accept="image/*" multiple hidden /></div>
       </div>
@@ -3334,7 +3335,7 @@ async function adminVenues(body, params, reload) {
     drawMain(); drawGal();
     document.getElementById('vnMainFile').onchange = async (e) => {
       const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-      try { toast('Uploading photo…'); imageUrl = await upload(f); drawMain(); toast('Photo uploaded'); } catch (err) { toast(err.message, true); }
+      try { toast('Uploading photo…'); imageUrl = await upload(f); document.getElementById('dirF').photoCredit.value = ''; drawMain(); toast('Photo uploaded'); } catch (err) { toast(err.message, true); }
     };
     document.getElementById('vnGalFile').onchange = async (e) => {
       const files = [...e.target.files].slice(0, 8 - gallery.length); e.target.value = ''; if (!files.length) return;
@@ -3365,7 +3366,7 @@ async function adminVenues(body, params, reload) {
       e.preventDefault(); const btn = document.getElementById('dirSave'); btn.disabled = true; btn.textContent = 'Saving…';
       const f = e.target;
       const body = { name: f.name.value, address: f.address.value, city: f.city.value, phone: f.phone.value, capacity: f.capacity.value, notes: f.notes.value,
-        description: f.description.value, email: f.email.value, website: f.website.value, listed: f.listed.checked, imageUrl, gallery,
+        description: f.description.value, photoCredit: f.photoCredit.value, email: f.email.value, website: f.website.value, listed: f.listed.checked, imageUrl, gallery,
         socials: Object.fromEntries([...f.querySelectorAll('[data-soc]')].map((i) => [i.dataset.soc, i.value.trim()])) };
       if (geo && (!x || geo.lat !== x.lat || geo.lng !== x.lng)) { body.lat = geo.lat; body.lng = geo.lng; }
       try {
@@ -3918,9 +3919,13 @@ function venueSocialUrl(kind, v) {
   return base + v.replace(/^@/, '');
 }
 const venueHref = (v) => '#/venue/' + encodeURIComponent(v.id);
+// Venues without a photo show a stage photo instead of an empty box
+const VENUE_DEFAULT_IMG = typeof TJ !== 'undefined' && TJ.assets ? TJ.assets + 'seed/venues/default.jpg' : '/venues/default.jpg';
+const VENUE_DEFAULT_CREDIT = "Photo: PinkBeachPlanet, CC BY-SA 4.0 (Wikimedia Commons)";
+const venueImg = (v) => v.imageUrl || VENUE_DEFAULT_IMG;
 function venueCard(v) {
   return `<a class="vn-card" href="${esc(venueHref(v))}">
-    <span class="vn-img">${v.imageUrl ? `<img src="${esc(v.imageUrl)}" alt="${esc(v.name)}" loading="lazy" />` : '<span class="vn-ph" aria-hidden="true">📍</span>'}</span>
+    <span class="vn-img"><img src="${esc(venueImg(v))}" alt="${esc(v.name)}" loading="lazy" /></span>
     <span class="vn-body">
       <span class="vn-name">${esc(v.name)}</span>
       ${v.city || v.address ? `<span class="vn-meta">📍 ${esc(v.city || v.address)}</span>` : ''}
@@ -3968,7 +3973,7 @@ async function pageVenue(id) {
   ].filter(Boolean).join('');
   $app.innerHTML = `
     <div class="vn-page">
-      ${v.imageUrl ? `<div class="vn-cover"><img src="${esc(v.imageUrl)}" alt="${esc(v.name)}" /></div>` : ''}
+      <div class="vn-cover"><img src="${esc(venueImg(v))}" alt="${esc(v.name)}" /></div>
       <div class="vn-head">
         <div><div class="card-date">📍 Venue</div><h1 style="font-size:2.3rem;margin:4px 0">${esc(v.name)}</h1>
           ${where ? `<div class="muted">${esc(where)}</div>` : ''}
@@ -3989,6 +3994,7 @@ async function pageVenue(id) {
       <div class="section-head" style="margin-top:34px"><h2>Upcoming Events at ${esc(v.name)}</h2><span class="muted small">${upcoming.length} event${upcoming.length === 1 ? '' : 's'}</span></div>
       ${upcoming.length ? `<div class="grid">${upcoming.map(card).join('')}</div>` : '<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No upcoming events here right now. Check back soon!</p></div>'}
       ${past.length ? `<div class="section-head" style="margin-top:34px"><h2>Past Events</h2><span class="muted small">${past.length} event${past.length === 1 ? '' : 's'}</span></div><div class="pe-grid">${past.slice(0, 12).map(pastEventCard).join('')}</div>` : ''}
+      <p class="muted small ct-credit">${esc(v.imageUrl ? v.photoCredit || '' : VENUE_DEFAULT_CREDIT)}</p>
     </div>`;
   TJGeo.venueMap(document.getElementById('venueMap'), { venue: v.name, address: v.address, city: v.city, lat: v.lat, lng: v.lng, geoPrecision: v.geoPrecision });
   $app.querySelectorAll('.pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });

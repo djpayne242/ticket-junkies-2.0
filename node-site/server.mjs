@@ -372,7 +372,7 @@ function lowestPrice(tiers) {
 function cleanImageUrl(v) {
   const s = str(v, { name: 'Image URL', max: 500 });
   if (!s) return '';
-  if (!/^(\/(uploads|cities)\/[\w.-]+|https?:\/\/[^\s"'()\\<>]+)$/.test(s)) fail(400, 'Image URL is not valid');
+  if (!/^(\/(uploads|cities|venues)\/[\w.-]+|https?:\/\/[^\s"'()\\<>]+)$/.test(s)) fail(400, 'Image URL is not valid');
   return s;
 }
 
@@ -1825,6 +1825,7 @@ route('DELETE', '/api/admin/organizers/:id', ({ req, params }) => {
 
 route('GET', '/api/admin/venues', ({ req, query }) => {
   requireAdmin(req);
+  applyVenuePhotos();
   const q = norm(query.get('q'));
   return { venues: (db.venues || []).filter((v) => !q || norm([v.name, v.address, v.city].join(' ')).includes(q)).map(venueView).sort((a, b) => a.name.localeCompare(b.name)) };
 });
@@ -2535,7 +2536,8 @@ function venueExtras(b) {
   const gallery = (Array.isArray(b.gallery) ? b.gallery : []).map((u) => cleanImageUrl(u)).filter(Boolean);
   if (gallery.length > 8) fail(400, 'A venue can have up to 8 extra photos');
   const listed = b.listed === undefined ? true : b.listed !== false && b.listed !== 'false' && b.listed !== '';
-  return { description, email, website, socials, imageUrl, gallery, listed };
+  const photoCredit = str(b.photoCredit, { name: 'Photo credit', max: 200 });
+  return { description, email, website, socials, imageUrl, gallery, listed, photoCredit };
 }
 /** Events held at a saved venue (main venue or one of the extra venues), matched by name. */
 function venueEventsOf(v) { const n = norm(v.name); return db.events.filter((e) => eventVenueNames(e).some((x) => norm(x) === n)); }
@@ -2547,9 +2549,25 @@ function venueIdFor(name, city) {
 function publicVenue(v) {
   return { id: v.id, name: v.name, address: v.address || '', city: v.city || '', phone: v.phone || '', capacity: v.capacity || null,
     lat: Number.isFinite(v.lat) ? v.lat : null, lng: Number.isFinite(v.lng) ? v.lng : null, geoPrecision: v.geoPrecision || null,
-    description: v.description || '', email: v.email || '', website: v.website || '', socials: v.socials || {}, imageUrl: v.imageUrl || '', gallery: v.gallery || [] };
+    description: v.description || '', email: v.email || '', website: v.website || '', socials: v.socials || {}, imageUrl: v.imageUrl || '', gallery: v.gallery || [], photoCredit: v.photoCredit || '' };
+}
+// Bundled photos (public/venues) for saved venues that have none yet: real places get real photos, made-up demo venues a fitting one.
+// Each venue gets its photo once, so a photo the admin removes is not put back.
+const VENUE_PHOTOS = [{"slug":"arawak-cay","image":"arawak-cay.jpg","names":["Arawak Cay"],"photoCredit":"Photo: LittleT889, CC BY 4.0 (Wikimedia Commons)"},{"slug":"rawson-square","image":"rawson-square.jpg","names":["Rawson Square"],"photoCredit":"Photo: Rüdiger Stehn from Kiel, Deutschland, CC BY-SA 2.0 (Wikimedia Commons)"},{"slug":"paradise-beach-grounds","image":"paradise-beach-grounds.jpg","names":["Paradise Beach Grounds"],"photoCredit":"Photo: Rüdiger Stehn from Kiel, Deutschland, CC BY-SA 2.0 (Wikimedia Commons)"},{"slug":"club-velocity","image":"club-velocity.jpg","names":["Club Velocity"],"photoCredit":"Photo: Lanisha Cole, CC BY-SA 4.0 (Wikimedia Commons)"},{"slug":"the-grand-theatre","image":"the-grand-theatre.jpg","names":["The Grand Theatre","Grand Theatre"],"photoCredit":"Photo: Brian, CC BY 2.0 (Wikimedia Commons)"},{"slug":"innovation-hub","image":"innovation-hub.jpg","names":["Innovation Hub"],"photoCredit":"Photo: WAO Coworking, CC BY-SA 4.0 (Wikimedia Commons)"},{"slug":"captains-deck","image":"captains-deck.jpg","names":["Captain's Deck Nassau, Bahamas","Captain's Deck","Captains Deck"],"photoCredit":"Photo: Larry D. Moore, CC BY 4.0 (Wikimedia Commons)"}];
+function applyVenuePhotos() {
+  const done = (db.settings.venuePhotosDone ||= {});
+  let changed = false;
+  for (const v of db.venues || []) {
+    if (done[v.id]) continue;
+    const hit = VENUE_PHOTOS.find((p) => p.names.some((n) => norm(n) === norm(v.name)));
+    if (!hit) continue;
+    done[v.id] = hit.slug; changed = true;
+    if (!v.imageUrl) { v.imageUrl = '/venues/' + hit.image; v.photoCredit = hit.photoCredit; }
+  }
+  if (changed) saveDb();
 }
 route('GET', '/api/venues', () => {
+  applyVenuePhotos();
   const now = Date.now();
   const list = (db.venues || []).filter((v) => v.listed !== false).map((v) => {
     const evs = venueEventsOf(v).filter((e) => e.status === 'published');
@@ -2559,6 +2577,7 @@ route('GET', '/api/venues', () => {
   return { venues: list };
 });
 route('GET', '/api/venues/:id', ({ req, params }) => {
+  applyVenuePhotos();
   const v = (db.venues || []).find((x) => x.id === params.id && x.listed !== false) || fail(404, 'Venue not found');
   const viewer = currentUser(req);
   const now = Date.now();
