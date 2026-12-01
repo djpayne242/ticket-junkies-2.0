@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.53 =
+* Released with plugin 2.0.53 (calendar: today's box filled in, bigger weather). No theme changes.
+
 = 2.0.52 =
 * Released with plugin 2.0.52 (calendar weather and today colours). No theme changes.
 

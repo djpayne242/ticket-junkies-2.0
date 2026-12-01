@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.53 — Today's box filled in, bigger weather
+
+- **Today on the calendar:** the whole box for today is now filled in: black with white writing when the site is in light mode, white with black writing when it is in dark mode (Month and Week views). Event names and holidays inside it keep their own colours so they stay readable.
+- **Bigger weather:** the temperature and chance of rain on each day are now much larger and bolder (about 17 px on computers, 18 px in Week view and 12 to 13 px on phones), and Day view shows a larger forecast line with a big weather icon. Days are a little taller to fit.
+
 ## What's new in 2.0.52 — Calendar weather and today colours
 
 - **Today on the calendar** now stands out in black when the site is in light mode and in white when it is in dark mode (the day's number, its border and the Today dot in the legend), in Month and Week views, even on days with events.
