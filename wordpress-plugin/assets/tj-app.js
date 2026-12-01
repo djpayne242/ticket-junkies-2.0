@@ -986,6 +986,17 @@ function mountCalendar(sec) {
     return d;
   })().catch((e) => { delete cache[m]; throw e; }));
   const fix = (root) => { if (typeof tjFixLinks === 'function') tjFixLinks(root); };
+  // Weather forecast for each day (same place as the weather bar; about 16 days ahead)
+  let wxData = null, wxWhere = '';
+  const wxHtml = (k, mode) => {
+    const w = wxData && wxData[k]; if (!w) return '';
+    const rain = w.rain;
+    const wet = rain !== null && rain >= 40 ? ' wet' : '';
+    const tip = `${w.label} · high ${w.max}°F, low ${w.min}°F${rain !== null ? ` · ${rain}% chance of rain` : ''}`;
+    if (mode === 'd') return `<div class="cal-wx cal-wx-d" title="${esc(tip)}"><span class="cal-wx-i">${w.icon}</span><span class="cal-wx-dt"><b>${esc(w.label)}</b> · High ${w.max}°F · Low ${w.min}°F${rain !== null ? ` · <span class="cal-wx-r${wet}">💧 ${rain}% chance of rain</span>` : ''}</span></div>`;
+    return `<span class="cal-wx cal-wx-${mode}" title="${esc(tip)}"><span class="cal-wx-t">${w.icon} ${w.max}°${mode === 'w' ? `<small>/${w.min}°</small>` : ''}</span>${rain !== null ? `<span class="cal-wx-r${wet}">💧${rain}%</span>` : ''}</span>`;
+  };
+  const wxTip = (k) => { const w = wxData && wxData[k]; return w ? `. Weather: ${w.label}, high ${w.max}°${w.rain !== null ? `, ${w.rain}% chance of rain` : ''}` : ''; };
   let token = 0;
   const render = async () => {
     const my = ++token;
@@ -1014,7 +1025,7 @@ function mountCalendar(sec) {
     Object.keys(hmap).filter(inRange).forEach((k) => { hc += hmap[k].length; });
     const c = ids.size;
     const holText = hc ? ` · ${plural(hc, 'public holiday')}` : '';
-    const legend = `<div class="cal-legend"><span><i class="lg-ev"></i>Event day — tap to see the flyer & details</span>${hc || holidayCountry ? `<span><i class="lg-hol"></i>Public holiday${holidayCountry ? ' in ' + esc(holidayCountry) : ''}</span>` : ''}<span><i class="lg-today"></i>Today</span></div>`;
+    const legend = `<div class="cal-legend"><span><i class="lg-ev"></i>Event day — tap to see the flyer & details</span>${hc || holidayCountry ? `<span><i class="lg-hol"></i>Public holiday${holidayCountry ? ' in ' + esc(holidayCountry) : ''}</span>` : ''}<span><i class="lg-today"></i>Today</span>${wxData && Object.keys(wxData).length ? `<span>🌤️ Forecast for ${esc(wxWhere || 'your area')} · 💧 chance of rain</span>` : ''}</div>`;
     if (view === 'month') {
       title.textContent = monthName(start);
       const n = Number(end.slice(8, 10)), first = toUTC(start).getUTCDay();
@@ -1023,9 +1034,9 @@ function mountCalendar(sec) {
       for (let d = 1; d <= n; d++) {
         const key = start.slice(0, 8) + pad(d), evs = map[key] || [], hols = hmap[key] || [];
         const cls = ['cal-cell', evs.length ? 'has-ev' : '', hols.length ? 'has-hol' : '', key === today ? 'today' : '', key < today ? 'past' : ''].filter(Boolean).join(' ');
-        const inner = `<span class="cal-num">${d}</span>${hols.slice(0, 1).map((h) => `<span class="cal-hol" title="${esc(h.name)}">🎉 ${esc(h.name)}</span>`).join('')}${evs.slice(0, hols.length ? 1 : 2).map((e) => `<span class="cal-ev">${esc(e.title)}</span>`).join('')}${evs.length > (hols.length ? 1 : 2) ? `<span class="cal-more">+${evs.length - (hols.length ? 1 : 2)} more</span>` : ''}${evs.length || hols.length ? `<span class="cal-dots">${hols.length ? '<i class="h"></i>' : ''}${evs.slice(0, 3).map(() => '<i></i>').join('')}</span>` : ''}`;
+        const inner = `<span class="cal-num">${d}</span>${wxHtml(key, 'm')}${hols.slice(0, 1).map((h) => `<span class="cal-hol" title="${esc(h.name)}">🎉 ${esc(h.name)}</span>`).join('')}${evs.slice(0, hols.length ? 1 : 2).map((e) => `<span class="cal-ev">${esc(e.title)}</span>`).join('')}${evs.length > (hols.length ? 1 : 2) ? `<span class="cal-more">+${evs.length - (hols.length ? 1 : 2)} more</span>` : ''}${evs.length || hols.length ? `<span class="cal-dots">${hols.length ? '<i class="h"></i>' : ''}${evs.slice(0, 3).map(() => '<i></i>').join('')}</span>` : ''}`;
         const aria = [...hols.map((h) => h.name + ' (public holiday)'), ...evs.map((e) => e.title)].join(', ');
-        cells.push(evs.length || hols.length ? `<button type="button" class="${cls}" data-day="${key}" aria-label="${esc(d + ' ' + monthName(start) + ': ' + aria)}">${inner}</button>` : `<div class="${cls}">${inner}</div>`);
+        cells.push(evs.length || hols.length ? `<button type="button" class="${cls}" data-day="${key}" aria-label="${esc(d + ' ' + monthName(start) + ': ' + aria + wxTip(key))}">${inner}</button>` : `<div class="${cls}">${inner}</div>`);
       }
       grid.innerHTML = cells.join('');
       countEl.textContent = (c ? plural(c, 'event') : 'No events') + ` in ${monthName(start)}` + holText;
@@ -1040,7 +1051,7 @@ function mountCalendar(sec) {
         const items = evs.map((e) => `<a class="cal-witem${e.ended ? ' ended' : ''}" href="#/event/${encodeURIComponent(e.id)}"><span class="cal-wtime">${esc(e.startDay === k ? e.time : 'Continues')}</span><span class="cal-wtitle">${esc(e.title)}</span><span class="cal-wvenue">📍 ${esc(e.venue)}</span></a>`).join('');
         return `<div class="${cls}">
           <button type="button" class="cal-whead" data-goday="${k}" aria-label="${esc('Show ' + fmt(k, { weekday: 'long', month: 'long', day: 'numeric' }))}"><span class="cal-wname">${fmt(k, { weekday: 'short' })}</span><span class="cal-num">${Number(k.slice(8, 10))}</span></button>
-          <div class="cal-wbody">${hols.map((h) => `<span class="cal-hol cal-whol" title="${esc(h.name)}">🎉 ${esc(h.name)}</span>`).join('')}${items || (hols.length ? '' : '<span class="cal-wnone">No events</span>')}</div>
+          <div class="cal-wbody">${wxHtml(k, 'w')}${hols.map((h) => `<span class="cal-hol cal-whol" title="${esc(h.name)}">🎉 ${esc(h.name)}</span>`).join('')}${items || (hols.length ? '' : '<span class="cal-wnone">No events</span>')}</div>
         </div>`;
       }).join('');
       countEl.textContent = (c ? plural(c, 'event') : 'No events') + ` from ${fmt(start, { month: 'short', day: 'numeric' })} to ${fmt(end, { month: 'short', day: 'numeric' })}` + holText;
@@ -1048,7 +1059,7 @@ function mountCalendar(sec) {
     } else {
       title.textContent = fmt(anchor, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
       const evs = map[anchor] || [], hols = hmap[anchor] || [];
-      grid.innerHTML = hols.map(calHolHtml).join('') + (evs.map((e) => calEventHtml(e, anchor)).join('')
+      grid.innerHTML = wxHtml(anchor, 'd') + hols.map(calHolHtml).join('') + (evs.map((e) => calEventHtml(e, anchor)).join('')
         || `<div class="cal-dnone"><div class="big">📅</div><p>${anchor < today ? 'There were no events on this day.' : 'No events on this day yet.'}</p><button type="button" class="cal-goweek" data-goview="week">See the whole week</button></div>`);
       countEl.textContent = (c ? plural(c, 'event') : 'No events') + (anchor === today ? ' today' : ' on this day') + holText;
       dayEl.innerHTML = '';
@@ -1065,6 +1076,16 @@ function mountCalendar(sec) {
     const w = e.target.closest('[data-goview]'); if (w) { view = w.dataset.goview; render(); }
   });
   render();
+  // Add the forecast when it arrives (the calendar never waits for it)
+  (async () => {
+    if (typeof TJGeo === 'undefined' || !TJGeo.calendarWeather) return;
+    const p = await TJArea.weatherPlace();
+    if (!p || !Number.isFinite(p.lat) || !Number.isFinite(p.lng)) return;
+    const d = await TJGeo.calendarWeather(p.lat, p.lng);
+    if (!d || !Object.keys(d).length || !sec.isConnected) return;
+    wxData = d; wxWhere = String(p.name || '').split(',')[0].trim();
+    render();
+  })().catch(() => {});
 }
 
 // ---------- pages ----------

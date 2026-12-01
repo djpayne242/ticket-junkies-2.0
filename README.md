@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.52 — Calendar weather and today colours
+
+- **Today on the calendar** now stands out in black when the site is in light mode and in white when it is in dark mode (the day's number, its border and the Today dot in the legend), in Month and Week views, even on days with events.
+- **Weather on the calendar:** each day shows its forecast: a weather icon, the high temperature and the chance of rain (💧 %). Days with a 40% chance of rain or more show the percentage in blue. Week view also shows the low temperature, and Day view shows a full line (for example: Cloudy · High 85°F · Low 73°F · 💧 2% chance of rain). Forecasts cover about the next 16 days; days further ahead show no weather. It uses the same place as the weather bar (the visitor's area, or the site's home town).
+- The selected calendar tab, the selected map view and the map's Search button keep white text in light mode on WordPress.
+
 ## What's new in 2.0.51 — Calendar views, map views and map search
 
 - **Calendar of Events:** new **Day**, **Week** and **Month** tabs. Week shows the 7 days with each event's time, name and venue (tap a day's name to open that day). Day shows each event with its flyer, time, place, price and Get tickets button. The arrows move by a day, a week or a month, **Today** jumps back, and the visitor's choice of tab is remembered on their device. On phones the week is shown as a list of days.

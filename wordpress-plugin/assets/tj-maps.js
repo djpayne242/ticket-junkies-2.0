@@ -368,5 +368,22 @@ const TJGeo = (() => {
       <div class="muted small" style="margin-top:8px">Forecast by Open-Meteo, updated every 30 min. Forecasts can change. Check again closer to the date.</div>`;
   }
 
-  return { eventsMap, venueMap, pinPicker, homeWeather, eventWeather };
+  // Daily forecast for the calendar: { 'YYYY-MM-DD': { icon, label, max, min, rain } } (about 16 days ahead)
+  async function calendarWeather(lat, lng) {
+    const f = await getForecast(lat, lng);
+    const out = {};
+    for (const d of f.daily || []) {
+      let key;
+      try {
+        const p = {}; new Intl.DateTimeFormat('en-US', { timeZone: f.timezone || undefined, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date((d.time + 43200) * 1000)).forEach((x) => { p[x.type] = x.value; });
+        key = `${p.year}-${p.month}-${p.day}`;
+      } catch { key = new Date((d.time + 43200) * 1000).toISOString().slice(0, 10); }
+      if (!Number.isFinite(d.max)) continue;
+      const [icon, label] = WX(d.code);
+      out[key] = { icon, label, max: Math.round(d.max), min: Math.round(d.min), rain: Number.isFinite(d.rain) ? Math.round(d.rain) : null };
+    }
+    return out;
+  }
+
+  return { eventsMap, venueMap, pinPicker, homeWeather, eventWeather, calendarWeather };
 })();

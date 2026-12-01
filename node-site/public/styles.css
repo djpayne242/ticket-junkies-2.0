@@ -1982,3 +1982,28 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
   .events-map .em-msg { left: 10px; bottom: 34px; max-width: calc(100% - 70px); font-size: .8rem; }
 }
 .cal-day:empty { display: none; }
+
+/* ---------- Calendar: today stands out in black (light mode) or white (dark mode) ---------- */
+.cal-cell.today, .cal-cell.today.has-ev, .cal-cell.today.has-hol, .cal-wcol.today, .cal-wcol.today.has-ev, .cal-wcol.today.has-hol { border-color: #000; box-shadow: inset 0 0 0 1px #000; }
+.cal-cell.today .cal-num, .cal-cell.today.has-ev .cal-num, .cal-cell.today.has-hol .cal-num, .cal-wcol.today .cal-num, .cal-wcol.today.has-ev .cal-num { background: #000; color: #fff; }
+.cal-legend .lg-today { background: #000; }
+:root[data-theme="dark"] .cal-cell.today, :root[data-theme="dark"] .cal-cell.today.has-ev, :root[data-theme="dark"] .cal-cell.today.has-hol, :root[data-theme="dark"] .cal-wcol.today, :root[data-theme="dark"] .cal-wcol.today.has-ev, :root[data-theme="dark"] .cal-wcol.today.has-hol { border-color: #fff; box-shadow: inset 0 0 0 1px #fff; }
+:root[data-theme="dark"] .cal-cell.today .cal-num, :root[data-theme="dark"] .cal-cell.today.has-ev .cal-num, :root[data-theme="dark"] .cal-cell.today.has-hol .cal-num, :root[data-theme="dark"] .cal-wcol.today .cal-num, :root[data-theme="dark"] .cal-wcol.today.has-ev .cal-num { background: #fff; color: #000; }
+:root[data-theme="dark"] .cal-legend .lg-today { background: #fff; }
+
+/* ---------- Calendar: weather forecast on each day ---------- */
+.cal-wx { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 6px; font-size: .72rem; font-weight: 700; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.cal-wx-t { color: var(--ink); }
+.cal-wx-t small { font-size: .9em; font-weight: 600; color: var(--muted); }
+.cal-wx-r { color: var(--muted); }
+.cal-wx-r.wet { color: #2f7de1; }
+:root[data-theme="dark"] .cal-wx-r.wet { color: #7fb5ff; }
+.cal-wx-w { padding: 0 0 4px; }
+.cal-wx-d { gap: 10px; padding: 10px 14px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft, transparent); font-size: .9rem; font-weight: 500; white-space: normal; color: var(--ink); }
+.cal-wx-d .cal-wx-i { font-size: 1.6rem; line-height: 1; }
+.cal-wx-d .cal-wx-dt { flex: 1; min-width: 0; }
+.cal-wx-d .cal-wx-r { font-weight: 700; }
+@media (max-width: 640px) {
+  .cal-wx-m { flex-direction: column; align-items: center; gap: 0; font-size: .6rem; }
+  .cal-wx-m .cal-wx-r { font-size: .95em; }
+}
