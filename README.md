@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.54 — Bigger calendar text
+
+- Everything in the home page **Calendar of Events** is much larger: the month title, the Day / Week / Month tabs, the weekday names, the dates (now in bigger circles), the weather (temperature and chance of rain, about 22 px on computers), the event names (now on up to 2 lines instead of 1), the holidays and the legend. Days are taller to fit.
+- **Week** and **Day** views got the same treatment: bigger weather, event times, names and venues.
+- On phones the dates, weather and tabs are bigger too; the weather icon sits above the temperature so everything fits in each day.
+
 ## What's new in 2.0.53 — Today's box filled in, bigger weather
 
 - **Today on the calendar:** the whole box for today is now filled in: black with white writing when the site is in light mode, white with black writing when it is in dark mode (Month and Week views). Event names and holidays inside it keep their own colours so they stay readable.

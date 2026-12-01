@@ -994,7 +994,7 @@ function mountCalendar(sec) {
     const wet = rain !== null && rain >= 40 ? ' wet' : '';
     const tip = `${w.label} · high ${w.max}°F, low ${w.min}°F${rain !== null ? ` · ${rain}% chance of rain` : ''}`;
     if (mode === 'd') return `<div class="cal-wx cal-wx-d" title="${esc(tip)}"><span class="cal-wx-i">${w.icon}</span><span class="cal-wx-dt"><b>${esc(w.label)}</b> · High ${w.max}°F · Low ${w.min}°F${rain !== null ? ` · <span class="cal-wx-r${wet}">💧 ${rain}% chance of rain</span>` : ''}</span></div>`;
-    return `<span class="cal-wx cal-wx-${mode}" title="${esc(tip)}"><span class="cal-wx-t">${w.icon} ${w.max}°${mode === 'w' ? `<small>/${w.min}°</small>` : ''}</span>${rain !== null ? `<span class="cal-wx-r${wet}">💧${rain}%</span>` : ''}</span>`;
+    return `<span class="cal-wx cal-wx-${mode}" title="${esc(tip)}"><span class="cal-wx-t"><span class="cal-wx-ic">${w.icon}</span> ${w.max}°${mode === 'w' ? `<small>/${w.min}°</small>` : ''}</span>${rain !== null ? `<span class="cal-wx-r${wet}"><span class="cal-wx-drop">💧</span>${rain}%</span>` : ''}</span>`;
   };
   const wxTip = (k) => { const w = wxData && wxData[k]; return w ? `. Weather: ${w.label}, high ${w.max}°${w.rain !== null ? `, ${w.rain}% chance of rain` : ''}` : ''; };
   let token = 0;
