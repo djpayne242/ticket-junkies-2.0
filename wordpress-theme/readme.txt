@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.48 =
+* Released with plugin 2.0.48 (Contact organizer button). No theme changes.
+
 = 2.0.47 =
 * Released with plugin 2.0.47 (payout requests, new organizers, organizers on event pages). No theme changes.
 

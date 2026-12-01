@@ -140,6 +140,7 @@ class TJ_Rest {
     self::route('DELETE', '/admin/users/:id', 'r_admin_user_delete');
     self::route('GET', '/directory', 'r_directory');
     self::route('POST', '/organizers', 'r_organizer_create');
+    self::route('POST', '/events/:id/contact-organizer', 'r_contact_organizer');
     self::route('GET', '/admin/organizers', 'r_admin_organizers');
     self::route('POST', '/admin/organizers', 'r_admin_organizer_create');
     self::route('PUT', '/admin/organizers/:id', 'r_admin_organizer_update');
@@ -1810,6 +1811,44 @@ class TJ_Rest {
     if ($s === '') return '';
     if (strlen($s) > 500 || !(preg_match('~^https?://\S+$~i', $s) || preg_match('~^/[\w./-]+$~', $s))) self::fail(400, 'Please upload the logo again');
     return esc_url_raw($s);
+  }
+  /** A visitor contacts one of an event's organizers: emailed to the organizer, Reply-To = the visitor. */
+  public static function r_contact_organizer($c) {
+    $ev = TJ_Store::get_event($c['params']['id']);
+    if (!$ev || $ev['status'] !== 'published') self::fail(404, 'Event not found');
+    $b = $c['body'];
+    if (trim((string) self::g($b, 'website', '')) !== '') return array('ok' => true);   // spam bot filled the hidden field
+    self::rate_limit('contactOrg', 5, 15 * MINUTE_IN_SECONDS);
+    $name = self::str(self::g($b, 'name'), 'Your name', 100, true);
+    $email = strtolower(self::str(self::g($b, 'email'), 'Your email', 160, true));
+    if (!is_email($email)) self::fail(400, 'Enter a valid email address');
+    $phone = self::str(self::g($b, 'phone'), 'Phone', 30);
+    $raw = self::g($b, 'message');
+    $message = is_scalar($raw) ? trim(sanitize_textarea_field((string) $raw)) : '';
+    if ($message === '') self::fail(400, 'Message is required');
+    if ((function_exists('mb_strlen') ? mb_strlen($message) : strlen($message)) > 2000) self::fail(400, 'Message must be 2000 characters or less');
+    if ((function_exists('mb_strlen') ? mb_strlen($message) : strlen($message)) < 5) self::fail(400, 'Please write a little more in your message');
+    $list = self::organizer_profiles($ev);
+    if (!$list) self::fail(404, 'Organizer not found');
+    $o = $list[max(0, min(count($list) - 1, (int) self::g($b, 'o', 0)))];
+    $owner = TJ_Store::user_by_id($ev['organizerId']);
+    $to = $o['email'] !== '' ? $o['email'] : ($owner ? $owner['email'] : '');
+    if (!$to) self::fail(400, "This organizer can't be contacted online yet.");
+    $h = function ($s) { return esc_html($s); };
+    $rows = array(array('From', $h($name)), array('Email', '<a href="mailto:' . esc_attr($email) . '">' . $h($email) . '</a>'));
+    if ($phone !== '') $rows[] = array('Phone', $h($phone));
+    $rows[] = array('Event', '<strong>' . $h($ev['title']) . '</strong>');
+    TJ_Notify::mail($to, 'Question about ' . $ev['title'] . ' from ' . $name, array(
+      'tag' => 'organizer.contact', 'heading' => 'New message about your event',
+      'preheader' => $name . ' sent you a message about ' . $ev['title'] . '.',
+      'body' => '<p>Someone on TicketJunkies.com sent a message to <strong>' . $h($o['name']) . '</strong>. Reply to this email to answer them directly.</p>'
+        . TJ_Notify::detail_table($rows)
+        . '<p style="margin-top:16px;white-space:pre-wrap;padding:14px;border-radius:10px;background:#f2f4f8">' . $h($message) . '</p>',
+      'cta' => array('label' => 'View event', 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : home_url('/')),
+      'footerNote' => 'Sent with the Contact organizer form on TicketJunkies.com.',
+      'replyTo' => str_replace(array('<', '>', '"', ',', "\r", "\n"), '', $name) . ' <' . $email . '>',
+    ));
+    return array('ok' => true);
   }
   /** Organizers and admins add a new organizer, with all of its details, from the create event form. */
   public static function r_organizer_create($c) {

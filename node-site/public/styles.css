@@ -1798,3 +1798,7 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .org-new-logo { display: flex; align-items: center; gap: 12px; }
 /* Organizer Dashboard: payout card */
 .dash-scan.dash-payout { margin-top: -6px; background: linear-gradient(120deg, var(--blue), var(--blue-d)); }
+/* Contact organizer button + form page */
+.org-msg { margin-top: 6px; align-self: flex-start; }
+.org-to { margin: 6px 0 14px; }
+.hp-field { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }

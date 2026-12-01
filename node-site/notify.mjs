@@ -26,7 +26,7 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
     return log[0];
   };
 
-  async function deliverEmail({ to, subject, html, text, attachments, tag, test = false, ref = '' }) {
+  async function deliverEmail({ to, subject, html, text, attachments, tag, test = false, ref = '', replyTo = '' }) {
     const s = getSettings().notifications;
     const recipients = [].concat(to).filter(Boolean);
     if (!recipients.length) return null;
@@ -42,7 +42,7 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
         headers: { Authorization: `Bearer ${s.resendApiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           from: s.emailFrom, to: recipients, subject, html, text,
-          reply_to: s.replyTo || undefined,
+          reply_to: replyTo || s.replyTo || undefined,
           attachments: (attachments || []).map((a) => ({ filename: a.filename, content: a.content.toString('base64') })),
         }),
       });

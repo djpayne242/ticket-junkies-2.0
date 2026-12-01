@@ -157,7 +157,7 @@ class TJ_Notify {
       $entry['detail'] = 'Email sending is not connected yet (Admin → Settings). Saved for preview.';
       return TJ_Store::update_message($entry);
     }
-    if ($defer) { self::defer(array('email', $entry, array('to' => $recipients, 'attachments' => $atts))); }
+    if ($defer) { self::defer(array('email', $entry, array('to' => $recipients, 'attachments' => $atts, 'replyTo' => isset($m['replyTo']) ? $m['replyTo'] : ''))); }
     return $entry;
   }
 
@@ -206,7 +206,8 @@ class TJ_Notify {
     $recipients = is_array($m['to']) ? array_values(array_filter($m['to'])) : array_filter(array($m['to']));
     $headers = array('Content-Type: text/html; charset=UTF-8');
     if (!empty($n['emailFrom'])) $headers[] = 'From: ' . $n['emailFrom'];
-    if (!empty($n['replyTo'])) $headers[] = 'Reply-To: ' . $n['replyTo'];
+    if (!empty($m['replyTo'])) $headers[] = 'Reply-To: ' . str_replace(array("\r", "\n"), '', $m['replyTo']);
+    elseif (!empty($n['replyTo'])) $headers[] = 'Reply-To: ' . $n['replyTo'];
     // write attachments to a private temp folder (file name = attachment name), delete afterwards
     $files = array();
     $dir = '';
@@ -281,7 +282,7 @@ class TJ_Notify {
     $cta = isset($o['cta']) ? $o['cta'] : null;
     $pre = isset($o['preheader']) ? $o['preheader'] : '';
     self::email(array(
-      'to' => $to, 'subject' => $subject, 'tag' => $tag, 'attachments' => isset($o['attachments']) ? $o['attachments'] : array(),
+      'to' => $to, 'subject' => $subject, 'tag' => $tag, 'attachments' => isset($o['attachments']) ? $o['attachments'] : array(), 'replyTo' => isset($o['replyTo']) ? $o['replyTo'] : '',
       'html' => self::email_layout(array('siteUrl' => self::site(), 'heading' => $o['heading'], 'preheader' => $pre, 'bodyHtml' => $body, 'cta' => $cta, 'footerNote' => isset($o['footerNote']) ? $o['footerNote'] : '', 'afterHtml' => isset($o['after']) ? $o['after'] : '')),
       'text' => $o['heading'] . "\n\n" . $pre . "\n\n" . ($cta ? $cta['label'] . ': ' . $cta['url'] : ''),
     ));

@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -646,6 +646,7 @@ async function routePage() {
     if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
     if (a === 'coupons') return needLogin('organizer') || (await pageCoupons(params));
     if (a === 'payouts') return needLogin('organizer') || (await pagePayouts());
+    if (a === 'contact-organizer' && b) return await pageContactOrganizer(b, params);
     if (a === 'app') return pageApp();
     if (a === 'admin') return needLogin('admin') || (await pageAdmin(b || 'overview', c, params));
     $app.innerHTML = `<div class="empty"><div class="big">🎟️</div><h2>Page not found</h2><a class="btn btn-primary" href="#/">Go home</a></div>`;
@@ -2907,11 +2908,12 @@ function orgCardsHtml(ev, s) {
   if (!list.length) return '';
   const title = s.title === 'Organizers' && list.length === 1 ? 'Organizer' : s.title;
   return `<h2 style="margin-top:28px">${esc(title)}</h2>
-        <div class="org-cards">${list.map((o) => `<div class="org-card">
+        <div class="org-cards">${list.map((o, i) => `<div class="org-card">
           ${o.logoUrl ? `<img class="org-logo" src="${esc(o.logoUrl)}" alt="${esc(o.name)} logo" loading="lazy" />` : `<span class="org-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
           <div class="org-info"><strong class="org-name">${esc(o.name)}</strong>
             ${o.description ? `<p class="org-desc">${esc(o.description)}</p>` : ''}
             ${o.email || o.phone ? `<div class="org-contact">${o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : ''}${o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : ''}</div>` : ''}
+            ${ev.status === 'published' ? `<a class="btn btn-blue btn-sm org-msg" href="#/contact-organizer/${esc(ev.id)}?o=${i}">✉️ Contact organizer</a>` : ''}
           </div></div>`).join('')}</div>`;
 }
 // +12425551234 → +1 242-555-1234 (other numbers as saved)
@@ -3006,6 +3008,47 @@ async function adminPayouts(body, params, reload) {
     try { await api(`/api/admin/payouts/${encodeURIComponent(s.dataset.po)}/status`, { method: 'POST', body: { status: s.value } }); toast('Status saved: ' + PO_LABEL[s.value]); }
     catch (err) { toast(err.message, true); reload(); }
   }));
+}
+
+// ---------- Contact organizer (form page opened from the organizer cards on an event page) ----------
+async function pageContactOrganizer(eventId, params) {
+  loading();
+  const { event: ev } = await api('/api/events/' + encodeURIComponent(eventId));
+  const list = (ev.organizerProfiles || []).filter((o) => o && o.name);
+  const idx = Math.max(0, Math.min(list.length - 1, Number(params.get('o')) || 0));
+  const o = list[idx];
+  const back = ev.url || '#/event/' + ev.id;
+  if (!o) { $app.innerHTML = `<div class="empty"><div class="big">✉️</div><h2>Organizer not found</h2><a class="btn btn-primary" href="${esc(back)}">Back to the event</a></div>`; return; }
+  $app.innerHTML = `<div class="form-page"><div class="form-card">
+    <a href="${esc(back)}" class="small">← ${esc(ev.title)}</a>
+    <h1 class="display" style="font-size:2rem">Contact organizer</h1>
+    <div class="org-card org-to">
+      ${o.logoUrl ? `<img class="org-logo" src="${esc(o.logoUrl)}" alt="${esc(o.name)} logo" />` : `<span class="org-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
+      <div class="org-info"><strong class="org-name">${esc(o.name)}</strong><span class="muted small">About: ${esc(ev.title)} · ${esc(fmtShort(ev.startsAt))}</span></div>
+    </div>
+    <p class="muted">Have a question or concern about this event? Send the organizer a message and they'll reply to your email.</p>
+    ${errBox('coErr')}
+    <div id="coDone"></div>
+    <form id="coForm">
+      <div class="row"><div class="field"><label>Your name <span class="req">*</span></label><input name="name" required maxlength="100" autocomplete="name" value="${esc(me ? me.name : '')}" /></div>
+        <div class="field"><label>Your email <span class="req">*</span></label><input name="email" type="email" required maxlength="160" autocomplete="email" value="${esc(me ? me.email : '')}" /></div></div>
+      <div class="field"><label>Phone <span class="muted small">(optional)</span></label><input name="phone" type="tel" maxlength="30" autocomplete="tel" value="${esc(me && me.phone ? me.phone : '')}" /></div>
+      <div class="field"><label>Message <span class="req">*</span></label><textarea name="message" required maxlength="2000" style="min-height:140px" placeholder="Write your question or concern…"></textarea></div>
+      <div class="hp-field" aria-hidden="true"><label>Website</label><input name="website" tabindex="-1" autocomplete="off" /></div>
+      <button class="btn btn-blue btn-block" id="coBtn">Send message</button>
+    </form>
+  </div></div>`;
+  document.getElementById('coForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('coBtn'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      await api('/api/events/' + encodeURIComponent(ev.id) + '/contact-organizer', { method: 'POST', body: { ...Object.fromEntries(new FormData(e.target)), o: idx } });
+      const email = e.target.email.value;
+      e.target.remove(); document.getElementById('coErr').classList.add('hidden');
+      document.getElementById('coDone').innerHTML = `<div class="notice">✅ Your message was sent to <strong>${esc(o.name)}</strong>. They'll reply to <strong>${esc(email)}</strong>.</div>
+        <a class="btn btn-ghost" href="${esc(back)}">← Back to the event</a>`;
+    } catch (err) { showErr('coErr', err.message); btn.disabled = false; btn.textContent = 'Send message'; }
+  };
 }
 
 async function pageCampaigns(params) {

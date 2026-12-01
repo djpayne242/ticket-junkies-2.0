@@ -601,8 +601,8 @@ function attendeeTable(o) {
 const eventLink = (ev) => `${site()}/#/event/${ev.id}`;
 const evRows = (ev) => [['Event', `<strong>${h(ev.title)}</strong>`], ['When', h(when(ev.startsAt))], ['Where', h([ev.venue, ev.address, ev.city].filter(Boolean).join(', '))]];
 
-function mail(to, subject, { heading, preheader, body, cta, footerNote, tag, attachments, after }) {
-  notifier.email({ to, subject, tag, attachments, html: emailLayout({ siteUrl: site(), heading, preheader, bodyHtml: body, cta, footerNote, afterHtml: after || '' }), text: `${heading}\n\n${preheader || ''}\n\n${cta ? cta.label + ': ' + cta.url : ''}` });
+function mail(to, subject, { heading, preheader, body, cta, footerNote, tag, attachments, after, replyTo }) {
+  notifier.email({ to, subject, tag, attachments, replyTo: replyTo || '', html: emailLayout({ siteUrl: site(), heading, preheader, bodyHtml: body, cta, footerNote, afterHtml: after || '' }), text: `${heading}\n\n${preheader || ''}\n\n${cta ? cta.label + ': ' + cta.url : ''}` });
 }
 function alertAdmin(kind, subject, opts) {
   if (!N().adminAlerts[kind]) return;
@@ -1591,6 +1591,36 @@ route('POST', '/api/upload', ({ req, body }) => {
   const name = `${crypto.randomBytes(10).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
   fs.writeFileSync(path.join(UPLOADS, name), buf);
   return { url: `/uploads/${name}` };
+});
+
+// ---------- contact an event's organizer (form on the site, emailed to the organizer, Reply-To = the visitor) ----------
+route('POST', '/api/events/:id/contact-organizer', ({ req, params, body }) => {
+  const ev = db.events.find((e) => e.id === params.id);
+  if (!ev || ev.status !== 'published') fail(404, 'Event not found');
+  if (String(body.website || '').trim()) return { ok: true };   // spam bot filled the hidden field
+  const name = str(body.name, { name: 'Your name', max: 100, required: true });
+  const email = str(body.email, { name: 'Your email', max: 160, required: true }).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  const phone = str(body.phone, { name: 'Phone', max: 30 });
+  const message = str(body.message, { name: 'Message', max: 2000, required: true });
+  if (message.length < 5) fail(400, 'Please write a little more in your message');
+  const list = organizerProfiles(ev);
+  const o = list[Math.max(0, Math.min(list.length - 1, Number(body.o) || 0))];
+  if (!o) fail(404, 'Organizer not found');
+  const owner = db.users.find((u) => u.id === ev.organizerId);
+  const to = o.email || (owner && owner.email);
+  if (!to) fail(400, "This organizer can't be contacted online yet.");
+  mail(to, `Question about ${ev.title} from ${name}`, {
+    tag: 'organizer.contact', heading: 'New message about your event',
+    preheader: `${name} sent you a message about ${ev.title}.`,
+    body: `<p>Someone on TicketJunkies.com sent a message to <strong>${h(o.name)}</strong>. Reply to this email to answer them directly.</p>`
+      + detailTable([['From', h(name)], ['Email', `<a href="mailto:${h(email)}">${h(email)}</a>`], phone && ['Phone', h(phone)], ['Event', `<strong>${h(ev.title)}</strong><br>${h(when(ev.startsAt))}`]])
+      + `<p style="margin-top:16px;white-space:pre-wrap;padding:14px;border-radius:10px;background:#f2f4f8">${h(message)}</p>`,
+    cta: { label: 'View event', url: `${site()}${eventPath(ev).startsWith('/') ? eventPath(ev) : '/' + eventPath(ev)}` },
+    footerNote: 'Sent with the Contact organizer form on TicketJunkies.com.',
+    replyTo: `${name.replace(/[<>",\r\n]/g, '')} <${email}>`,
+  });
+  return { ok: true };
 });
 
 // ---------- payout requests (organizers) ----------
@@ -3396,6 +3426,7 @@ const server = http.createServer(async (req, res) => {
     const rk = `${req.method} ${url.pathname}`;
     if (RATE_LIMITS[rk]) rateLimit(req, rk, RATE_LIMITS[rk]);
     else if (req.method === 'POST' && /^\/api\/events\/[^/]+\/checkout$/.test(url.pathname)) rateLimit(req, 'checkout', [20, 10 * 60000]);
+    else if (req.method === 'POST' && /^\/api\/events\/[^/]+\/contact-organizer$/.test(url.pathname)) rateLimit(req, 'contactOrg', [5, 15 * 60000]);
     // Only image uploads may be large; everything else is small JSON.
     const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req, url.pathname === '/api/upload' || url.pathname === '/api/payouts' ? MAX_BODY : 2 * 1024 * 1024) : {};
     const result = await r.handler({ req, res, body, params, query: url.searchParams });

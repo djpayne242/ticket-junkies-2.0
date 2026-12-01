@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.48 — Contact organizer
+
+- Blue **Contact organizer** button on every organizer card on published event pages. It opens a form (#/contact-organizer/<event>) with name, email, phone (optional) and message.
+- The message is emailed to that organizer with Reply-To set to the visitor, so the organizer just replies. Organizers without a saved email get it at the event owner's account email. Messages show in Admin Panel → Emails & Texts.
+- Spam protection: hidden bot trap and at most 5 messages per visitor every 15 minutes.
+
 ## What's new in 2.0.47 — payout requests and organizer profiles
 
 - **Request a payout** (Organizer Dashboard → 💸 Request a payout, #/payouts): first name, last name and email (required), a government ID file (PDF, JPG, PNG, WEBP or HEIC, up to 5MB, required), payout amount (required) and a description. Organizers see their past requests and their status.
