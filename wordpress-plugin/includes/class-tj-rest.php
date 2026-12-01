@@ -139,6 +139,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/users/:id', 'r_admin_user_update');
     self::route('DELETE', '/admin/users/:id', 'r_admin_user_delete');
     self::route('GET', '/directory', 'r_directory');
+    self::route('POST', '/organizers', 'r_organizer_create');
     self::route('GET', '/admin/organizers', 'r_admin_organizers');
     self::route('POST', '/admin/organizers', 'r_admin_organizer_create');
     self::route('PUT', '/admin/organizers/:id', 'r_admin_organizer_update');
@@ -408,7 +409,7 @@ class TJ_Rest {
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
       'organizerName' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : '')),
-      'organizers' => TJ_Directory::event_organizers($ev), 'extraVenues' => is_array(self::g($ev, 'extraVenues')) ? $ev['extraVenues'] : array(),
+      'organizers' => TJ_Directory::event_organizers($ev), 'organizerProfiles' => self::organizer_profiles($ev), 'extraVenues' => is_array(self::g($ev, 'extraVenues')) ? $ev['extraVenues'] : array(),
       'schedule' => self::g($ev, 'schedule') ? $ev['schedule'] : 'single', 'seriesId' => self::g($ev, 'seriesId') ? $ev['seriesId'] : null,
       'sessionLabel' => (string) self::g($ev, 'sessionLabel', ''), 'series' => self::g($ev, 'seriesId') ? self::series_dates($ev, $viewer) : array(),
       'isOwner' => (bool) $own,
@@ -1795,6 +1796,42 @@ class TJ_Rest {
     $v = array_map(function ($x) { return array('id' => $x['id'], 'name' => $x['name'], 'address' => $x['address'], 'city' => $x['city'], 'lat' => $x['lat'], 'lng' => $x['lng'], 'geoPrecision' => $x['geoPrecision']); }, TJ_Directory::venues()); usort($v, $by);
     return array('organizers' => $o, 'venues' => $v);
   }
+  /** Saved organizer details shown on the event page (logo, name, short description, contact). */
+  private static function organizer_profiles($ev) {
+    $all = TJ_Directory::organizers(); $out = array();
+    foreach (TJ_Directory::event_organizers($ev) as $n) {
+      $o = TJ_Directory::find_org($all, $n); $o = $o ? $o : array();
+      $out[] = array('name' => $n, 'logoUrl' => (string) self::g($o, 'logoUrl', ''), 'description' => (string) self::g($o, 'description', ''), 'email' => (string) self::g($o, 'email', ''), 'phone' => (string) self::g($o, 'phone', ''));
+    }
+    return $out;
+  }
+  private static function clean_logo_url($v) {
+    $s = is_scalar($v) ? trim((string) $v) : '';
+    if ($s === '') return '';
+    if (strlen($s) > 500 || !(preg_match('~^https?://\S+$~i', $s) || preg_match('~^/[\w./-]+$~', $s))) self::fail(400, 'Please upload the logo again');
+    return esc_url_raw($s);
+  }
+  /** Organizers and admins add a new organizer, with all of its details, from the create event form. */
+  public static function r_organizer_create($c) {
+    $user = self::require_organizer();
+    $b = $c['body'];
+    $first = self::str(self::g($b, 'firstName'), 'First name', 50, true);
+    $last = self::str(self::g($b, 'lastName'), 'Last name', 50, true);
+    $phone = TJ_Notify::normalize_phone(self::str(self::g($b, 'phone'), 'Phone number', 30, true));
+    if (!$phone) self::fail(400, 'Enter a valid phone number');
+    $email = strtolower(self::str(self::g($b, 'email'), 'Email address', 160, true));
+    if (!is_email($email)) self::fail(400, 'Enter a valid email address');
+    $logo = self::clean_logo_url(self::g($b, 'logoUrl'));
+    if ($logo === '') self::fail(400, 'Upload the organizer logo');
+    $desc = self::str(self::g($b, 'description'), 'Description', 600, true);
+    $name = preg_replace('/\s+/', ' ', $first . ' ' . $last);
+    $all = TJ_Directory::organizers();
+    if (TJ_Directory::find_org($all, $name)) self::fail(409, 'An organizer named "' . $name . '" already exists. Pick it from the list instead.');
+    $o = array('id' => TJ_Store::new_id('org'), 'name' => $name, 'firstName' => $first, 'lastName' => $last, 'email' => $email, 'phone' => $phone, 'website' => '', 'notes' => '',
+      'logoUrl' => $logo, 'description' => $desc, 'userId' => null, 'createdById' => $user['id'], 'createdAt' => TJ_Store::now_iso());
+    $all[] = $o; TJ_Directory::save_organizers($all);
+    return array('organizer' => array('id' => $o['id'], 'name' => $o['name']));
+  }
   private static function organizer_view($o) {
     $evs = array(); $now = self::now_ms();
     foreach (TJ_Store::events() as $e) foreach (TJ_Directory::event_organizers($e) as $n) if (TJ_Directory::norm($n) === TJ_Directory::norm($o['name'])) { $evs[] = $e; break; }
@@ -1816,9 +1853,11 @@ class TJ_Rest {
     if ($phone === null) self::fail(400, 'Enter a valid phone number');
     $website = self::str(self::g($b, 'website'), 'Website', 200);
     $notes = self::str(self::g($b, 'notes'), 'Notes', 1000);
+    $logo = self::clean_logo_url(self::g($b, 'logoUrl'));
+    $desc = self::str(self::g($b, 'description'), 'Description', 600);
     $uid = self::g($b, 'userId') ? (int) $b['userId'] : null;
     if ($uid && !TJ_Store::user_by_id($uid)) self::fail(400, 'Linked account not found');
-    return array('name' => $name, 'email' => $email, 'phone' => $phone ? $phone : '', 'website' => $website, 'notes' => $notes, 'userId' => $uid);
+    return array('name' => $name, 'email' => $email, 'phone' => $phone ? $phone : '', 'website' => $website, 'notes' => $notes, 'logoUrl' => $logo, 'description' => $desc, 'userId' => $uid);
   }
   private static function venue_input($b) {
     $name = self::str(self::g($b, 'name'), 'Venue name', 120, true);
@@ -2454,7 +2493,7 @@ class TJ_Rest {
     return array('ok' => true);
   }
   // ---------- page sections (Admin → Settings → Page sections) ----------
-  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider', 'similar'));
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'organizers', 'venue', 'slider', 'similar'));
   public static function clean_page_sections($kind, $list) {
     if (!is_array($list)) self::fail(400, 'Page sections must be a list');
     $out = array(); $seen = array();

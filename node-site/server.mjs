@@ -322,7 +322,7 @@ function publicEvent(ev, viewer) {
     imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
-    organizers: eventOrganizers(ev), extraVenues: ev.extraVenues || [],
+    organizers: eventOrganizers(ev), organizerProfiles: organizerProfiles(ev), extraVenues: ev.extraVenues || [],
     schedule: ev.schedule || 'single', seriesId: ev.seriesId || null, sessionLabel: ev.sessionLabel || '',
     series: ev.seriesId ? seriesDates(ev, viewer) : [],
     organizerName: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : ''),
@@ -403,6 +403,19 @@ function cleanExtraVenues(list) {
   });
 }
 function eventOrganizers(e) { return Array.isArray(e.organizers) && e.organizers.length ? e.organizers : (e.organizerName ? [e.organizerName] : []); }
+// Saved organizer details shown on the event page (logo, name, short description, contact).
+function organizerProfiles(e) {
+  return eventOrganizers(e).map((n) => {
+    const o = (db.organizers || []).find((x) => norm(x.name) === norm(n)) || {};
+    return { name: n, logoUrl: o.logoUrl || '', description: o.description || '', email: o.email || '', phone: o.phone || '' };
+  });
+}
+function cleanLogoUrl(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return '';
+  if (s.length > 500 || !(/^\/uploads\/[\w.-]+$/.test(s) || /^https?:\/\/\S+$/i.test(s))) fail(400, 'Please upload the logo again');
+  return s;
+}
 function eventVenueNames(e) { return [e.venue, ...(e.extraVenues || []).map((v) => v.name)].filter(Boolean); }
 // Adds organizers / venues used on an event to the saved lists, so they can be picked next time.
 function syncDirectory(ev, user) {
@@ -604,6 +617,15 @@ const Notify = {
       preheader: `Choose a new password. This link works for ${valid}.`,
       body: `<p>Hi ${h(u.name.split(' ')[0])},</p><p>We got a request to reset the password for your TicketJunkies account. Tap the button below to choose a new one. The link works for <strong>${h(valid)}</strong> and can be used only once.</p><p>If you didn't ask for this, you can ignore this email. Your password won't change.</p>`,
       cta: { label: 'Choose a new password', url: link },
+    });
+  },
+  payoutRequested(p) {
+    mail(adminRecipients(), `[Admin] Payout request: ${money(p.amount)} from ${p.firstName} ${p.lastName}`, {
+      tag: 'admin.payoutRequest', heading: 'New payout request',
+      preheader: `${p.firstName} ${p.lastName} asked for a payout of ${money(p.amount)}.`,
+      body: detailTable([['Name', h(`${p.firstName} ${p.lastName}`)], ['Email', h(p.email)], p.organization && ['Organizer account', h(p.organization)], ['Amount', `<strong>${money(p.amount)}</strong>`], p.description && ['Description', h(p.description)], ['Government ID', h(p.idFile.name) + ' (open it in the Admin Panel)']]),
+      cta: { label: 'Review in Admin Panel', url: `${site()}/#/admin/payouts` },
+      footerNote: 'You receive this because you are a TicketJunkies administrator.',
     });
   },
   registered(u) {
@@ -893,6 +915,7 @@ const BASE_HEADERS = {
 // Simple per-visitor speed limits for the forms bots like to hammer (log in, sign up, password reset, uploads, checkout).
 const RATE_LIMITS = {
   'POST /api/auth/login': [20, 10 * 60000],
+  'POST /api/payouts': [10, 60 * 60000],
   'POST /api/auth/register': [10, 60 * 60000],
   'POST /api/auth/forgot': [5, 15 * 60000],
   'POST /api/auth/reset': [10, 15 * 60000],
@@ -1570,6 +1593,72 @@ route('POST', '/api/upload', ({ req, body }) => {
   return { url: `/uploads/${name}` };
 });
 
+// ---------- payout requests (organizers) ----------
+const PAYOUT_DIR = path.join(DATA_DIR, 'payout-ids');   // private: never served as a public file
+const PAYOUT_STATUS = ['pending', 'paid', 'declined'];
+const ID_TYPES = { pdf: 'application/pdf', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', heic: 'image/heic' };
+function idFileKind(buf) {
+  if (buf.length > 5 && buf.slice(0, 5).toString('latin1') === '%PDF-') return 'pdf';
+  for (const k of ['jpg', 'png', 'webp']) if (imageBytesOk(buf, k)) return k;
+  if (buf.length > 12 && buf.slice(4, 8).toString('latin1') === 'ftyp' && /^(heic|heix|hevc|hevx|heim|heis|mif1|msf1|heif)$/.test(buf.slice(8, 12).toString('latin1'))) return 'heic';
+  return null;
+}
+const payoutView = (p) => ({ id: p.id, firstName: p.firstName, lastName: p.lastName, email: p.email, amount: p.amount, description: p.description || '', status: p.status, createdAt: p.createdAt, updatedAt: p.updatedAt || null, idFileName: p.idFile ? p.idFile.name : '' });
+const byNewest = (a, b) => String(b.createdAt).localeCompare(String(a.createdAt));
+route('GET', '/api/payouts', ({ req }) => {
+  const user = requireOrganizer(req);
+  return { payouts: (db.payouts || []).filter((p) => p.userId === user.id).sort(byNewest).map(payoutView) };
+});
+route('POST', '/api/payouts', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  const firstName = str(body.firstName, { name: 'First name', max: 60, required: true });
+  const lastName = str(body.lastName, { name: 'Last name', max: 60, required: true });
+  const email = str(body.email, { name: 'Email address', max: 160, required: true }).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  const amount = Math.round(Number(body.amount) * 100) / 100;
+  if (body.amount === '' || body.amount == null || !Number.isFinite(amount) || amount <= 0) fail(400, 'Enter the payout amount');
+  if (amount > 1000000) fail(400, 'The payout amount is too large');
+  const description = str(body.description, { name: 'Description', max: 1000 });
+  const f = body.idFile && typeof body.idFile === 'object' ? body.idFile : {};
+  const m = /^data:[\w/+.-]*;base64,([A-Za-z0-9+/=]+)$/.exec(String(f.dataUrl || ''));
+  if (!m) fail(400, 'Upload a copy of your government ID');
+  const buf = Buffer.from(m[1], 'base64');
+  if (buf.length > 5 * 1024 * 1024) fail(413, 'The ID file must be 5MB or smaller');
+  const kind = idFileKind(buf);
+  if (!kind) fail(400, 'Upload your ID as a PDF, JPG, PNG, WEBP or HEIC file');
+  fs.mkdirSync(PAYOUT_DIR, { recursive: true });
+  const stored = `${crypto.randomBytes(16).toString('hex')}.${kind}`;
+  fs.writeFileSync(path.join(PAYOUT_DIR, stored), buf);
+  const name = (String(f.name || '').replace(/[^\w .()-]/g, '_').trim().slice(0, 120)) || `government-id.${kind}`;
+  const p = { id: newId('pay'), userId: user.id, organization: user.organization || user.name, firstName, lastName, email, amount, description,
+    idFile: { stored, name, kind, size: buf.length }, status: 'pending', createdAt: new Date().toISOString() };
+  (db.payouts ||= []).push(p); saveDb();
+  Notify.payoutRequested(p);
+  return { payout: payoutView(p) };
+});
+route('GET', '/api/admin/payouts', ({ req, query }) => {
+  requireAdmin(req);
+  const st = query.get('status') || '';
+  return { payouts: (db.payouts || []).filter((p) => !st || p.status === st).sort(byNewest).map((p) => ({ ...payoutView(p), organization: p.organization || '', userId: p.userId })) };
+});
+route('POST', '/api/admin/payouts/:id/status', ({ req, params, body }) => {
+  requireAdmin(req);
+  const p = (db.payouts || []).find((x) => x.id === params.id) || fail(404, 'Payout request not found');
+  if (!PAYOUT_STATUS.includes(body.status)) fail(400, 'Pick a status');
+  p.status = body.status; p.updatedAt = new Date().toISOString(); saveDb();
+  return { payout: payoutView(p) };
+});
+route('GET', '/api/admin/payouts/:id/file', ({ req, res, params }) => {
+  requireAdmin(req);
+  const p = (db.payouts || []).find((x) => x.id === params.id);
+  const file = p && p.idFile ? path.join(PAYOUT_DIR, path.basename(p.idFile.stored)) : '';
+  if (!file || !fs.existsSync(file)) fail(404, 'File not found');
+  const buf = fs.readFileSync(file);
+  res.writeHead(200, { 'Content-Type': ID_TYPES[p.idFile.kind] || 'application/octet-stream', 'Content-Length': buf.length, 'Content-Disposition': `inline; filename="${p.idFile.name.replace(/["\\]/g, '')}"`, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  res.end(buf);
+  return RAW_SENT;
+});
+
 // ---------- administrator ----------
 const ROLES = ['user', 'organizer', 'admin'];
 const paidOrders = () => db.orders.filter((o) => o.status !== 'refunded' && !o.test);
@@ -1740,6 +1829,26 @@ route('GET', '/api/directory', ({ req }) => {
   };
 });
 
+// Organizers and admins add a new organizer, with all of its details, from the create event form.
+route('POST', '/api/organizers', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  const firstName = str(body.firstName, { name: 'First name', max: 50, required: true });
+  const lastName = str(body.lastName, { name: 'Last name', max: 50, required: true });
+  const phone = normalizePhone(str(body.phone, { name: 'Phone number', max: 30, required: true }));
+  if (!phone) fail(400, 'Enter a valid phone number');
+  const email = str(body.email, { name: 'Email address', max: 160, required: true }).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  const logoUrl = cleanLogoUrl(body.logoUrl);
+  if (!logoUrl) fail(400, 'Upload the organizer logo');
+  const description = str(body.description, { name: 'Description', max: 600, required: true });
+  const name = `${firstName} ${lastName}`.replace(/\s+/g, ' ');
+  db.organizers ||= [];
+  if (db.organizers.some((o) => norm(o.name) === norm(name))) fail(409, `An organizer named "${name}" already exists. Pick it from the list instead.`);
+  const o = { id: newId('org'), name, firstName, lastName, email, phone, website: '', notes: '', logoUrl, description, userId: null, createdById: user.id, createdAt: new Date().toISOString() };
+  db.organizers.push(o); saveDb();
+  return { organizer: { id: o.id, name: o.name } };
+});
+
 const organizerView = (o) => {
   const evs = db.events.filter((e) => eventOrganizers(e).some((n) => norm(n) === norm(o.name)));
   const acct = o.userId ? db.users.find((u) => u.id === o.userId) : null;
@@ -1759,9 +1868,11 @@ function organizerInput(b) {
   if (phone === null) fail(400, 'Enter a valid phone number');
   const website = str(b.website, { name: 'Website', max: 200 });
   const notes = str(b.notes, { name: 'Notes', max: 1000 });
+  const logoUrl = cleanLogoUrl(b.logoUrl);
+  const description = str(b.description, { name: 'Description', max: 600 });
   const userId = b.userId ? String(b.userId) : null;
   if (userId && !db.users.some((u) => u.id === userId)) fail(400, 'Linked account not found');
-  return { name, email, phone: phone || '', website, notes, userId };
+  return { name, email, phone: phone || '', website, notes, logoUrl, description, userId };
 }
 function venueInput(b) {
   const name = str(b.name, { name: 'Venue name', max: 120, required: true });
@@ -2605,7 +2716,7 @@ route('GET', '/api/venues/:id', ({ req, params }) => {
 
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'venue', 'slider', 'similar'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');
@@ -3286,7 +3397,7 @@ const server = http.createServer(async (req, res) => {
     if (RATE_LIMITS[rk]) rateLimit(req, rk, RATE_LIMITS[rk]);
     else if (req.method === 'POST' && /^\/api\/events\/[^/]+\/checkout$/.test(url.pathname)) rateLimit(req, 'checkout', [20, 10 * 60000]);
     // Only image uploads may be large; everything else is small JSON.
-    const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req, url.pathname === '/api/upload' ? MAX_BODY : 2 * 1024 * 1024) : {};
+    const body = ['POST', 'PUT', 'PATCH'].includes(req.method) ? await readBody(req, url.pathname === '/api/upload' || url.pathname === '/api/payouts' ? MAX_BODY : 2 * 1024 * 1024) : {};
     const result = await r.handler({ req, res, body, params, query: url.searchParams });
     if (result !== RAW_SENT) send(res, 200, result);
   } catch (e) {

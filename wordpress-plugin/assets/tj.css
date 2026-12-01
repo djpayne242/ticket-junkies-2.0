@@ -1782,6 +1782,23 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .sim-title { font-weight: 700; font-size: .95rem; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .tj-root .sim-where { font-size: .8rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
+/* Organizers on the event page: small, minimal cards (logo, name, short description, contact) */
+.tj-root .org-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; margin-top: 10px; align-items: start; }
+.tj-root .org-card { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.tj-root .org-logo { flex: 0 0 52px; width: 52px; height: 52px; border-radius: 50%; object-fit: contain; background: #fff; border: 1px solid var(--line); display: grid; place-items: center; font-weight: 800; font-size: 1.2rem; color: var(--orange); padding: 3px; box-sizing: border-box; }
+.tj-root .org-info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.tj-root .org-name { font-weight: 700; line-height: 1.25; }
+.tj-root .org-desc { margin: 0; font-size: .85rem; color: var(--muted); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tj-root .org-contact { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: .85rem; }
+.tj-root .org-contact a { overflow-wrap: anywhere; }
+/* Create event form: new organizer box */
+.tj-root .org-new-btn { margin-top: 8px; align-self: flex-start; }
+.tj-root .org-new { margin-top: 10px; padding: 14px; border: 1px dashed var(--orange); border-radius: 12px; }
+.tj-root .org-new h4 { margin: 0 0 8px; }
+.tj-root .org-new-logo { display: flex; align-items: center; gap: 12px; }
+/* Organizer Dashboard: payout card */
+.tj-root .dash-scan.dash-payout { margin-top: -6px; background: linear-gradient(120deg, var(--blue), var(--blue-d)); }
+
 
 /* =========================================================
    WordPress / Elementor integration

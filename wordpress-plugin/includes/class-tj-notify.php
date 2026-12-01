@@ -299,6 +299,18 @@ class TJ_Notify {
   }
 
   // ---------- templates ----------
+  /** Admin alert: an organizer sent a payout request. */
+  public static function payout_requested($p) {
+    $who = $p['firstName'] . ' ' . $p['lastName'];
+    self::mail(self::admin_recipients(), '[Admin] Payout request: ' . self::money($p['amount']) . ' from ' . $who, array(
+      'tag' => 'admin.payoutRequest', 'heading' => 'New payout request',
+      'preheader' => $who . ' asked for a payout of ' . self::money($p['amount']) . '.',
+      'body' => self::detail_table(array(array('Name', self::h($who)), array('Email', self::h($p['email'])), $p['organization'] ? array('Organizer account', self::h($p['organization'])) : null,
+        array('Amount', '<strong>' . self::money($p['amount']) . '</strong>'), $p['description'] !== '' ? array('Description', self::h($p['description'])) : null, array('Government ID', self::h($p['idFile']['name']) . ' (open it in the Admin Panel)'))),
+      'cta' => array('label' => 'Review in Admin Panel', 'url' => self::route('#/admin/payouts')),
+      'footerNote' => 'You receive this because you are a TicketJunkies administrator.',
+    ));
+  }
   /** Welcome email for new organizers: what we are, how to sell, pricing (current service fee) and a sign-off. */
   private static function organizer_welcome_body($u) {
     $s = TJ_Store::settings();

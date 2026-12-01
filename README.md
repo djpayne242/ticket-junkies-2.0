@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.47 — payout requests and organizer profiles
+
+- **Request a payout** (Organizer Dashboard → 💸 Request a payout, #/payouts): first name, last name and email (required), a government ID file (PDF, JPG, PNG, WEBP or HEIC, up to 5MB, required), payout amount (required) and a description. Organizers see their past requests and their status.
+- **Admin Panel → 💸 Payouts**: every request with a View ID link and a Pending / Paid / Declined status. Admins get an email for each new request. ID files are private: WordPress keeps them in wp-content/uploads/tj-private/ (web access blocked, random names) and the stand-alone site in data/payout-ids/; only admins can open them.
+- **Create new organizer** in the create event form: first name, last name, phone, email, logo and description, all required. Typing a name that isn't saved yet opens this form.
+- **Organizers section** on single event pages (after About This Event): a small card per organizer with logo, name, short description, email and phone. Can be hidden, renamed or moved in Admin → Settings → Page sections. Admins can add a logo and description to existing organizers in Admin → Organizers → Edit.
+
 ## What's new in 2.0.46 — Refund Policy page
 
 - New **Refund Policy** page, filled in automatically (WordPress). It uses your existing refund page (including WooCommerce's sample "Refund and Returns Policy" page, which is renamed Refund Policy and published at /refund-policy/). Pages with your own text are never overwritten; use TicketJunkies → Start here → **Put the TicketJunkies text on the Refund Policy page only** to replace it.

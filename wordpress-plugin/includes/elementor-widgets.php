@@ -75,7 +75,7 @@ trait TJ_Sections_Controls {
       'home' => ['bar' => ['🕒 Clock & weather bar'], 'hero' => ['🔎 Big search box', 'Get your ticket fix.', 'Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.'],
         'chips' => ['🏷️ Category buttons'], 'map' => ['🗺️ Events map', '🗺️ Live Events on the Map'], 'calendar' => ['📅 Calendar', '📅 Calendar of Events'], 'events' => ['🎟️ Upcoming events', 'Upcoming Events'],
         'slider' => ['🎞️ Flyer slider'], 'past' => ['⏮️ Expired events', '⏮️ Expired Events'], 'venues' => ['🏛️ Venues', '📍 Venues'], 'cities' => ['🏙️ Popular cities', '🏙️ Popular Cities'], 'promo' => ['📣 "Sell tickets here" band', 'Throw events? Sell tickets here.', 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', "Start selling — it's free"]],
-      'event' => ['weather' => ['🌤️ Weather forecast'], 'about' => ['📝 About this event', 'About This Event'], 'venue' => ['📍 Venue map', '📍 Venue & Directions'], 'slider' => ['🎞️ Flyer slider (always at the bottom)'], 'similar' => ['🔁 Similar events (always last)', 'Similar Events']],
+      'event' => ['weather' => ['🌤️ Weather forecast'], 'about' => ['📝 About this event', 'About This Event'], 'organizers' => ['🎤 Organizers', 'Organizers'], 'venue' => ['📍 Venue map', '📍 Venue & Directions'], 'slider' => ['🎞️ Flyer slider (always at the bottom)'], 'similar' => ['🔁 Similar events (always last)', 'Similar Events']],
     ];
   }
   protected function tj_content_controls() {

@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -645,6 +645,7 @@ async function routePage() {
     if (a === 'scan') return needLogin('organizer') || (await pageScan(b));
     if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
     if (a === 'coupons') return needLogin('organizer') || (await pageCoupons(params));
+    if (a === 'payouts') return needLogin('organizer') || (await pagePayouts());
     if (a === 'app') return pageApp();
     if (a === 'admin') return needLogin('admin') || (await pageAdmin(b || 'overview', c, params));
     $app.innerHTML = `<div class="empty"><div class="big">🎟️</div><h2>Page not found</h2><a class="btn btn-primary" href="#/">Go home</a></div>`;
@@ -1102,6 +1103,7 @@ async function pageEvent(id) {
     weather: () => '<div class="panel wx-card" id="eventWx"></div>',
     about: (s, prev) => `<h2${prev && prev.k === 'venue' ? ' style="margin-top:28px"' : ''}>${esc(s.title)}</h2>
         <div class="desc">${esc(ev.description)}</div>`,
+    organizers: (s) => orgCardsHtml(ev, s),
     venue: (s) => `<h2 style="margin-top:28px" id="venue">${esc(s.title)}</h2>
         <div class="panel venue-map" id="venueMap"></div>`,
   };
@@ -2070,6 +2072,11 @@ async function pageDashboard() {
       <span class="ds-text"><strong>Coupon codes</strong><span>Make one discount code or a whole batch for your events, and share them</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
+    <a class="dash-scan dash-payout" href="#/payouts">
+      <span class="ds-icon" aria-hidden="true">💸</span>
+      <span class="ds-text"><strong>Request a payout</strong><span>Ask for a payout of your ticket sales and see the status of your requests</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
     <div class="section-head"><div><h1>Organizer Dashboard</h1><div class="muted">${esc(me.organization || me.name)}</div></div><div class="actions"><a class="btn btn-ghost" href="#/reports">📈 Sales reports</a><a class="btn btn-primary" href="#/create">+ Create Event</a></div></div>
     <div class="stats">
       <div class="stat"><div class="muted small">Events</div><div class="num">${events.length}</div></div>
@@ -2124,7 +2131,20 @@ async function pageEventForm(id) {
         <div class="field"><label>Organizers <span class="req">*</span> <span class="muted small">(add one or more)</span></label>
           <div class="tagpick" id="orgPick"><div class="tags" id="orgTags"></div>
             <div class="tag-add"><input id="orgInput" list="orgList" maxlength="100" placeholder="Type or pick an organizer, then press Add" aria-label="Add organizer" /><button type="button" class="btn btn-blue btn-sm" id="orgAdd">+ Add</button></div></div>
-          <span class="muted small">Pick from saved organizers or type a new one. All of them are shown on the event page as “Presented by …” and in tickets, emails and reports.</span></div>
+          <button type="button" class="btn btn-ghost btn-sm org-new-btn" id="orgNewBtn">+ Create new organizer</button>
+          <div class="org-new hidden" id="orgNew">
+            <h4>New organizer</h4>
+            <div class="error hidden" id="orgNewErr"></div>
+            <div class="row"><div class="field"><label>First name <span class="req">*</span></label><input id="onFirst" maxlength="50" autocomplete="off" /></div>
+              <div class="field"><label>Last name <span class="req">*</span></label><input id="onLast" maxlength="50" autocomplete="off" /></div></div>
+            <div class="row"><div class="field"><label>Phone number <span class="req">*</span></label><input id="onPhone" type="tel" maxlength="30" placeholder="242-555-1234" autocomplete="off" /></div>
+              <div class="field"><label>Email address <span class="req">*</span></label><input id="onEmail" type="email" maxlength="160" autocomplete="off" /></div></div>
+            <div class="field"><label>Logo <span class="req">*</span></label><div class="org-new-logo"><span class="org-logo" id="onLogoPrev">?</span><input type="file" id="onLogo" accept="image/png,image/jpeg,image/webp,image/gif" /></div>
+              <span class="muted small">PNG, JPG or WEBP, up to 5MB. Square logos look best.</span></div>
+            <div class="field"><label>Description <span class="req">*</span></label><textarea id="onDesc" maxlength="600" style="min-height:80px" placeholder="A sentence or two about this organizer"></textarea></div>
+            <div class="actions"><button type="button" class="btn btn-primary btn-sm" id="onSave">Save organizer</button><button type="button" class="btn btn-ghost btn-sm" id="onCancel">Cancel</button></div>
+          </div>
+          <span class="muted small">Pick a saved organizer or create a new one. Organizers are shown on the event page with their logo and contact details, and in tickets, emails and reports.</span></div>
         <div class="field"><label>Category</label><select name="category">${META.categories.map((c) => `<option ${c === v.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
         <div class="form-section ev-flyer"><h3>🖼️ Event flyer / image</h3>
           <label class="img-drop" for="imgFile"><strong>Click to upload</strong> <span class="muted">PNG, JPG or WEBP, up to 5MB. Wide images (16:9) look best.</span></label>
@@ -2266,12 +2286,63 @@ async function pageEventForm(id) {
     if (!n) return;
     if (orgs.some((x) => x.toLowerCase() === n.toLowerCase())) { inp.value = ''; return toast('That organizer is already added'); }
     if (orgs.length >= 10) return toast('An event can have up to 10 organizers', true);
-    orgs.push(n); inp.value = ''; renderOrgs();
+    const saved = dir.organizers.find((o) => o.name.toLowerCase() === n.toLowerCase());
+    inp.value = '';
+    if (!saved) return openNewOrg(n);   // new organizers need their details
+    orgs.push(saved.name); renderOrgs();
   };
   document.getElementById('orgAdd').onclick = addOrg;
   document.getElementById('orgInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addOrg(); } });
   document.getElementById('orgInput').addEventListener('change', (e) => { if (dir.organizers.some((o) => o.name === e.target.value)) addOrg(); });
   renderOrgs();
+
+  // ---- create a new organizer (all details required) ----
+  const onBox = document.getElementById('orgNew');
+  let onLogoUrl = '';
+  function openNewOrg(typed) {
+    onBox.classList.remove('hidden');
+    document.getElementById('orgNewErr').classList.add('hidden');
+    if (typed) {
+      const p = typed.split(' ');
+      document.getElementById('onFirst').value = p.shift() || '';
+      document.getElementById('onLast').value = p.join(' ');
+      toast('New organizer: please add their details');
+    }
+    document.getElementById('onFirst').focus();
+  }
+  const closeNewOrg = () => {
+    onBox.classList.add('hidden');
+    ['onFirst', 'onLast', 'onPhone', 'onEmail', 'onDesc', 'onLogo'].forEach((id) => (document.getElementById(id).value = ''));
+    onLogoUrl = '';
+    document.getElementById('onLogoPrev').outerHTML = '<span class="org-logo" id="onLogoPrev">?</span>';
+  };
+  document.getElementById('orgNewBtn').onclick = () => openNewOrg('');
+  document.getElementById('onCancel').onclick = closeNewOrg;
+  onBox.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName !== 'TEXTAREA') e.preventDefault(); });
+  document.getElementById('onLogo').onchange = async (e) => {
+    const f = e.target.files[0]; if (!f) return;
+    try {
+      toast('Uploading logo…');
+      onLogoUrl = await uploadLogo(f);
+      document.getElementById('onLogoPrev').outerHTML = `<img class="org-logo" id="onLogoPrev" src="${esc(onLogoUrl)}" alt="" />`;
+      toast('Logo uploaded');
+    } catch (err) { e.target.value = ''; onLogoUrl = ''; showErr('orgNewErr', err.message); }
+  };
+  document.getElementById('onSave').onclick = async () => {
+    const val = (id) => document.getElementById(id).value.trim();
+    const need = [['onFirst', 'first name'], ['onLast', 'last name'], ['onPhone', 'phone number'], ['onEmail', 'email address'], [null, 'logo'], ['onDesc', 'description']];
+    const miss = need.filter(([id]) => (id ? !val(id) : !onLogoUrl)).map(([, l]) => l);
+    if (miss.length) return showErr('orgNewErr', "Please add the organizer's " + miss.join(', ') + '.');
+    if (orgs.length >= 10) return showErr('orgNewErr', 'An event can have up to 10 organizers');
+    const btn = document.getElementById('onSave'); btn.disabled = true;
+    try {
+      const { organizer } = await api('/api/organizers', { method: 'POST', body: { firstName: val('onFirst'), lastName: val('onLast'), phone: val('onPhone'), email: val('onEmail'), logoUrl: onLogoUrl, description: val('onDesc') } });
+      dir.organizers.push(organizer);
+      document.getElementById('orgList').insertAdjacentHTML('beforeend', `<option value="${esc(organizer.name)}"></option>`);
+      orgs.push(organizer.name); renderOrgs(); closeNewOrg();
+      toast(`${organizer.name} added`);
+    } catch (err) { showErr('orgNewErr', err.message); } finally { btn.disabled = false; }
+  };
 
   // ---- main venue from the saved list ----
   const fillMain = (sv) => {
@@ -2830,6 +2901,113 @@ async function renderCoupons(el, params, opts = {}) {
 
 // ---------- Email campaigns (Admin → Email campaigns, and the organizer's "Email your guests" page) ----------
 const campLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+// ---------- Organizers on the event page (logo, name, short description, contact) ----------
+function orgCardsHtml(ev, s) {
+  const list = (ev.organizerProfiles || []).filter((o) => o && o.name);
+  if (!list.length) return '';
+  const title = s.title === 'Organizers' && list.length === 1 ? 'Organizer' : s.title;
+  return `<h2 style="margin-top:28px">${esc(title)}</h2>
+        <div class="org-cards">${list.map((o) => `<div class="org-card">
+          ${o.logoUrl ? `<img class="org-logo" src="${esc(o.logoUrl)}" alt="${esc(o.name)} logo" loading="lazy" />` : `<span class="org-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
+          <div class="org-info"><strong class="org-name">${esc(o.name)}</strong>
+            ${o.description ? `<p class="org-desc">${esc(o.description)}</p>` : ''}
+            ${o.email || o.phone ? `<div class="org-contact">${o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : ''}${o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : ''}</div>` : ''}
+          </div></div>`).join('')}</div>`;
+}
+// +12425551234 → +1 242-555-1234 (other numbers as saved)
+const orgPhone = (p) => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 $1-$2-$3');
+// Logos: at most 400px, PNG/WEBP keep their transparent background.
+function optimizeLogo(dataUrl, fileType) {
+  return new Promise((resolve) => {
+    if (/gif/i.test(fileType || '')) return resolve(dataUrl);
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 400 / img.width, 400 / img.height);
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width * s)); c.height = Math.max(1, Math.round(img.height * s));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      const out = c.toDataURL(/png|webp/i.test(fileType || '') ? 'image/png' : 'image/jpeg', 0.88);
+      resolve(out.length < dataUrl.length ? out : dataUrl);
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+async function uploadLogo(file) {
+  if (!/^image\/(png|jpe?g|webp|gif)$/.test(file.type)) throw new Error('The logo must be a PNG, JPG, WEBP or GIF image');
+  if (file.size > 5 * 1024 * 1024) throw new Error('The logo must be 5MB or smaller');
+  const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the logo')); r.readAsDataURL(file); });
+  return (await api('/api/upload', { method: 'POST', body: { dataUrl: await optimizeLogo(dataUrl, file.type) } })).url;
+}
+
+// ---------- Payout requests ----------
+const PO_LABEL = { pending: 'Pending', paid: 'Paid', declined: 'Declined' };
+const PO_BADGE = { pending: 'draft', paid: 'published', declined: 'cancelled' };
+async function pagePayouts(sent) {
+  loading();
+  const { payouts } = await api('/api/payouts');
+  const parts = String(me.name || '').trim().split(/\s+/);
+  const first = parts.shift() || '';
+  $app.innerHTML = `<div class="form-page"><div class="form-card">
+    <a href="#/dashboard" class="small">← Organizer Dashboard</a>
+    <h1 class="display" style="font-size:2rem">Request a payout</h1>
+    <p class="muted">Fill in the form and we'll review your request. Fields marked <span class="req">*</span> are required.</p>
+    ${sent ? '<div class="notice">✅ Thanks! Your payout request was sent. We\'ll review it and get back to you.</div>' : ''}
+    ${errBox('poErr')}
+    <form id="poForm">
+      <div class="row"><div class="field"><label>First name <span class="req">*</span></label><input name="firstName" required maxlength="60" autocomplete="given-name" value="${esc(first)}" /></div>
+        <div class="field"><label>Last name <span class="req">*</span></label><input name="lastName" required maxlength="60" autocomplete="family-name" value="${esc(parts.join(' '))}" /></div></div>
+      <div class="field"><label>Email address <span class="req">*</span></label><input name="email" type="email" required maxlength="160" autocomplete="email" value="${esc(me.email || '')}" /></div>
+      <div class="field"><label>Government ID <span class="req">*</span></label><input type="file" id="poId" required accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*" />
+        <span class="muted small">Passport, driver's licence or national ID card. PDF, JPG, PNG, WEBP or HEIC, up to 5MB. Only TicketJunkies admins can see it.</span></div>
+      <div class="field"><label>Payout amount <span class="req">*</span></label><input name="amount" type="number" required min="0.01" max="1000000" step="0.01" inputmode="decimal" placeholder="0.00" /></div>
+      <div class="field"><label>Description</label><textarea name="description" maxlength="1000" style="min-height:90px"></textarea></div>
+      <button class="btn btn-primary btn-block" id="poBtn">Send payout request</button>
+    </form>
+    ${payouts.length ? `<h3 style="margin-top:28px">Your payout requests</h3>
+    <div class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+      ${payouts.map((p) => `<tr><td class="small">${esc(fmtShort(p.createdAt))}</td><td><strong>${money(p.amount)}</strong>${p.description ? `<div class="muted small">${esc(p.description)}</div>` : ''}</td><td><span class="badge ${PO_BADGE[p.status] || 'draft'}">${esc(PO_LABEL[p.status] || p.status)}</span></td></tr>`).join('')}
+    </tbody></table></div>` : ''}
+  </div></div>`;
+  document.getElementById('poForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const fields = Object.fromEntries(new FormData(e.target));
+    const f = document.getElementById('poId').files[0];
+    if (!f) return showErr('poErr', 'Upload a copy of your government ID');
+    if (f.size > 5 * 1024 * 1024) return showErr('poErr', 'The ID file must be 5MB or smaller');
+    if (!/\.(pdf|jpe?g|png|webp|heic|heif)$/i.test(f.name)) return showErr('poErr', 'Upload your ID as a PDF, JPG, PNG, WEBP or HEIC file');
+    const btn = document.getElementById('poBtn'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const dataUrl = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(f); });
+      await api('/api/payouts', { method: 'POST', body: { ...fields, idFile: { name: f.name, dataUrl } } });
+      await pagePayouts(true);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) { showErr('poErr', err.message); btn.disabled = false; btn.textContent = 'Send payout request'; }
+  };
+}
+async function adminPayouts(body, params, reload) {
+  const status = params.get('status') || '';
+  const { payouts } = await api('/api/admin/payouts' + (status ? '?status=' + encodeURIComponent(status) : ''));
+  body.innerHTML = `
+    <form class="toolbar" id="poFilter"><select name="status">${[['', 'All requests'], ['pending', 'Pending'], ['paid', 'Paid'], ['declined', 'Declined']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select><button class="btn btn-blue">Show</button></form>
+    <p class="muted small">Payout requests organizers send from their dashboard. Government ID files are private: only admins can open them.</p>
+    ${payouts.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Organizer</th><th>Amount</th><th>Description</th><th>Government ID</th><th>Status</th></tr></thead><tbody>
+      ${payouts.map((p) => `<tr>
+        <td class="small">${esc(fmtShort(p.createdAt))}</td>
+        <td><strong>${esc(p.firstName + ' ' + p.lastName)}</strong><div class="muted small">${esc(p.email)}</div>${p.organization ? `<div class="muted small">${p.userId ? `<a href="#/admin/user/${esc(p.userId)}">${esc(p.organization)}</a>` : esc(p.organization)}</div>` : ''}</td>
+        <td><strong>${money(p.amount)}</strong></td>
+        <td class="small" style="max-width:280px">${p.description ? esc(p.description) : '<span class="muted">—</span>'}</td>
+        <td class="small"><a href="${TJ.rest}admin/payouts/${esc(p.id)}/file?_wpnonce=${TJ.nonce}" target="_blank" rel="noopener">📄 View ID</a><div class="muted">${esc(p.idFileName)}</div></td>
+        <td><select data-po="${esc(p.id)}" aria-label="Status">${Object.entries(PO_LABEL).map(([v, l]) => `<option value="${v}" ${v === p.status ? 'selected' : ''}>${l}</option>`).join('')}</select></td></tr>`).join('')}
+    </tbody></table></div>`
+    : '<div class="empty"><div class="big">💸</div><h3>No payout requests yet</h3><p class="muted">Organizers send them from their dashboard.</p></div>'}`;
+  document.getElementById('poFilter').onsubmit = (e) => { e.preventDefault(); go('#/admin/payouts?' + new URLSearchParams(new FormData(e.target))); };
+  body.querySelectorAll('[data-po]').forEach((s) => (s.onchange = async () => {
+    try { await api(`/api/admin/payouts/${encodeURIComponent(s.dataset.po)}/status`, { method: 'POST', body: { status: s.value } }); toast('Status saved: ' + PO_LABEL[s.value]); }
+    catch (err) { toast(err.message, true); reload(); }
+  }));
+}
+
 async function pageCampaigns(params) {
   loading();
   $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← My Events</a><h1>📣 Email your guests</h1><div class="muted">Tell your guests about changes to an event, remind them it's coming up, or invite past guests to your next event. Send now or schedule it.</div></div></div><div id="campBody">${loadingHtml()}</div>`;
@@ -3035,7 +3213,7 @@ async function bindContactsSettings() {
 }
 
 function adminShell(tab, inner) {
-  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['cities', '🏙️ Cities'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['coupons', '🏷️ Coupons'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
+  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['cities', '🏙️ Cities'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['coupons', '🏷️ Coupons'], ['payouts', '💸 Payouts'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
   $app.innerHTML = `
     <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div></div>
     <div class="admin-tabs">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${tab === k ? 'active' : ''}">${l}</a>`).join('')}</div>
@@ -3210,6 +3388,7 @@ async function pageAdmin(tab, sub, params) {
     return;
   }
 
+  if (tab === 'payouts') return adminPayouts(body, params, reload);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });
   if (tab === 'messages') return adminMessages(body, params);
@@ -3243,10 +3422,17 @@ async function adminOrganizers(body, params, reload) {
         <div class="field"><label>Linked account <span class="muted small">(optional)</span></label><select name="userId"><option value="">— None —</option>${accounts.map((a) => `<option value="${esc(a.id)}" ${o?.userId === a.id ? 'selected' : ''}>${esc(a.name)} · ${esc(a.email)}</option>`).join('')}</select></div></div>
       <div class="row"><div class="field"><label>Email</label><input name="email" type="email" value="${esc(o?.email || '')}" /></div><div class="field"><label>Phone</label><input name="phone" type="tel" value="${esc(o?.phone || '')}" placeholder="242-555-1234" /></div></div>
       <div class="field"><label>Website / social</label><input name="website" maxlength="200" value="${esc(o?.website || '')}" placeholder="e.g. instagram.com/djpayne242" /></div>
+      <div class="field"><label>Logo <span class="muted small">(shown on event pages)</span></label><div class="org-new-logo">${o?.logoUrl ? `<img class="org-logo" id="dirLogoPrev" src="${esc(o.logoUrl)}" alt="" />` : '<span class="org-logo" id="dirLogoPrev">?</span>'}<input type="file" id="dirLogo" accept="image/png,image/jpeg,image/webp,image/gif" /><input type="hidden" name="logoUrl" id="dirLogoUrl" value="${esc(o?.logoUrl || '')}" /></div></div>
+      <div class="field"><label>Description <span class="muted small">(shown on event pages)</span></label><textarea name="description" maxlength="600" style="min-height:70px">${esc(o?.description || '')}</textarea></div>
       <div class="field"><label>Notes <span class="muted small">(only admins see this)</span></label><textarea name="notes" maxlength="1000" style="min-height:70px">${esc(o?.notes || '')}</textarea></div>
       <div class="actions"><button class="btn btn-primary">${o ? 'Save changes' : 'Add organizer'}</button><button type="button" class="btn btn-ghost" id="dirCancel">Cancel</button></div></form>`;
     form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     document.getElementById('dirCancel').onclick = () => { form.classList.add('hidden'); form.innerHTML = ''; };
+    document.getElementById('dirLogo').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try { toast('Uploading logo…'); const url = await uploadLogo(f); document.getElementById('dirLogoUrl').value = url; document.getElementById('dirLogoPrev').outerHTML = `<img class="org-logo" id="dirLogoPrev" src="${esc(url)}" alt="" />`; toast('Logo uploaded'); }
+      catch (err) { e.target.value = ''; showErr('dirErr', err.message); }
+    };
     document.getElementById('dirF').onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -4198,6 +4384,7 @@ const PAGE_SECTIONS = {
   event: [
     { k: 'weather', label: '🌤️ Weather forecast' },
     { k: 'about', label: '📝 About this event', title: 'About This Event' },
+    { k: 'organizers', label: '🎤 Organizers', title: 'Organizers', note: 'Logo, name, short description and contact details of each organizer (says "Organizer" when there is only one).' },
     { k: 'venue', label: '📍 Venue map', title: '📍 Venue & Directions' },
     { k: 'slider', label: '🎞️ Flyer slider', fixed: true, note: 'Always at the bottom, under the tickets.' },
     { k: 'similar', label: '🔁 Similar events', title: 'Similar Events', fixed: true, note: 'Always the last section: up to 4 upcoming events like this one (same category, venue, city or organizer).' },
