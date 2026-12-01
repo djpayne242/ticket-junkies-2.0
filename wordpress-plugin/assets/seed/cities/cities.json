@@ -1,0 +1,186 @@
+[
+ {
+  "slug": "bahamas",
+  "name": "Bahamas",
+  "region": "Caribbean",
+  "matches": [
+   "Nassau",
+   "Freeport",
+   "Paradise Island",
+   "Grand Bahama",
+   "New Providence",
+   "Exuma",
+   "Eleuthera",
+   "Bimini",
+   "Abaco",
+   "Andros",
+   "Long Island Bahamas",
+   "Cable Beach"
+  ],
+  "description": "Island parties, beach festivals and Junkanoo rhythms, from Nassau and Paradise Island to Freeport and the Out Islands.",
+  "image": "bahamas.jpg",
+  "photoCredit": "Photo: Whoisjohngalt, CC0 (Wikimedia Commons)",
+  "order": 1
+ },
+ {
+  "slug": "new-york-city",
+  "name": "New York City",
+  "region": "New York, USA",
+  "matches": [
+   "New York",
+   "NYC",
+   "Manhattan",
+   "Brooklyn",
+   "Bronx",
+   "Queens",
+   "Staten Island"
+  ],
+  "description": "Concerts, Broadway nights and nonstop nightlife in the city that never sleeps.",
+  "image": "new-york-city.jpg",
+  "photoCredit": "Photo: Rhododendrites, CC BY-SA 4.0 (Wikimedia Commons)",
+  "order": 2
+ },
+ {
+  "slug": "los-angeles",
+  "name": "Los Angeles",
+  "region": "California, USA",
+  "matches": [
+   "Hollywood",
+   "West Hollywood",
+   "Santa Monica",
+   "Long Beach",
+   "Inglewood",
+   "Downtown LA"
+  ],
+  "description": "Hollywood premieres, rooftop parties and big-stage shows under the California sun.",
+  "image": "los-angeles.jpg",
+  "photoCredit": "Photo: Levi Clancy, CC BY-SA 4.0 (Wikimedia Commons)",
+  "order": 3
+ },
+ {
+  "slug": "miami",
+  "name": "Miami",
+  "region": "Florida, USA",
+  "matches": [
+   "Miami Beach",
+   "South Beach",
+   "Wynwood",
+   "Brickell",
+   "North Miami",
+   "Miami Gardens"
+  ],
+  "description": "Beach clubs, Latin beats and art-week parties along Biscayne Bay.",
+  "image": "miami.jpg",
+  "photoCredit": "Photo: Wilfredor, CC0 (Wikimedia Commons)",
+  "order": 4
+ },
+ {
+  "slug": "las-vegas",
+  "name": "Las Vegas",
+  "region": "Nevada, USA",
+  "matches": [
+   "Vegas",
+   "The Strip",
+   "Henderson",
+   "North Las Vegas"
+  ],
+  "description": "Residencies, pool parties and headline shows on the Strip.",
+  "image": "las-vegas.jpg",
+  "photoCredit": "Photo: Eric Kilby, CC BY-SA 2.0 (Wikimedia Commons)",
+  "order": 5
+ },
+ {
+  "slug": "atlanta",
+  "name": "Atlanta",
+  "region": "Georgia, USA",
+  "matches": [
+   "ATL",
+   "Decatur",
+   "Buckhead",
+   "Midtown Atlanta"
+  ],
+  "description": "Concerts, day parties and food festivals all year in the home of Southern hip-hop.",
+  "image": "atlanta.jpg",
+  "photoCredit": "Photo: AtlChampion, CC BY-SA 4.0 (Wikimedia Commons)",
+  "order": 6
+ },
+ {
+  "slug": "houston",
+  "name": "Houston",
+  "region": "Texas, USA",
+  "matches": [
+   "H-Town"
+  ],
+  "description": "Rodeo season, live music and big nights out in Space City.",
+  "image": "houston.jpg",
+  "photoCredit": "Photo: David Daniel Turner, CC BY 4.0 (Wikimedia Commons)",
+  "order": 7
+ },
+ {
+  "slug": "chicago",
+  "name": "Chicago",
+  "region": "Illinois, USA",
+  "matches": [
+   "Chi-Town"
+  ],
+  "description": "Summer music festivals, comedy clubs and lakefront parties.",
+  "image": "chicago.jpg",
+  "photoCredit": "Photo: ajay_suresh, CC BY 2.0 (Wikimedia Commons)",
+  "order": 8
+ },
+ {
+  "slug": "orlando",
+  "name": "Orlando",
+  "region": "Florida, USA",
+  "matches": [
+   "Kissimmee",
+   "Lake Buena Vista"
+  ],
+  "description": "Theme-park nights, festivals and family events in the sunshine.",
+  "image": "orlando.jpg",
+  "photoCredit": "Photo: OrlandoThings.com, CC BY-SA 4.0 (Wikimedia Commons)",
+  "order": 9
+ },
+ {
+  "slug": "washington-dc",
+  "name": "Washington, D.C.",
+  "region": "USA",
+  "matches": [
+   "Washington DC",
+   "Washington D.C.",
+   "DC"
+  ],
+  "description": "Monuments by day, go-go, jazz and club nights in the capital after dark.",
+  "image": "washington-dc.jpg",
+  "photoCredit": "Photo: Matti Blume, CC BY-SA 4.0 (Wikimedia Commons)",
+  "order": 10
+ },
+ {
+  "slug": "toronto",
+  "name": "Toronto",
+  "region": "Ontario, Canada",
+  "matches": [
+   "Mississauga",
+   "Scarborough",
+   "Brampton"
+  ],
+  "description": "Caribana weekend, festivals and a buzzing club scene north of the border.",
+  "image": "toronto.jpg",
+  "photoCredit": "Photo: Dillan Payne, CC BY-SA 4.0 (Wikimedia Commons)",
+  "order": 11
+ },
+ {
+  "slug": "kingston",
+  "name": "Kingston",
+  "region": "Jamaica",
+  "matches": [
+   "New Kingston",
+   "Half Way Tree",
+   "Portmore"
+  ],
+  "description": "Reggae and dancehall nights, sound clashes and culture in Jamaica's capital.",
+  "image": "kingston.jpg",
+  "photoCredit": "Photo: Wikimedia Commons, CC BY-SA 3.0 (Wikimedia Commons)",
+  "order": 12
+ }
+]

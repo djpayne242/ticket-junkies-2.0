@@ -372,7 +372,7 @@ function lowestPrice(tiers) {
 function cleanImageUrl(v) {
   const s = str(v, { name: 'Image URL', max: 500 });
   if (!s) return '';
-  if (!/^(\/uploads\/[\w.-]+|https?:\/\/[^\s"'()\\<>]+)$/.test(s)) fail(400, 'Image URL is not valid');
+  if (!/^(\/(uploads|cities)\/[\w.-]+|https?:\/\/[^\s"'()\\<>]+)$/.test(s)) fail(400, 'Image URL is not valid');
   return s;
 }
 
@@ -2432,6 +2432,93 @@ route('GET', '/api/unsubscribe', ({ res, query }) => {
   return RAW_SENT;
 });
 
+// ==================== Popular cities (Admin → Cities; "Popular Cities" section on the home page; #/city/<slug>) ====================
+const CITY_SEED = [{"slug":"bahamas","name":"Bahamas","region":"Caribbean","matches":["Nassau","Freeport","Paradise Island","Grand Bahama","New Providence","Exuma","Eleuthera","Bimini","Abaco","Andros","Long Island Bahamas","Cable Beach"],"description":"Island parties, beach festivals and Junkanoo rhythms, from Nassau and Paradise Island to Freeport and the Out Islands.","image":"bahamas.jpg","photoCredit":"Photo: Whoisjohngalt, CC0 (Wikimedia Commons)","order":1},{"slug":"new-york-city","name":"New York City","region":"New York, USA","matches":["New York","NYC","Manhattan","Brooklyn","Bronx","Queens","Staten Island"],"description":"Concerts, Broadway nights and nonstop nightlife in the city that never sleeps.","image":"new-york-city.jpg","photoCredit":"Photo: Rhododendrites, CC BY-SA 4.0 (Wikimedia Commons)","order":2},{"slug":"los-angeles","name":"Los Angeles","region":"California, USA","matches":["Hollywood","West Hollywood","Santa Monica","Long Beach","Inglewood","Downtown LA"],"description":"Hollywood premieres, rooftop parties and big-stage shows under the California sun.","image":"los-angeles.jpg","photoCredit":"Photo: Levi Clancy, CC BY-SA 4.0 (Wikimedia Commons)","order":3},{"slug":"miami","name":"Miami","region":"Florida, USA","matches":["Miami Beach","South Beach","Wynwood","Brickell","North Miami","Miami Gardens"],"description":"Beach clubs, Latin beats and art-week parties along Biscayne Bay.","image":"miami.jpg","photoCredit":"Photo: Wilfredor, CC0 (Wikimedia Commons)","order":4},{"slug":"las-vegas","name":"Las Vegas","region":"Nevada, USA","matches":["Vegas","The Strip","Henderson","North Las Vegas"],"description":"Residencies, pool parties and headline shows on the Strip.","image":"las-vegas.jpg","photoCredit":"Photo: Eric Kilby, CC BY-SA 2.0 (Wikimedia Commons)","order":5},{"slug":"atlanta","name":"Atlanta","region":"Georgia, USA","matches":["ATL","Decatur","Buckhead","Midtown Atlanta"],"description":"Concerts, day parties and food festivals all year in the home of Southern hip-hop.","image":"atlanta.jpg","photoCredit":"Photo: AtlChampion, CC BY-SA 4.0 (Wikimedia Commons)","order":6},{"slug":"houston","name":"Houston","region":"Texas, USA","matches":["H-Town"],"description":"Rodeo season, live music and big nights out in Space City.","image":"houston.jpg","photoCredit":"Photo: David Daniel Turner, CC BY 4.0 (Wikimedia Commons)","order":7},{"slug":"chicago","name":"Chicago","region":"Illinois, USA","matches":["Chi-Town"],"description":"Summer music festivals, comedy clubs and lakefront parties.","image":"chicago.jpg","photoCredit":"Photo: ajay_suresh, CC BY 2.0 (Wikimedia Commons)","order":8},{"slug":"orlando","name":"Orlando","region":"Florida, USA","matches":["Kissimmee","Lake Buena Vista"],"description":"Theme-park nights, festivals and family events in the sunshine.","image":"orlando.jpg","photoCredit":"Photo: OrlandoThings.com, CC BY-SA 4.0 (Wikimedia Commons)","order":9},{"slug":"washington-dc","name":"Washington, D.C.","region":"USA","matches":["Washington DC","Washington D.C.","DC"],"description":"Monuments by day, go-go, jazz and club nights in the capital after dark.","image":"washington-dc.jpg","photoCredit":"Photo: Matti Blume, CC BY-SA 4.0 (Wikimedia Commons)","order":10},{"slug":"toronto","name":"Toronto","region":"Ontario, Canada","matches":["Mississauga","Scarborough","Brampton"],"description":"Caribana weekend, festivals and a buzzing club scene north of the border.","image":"toronto.jpg","photoCredit":"Photo: Dillan Payne, CC BY-SA 4.0 (Wikimedia Commons)","order":11},{"slug":"kingston","name":"Kingston","region":"Jamaica","matches":["New Kingston","Half Way Tree","Portmore"],"description":"Reggae and dancehall nights, sound clashes and culture in Jamaica's capital.","image":"kingston.jpg","photoCredit":"Photo: Wikimedia Commons, CC BY-SA 3.0 (Wikimedia Commons)","order":12}];
+/** The cities list, filled once with the bundled popular cities (photos in /public/cities). */
+function citiesList() {
+  if (!db.settings.citiesSeeded) {
+    db.cities = Array.isArray(db.cities) ? db.cities : [];
+    const now = new Date().toISOString();
+    for (const c of CITY_SEED) if (!db.cities.some((x) => norm(x.name) === norm(c.name))) db.cities.push({ id: newId('city'), slug: c.slug, name: c.name, region: c.region, matches: c.matches, description: c.description, imageUrl: '/cities/' + c.image, photoCredit: c.photoCredit, order: c.order, listed: true, createdAt: now });
+    db.settings.citiesSeeded = true;
+    saveDb();
+  }
+  return db.cities || [];
+}
+const cityWords = (s) => ' ' + norm(s).replace(/[^a-z0-9]+/g, ' ').trim() + ' ';
+/** An event is in a city when its city (or address) contains the city name or one of its other names. */
+function eventInCity(e, c) {
+  const hay = cityWords([e.city, e.address].join(' '));
+  return [c.name, ...(c.matches || [])].some((n) => { const w = cityWords(n); return w.trim() && hay.includes(w); });
+}
+function cityCounts(c) {
+  const now = Date.now();
+  const evs = db.events.filter((e) => e.status === 'published' && eventInCity(e, c));
+  return { upcoming: evs.filter((e) => new Date(e.endsAt).getTime() > now).length, events: evs.length };
+}
+const publicCity = (c) => ({ id: c.id, slug: c.slug, name: c.name, region: c.region || '', description: c.description || '', imageUrl: c.imageUrl || '', photoCredit: c.photoCredit || '' });
+const cityOrder = (a, b) => (a.order || 999) - (b.order || 999) || a.name.localeCompare(b.name);
+function cityInput(b) {
+  const name = str(b.name, { name: 'City name', max: 80, required: true });
+  const region = str(b.region, { name: 'Country / region', max: 80 });
+  const raw = Array.isArray(b.matches) ? b.matches : String(b.matches || '').split(',');
+  const matches = [];
+  for (const m of raw) { const v = String(m ?? '').trim().replace(/\s+/g, ' '); if (!v) continue; if (v.length > 60) fail(400, 'Each other name must be 60 characters or less'); if (!matches.some((x) => norm(x) === norm(v))) matches.push(v); }
+  if (matches.length > 25) fail(400, 'Add up to 25 other names');
+  const description = str(b.description, { name: 'Description', max: 1000 });
+  const imageUrl = cleanImageUrl(b.imageUrl);
+  const photoCredit = str(b.photoCredit, { name: 'Photo credit', max: 200 });
+  const order = b.order === '' || b.order == null ? 999 : Number(b.order);
+  if (!Number.isInteger(order) || order < 0 || order > 999) fail(400, 'Order must be a whole number from 0 to 999');
+  const listed = b.listed === undefined ? true : b.listed !== false && b.listed !== 'false' && b.listed !== '';
+  return { name, region, matches, description, imageUrl, photoCredit, order, listed };
+}
+function uniqueCitySlug(name, id) {
+  const base = slugify(name) || 'city'; let s = base, n = 2;
+  while (citiesList().some((c) => c.slug === s && c.id !== id)) s = base + '-' + n++;
+  return s;
+}
+route('GET', '/api/cities', () => ({ cities: citiesList().filter((c) => c.listed !== false).sort(cityOrder).map((c) => ({ ...publicCity(c), ...cityCounts(c) })) }));
+route('GET', '/api/cities/:id', ({ req, params }) => {
+  const c = citiesList().find((x) => (x.id === params.id || x.slug === params.id) && x.listed !== false) || fail(404, 'City not found');
+  const viewer = currentUser(req);
+  const now = Date.now();
+  const evs = db.events.filter((e) => e.status === 'published' && eventInCity(e, c));
+  const upcoming = evs.filter((e) => new Date(e.endsAt).getTime() > now).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)).map((e) => publicEvent(e, viewer));
+  const past = evs.filter((e) => new Date(e.endsAt).getTime() <= now).sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)).slice(0, 60)
+    .map((e) => ({ id: e.id, url: eventPath(e), title: e.title, category: e.category, description: e.description, startsAt: e.startsAt, endsAt: e.endsAt, venue: e.venue, city: e.city, imageUrl: e.imageUrl || '', sessionLabel: e.sessionLabel || '', organizers: eventOrganizers(e) }));
+  return { city: publicCity(c), upcoming, past };
+});
+route('GET', '/api/admin/cities', ({ req }) => {
+  requireAdmin(req);
+  return { cities: citiesList().slice().sort(cityOrder).map((c) => ({ ...c, ...cityCounts(c) })) };
+});
+route('POST', '/api/admin/cities', ({ req, body }) => {
+  const admin = requireAdmin(req);
+  const data = cityInput(body);
+  if (citiesList().some((c) => norm(c.name) === norm(data.name))) fail(409, 'This city is already in the list');
+  const c = { id: newId('city'), slug: uniqueCitySlug(data.name), ...data, createdById: admin.id, createdAt: new Date().toISOString() };
+  db.cities.push(c); saveDb();
+  return { city: { ...c, ...cityCounts(c) } };
+});
+route('PUT', '/api/admin/cities/:id', ({ req, body, params }) => {
+  requireAdmin(req);
+  const c = citiesList().find((x) => x.id === params.id) || fail(404, 'City not found');
+  const data = cityInput({ ...c, ...body });
+  if (db.cities.some((x) => x.id !== c.id && norm(x.name) === norm(data.name))) fail(409, 'Another city already has this name');
+  if (norm(data.name) !== norm(c.name)) c.slug = uniqueCitySlug(data.name, c.id);
+  Object.assign(c, data, { updatedAt: new Date().toISOString() });
+  saveDb();
+  return { city: { ...c, ...cityCounts(c) } };
+});
+route('DELETE', '/api/admin/cities/:id', ({ req, params }) => {
+  requireAdmin(req);
+  const i = citiesList().findIndex((x) => x.id === params.id);
+  if (i < 0) fail(404, 'City not found');
+  db.cities.splice(i, 1); saveDb();
+  return { ok: true };
+});
+
 // ==================== Public venues (Admin → Venues; "Venues" section on the home page; #/venue/<id>) ====================
 const VENUE_SOCIALS = ['instagram', 'facebook', 'x', 'tiktok', 'youtube'];
 function venueExtras(b) {
@@ -2484,7 +2571,7 @@ route('GET', '/api/venues/:id', ({ req, params }) => {
 
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'promo'], event: ['weather', 'about', 'venue', 'slider'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'venue', 'slider'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');

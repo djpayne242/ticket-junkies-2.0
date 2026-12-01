@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -622,6 +622,7 @@ async function routePage() {
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
     if (a === 'venue' && b) return await pageVenue(b);
+    if (a === 'city' && b) return await pageCity(b);
     if (a === 'checkout' && b) return await pageCheckout(b);
     if (a === 'cart' && b === 'checkout') return await pageCartCheckout();
     if (a === 'cart') return await pageCart();
@@ -1018,6 +1019,7 @@ async function pageHome(params) {
     slider: () => '<div id="homeSlider" class="fs-wrap"></div>',
     past: () => '<div id="homePast" class="pe-wrap"></div>',
     venues: () => '<div id="homeVenues" class="vn-wrap"></div>',
+    cities: () => '<div id="homeCities" class="ct-wrap"></div>',
     promo: (s) => (me?.role === 'organizer' ? '' : `
     <section class="promo-band">
       <div><h2 class="display">${esc(s.title)}</h2><p class="muted" style="margin:0">${esc(s.text)}</p></div>
@@ -1037,6 +1039,7 @@ async function pageHome(params) {
   mountFlyerSlider(document.getElementById('homeSlider'));
   mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
   mountVenues(document.getElementById('homeVenues'), pageSection('home', 'venues').title);
+  mountCities(document.getElementById('homeCities'), pageSection('home', 'cities').title);
   const p = searchParams(sv);
   if (document.getElementById('homeClock') || document.getElementById('homeWx')) {
     // Weather for where the visitor is (falls back to the site's own town)
@@ -3026,7 +3029,7 @@ async function bindContactsSettings() {
 }
 
 function adminShell(tab, inner) {
-  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['coupons', '🏷️ Coupons'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
+  const tabs = [['overview', '📊 Overview'], ['users', '👥 Users'], ['organizers', '📣 Organizers'], ['venues', '📍 Venues'], ['cities', '🏙️ Cities'], ['events', '🎪 Events'], ['orders', '🧾 Orders'], ['reports', '📈 Reports'], ['campaigns', '📣 Email campaigns'], ['coupons', '🏷️ Coupons'], ['messages', '✉️ Emails & Texts'], ['settings', '⚙ Settings']];
   $app.innerHTML = `
     <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div></div>
     <div class="admin-tabs">${tabs.map(([k, l]) => `<a href="#/admin/${k}" class="${tab === k ? 'active' : ''}">${l}</a>`).join('')}</div>
@@ -3095,6 +3098,7 @@ async function pageAdmin(tab, sub, params) {
 
   if (tab === 'organizers') return adminOrganizers(body, params, reload);
   if (tab === 'venues') return adminVenues(body, params, reload);
+  if (tab === 'cities') return adminCities(body, params, reload);
 
   if (tab === 'events') {
     const q = params.get('q') || '', status = params.get('status') || '';
@@ -3915,19 +3919,16 @@ function venueSocialUrl(kind, v) {
 }
 const venueHref = (v) => '#/venue/' + encodeURIComponent(v.id);
 function venueCard(v) {
-  const where = [v.address, v.city].filter(Boolean).join(', ');
-  return `<article class="vn-card">
-    <a class="vn-img" href="${esc(venueHref(v))}">${v.imageUrl ? `<img src="${esc(v.imageUrl)}" alt="${esc(v.name)}" loading="lazy" />` : `<span class="vn-ph" aria-hidden="true">📍</span>`}
-      ${v.upcoming ? `<span class="vn-badge">${v.upcoming} upcoming event${v.upcoming === 1 ? '' : 's'}</span>` : ''}</a>
-    <div class="vn-body">
-      <h3><a href="${esc(venueHref(v))}">${esc(v.name)}</a></h3>
-      ${where ? `<div class="vn-meta">📍 ${esc(where)}</div>` : ''}
-      ${v.description ? `<p class="vn-desc">${esc(v.description)}</p>` : ''}
-      <a class="vn-link" href="${esc(venueHref(v))}">View venue →</a>
-    </div>
-  </article>`;
+  return `<a class="vn-card" href="${esc(venueHref(v))}">
+    <span class="vn-img">${v.imageUrl ? `<img src="${esc(v.imageUrl)}" alt="${esc(v.name)}" loading="lazy" />` : '<span class="vn-ph" aria-hidden="true">📍</span>'}</span>
+    <span class="vn-body">
+      <span class="vn-name">${esc(v.name)}</span>
+      ${v.city || v.address ? `<span class="vn-meta">📍 ${esc(v.city || v.address)}</span>` : ''}
+      ${v.upcoming ? `<span class="vn-up">${v.upcoming} upcoming event${v.upcoming === 1 ? '' : 's'}</span>` : ''}
+    </span>
+  </a>`;
 }
-const VN_STEP = 8;
+const VN_STEP = 3;
 /** Fills `el` with the Venues section (removed when no venues are shown on the site). */
 async function mountVenues(el, title) {
   if (!el) return;
@@ -3939,7 +3940,7 @@ async function mountVenues(el, title) {
   el.innerHTML = `<section class="vn" aria-label="Venues">
     <div class="section-head"><h2>${esc(title || pageSection('home', 'venues').title)}</h2><span class="muted small">${venues.length} venue${venues.length === 1 ? '' : 's'}</span></div>
     <div class="vn-grid"></div>
-    <div class="pe-foot"><button type="button" class="btn btn-ghost vn-load">Show more venues</button></div>
+    <div class="pe-foot"><button type="button" class="btn btn-ghost vn-load">Load more venues</button></div>
   </section>`;
   const grid = el.querySelector('.vn-grid'), more = el.querySelector('.vn-load');
   const add = () => {
@@ -3993,6 +3994,127 @@ async function pageVenue(id) {
   $app.querySelectorAll('.pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });
   $app.querySelector('.vn-page').addEventListener('click', (ev) => { const b = ev.target.closest('.pe-more'); if (!b) return; const c = b.closest('.pe-card'); b.textContent = c.classList.toggle('open') ? 'Show less' : 'Read more'; });
 }
+// ---------- Popular cities (Admin → Cities · "Popular Cities" section on the home page · #/city/<slug>) ----------
+const cityHref = (c) => '#/city/' + encodeURIComponent(c.slug || c.id);
+function cityTile(c) {
+  return `<a class="ct-tile" href="${esc(cityHref(c))}" title="${esc(c.description || c.name)}">
+    ${c.imageUrl ? `<img src="${esc(c.imageUrl)}" alt="${esc(c.name)}" loading="lazy" />` : '<span class="ct-ph" aria-hidden="true">🏙️</span>'}
+    <span class="ct-info">
+      <span class="ct-name">${esc(c.name)}</span>
+      ${c.region ? `<span class="ct-region">${esc(c.region)}</span>` : ''}
+      <span class="ct-count${c.upcoming ? ' on' : ''}">${c.upcoming ? `${c.upcoming} upcoming event${c.upcoming === 1 ? '' : 's'}` : 'Events coming soon'}</span>
+    </span>
+  </a>`;
+}
+const CT_STEP = 6;
+/** Fills `el` with the Popular Cities section (removed when no cities are shown on the site). */
+async function mountCities(el, title) {
+  if (!el) return;
+  let cities = [];
+  try { ({ cities } = await api('/api/cities')); } catch { el.remove(); return; }
+  if (!el.isConnected) return;
+  if (!cities.length) { el.remove(); return; }
+  let shown = 0;
+  el.innerHTML = `<section class="ct" aria-label="Popular cities">
+    <div class="section-head"><h2>${esc(title || pageSection('home', 'cities').title)}</h2><span class="muted small">Find events near you</span></div>
+    <div class="ct-grid"></div>
+    <div class="pe-foot"><button type="button" class="btn btn-ghost ct-load">Load more cities</button></div>
+  </section>`;
+  const grid = el.querySelector('.ct-grid'), more = el.querySelector('.ct-load');
+  const add = () => {
+    grid.insertAdjacentHTML('beforeend', cities.slice(shown, shown + CT_STEP).map(cityTile).join(''));
+    shown = Math.min(cities.length, shown + CT_STEP);
+    more.parentElement.hidden = shown >= cities.length;
+    if (typeof tjFixLinks === 'function') tjFixLinks(grid);
+  };
+  more.onclick = add;
+  add();
+}
+/** Public city page: photo, about, upcoming and past events there. */
+async function pageCity(id) {
+  let data;
+  try { data = await api('/api/cities/' + encodeURIComponent(id)); }
+  catch { $app.innerHTML = '<div class="empty"><div class="big">🏙️</div><h3>City not found</h3><p class="muted">It may have been removed. <a href="#/">See all events</a></p></div>'; return; }
+  const { city: c, upcoming, past } = data;
+  document.title = 'Events in ' + c.name + ' · TicketJunkies';
+  $app.innerHTML = `
+    <div class="ct-page">
+      <div class="ct-hero">${c.imageUrl ? `<img src="${esc(c.imageUrl)}" alt="${esc(c.name)}" />` : ''}
+        <div class="ct-hero-text"><div class="ct-hero-kicker">🏙️ Popular city</div><h1>${esc(c.name)}</h1>${c.region ? `<div>${esc(c.region)}</div>` : ''}</div>
+        ${me?.role === 'admin' ? `<a class="btn btn-blue btn-sm ct-edit" href="#/admin/cities?edit=${encodeURIComponent(c.id)}">✏️ Edit city</a>` : ''}
+      </div>
+      ${c.description ? `<p class="ct-about">${esc(c.description)}</p>` : ''}
+      <div class="section-head" style="margin-top:26px"><h2>Upcoming Events in ${esc(c.name)}</h2><span class="muted small">${upcoming.length} event${upcoming.length === 1 ? '' : 's'}</span></div>
+      ${upcoming.length ? `<div class="grid">${upcoming.map(card).join('')}</div>` : `<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No upcoming events in ${esc(c.name)} right now. <a href="#/">See all events</a></p></div>`}
+      ${past.length ? `<div class="section-head" style="margin-top:34px"><h2>Past Events</h2><span class="muted small">${past.length} event${past.length === 1 ? '' : 's'}</span></div><div class="pe-grid">${past.slice(0, 12).map(pastEventCard).join('')}</div>` : ''}
+      ${c.photoCredit ? `<p class="muted small ct-credit">${esc(c.photoCredit)}</p>` : ''}
+    </div>`;
+  $app.querySelectorAll('.pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });
+  $app.querySelector('.ct-page').addEventListener('click', (ev) => { const b = ev.target.closest('.pe-more'); if (!b) return; const k = b.closest('.pe-card'); b.textContent = k.classList.toggle('open') ? 'Show less' : 'Read more'; });
+}
+// ---------- Admin · Cities ----------
+async function adminCities(body, params, reload) {
+  const { cities } = await api('/api/admin/cities');
+  body.innerHTML = `
+    <div class="toolbar"><p class="muted small" style="margin:0;flex:1">The <strong>Popular Cities</strong> on the home page, in this order (lowest number first). Events show under a city when their city or address contains the city name or one of its other names.</p>
+      <button type="button" class="btn btn-primary" id="ctNew">+ Add city</button></div>
+    <div class="form-card dir-form hidden" id="ctForm"></div>
+    ${cities.length ? `<div class="table-wrap"><table><thead><tr><th>City</th><th>Other names</th><th>Order</th><th>Events</th><th></th></tr></thead><tbody>
+      ${cities.map((x) => `<tr>
+        <td style="min-width:230px">${x.imageUrl ? `<img class="vn-tbl-img" src="${esc(x.imageUrl)}" alt="" />` : ''}<strong>${esc(x.name)}</strong><div class="muted small">${esc(x.region || '')}</div>${x.listed === false ? '<span class="badge draft">Hidden from site</span>' : `<a class="small" href="${esc(cityHref(x))}" target="_blank" rel="noopener">City page ↗</a>`}</td>
+        <td class="small">${esc((x.matches || []).join(', ') || '—')}</td>
+        <td>${x.order ?? '—'}</td><td>${x.upcoming}<div class="muted small">upcoming</div></td>
+        <td><div class="actions"><button class="btn btn-ghost btn-sm" data-edit="${esc(x.id)}">Edit</button><button class="btn btn-danger btn-sm" data-del="${esc(x.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty"><div class="big">🏙️</div><h3>No cities yet</h3><p class="muted">Add the cities you want to show on the home page.</p></div>'}`;
+  const form = document.getElementById('ctForm');
+  const open = (x) => {
+    form.classList.remove('hidden');
+    let imageUrl = x?.imageUrl || '';
+    form.innerHTML = `<h3 style="margin-top:0">${x ? 'Edit city' : 'Add city'}</h3>${errBox('ctErr')}
+      <form id="ctF">
+      <label class="check"><input type="checkbox" name="listed" ${x?.listed === false ? '' : 'checked'} /> <span><strong>Show this city on the website</strong></span></label>
+      <div class="row"><div class="field"><label>City name <span class="req">*</span></label><input name="name" required maxlength="80" value="${esc(x?.name || '')}" placeholder="e.g. Miami" /></div>
+        <div class="field"><label>Country / region</label><input name="region" maxlength="80" value="${esc(x?.region || '')}" placeholder="e.g. Florida, USA" /></div></div>
+      <div class="field"><label>Other names <span class="muted small">(comma separated: neighbourhoods, islands, nicknames. Events with these in their city or address show under this city)</span></label><input name="matches" maxlength="1500" value="${esc((x?.matches || []).join(', '))}" placeholder="e.g. Miami Beach, Wynwood, Brickell" /></div>
+      <div class="field"><label>Details</label><textarea name="description" maxlength="1000" style="min-height:80px" placeholder="A line or two about the city's events and nightlife">${esc(x?.description || '')}</textarea></div>
+      <div class="field"><label>City picture</label><div id="ctImg" class="vn-main-pick"></div><input type="file" id="ctFile" accept="image/*" hidden /></div>
+      <div class="row"><div class="field"><label>Photo credit <span class="muted small">(shown small on the city page)</span></label><input name="photoCredit" maxlength="200" value="${esc(x?.photoCredit || '')}" /></div>
+        <div class="field"><label>Order <span class="muted small">(1 = first)</span></label><input name="order" type="number" min="0" max="999" value="${esc(x?.order ?? (cities.length + 1))}" /></div></div>
+      <div class="actions"><button class="btn btn-primary" id="ctSave">${x ? 'Save changes' : 'Add city'}</button><button type="button" class="btn btn-ghost" id="ctCancel">Cancel</button>${x && x.listed !== false ? `<a class="btn btn-ghost" href="${esc(cityHref(x))}" target="_blank" rel="noopener">View city page ↗</a>` : ''}</div></form>`;
+    form.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    const draw = () => {
+      document.getElementById('ctImg').innerHTML = imageUrl
+        ? `<div class="vn-thumb vn-thumb-lg"><img src="${esc(imageUrl)}" alt="" /><button type="button" class="vn-x" id="ctRm" aria-label="Remove picture">✕</button></div><button type="button" class="btn btn-ghost btn-sm" id="ctPick">Change picture</button>`
+        : '<button type="button" class="btn btn-blue btn-sm" id="ctPick">⬆ Upload city picture</button>';
+      document.getElementById('ctPick').onclick = () => document.getElementById('ctFile').click();
+      const rm = document.getElementById('ctRm'); if (rm) rm.onclick = () => { imageUrl = ''; draw(); };
+    };
+    draw();
+    document.getElementById('ctFile').onchange = (e) => {
+      const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+      if (f.size > 8 * 1024 * 1024) return toast('The picture must be 8MB or smaller', true);
+      const reader = new FileReader();
+      reader.onload = async () => { try { toast('Uploading picture…'); const data = await optimizeFlyer(reader.result, f.type); imageUrl = (await api('/api/upload', { method: 'POST', body: { dataUrl: data } })).url; draw(); toast('Picture uploaded'); } catch (err) { toast(err.message, true); } };
+      reader.readAsDataURL(f);
+    };
+    document.getElementById('ctCancel').onclick = () => { form.classList.add('hidden'); form.innerHTML = ''; };
+    document.getElementById('ctF').onsubmit = async (e) => {
+      e.preventDefault(); const btn = document.getElementById('ctSave'); btn.disabled = true; btn.textContent = 'Saving…';
+      const f = e.target;
+      const b = { name: f.name.value, region: f.region.value, matches: f.matches.value, description: f.description.value, photoCredit: f.photoCredit.value, order: f.order.value, listed: f.listed.checked, imageUrl };
+      try { await api(x ? '/api/admin/cities/' + x.id : '/api/admin/cities', { method: x ? 'PUT' : 'POST', body: b }); toast(x ? 'City saved' : 'City added'); reload(); }
+      catch (err) { showErr('ctErr', err.message); btn.disabled = false; btn.textContent = x ? 'Save changes' : 'Add city'; }
+    };
+  };
+  document.getElementById('ctNew').onclick = () => open(null);
+  { const ed = params.get('edit'); const hit = ed && cities.find((x) => x.id === ed); if (hit) open(hit); }
+  body.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => open(cities.find((x) => x.id === b.dataset.edit))));
+  body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
+    const x = cities.find((y) => y.id === b.dataset.del);
+    if (!confirm(`Delete "${x.name}" from Popular Cities? Events are not changed.`)) return;
+    try { await api('/api/admin/cities/' + x.id, { method: 'DELETE' }); toast('City deleted'); reload(); } catch (err) { toast(err.message, true); }
+  }));
+}
 // ---------- Page sections (Admin → Settings → Page sections): show / hide, titles and order of each part ----------
 const PAGE_SECTIONS = {
   home: [
@@ -4005,6 +4127,7 @@ const PAGE_SECTIONS = {
     { k: 'slider', label: '🎞️ Flyer slider', note: 'Its title and look are set in the Flyer slider card.' },
     { k: 'past', label: '⏮️ Expired events', title: '⏮️ Expired Events' },
     { k: 'venues', label: '🏛️ Venues', title: '📍 Venues' },
+    { k: 'cities', label: '🏙️ Popular cities', title: '🏙️ Popular Cities' },
     { k: 'promo', label: '📣 "Sell tickets here" band', title: 'Throw events? Sell tickets here.', text: 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', button: "Start selling — it's free", note: 'Hidden from people who are already organizers.' },
   ],
   event: [
@@ -4025,7 +4148,7 @@ function pageSections(kind, list) {
   const out = []; const seen = new Set();
   for (const s of saved) { const d = s && defs.find((x) => x.k === s.k); if (!d || seen.has(d.k)) continue; seen.add(d.k); out.push(merge(d, s)); }
   // a section removed from an Elementor widget's list is hidden; one missing from saved settings shows (new sections)
-  for (const d of defs) if (!seen.has(d.k)) out.push(merge(d, useOver ? { on: false } : {}));
+  defs.forEach((d, i) => { if (seen.has(d.k)) return; const at = i ? out.findIndex((x) => x.k === defs[i - 1].k) + 1 : 0; out.splice(at, 0, merge(d, useOver ? { on: false } : {})); seen.add(d.k); });
   // fixed sections (the event page slider) keep their place at the end
   return [...out.filter((x) => !x.fixed), ...out.filter((x) => x.fixed)];
 }
@@ -5229,6 +5352,11 @@ const TJ_WIDGETS = {
       const vw = document.createElement('div'); vw.className = 'vn-wrap'; el.appendChild(vw);
       mountVenues(vw, o.venuesTitle);
     }
+    // Popular cities underneath (once per page)
+    if (o.cities !== false && !document.querySelector('.ct-wrap')) {
+      const cw = document.createElement('div'); cw.className = 'ct-wrap'; el.appendChild(cw);
+      mountCities(cw, o.citiesTitle);
+    }
     try {
       const sv = searchValues(query);
       const [all, area] = await Promise.all([tjEvents(query), TJArea.current()]);
@@ -5280,6 +5408,11 @@ const TJ_WIDGETS = {
   venues(el, o) {
     el.innerHTML = '<div class="vn-wrap"></div>';
     mountVenues(el.firstChild, o.title);
+  },
+  // [ticketjunkies widget="cities" title="Popular Cities"] / "TJ Popular Cities" Elementor widget
+  cities(el, o) {
+    el.innerHTML = '<div class="ct-wrap"></div>';
+    mountCities(el.firstChild, o.title);
   },
   // [ticketjunkies widget="promo"] / "TJ Sell Tickets Band" Elementor widget (hidden from organizers)
   promo(el, o) {
@@ -5376,13 +5509,13 @@ function tjArrangeHome() {
     new MutationObserver(() => { if (!box.firstElementChild) box.remove(); }).observe(box, { childList: true });
     return box;
   };
-  const liftedVenues = lift('.vn-wrap'), liftedPast = lift('.pe-wrap'), liftedSlider = lift('.fs-wrap');
+  const liftedCities = lift('.ct-wrap'), liftedVenues = lift('.vn-wrap'), liftedPast = lift('.pe-wrap'), liftedSlider = lift('.fs-wrap');
   const q = (sel) => unit(document.querySelector(sel));
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
     map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl,
-    slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, promo,
+    slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};
   const defs = (k) => PAGE_SECTIONS.home.find((d) => d.k === k);

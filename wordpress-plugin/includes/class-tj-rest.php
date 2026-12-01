@@ -163,6 +163,12 @@ class TJ_Rest {
     self::route('GET', '/slider', 'r_slider');
     self::route('GET', '/venues', 'r_venues');
     self::route('GET', '/venues/:id', 'r_venue_get');
+    self::route('GET', '/cities', 'r_cities');
+    self::route('GET', '/cities/:id', 'r_city_get');
+    self::route('GET', '/admin/cities', 'r_admin_cities');
+    self::route('POST', '/admin/cities', 'r_admin_city_create');
+    self::route('PUT', '/admin/cities/:id', 'r_admin_city_update');
+    self::route('DELETE', '/admin/cities/:id', 'r_admin_city_delete');
     self::route('PUT', '/admin/security', 'r_admin_security');
     self::route('POST', '/admin/logout-everyone', 'r_admin_logout_everyone');
     self::route('POST', '/admin/users/:id/send-reset', 'r_admin_user_send_reset');
@@ -2280,8 +2286,144 @@ class TJ_Rest {
     }
     return array('venue' => self::public_venue($v), 'upcoming' => array_map(function ($e) use ($viewer) { return self::public_event($e, $viewer); }, $up), 'past' => $pout);
   }
+  // ---------- popular cities (Admin → Cities; "Popular Cities" section on the home page; #/city/<slug>) ----------
+  public static function cities() { $v = get_option('tj_cities', array()); return is_array($v) ? $v : array(); }
+  private static function save_cities($list) { update_option('tj_cities', array_values($list), false); }
+  /** Adds the bundled popular cities (assets/seed/cities) once; their photos go into the Media Library. */
+  public static function seed_cities() {
+    if (get_option('tj_cities_seeded') || get_transient('tj_seeding_cities')) return;
+    $file = TJ_DIR . 'assets/seed/cities/cities.json';
+    if (!file_exists($file)) return;
+    set_transient('tj_seeding_cities', 1, 300);
+    $seed = json_decode(file_get_contents($file), true);
+    $list = self::cities(); $now = TJ_Store::now_iso();
+    foreach (is_array($seed) ? $seed : array() as $c) {
+      $dup = false; foreach ($list as $x) if (TJ_Directory::norm($x['name']) === TJ_Directory::norm($c['name'])) $dup = true;
+      if ($dup) continue;
+      $img = TJ_DIR . 'assets/seed/cities/' . basename($c['image']);
+      $url = file_exists($img) ? self::save_upload('tj-city-' . basename($c['image']), file_get_contents($img), $c['name']) : '';
+      $list[] = array('id' => TJ_Store::new_id('city'), 'slug' => $c['slug'], 'name' => $c['name'], 'region' => $c['region'], 'matches' => $c['matches'], 'description' => $c['description'],
+        'imageUrl' => $url, 'photoCredit' => $c['photoCredit'], 'order' => (int) $c['order'], 'listed' => true, 'createdAt' => $now);
+    }
+    self::save_cities($list);
+    update_option('tj_cities_seeded', 1, false);
+    delete_transient('tj_seeding_cities');
+  }
+  private static function city_words($s) { return ' ' . trim(preg_replace('~[^a-z0-9]+~', ' ', TJ_Directory::norm($s))) . ' '; }
+  /** An event is in a city when its city (or address) contains the city name or one of its other names. */
+  public static function event_in_city($e, $c) {
+    $hay = self::city_words(self::g($e, 'city', '') . ' ' . self::g($e, 'address', ''));
+    $names = array_merge(array($c['name']), is_array(self::g($c, 'matches')) ? $c['matches'] : array());
+    foreach ($names as $n) { $w = self::city_words($n); if (trim($w) !== '' && strpos($hay, $w) !== false) return true; }
+    return false;
+  }
+  private static function city_counts($c) {
+    $now = self::now_ms(); $n = 0; $up = 0;
+    foreach (TJ_Store::events() as $e) { if ($e['status'] !== 'published' || !self::event_in_city($e, $c)) continue; $n++; if (TJ_Store::ts_ms($e['endsAt']) > $now) $up++; }
+    return array('upcoming' => $up, 'events' => $n);
+  }
+  private static function public_city($c) {
+    return array('id' => $c['id'], 'slug' => (string) self::g($c, 'slug', ''), 'name' => $c['name'], 'region' => (string) self::g($c, 'region', ''), 'description' => (string) self::g($c, 'description', ''),
+      'imageUrl' => (string) self::g($c, 'imageUrl', ''), 'photoCredit' => (string) self::g($c, 'photoCredit', ''));
+  }
+  private static function city_sort(&$list) {
+    usort($list, function ($a, $b) { $x = (int) self::g($a, 'order', 999) <=> (int) self::g($b, 'order', 999); return $x ? $x : strcasecmp($a['name'], $b['name']); });
+  }
+  private static function city_input($b) {
+    $name = self::str(self::g($b, 'name'), 'City name', 80, true);
+    $region = self::str(self::g($b, 'region'), 'Country / region', 80);
+    $raw = self::g($b, 'matches');
+    $raw = is_array($raw) ? $raw : explode(',', (string) $raw);
+    $matches = array();
+    foreach ($raw as $m) {
+      $v = trim(preg_replace('~\s+~', ' ', sanitize_text_field((string) $m)));
+      if ($v === '') continue;
+      if (self::len($v) > 60) self::fail(400, 'Each other name must be 60 characters or less');
+      $dup = false; foreach ($matches as $x) if (TJ_Directory::norm($x) === TJ_Directory::norm($v)) $dup = true;
+      if (!$dup) $matches[] = $v;
+    }
+    if (count($matches) > 25) self::fail(400, 'Add up to 25 other names');
+    $description = self::str(self::g($b, 'description'), 'Description', 1000);
+    $imageUrl = self::clean_image_url(self::g($b, 'imageUrl'));
+    $photoCredit = self::str(self::g($b, 'photoCredit'), 'Photo credit', 200);
+    $o = self::g($b, 'order');
+    $order = ($o === '' || $o === null) ? 999 : (is_numeric($o) && (int) $o == $o ? (int) $o : -1);
+    if ($order < 0 || $order > 999) self::fail(400, 'Order must be a whole number from 0 to 999');
+    $l = self::g($b, 'listed');
+    $listed = $l === null ? true : !($l === false || $l === 'false' || $l === '' || $l === 0 || $l === '0');
+    return array('name' => sanitize_text_field($name), 'region' => sanitize_text_field($region), 'matches' => $matches, 'description' => sanitize_textarea_field($description),
+      'imageUrl' => $imageUrl, 'photoCredit' => sanitize_text_field($photoCredit), 'order' => $order, 'listed' => $listed);
+  }
+  private static function unique_city_slug($name, $id = '') {
+    $base = class_exists('TJ_Permalinks') ? TJ_Permalinks::slugify($name) : sanitize_title($name);
+    if ($base === '' || $base === 'event') $base = 'city';
+    $s = $base; $n = 2;
+    while (true) { $hit = false; foreach (self::cities() as $c) if (self::g($c, 'slug') === $s && $c['id'] !== $id) $hit = true; if (!$hit) return $s; $s = $base . '-' . $n++; }
+  }
+  public static function r_cities($c) {
+    $list = array();
+    foreach (self::cities() as $x) { if (isset($x['listed']) && $x['listed'] === false) continue; $list[] = $x; }
+    self::city_sort($list);
+    return array('cities' => array_map(function ($x) { return array_merge(self::public_city($x), self::city_counts($x)); }, $list));
+  }
+  public static function r_city_get($c) {
+    $id = (string) $c['params']['id']; $city = null;
+    foreach (self::cities() as $x) if (($x['id'] === $id || self::g($x, 'slug') === $id) && !(isset($x['listed']) && $x['listed'] === false)) $city = $x;
+    if (!$city) self::fail(404, 'City not found');
+    $viewer = self::current_user(); $now = self::now_ms();
+    $up = array(); $past = array();
+    foreach (TJ_Store::events() as $e) { if ($e['status'] !== 'published' || !self::event_in_city($e, $city)) continue; if (TJ_Store::ts_ms($e['endsAt']) > $now) $up[] = $e; else $past[] = $e; }
+    usort($up, function ($a, $b) { return TJ_Store::ts_ms($a['startsAt']) <=> TJ_Store::ts_ms($b['startsAt']); });
+    usort($past, function ($a, $b) { return TJ_Store::ts_ms($b['startsAt']) <=> TJ_Store::ts_ms($a['startsAt']); });
+    $pout = array();
+    foreach (array_slice($past, 0, 60) as $e) {
+      $org = TJ_Directory::event_organizers($e);
+      if (!$org) { $u = TJ_Store::user_by_id($e['organizerId']); if ($u) $org = array(!empty($u['organization']) ? $u['organization'] : $u['name']); }
+      $pout[] = array('id' => $e['id'], 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($e) : '', 'title' => $e['title'], 'category' => $e['category'], 'description' => $e['description'],
+        'startsAt' => $e['startsAt'], 'endsAt' => $e['endsAt'], 'venue' => $e['venue'], 'city' => $e['city'], 'imageUrl' => (string) self::g($e, 'imageUrl', ''),
+        'sessionLabel' => (string) self::g($e, 'sessionLabel', ''), 'organizers' => array_values(array_filter($org)));
+    }
+    return array('city' => self::public_city($city), 'upcoming' => array_map(function ($e) use ($viewer) { return self::public_event($e, $viewer); }, $up), 'past' => $pout);
+  }
+  public static function r_admin_cities($c) {
+    self::require_admin();
+    $list = self::cities(); self::city_sort($list);
+    return array('cities' => array_map(function ($x) { return array_merge($x, self::city_counts($x)); }, $list));
+  }
+  public static function r_admin_city_create($c) {
+    $admin = self::require_admin();
+    $data = self::city_input(is_array($c['body']) ? $c['body'] : array());
+    $all = self::cities();
+    foreach ($all as $x) if (TJ_Directory::norm($x['name']) === TJ_Directory::norm($data['name'])) self::fail(409, 'This city is already in the list');
+    $city = array_merge(array('id' => TJ_Store::new_id('city'), 'slug' => self::unique_city_slug($data['name'])), $data, array('createdById' => $admin['id'], 'createdAt' => TJ_Store::now_iso()));
+    $all[] = $city; self::save_cities($all);
+    do_action('litespeed_purge_all');
+    return array('city' => array_merge($city, self::city_counts($city)));
+  }
+  public static function r_admin_city_update($c) {
+    self::require_admin();
+    $all = self::cities(); $i = -1;
+    foreach ($all as $k => $x) if ($x['id'] === $c['params']['id']) $i = $k;
+    if ($i < 0) self::fail(404, 'City not found');
+    $data = self::city_input(array_merge($all[$i], is_array($c['body']) ? $c['body'] : array()));
+    foreach ($all as $k => $x) if ($k !== $i && TJ_Directory::norm($x['name']) === TJ_Directory::norm($data['name'])) self::fail(409, 'Another city already has this name');
+    if (TJ_Directory::norm($data['name']) !== TJ_Directory::norm($all[$i]['name'])) $all[$i]['slug'] = self::unique_city_slug($data['name'], $all[$i]['id']);
+    $all[$i] = array_merge($all[$i], $data, array('updatedAt' => TJ_Store::now_iso()));
+    self::save_cities($all);
+    do_action('litespeed_purge_all');
+    return array('city' => array_merge($all[$i], self::city_counts($all[$i])));
+  }
+  public static function r_admin_city_delete($c) {
+    self::require_admin();
+    $keep = array(); $found = false;
+    foreach (self::cities() as $x) { if ($x['id'] === $c['params']['id']) { $found = true; continue; } $keep[] = $x; }
+    if (!$found) self::fail(404, 'City not found');
+    self::save_cities($keep);
+    do_action('litespeed_purge_all');
+    return array('ok' => true);
+  }
   // ---------- page sections (Admin → Settings → Page sections) ----------
-  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider'));
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'venue', 'slider'));
   public static function clean_page_sections($kind, $list) {
     if (!is_array($list)) self::fail(400, 'Page sections must be a list');
     $out = array(); $seen = array();

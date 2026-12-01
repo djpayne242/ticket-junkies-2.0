@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.41 — venues restyle & popular cities
+
+- **Venues** section: a cleaner card (photo, name, city, upcoming events), **3 side by side** (2 on tablets, 1 on phones). Hovering a card makes it pop out with a thin red outline. Shows 3 at first with a **Load more venues** button.
+- New **🏙️ Popular Cities** section right under Venues: small photo tiles (6 across on a computer, 2 on phones) with the city, country / region and how many upcoming events it has, plus **Load more cities**. Comes with 12 cities: Bahamas, New York City, Los Angeles, Miami, Las Vegas, Atlanta, Houston, Chicago, Orlando, Washington, D.C., Toronto and Kingston (free-licence Wikimedia Commons photos, credited on each city page).
+- Each city opens its own page (`#/city/<slug>`, on the Event page in WordPress) with a banner, details, upcoming events and past events there. Admins get an **✏️ Edit city** button.
+- **Admin → 🏙️ Cities**: add, edit, hide or delete cities, change the picture, details, photo credit and order, and the *other names* (neighbourhoods, islands) that put events under a city, e.g. Bahamas covers Nassau, Freeport, Paradise Island and more.
+- Also in Admin → Settings → Page sections, the TJ Events Grid widget (*Popular cities underneath*), the new **TJ Popular Cities** Elementor widget and `[ticketjunkies widget="cities"]`. A saved page layout gets new sections in their right place (not at the end).
+
 ## What's new in 2.0.40 — complimentary tickets button
 
 - On the event page, private ticket types (comps, guest list, staff…) that the organizer and admins see now have a green **🎁 Send complimentary tickets** button that always stays on one line (it used to be a link that wrapped onto two lines). It opens the event's attendees page where complimentary tickets are sent.

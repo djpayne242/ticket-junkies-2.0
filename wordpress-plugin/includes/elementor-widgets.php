@@ -74,7 +74,7 @@ trait TJ_Sections_Controls {
     return [
       'home' => ['bar' => ['🕒 Clock & weather bar'], 'hero' => ['🔎 Big search box', 'Get your ticket fix.', 'Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.'],
         'chips' => ['🏷️ Category buttons'], 'map' => ['🗺️ Events map', '🗺️ Live Events on the Map'], 'calendar' => ['📅 Calendar', '📅 Calendar of Events'], 'events' => ['🎟️ Upcoming events', 'Upcoming Events'],
-        'slider' => ['🎞️ Flyer slider'], 'past' => ['⏮️ Expired events', '⏮️ Expired Events'], 'venues' => ['🏛️ Venues', '📍 Venues'], 'promo' => ['📣 "Sell tickets here" band', 'Throw events? Sell tickets here.', 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', "Start selling — it's free"]],
+        'slider' => ['🎞️ Flyer slider'], 'past' => ['⏮️ Expired events', '⏮️ Expired Events'], 'venues' => ['🏛️ Venues', '📍 Venues'], 'cities' => ['🏙️ Popular cities', '🏙️ Popular Cities'], 'promo' => ['📣 "Sell tickets here" band', 'Throw events? Sell tickets here.', 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', "Start selling — it's free"]],
       'event' => ['weather' => ['🌤️ Weather forecast'], 'about' => ['📝 About this event', 'About This Event'], 'venue' => ['📍 Venue map', '📍 Venue & Directions'], 'slider' => ['🎞️ Flyer slider (always at the bottom)']],
     ];
   }
@@ -178,6 +178,8 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
     $this->add_control('past_title', ['label' => 'Expired events title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '⏮️ Expired Events', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.', 'condition' => ['show_past' => 'yes']]);
     $this->add_control('show_venues', ['label' => 'Venues underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Venues from Admin → Venues that are set to show on the website.']);
     $this->add_control('venues_title', ['label' => 'Venues title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '📍 Venues', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.', 'condition' => ['show_venues' => 'yes']]);
+    $this->add_control('show_cities', ['label' => 'Popular cities underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'City tiles from Admin → Cities.']);
+    $this->add_control('cities_title', ['label' => 'Popular cities title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '🏙️ Popular Cities', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.', 'condition' => ['show_cities' => 'yes']]);
   }
   protected function tj_extra_style_controls() {
     $this->start_controls_section('tj_grid_gap', ['label' => 'Grid', 'tab' => Controls_Manager::TAB_STYLE]);
@@ -188,7 +190,7 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
   }
   protected function tj_opts(array $s) {
     return ['showTitle' => ($s['show_title'] ?? 'yes') === 'yes', 'title' => $s['title'] ?? '', 'titleFiltered' => $s['title_filtered'] ?? '', 'category' => $s['category'] ?? '',
-      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes', 'past' => ($s['show_past'] ?? 'yes') === 'yes', 'pastTitle' => (string) ($s['past_title'] ?? ''), 'venues' => ($s['show_venues'] ?? 'yes') === 'yes', 'venuesTitle' => (string) ($s['venues_title'] ?? '')];
+      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes', 'past' => ($s['show_past'] ?? 'yes') === 'yes', 'pastTitle' => (string) ($s['past_title'] ?? ''), 'venues' => ($s['show_venues'] ?? 'yes') === 'yes', 'venuesTitle' => (string) ($s['venues_title'] ?? ''), 'cities' => ($s['show_cities'] ?? 'yes') === 'yes', 'citiesTitle' => (string) ($s['cities_title'] ?? '')];
   }
 }
 class TJ_W_Map extends TJ_Listing_Widget { protected $tj_type = 'map';
@@ -304,6 +306,14 @@ class TJ_W_Venues extends TJ_Widget_Base { protected $tj_type = 'venues';
   }
   protected function tj_opts(array $s) { return ['title' => (string) ($s['title'] ?? '')]; }
 }
+class TJ_W_Cities extends TJ_Widget_Base { protected $tj_type = 'cities';
+  public function get_name() { return 'tj_cities'; } public function get_title() { return 'TJ Popular Cities'; } public function get_icon() { return 'eicon-gallery-grid'; }
+  protected function tj_content_controls() {
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '🏙️ Popular Cities', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.']);
+    $this->add_control('cities_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Small city photo tiles from <b>Admin → Cities</b>, 6 at a time with a "Load more cities" button. Each opens a city page with its upcoming events.</small>']);
+  }
+  protected function tj_opts(array $s) { return ['title' => (string) ($s['title'] ?? '')]; }
+}
 class TJ_W_Promo extends TJ_Widget_Base { protected $tj_type = 'promo';
   public function get_name() { return 'tj_promo'; } public function get_title() { return 'TJ "Sell Tickets Here" Band'; } public function get_icon() { return 'eicon-call-to-action'; }
   protected function tj_content_controls() {
@@ -316,5 +326,5 @@ class TJ_W_Promo extends TJ_Widget_Base { protected $tj_type = 'promo';
 }
 
 function tj_elementor_widget_classes() {
-  return ['TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
+  return ['TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
 }
