@@ -966,6 +966,7 @@ async function pageHome(params) {
   const form = $app.querySelector('form.search-adv');
   if (form) wireSearchForm(form, sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
   const cal = $app.querySelector('.cal-section'); if (cal) mountCalendar(cal);
+  mountHeroBg($app.querySelector('section.hero'));
   mountFlyerSlider(document.getElementById('homeSlider'));
   mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
   mountVenues(document.getElementById('homeVenues'), pageSection('home', 'venues').title);
@@ -2823,6 +2824,203 @@ async function renderCoupons(el, params, opts = {}) {
 
 // ---------- Email campaigns (Admin → Email campaigns, and the organizer's "Email your guests" page) ----------
 const campLocal = (d) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+// ---------- Hero carousel: background images behind the big search box (Admin Panel → Hero carousel) ----------
+const HERO_FX = { fade: 'Fade — images softly blend into each other', slide: 'Slide — images slide in from the right', slideUp: 'Slide up — images slide in from the bottom', kenburns: 'Slow zoom (Ken Burns) — each image slowly zooms in while it shows', zoom: 'Zoom — images zoom out into place', blur: 'Blur — images come into focus', none: 'Instant — no animation', random: 'Mix — a different effect each time' };
+const HERO_DEFAULTS = { enabled: true, images: [], effect: 'fade', seconds: 6, speed: 1.2, order: 'inOrder', tint: 'brand', tintStrength: 45, dots: true, pauseOnHover: false };
+/** Puts the carousel behind a .hero box (or takes it away when it is off / has no images). */
+function mountHeroBg(section, over) {
+  if (!section) return;
+  const old = section.querySelector(':scope > .hero-bg');
+  if (old) { if (old._stop) old._stop(); old.remove(); }
+  const oldDots = section.querySelector(':scope > .hero-dots'); if (oldDots) oldDots.remove();
+  section.classList.remove('has-bg');
+  const cfg = { ...HERO_DEFAULTS, ...(over || META.hero || {}) };
+  let list = (cfg.enabled === false ? [] : cfg.images || []).filter((i) => i && i.url);
+  if (!list.length) return;
+  if (cfg.order === 'random') list = list.map((x) => [Math.random(), x]).sort((a, b) => a[0] - b[0]).map((x) => x[1]);
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const holdMs = Math.max(2, Number(cfg.seconds) || 6) * 1000;
+  const speedMs = Math.round(Math.min(Math.max(0.3, Number(cfg.speed) || 1.2) * 1000, holdMs - 300));
+  const fixedFx = reduce ? (cfg.effect === 'none' ? 'none' : 'fade') : (HERO_FX[cfg.effect] ? cfg.effect : 'fade');
+  const MIX = ['fade', 'slide', 'slideUp', 'kenburns', 'zoom', 'blur'];
+  const pickFx = () => (fixedFx === 'random' ? MIX[Math.floor(Math.random() * MIX.length)] : fixedFx);
+  const box = document.createElement('div');
+  box.className = 'hero-bg';
+  box.setAttribute('aria-hidden', 'true');
+  box.dataset.tint = ['brand', 'dark', 'none'].includes(cfg.tint) ? cfg.tint : 'brand';
+  box.style.setProperty('--hb-speed', speedMs + 'ms');
+  box.style.setProperty('--hb-hold', holdMs + speedMs + 'ms');
+  box.style.setProperty('--hb-tint', String(Math.min(90, Math.max(0, Number(cfg.tintStrength) || 0)) / 100));
+  box.innerHTML = list.map((im) => `<div class="hb-slide" data-pos="${['top', 'bottom'].includes(im.pos) ? im.pos : 'center'}"></div>`).join('');
+  const slides = [...box.children];
+  const load = (i) => { const s = slides[i]; if (s && !s.dataset.ld) { s.dataset.ld = '1'; s.style.backgroundImage = `url(${JSON.stringify(list[i].url)})`; } };
+  section.prepend(box);
+  section.classList.add('has-bg');
+  let dots = null;
+  if (cfg.dots && slides.length > 1) {
+    dots = document.createElement('div');
+    dots.className = 'hero-dots';
+    dots.innerHTML = slides.map((_, i) => `<button type="button" class="hb-dot tjt-plain" data-hb="${i}" aria-label="Show background image ${i + 1}"></button>`).join('');
+    section.appendChild(dots);
+  }
+  let cur = 0, timer = 0, paused = false;
+  const mark = () => { if (dots) [...dots.children].forEach((b, i) => b.classList.toggle('on', i === cur)); };
+  // each image carries its own effect, set when it comes in or goes out (waiting images never move)
+  const reset = (s, fx) => { s.classList.add('prep'); if (fx) s.dataset.fx = fx; s.classList.remove('out', 'on', 'first'); void s.offsetWidth; s.classList.remove('prep'); };
+  slides.forEach((s) => (s.dataset.fx = fixedFx === 'random' ? 'fade' : fixedFx));
+  slides[0].dataset.fx = pickFx();
+  load(0); load(1);
+  slides[0].classList.add('first');
+  void slides[0].offsetWidth;
+  slides[0].classList.add('on');
+  setTimeout(() => { if (slides[0].classList.contains('on')) slides[0].classList.remove('first'); }, speedMs + 60);
+  mark();
+  const go = (to) => {
+    if (to === cur || !box.isConnected) return;
+    const prev = slides[cur], next = slides[to];
+    const fx = pickFx();
+    load(to);
+    reset(next, fx);
+    prev.dataset.fx = fx;
+    prev.classList.remove('on', 'first'); prev.classList.add('out');
+    next.classList.add('on');
+    setTimeout(() => { if (!prev.classList.contains('on')) reset(prev); }, speedMs + 60);
+    cur = to; mark();
+    load((to + 1) % slides.length);
+  };
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  const tick = () => {
+    stop();
+    if (slides.length < 2) return;
+    timer = setTimeout(() => {
+      if (!box.isConnected) return stop();
+      if (!paused && !document.hidden) go((cur + 1) % slides.length);
+      tick();
+    }, holdMs);
+  };
+  box._stop = stop;
+  if (dots) dots.addEventListener('click', (e) => { const b = e.target.closest('[data-hb]'); if (!b) return; go(Number(b.dataset.hb)); tick(); });
+  if (cfg.pauseOnHover) { section.addEventListener('mouseenter', () => { paused = true; }); section.addEventListener('mouseleave', () => { paused = false; }); }
+  tick();
+}
+function optimizeHero(dataUrl, fileType) {
+  return new Promise((resolve) => {
+    if (/gif/i.test(fileType || '')) return resolve(dataUrl);
+    const img = new Image();
+    img.onload = () => {
+      const scale = Math.min(1, 2400 / img.width, 1600 / img.height);
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      const out = c.toDataURL('image/jpeg', 0.84);
+      resolve(out.length < dataUrl.length ? out : dataUrl);
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+async function adminHero(body) {
+  const st = JSON.parse(JSON.stringify({ ...HERO_DEFAULTS, ...(META.hero || {}) }));
+  const hs = pageSection('home', 'hero');
+  const wpMedia = () => !!(window.wp && window.wp.media);
+  const opt = (pairs, v) => pairs.map(([k, l]) => `<option value="${k}" ${String(v) === String(k) ? 'selected' : ''}>${esc(l)}</option>`).join('');
+  body.innerHTML = `<div class="hc-grid">
+    <div class="hc-edit">
+      <p class="muted" style="margin-top:0">Images that play behind the big search box on the home page. With no images (or switched off), the box keeps its orange &amp; blue colours.</p>
+      ${errBox('hcErr')}
+      <div class="form-section"><h3>🖼️ Images</h3>
+        <label class="check" style="margin-bottom:10px"><input type="checkbox" id="hcOn" ${st.enabled !== false ? 'checked' : ''} /> <strong>Show the images behind the search box</strong></label>
+        <div class="hc-imgs" id="hcImgs"></div>
+        <div class="actions">
+          ${wpMedia() ? '<button type="button" class="btn btn-blue" id="hcMedia">📁 Choose from Media Library</button>' : ''}
+          <label class="btn btn-ghost hc-up">⬆️ Upload images<input type="file" id="hcFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden /></label>
+        </div>
+        <p class="muted small">Up to 20 images. Wide photos (landscape, at least 1600 pixels wide) look best.${wpMedia() ? ' Uploaded images are also saved in your WordPress Media Library.' : ''}</p>
+      </div>
+      <div class="form-section"><h3>✨ Effect &amp; timing</h3>
+        <div class="field"><label>Effect</label><select id="hcFx">${opt(Object.entries(HERO_FX), st.effect)}</select></div>
+        <div class="row"><div class="field"><label>Each image shows for <strong id="hcSecV">${st.seconds}s</strong></label><input type="range" id="hcSec" min="2" max="30" step="0.5" value="${st.seconds}" /></div>
+          <div class="field"><label>Change speed <strong id="hcSpdV">${st.speed}s</strong></label><input type="range" id="hcSpd" min="0.3" max="3" step="0.1" value="${st.speed}" /></div></div>
+        <div class="field"><label>Order</label><select id="hcOrder">${opt([['inOrder', 'In the order below'], ['random', 'Shuffle (random order each visit)']], st.order)}</select></div>
+        <div class="checks"><label class="check"><input type="checkbox" id="hcDots" ${st.dots ? 'checked' : ''} /> Show dots to pick an image</label>
+          <label class="check"><input type="checkbox" id="hcPause" ${st.pauseOnHover ? 'checked' : ''} /> Pause while the mouse is over it</label></div>
+      </div>
+      <div class="form-section"><h3>🎨 Colour over the images</h3>
+        <p class="muted small" style="margin-top:0">A see-through colour on top of the photos keeps the title and text easy to read.</p>
+        <div class="row"><div class="field"><label>Colour</label><select id="hcTint">${opt([['brand', 'Orange & blue (TicketJunkies colours)'], ['dark', 'Dark'], ['none', 'None']], st.tint)}</select></div>
+          <div class="field"><label>Strength <strong id="hcTintV">${st.tintStrength}%</strong></label><input type="range" id="hcTintS" min="0" max="90" step="5" value="${st.tintStrength}" /></div></div>
+      </div>
+      <div class="actions"><button type="button" class="btn btn-primary" id="hcSave">Save carousel</button></div>
+    </div>
+    <div class="hc-prev"><div class="muted small" style="margin-bottom:8px">👀 Preview</div>
+      <section class="hero no-side hc-demo"><h1 class="display">${esc(hs.title)}</h1><p>${esc(hs.text)}</p><div class="search hc-fake"><span>🔎 Search events, venues, organizers…</span><span class="btn btn-primary btn-sm">Search</span></div></section>
+    </div></div>`;
+  const imgs = document.getElementById('hcImgs');
+  let pt = 0;
+  const preview = () => { clearTimeout(pt); pt = setTimeout(() => mountHeroBg(body.querySelector('.hc-demo'), st), 200); };
+  const draw = () => {
+    imgs.innerHTML = st.images.length ? st.images.map((im, i) => `<div class="hc-img" data-i="${i}">
+        <img src="${esc(im.url)}" alt="" loading="lazy" />
+        <div class="hc-img-tools"><select data-pos aria-label="Which part of the image to keep in view">${opt([['center', 'Centre'], ['top', 'Top'], ['bottom', 'Bottom']], im.pos || 'center')}</select>
+          <span><button type="button" class="btn btn-ghost btn-sm" data-up ${i === 0 ? 'disabled' : ''} title="Move earlier">◀</button><button type="button" class="btn btn-ghost btn-sm" data-down ${i === st.images.length - 1 ? 'disabled' : ''} title="Move later">▶</button><button type="button" class="btn btn-danger btn-sm" data-del title="Remove">✕</button></span></div>
+        <span class="hc-n">${i + 1}</span></div>`).join('')
+      : '<div class="empty" style="padding:22px"><div class="big">🖼️</div><p class="muted">No images yet. Add some below.</p></div>';
+    preview();
+  };
+  const add = (url) => {
+    if (st.images.some((x) => x.url === url)) return false;
+    if (st.images.length >= 20) { toast('The carousel can have up to 20 images', true); return false; }
+    st.images.push({ url, pos: 'center' }); return true;
+  };
+  imgs.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    const i = Number(b.closest('[data-i]').dataset.i);
+    if (b.hasAttribute('data-del')) st.images.splice(i, 1);
+    else if (b.hasAttribute('data-up')) [st.images[i - 1], st.images[i]] = [st.images[i], st.images[i - 1]];
+    else if (b.hasAttribute('data-down')) [st.images[i + 1], st.images[i]] = [st.images[i], st.images[i + 1]];
+    draw();
+  });
+  imgs.addEventListener('change', (e) => { if (e.target.hasAttribute('data-pos')) { st.images[Number(e.target.closest('[data-i]').dataset.i)].pos = e.target.value; preview(); } });
+  document.getElementById('hcFile').onchange = async (e) => {
+    const files = [...e.target.files]; e.target.value = '';
+    let n = 0;
+    for (const f of files) {
+      if (!/^image\/(png|jpe?g|webp|gif)$/.test(f.type)) { toast(`${f.name}: use a PNG, JPG, WEBP or GIF`, true); continue; }
+      try {
+        toast(`Uploading ${f.name}…`);
+        const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(f); });
+        const { url } = await api('/api/upload', { method: 'POST', body: { dataUrl: await optimizeHero(data, f.type) } });
+        if (add(url)) n++;
+      } catch (err) { toast(`${f.name}: ${err.message}`, true); }
+    }
+    if (n) { toast(`${n} image${n > 1 ? 's' : ''} added — remember to save`); draw(); }
+  };
+  const mb = document.getElementById('hcMedia');
+  if (mb) mb.onclick = () => {
+    const frame = window.wp.media({ title: 'Choose images for the hero carousel', button: { text: 'Add to carousel' }, multiple: 'add', library: { type: 'image' } });
+    frame.on('select', () => {
+      let n = 0;
+      frame.state().get('selection').each((a) => { const j = a.toJSON(); if (j.url && add(j.url)) n++; });
+      if (n) { toast(`${n} image${n > 1 ? 's' : ''} added — remember to save`); draw(); }
+    });
+    frame.open();
+  };
+  const bind = (id, key, fmt, num) => { const el = document.getElementById(id); el.addEventListener('input', () => { st[key] = num ? Number(el.value) : el.value; if (fmt) document.getElementById(id + 'V').textContent = fmt(el.value); preview(); }); el.addEventListener('change', () => { st[key] = num ? Number(el.value) : el.value; preview(); }); };
+  bind('hcSec', 'seconds', (v) => v + 's', true);
+  bind('hcSpd', 'speed', (v) => v + 's', true);
+  bind('hcTintS', 'tintStrength', (v) => v + '%', true);
+  bind('hcFx', 'effect'); bind('hcOrder', 'order'); bind('hcTint', 'tint');
+  [['hcOn', 'enabled'], ['hcDots', 'dots'], ['hcPause', 'pauseOnHover']].forEach(([id, k]) => (document.getElementById(id).onchange = (e) => { st[k] = e.target.checked; preview(); }));
+  document.getElementById('hcSave').onclick = async () => {
+    try {
+      const r = await api('/api/admin/hero', { method: 'PUT', body: st });
+      META.hero = r.hero; toast('Hero carousel saved');
+      document.getElementById('hcErr').classList.add('hidden');
+    } catch (err) { showErr('hcErr', err.message); }
+  };
+  draw();
+}
+
 // ---------- editable forms (Admin Panel → Forms) ----------
 const formCfg = (key) => (META.forms && META.forms[key]) || null;
 const FT_LABEL = { text: 'Short text', textarea: 'Paragraph', email: 'Email', tel: 'Phone', number: 'Number', date: 'Date', select: 'Dropdown', checkbox: 'Tick box', file: 'File upload', logo: 'Logo upload', section: 'Section heading' };
@@ -3326,6 +3524,7 @@ const ADMIN_MENU = [
   ['campaigns', '✉️', 'Email campaigns', 'Emails to attendees and organizers'],
   ['coupons', '🏷️', 'Coupons', 'Discount codes'],
   ['payouts', '💸', 'Payouts', 'Organizer payout requests'],
+  ['hero', '🖼️', 'Hero carousel', 'Background images behind the search box'],
   ['forms', '📝', 'Forms', "Edit the site's forms and their fields"],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
@@ -3507,6 +3706,7 @@ async function pageAdmin(tab, sub, params) {
 
   if (tab === 'payouts') return adminPayouts(body, params, reload);
   if (tab === 'forms') return adminForms(body, params);
+  if (tab === 'hero') return adminHero(body);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });
   if (tab === 'messages') return adminMessages(body, params);

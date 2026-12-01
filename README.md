@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.50 — Hero carousel
+
+- The orange and blue box around the home page search can now play background images. Add them in the new **🖼️ Hero carousel** card in the Admin Panel. On WordPress, pick or upload them from the **Media Library**; on the stand-alone site, upload them from your computer. Up to 20 images; move them up or down, remove them, and choose which part of each photo to keep in view (centre, top or bottom).
+- Effects: Fade, Slide (left), Slide up, Ken Burns (slow zoom), Zoom, Blur, Cut (no animation) or Mix (a different effect each time).
+- Timing: seconds each image shows (2 to 30) and how long the change takes (0.3 to 3 seconds). In order or shuffled. Optional dots, pause on mouse over, and an on/off switch.
+- A tint (brand orange and blue, dark, or none, with a strength slider) keeps the heading and search readable. A live preview shows your changes before you save.
+- With no images (or switched off), the box keeps its orange and blue colours. Visitors who ask their device for less motion get a simple fade.
+- WordPress: works with the Elementor home page box and the TicketJunkies Hero widget (which has a new **Background images** switch). The theme no longer restyles the Media Library window.
+
 ## What's new in 2.0.49 — Admin Panel menu and Forms editor
 
 - The Admin Panel menu is now 2 columns of cards (icon, name and a short line about each page). Cards lift and get an orange glow on hover; the page you are on has a blue outline.

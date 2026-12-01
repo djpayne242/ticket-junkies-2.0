@@ -225,6 +225,7 @@ class TJ_W_Hero extends TJ_Widget_Base { protected $tj_type = 'hero';
     $this->add_control('show_weather', ['label' => 'Weather forecast', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
     $this->add_control('show_clock', ['label' => 'Live clock', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
     $this->add_control('show_cta', ['label' => '"Become an organizer" link', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $this->add_control('carousel', ['label' => 'Background images (Admin Panel → Hero carousel)', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
   }
   protected function tj_extra_style_controls() {
     $this->start_controls_section('tj_hero_bg', ['label' => 'Box', 'tab' => Controls_Manager::TAB_STYLE]);
@@ -232,7 +233,7 @@ class TJ_W_Hero extends TJ_Widget_Base { protected $tj_type = 'hero';
     $this->add_control('hero_text', ['label' => 'Text color', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .hero.tj-hero, {{WRAPPER}} .hero.tj-hero h1, {{WRAPPER}} .hero.tj-hero p, {{WRAPPER}} .hero-cta a.link' => 'color: {{VALUE}};']]);
     $this->end_controls_section();
   }
-  protected function tj_opts(array $s) { return ['title' => $s['title'] ?? '', 'subtitle' => $s['subtitle'] ?? null, 'showWeather' => ($s['show_weather'] ?? 'yes') === 'yes', 'showClock' => ($s['show_clock'] ?? 'yes') === 'yes', 'showCta' => ($s['show_cta'] ?? 'yes') === 'yes']; }
+  protected function tj_opts(array $s) { return ['title' => $s['title'] ?? '', 'subtitle' => $s['subtitle'] ?? null, 'showWeather' => ($s['show_weather'] ?? 'yes') === 'yes', 'showClock' => ($s['show_clock'] ?? 'yes') === 'yes', 'showCta' => ($s['show_cta'] ?? 'yes') === 'yes', 'carousel' => ($s['carousel'] ?? 'yes') === 'yes']; }
 }
 class TJ_W_Calendar extends TJ_Widget_Base { protected $tj_type = 'calendar';
   public function get_name() { return 'tj_calendar'; } public function get_title() { return 'TJ Calendar of Events'; } public function get_icon() { return 'eicon-calendar'; }

@@ -161,6 +161,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/clock', 'r_admin_clock');
     self::route('PUT', '/admin/slider', 'r_admin_slider');
     self::route('PUT', '/admin/pages', 'r_admin_pages');
+    self::route('PUT', '/admin/hero', 'r_admin_hero');
     self::route('POST', '/admin/events/:id/feature', 'r_admin_event_feature');
     self::route('GET', '/slider', 'r_slider');
     self::route('GET', '/venues', 'r_venues');
@@ -710,6 +711,7 @@ class TJ_Rest {
       'preloader' => $s['preloader'],
       'clock' => $s['clock'],
       'slider' => $s['slider'],
+      'hero' => $s['hero'],
       'pages' => $s['pages'],
       'forms' => class_exists('TJ_Forms') ? TJ_Forms::all_public() : (object) array(),
       'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword']),
@@ -2556,6 +2558,35 @@ class TJ_Rest {
       $out[] = $x;
     }
     return $out;
+  }
+  /** Admin Panel → Hero carousel: images behind the big search box on the home page. */
+  public static function r_admin_hero($c) {
+    self::require_admin();
+    $b = $c['body'];
+    $s = self::settings();
+    $k = $s['hero'];
+    foreach (array('enabled', 'dots', 'pauseOnHover') as $f) if (self::has($b, $f)) $k[$f] = (bool) $b[$f];
+    if (self::has($b, 'effect')) { if (!in_array($b['effect'], array('fade', 'slide', 'slideUp', 'kenburns', 'zoom', 'blur', 'none', 'random'), true)) self::fail(400, 'Pick an effect'); $k['effect'] = $b['effect']; }
+    if (self::has($b, 'seconds')) { $v = $b['seconds']; if (!is_numeric($v) || $v < 2 || $v > 30) self::fail(400, 'Each image can show for 2 to 30 seconds'); $k['seconds'] = round($v * 2) / 2; }
+    if (self::has($b, 'speed')) { $v = $b['speed']; if (!is_numeric($v) || $v < 0.3 || $v > 3) self::fail(400, 'The change speed can be 0.3 to 3 seconds'); $k['speed'] = round($v * 10) / 10; }
+    if (self::has($b, 'order')) { if (!in_array($b['order'], array('inOrder', 'random'), true)) self::fail(400, 'Pick the order'); $k['order'] = $b['order']; }
+    if (self::has($b, 'tint')) { if (!in_array($b['tint'], array('brand', 'dark', 'none'), true)) self::fail(400, 'Pick the colour over the images'); $k['tint'] = $b['tint']; }
+    if (self::has($b, 'tintStrength')) { $v = $b['tintStrength']; if (!is_numeric($v) || $v < 0 || $v > 90) self::fail(400, 'The colour strength can be 0% to 90%'); $k['tintStrength'] = (int) round($v); }
+    if (self::has($b, 'images')) {
+      if (!is_array($b['images'])) self::fail(400, 'Images must be a list');
+      if (count($b['images']) > 20) self::fail(400, 'The carousel can have up to 20 images');
+      $list = array();
+      foreach (array_values($b['images']) as $im) {
+        $url = is_array($im) && isset($im['url']) && is_string($im['url']) ? trim($im['url']) : '';
+        if ($url === '' || strlen($url) > 500 || !(preg_match('~^https?://[^\s"\'()<>\\\\]+$~i', $url) || preg_match('~^/[\w./-]+$~', $url))) self::fail(400, 'One of the images has a bad address. Please add it again.');
+        $list[] = array('url' => esc_url_raw($url), 'pos' => isset($im['pos']) && in_array($im['pos'], array('top', 'bottom'), true) ? $im['pos'] : 'center');
+      }
+      $k['images'] = $list;
+    }
+    $s['hero'] = $k;
+    TJ_Store::save_settings($s);
+    do_action('litespeed_purge_all');
+    return array('hero' => $k);
   }
   public static function r_admin_pages($c) {
     self::require_admin();

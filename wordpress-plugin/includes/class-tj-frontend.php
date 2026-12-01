@@ -304,6 +304,13 @@ final class TJ_Frontend {
     wp_enqueue_script('tj-maps', TJ_URL . 'assets/tj-maps.js', [], TJ_VERSION . '-' . filemtime(TJ_DIR . 'assets/tj-maps.js'), ['in_footer' => true, 'strategy' => 'defer']);
     wp_enqueue_script('tj-app', TJ_URL . 'assets/tj-app.js', ['tj-maps'], TJ_VERSION . '-' . filemtime(TJ_DIR . 'assets/tj-app.js'), ['in_footer' => true, 'strategy' => 'defer']);
     wp_add_inline_script('tj-maps', 'window.TJ_CONFIG = ' . wp_json_encode(self::config()) . ';', 'before');
+    // Admin Panel → Hero carousel: "Choose from Media Library" (admins only, on the Admin Panel page)
+    $pg = get_option('tj_pages', []);
+    if (!empty($pg['admin']) && is_page((int) $pg['admin']) && current_user_can('manage_options') && current_user_can('upload_files') && function_exists('wp_enqueue_media')) {
+      wp_enqueue_media();
+      // the theme's colours, fonts and buttons must not leak into the WordPress media picker
+      wp_add_inline_style('media-views', '.media-modal.wp-core-ui{color:#3c434a;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;font-size:13px;line-height:1.4}.media-modal.wp-core-ui h1,.media-modal.wp-core-ui h2,.media-modal.wp-core-ui h3{color:#1d2327;font-family:inherit;text-transform:none;letter-spacing:normal}.media-modal.wp-core-ui a{color:#2271b1}.media-modal.wp-core-ui .media-modal-close{background:none;color:#646970;padding:0;border-radius:0;box-shadow:none}.media-modal.wp-core-ui .media-router .media-menu-item,.media-modal.wp-core-ui .media-menu .media-menu-item,.media-modal.wp-core-ui .attachment .check,.media-modal.wp-core-ui .button-link{background:none;color:#3c434a;padding:revert;border-radius:0;box-shadow:none;font:inherit}.media-modal.wp-core-ui .media-router .media-menu-item.active{color:#1d2327}');
+    }
   }
 
   public static function logo() {

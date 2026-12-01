@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.50 =
+* Released with plugin 2.0.50 (Hero carousel). The theme's button and input styles no longer change the look of the WordPress Media Library picker.
+
 = 2.0.49 =
 * Released with plugin 2.0.49 (Admin Panel card menu and Forms editor). No theme changes.
 

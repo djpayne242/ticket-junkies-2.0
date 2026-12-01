@@ -967,6 +967,7 @@ route('GET', '/api/meta', () => {
     preloader: db.settings.preloader,
     clock: db.settings.clock,
     slider: sliderSettings(),
+    hero: heroSettings(),
     pages: pagesSettings(),
     forms: formsPublic(),
     security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword },
@@ -2876,6 +2877,34 @@ route('PUT', '/api/admin/pages', ({ req, body }) => {
   db.settings.pages = p;
   saveDb();
   return { settings: settingsView() };
+});
+
+// ==================== Hero carousel (images behind the big search box; Admin Panel → Hero carousel) ====================
+const HERO_DEFAULTS = { enabled: true, images: [], effect: 'fade', seconds: 6, speed: 1.2, order: 'inOrder', tint: 'brand', tintStrength: 45, dots: true, pauseOnHover: false };
+const HERO_FX = ['fade', 'slide', 'slideUp', 'kenburns', 'zoom', 'blur', 'none', 'random'];
+function heroSettings() { return { ...HERO_DEFAULTS, ...(db.settings.hero || {}) }; }
+route('PUT', '/api/admin/hero', ({ req, body }) => {
+  requireAdmin(req);
+  const c = heroSettings();
+  for (const k of ['enabled', 'dots', 'pauseOnHover']) if (body[k] !== undefined) c[k] = !!body[k];
+  if (body.effect !== undefined) { if (!HERO_FX.includes(body.effect)) fail(400, 'Pick an effect'); c.effect = body.effect; }
+  if (body.seconds !== undefined) { const s = Number(body.seconds); if (!Number.isFinite(s) || s < 2 || s > 30) fail(400, 'Each image can show for 2 to 30 seconds'); c.seconds = Math.round(s * 2) / 2; }
+  if (body.speed !== undefined) { const s = Number(body.speed); if (!Number.isFinite(s) || s < 0.3 || s > 3) fail(400, 'The change speed can be 0.3 to 3 seconds'); c.speed = Math.round(s * 10) / 10; }
+  if (body.order !== undefined) { if (!['inOrder', 'random'].includes(body.order)) fail(400, 'Pick the order'); c.order = body.order; }
+  if (body.tint !== undefined) { if (!['brand', 'dark', 'none'].includes(body.tint)) fail(400, 'Pick the colour over the images'); c.tint = body.tint; }
+  if (body.tintStrength !== undefined) { const v = Number(body.tintStrength); if (!Number.isFinite(v) || v < 0 || v > 90) fail(400, 'The colour strength can be 0% to 90%'); c.tintStrength = Math.round(v); }
+  if (body.images !== undefined) {
+    if (!Array.isArray(body.images)) fail(400, 'Images must be a list');
+    if (body.images.length > 20) fail(400, 'The carousel can have up to 20 images');
+    c.images = body.images.map((im) => {
+      const url = String(im?.url || '').trim();
+      if (!url || url.length > 500 || !(/^\/uploads\/[\w.-]+$/.test(url) || /^https?:\/\/[^\s"'()<>\\]+$/i.test(url))) fail(400, 'One of the images has a bad address. Please add it again.');
+      return { url, pos: ['top', 'bottom'].includes(im.pos) ? im.pos : 'center' };
+    });
+  }
+  db.settings.hero = c;
+  saveDb();
+  return { hero: c };
 });
 
 // ==================== Flyer slider (bottom of each event page; Admin → Settings → Flyer slider) ====================
