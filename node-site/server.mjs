@@ -330,7 +330,7 @@ function publicEvent(ev, viewer) {
     // Private ticket types (comps, guest list, staff…) are only visible to the event's organizer and admins.
     // Cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown.
     tiers: ev.tiers.filter((t) => !t.deleted && (isPublicTier(t) || (!!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))))
-      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, t.quantity - t.sold), fee: ticketFee(t.price), addons: publicAddons(t) })),
+      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, t.quantity - t.sold), fee: ticketFee(t.price), addons: publicAddons(t), addonPick: t.addonPick === 'one' ? 'one' : 'many' })),
   };
 }
 // Cancelled ticket types (sales stopped) and deleted ones are never for sale; tickets already sold stay valid.
@@ -382,6 +382,8 @@ function orderExtras(ev, body, lines, force = false) {
     else out.push({ tierId: line.tier.id, tierName: line.tier.name, addonId: ad.id, name: ad.name, choiceLabel: ad.choiceLabel || '', choice, price: ad.price, qty });
   }
   if (!force) for (const e of out) if (e.qty > 50) fail(400, `You can add up to 50 of "${e.name}"`);
+  // "Only one product" ticket types: one product in total for that ticket
+  if (!force) for (const l of lines) if (l.tier.addonPick === 'one' && out.filter((e) => e.tierId === l.tier.id).reduce((a, e) => a + e.qty, 0) > 1) fail(400, `You can choose only one product with "${l.tier.name}"`);
   return out;
 }
 const extraLabel = (x) => `${x.qty} × ${x.name}${x.choice ? ` (${x.choiceLabel || 'Option'}: ${x.choice})` : ''}`;
@@ -549,7 +551,7 @@ function validateEvent(b, existing) {
     }
     const addons = cleanAddons(t.addons, name, old ? old.addons : []);
     const cancelled = !!t.cancelled;
-    return { id: old ? old.id : newId('tier'), name, description, visibility, ...(cancelled ? { cancelled: true } : {}), kind, price, ...(kind === 'donation' ? { suggested } : {}), salesStart, salesEnd, maxPerPerson, quantity, addons, sold: old ? old.sold : 0, comped: old ? (old.comped || 0) : 0 };
+    return { id: old ? old.id : newId('tier'), name, description, visibility, ...(cancelled ? { cancelled: true } : {}), kind, price, ...(kind === 'donation' ? { suggested } : {}), salesStart, salesEnd, maxPerPerson, quantity, addons, addonPick: t.addonPick === 'one' ? 'one' : 'many', sold: old ? old.sold : 0, comped: old ? (old.comped || 0) : 0 };
   });
   // A ticket type with sales that is deleted is kept out of sight (no longer sold or shown) so its sold tickets stay valid and in reports.
   for (const o of oldTiers) {

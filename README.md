@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.58 — Choose one or several products
+
+- Create / Edit event → each ticket type's **🛍️ Products sold with this ticket** box has a new setting, **Buyers can choose**:
+  - **Multiple products** (default, as before): any mix, several of each.
+  - **Only one product**: the buyer picks one of the products (or "No thanks") and its option, such as the size.
+- Buyers see **Choose one to add to your ticket** with round buttons. Picking a different product replaces the first one.
+- Checked on the server too: a ticket set to "Only one product" can't be bought with more than one product.
+- Existing events keep "Multiple products".
+
 ## What's new in 2.0.57 — Square calendar dates on phones
 
 - Home page calendar, Month view on phones: the date boxes are now square, like on desktop (before they were tall rectangles).

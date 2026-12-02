@@ -481,6 +481,13 @@ class TJ_Rest {
       if (!$found) $out[] = array('tierId' => $tier['id'], 'tierName' => $tier['name'], 'addonId' => $ad['id'], 'name' => $ad['name'], 'choiceLabel' => (string) self::g($ad, 'choiceLabel', ''), 'choice' => $choice, 'price' => self::n((float) $ad['price']), 'qty' => (int) $qty);
     }
     if (!$force) foreach ($out as $e) if ($e['qty'] > 50) self::fail(400, 'You can add up to 50 of "' . $e['name'] . '"');
+    // "Only one product" ticket types: one product in total for that ticket
+    if (!$force) foreach ($lines as $l) {
+      $tier = $ev['tiers'][$l['ti']];
+      if (self::g($tier, 'addonPick') !== 'one') continue;
+      $n = 0; foreach ($out as $e) if ($e['tierId'] === $tier['id']) $n += $e['qty'];
+      if ($n > 1) self::fail(400, 'You can choose only one product with "' . $tier['name'] . '"');
+    }
     return $out;
   }
   public static function extra_label($x) {
@@ -533,7 +540,7 @@ class TJ_Rest {
       // cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown
       if (!empty($t['deleted']) || (!self::is_public_tier($t) && !$own)) continue;
       $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'description' => (string) self::g($t, 'description', ''), 'visibility' => self::g($t, 'visibility') === 'private' || !empty($t['cancelled']) ? 'private' : 'public', 'cancelled' => !empty($t['cancelled']),
-        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, $t['quantity'] - $t['sold']), 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t));
+        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, $t['quantity'] - $t['sold']), 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
     }
     return array(
       'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'description' => $ev['description'],
@@ -675,7 +682,7 @@ class TJ_Rest {
       $tiers[] = array(
         'id' => $old ? $old['id'] : TJ_Store::new_id('tier'), 'name' => $name, 'description' => $tdesc,
         'visibility' => self::g($t, 'visibility') === 'private' ? 'private' : 'public', 'kind' => $kind, 'price' => self::n($price), 'suggested' => $kind === 'donation' && $suggested !== null ? self::n($suggested) : null, 'salesStart' => $salesStart, 'salesEnd' => $salesEnd, 'maxPerPerson' => $maxPerPerson, 'quantity' => (int) $quantity,
-        'addons' => $addons, 'sold' => $old ? (int) $old['sold'] : 0, 'comped' => $old ? (int) self::g($old, 'comped', 0) : 0,
+        'addons' => $addons, 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many', 'sold' => $old ? (int) $old['sold'] : 0, 'comped' => $old ? (int) self::g($old, 'comped', 0) : 0,
       );
       if (!empty($t['cancelled'])) $tiers[count($tiers) - 1]['cancelled'] = true;
     }

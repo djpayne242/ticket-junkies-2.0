@@ -1195,7 +1195,14 @@ async function pageEvent(id) {
     const xok = ev.tiers.every(extOk);
     return { tickets: round2(subtotal), products: round2(products), subtotal: round2(subtotal + products), fees: round2(fees), total: round2(subtotal + products + fees), count, xok, ok: ev.tiers.every(amtOk) && xok };
   };
-  const extrasPickerHtml = (t) => `<div class="tier-extras">
+  // "Only one product" ticket types: the buyer picks one product (or none) and its option
+  const extrasOneHtml = (t) => { const pick = t.addons.find((x) => ((ext[t.id] || {})[x.id] || []).length); const list = pick ? ext[t.id][pick.id] : []; const nm = 'xone-' + esc(t.id); return `<div class="tier-extras tx-one">
+    <div class="tx-head">🛍️ Choose one to add to your ticket <span class="muted small">(optional)</span></div>
+    <label class="tx-opt"><input type="radio" name="${nm}" data-xone="${esc(t.id)}|" ${pick ? '' : 'checked'} /> <span>No thanks</span></label>
+    ${t.addons.map((x) => `<label class="tx-opt"><input type="radio" name="${nm}" data-xone="${esc(t.id)}|${esc(x.id)}" ${pick && pick.id === x.id ? 'checked' : ''} /> <span><strong>${esc(x.name)}</strong> <span class="muted small">${x.price ? money(x.price) : 'Free'}</span></span></label>`).join('')}
+    ${pick && (pick.choices || []).length ? `<div class="tx-choices"><label><span>${esc(pick.choiceLabel || 'Option')}</span><select data-xc="${esc(t.id)}|${esc(pick.id)}|0" class="${list[0] ? '' : 'tx-need'}" aria-label="${esc(pick.choiceLabel || 'Option')} for ${esc(pick.name)}"><option value="">Choose…</option>${pick.choices.map((o) => `<option value="${esc(o)}" ${o === list[0] ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label></div>` : ''}
+  </div>`; };
+  const extrasPickerHtml = (t) => t.addonPick === 'one' ? extrasOneHtml(t) : `<div class="tier-extras">
     <div class="tx-head">🛍️ Add to your ticket <span class="muted small">(optional)</span></div>
     ${t.addons.map((x) => { const list = (ext[t.id] || {})[x.id] || []; return `<div class="tx-row">
       <div class="tx-name"><strong>${esc(x.name)}</strong> <span class="muted small">${x.price ? money(x.price) + ' each' : 'Free'}</span></div>
@@ -1283,6 +1290,12 @@ async function pageEvent(id) {
       const list = (ext[tid][aid] || []).slice(0, n);
       while (list.length < n) list.push(x && x.choices && x.choices.length === 1 ? x.choices[0] : '');
       ext[tid][aid] = list; added = false; renderPicker();
+    }));
+    panel.querySelectorAll('input[data-xone]').forEach((r) => (r.onchange = () => {
+      const [tid, aid] = r.dataset.xone.split('|');
+      const x = ((ev.tiers.find((t) => t.id === tid) || {}).addons || []).find((a) => a.id === aid);
+      ext[tid] = x ? { [aid]: [x.choices && x.choices.length === 1 ? x.choices[0] : ''] } : {};
+      added = false; renderPicker();
     }));
     panel.querySelectorAll('select[data-xc]').forEach((s) => (s.onchange = () => {
       const [tid, aid, k] = s.dataset.xc.split('|');
@@ -2507,6 +2520,7 @@ async function pageEventForm(id) {
       tiers[i].maxPerPerson = row.querySelector('[data-k=maxPerPerson]').value;
       tiers[i].description = row.querySelector('[data-k=description]').value;
       tiers[i].visibility = row.querySelector('[data-k=visibility]').value;
+      tiers[i].addonPick = (row.querySelector('[data-k=addonPick]') || {}).value || tiers[i].addonPick || 'many';
       const prev = tiers[i].addons || [];
       tiers[i].addons = [...row.querySelectorAll('.addon-row')].map((r) => {
         const g = (k) => r.querySelector(`[data-a="${k}"]`).value;
@@ -2550,6 +2564,9 @@ async function pageEventForm(id) {
         <div class="field tier-desc-field"><label>Description <span class="muted small">(optional)</span></label><input data-k="description" maxlength="300" value="${esc(t.description || '')}" placeholder="e.g. Includes 1 free drink and fast-track entry" /></div>
         <div class="tier-addons">
           <div class="tier-addons-head"><strong>🛍️ Products sold with this ticket</strong> <span class="muted small">(optional) — e.g. a T-shirt or a hat. Buyers can add them when they pick this ticket.</span></div>
+          ${(t.addons || []).length ? `<label class="addon-pick"><span>Buyers can choose</span><select data-k="addonPick">
+            <option value="many" ${t.addonPick !== 'one' ? 'selected' : ''}>Multiple products — any mix, several of each</option>
+            <option value="one" ${t.addonPick === 'one' ? 'selected' : ''}>Only one product — pick one of these</option></select></label>` : ''}
           ${(t.addons || []).map((a, j) => `<div class="addon-row" data-j="${j}">
             <label><span>Product name</span><input data-a="name" maxlength="60" value="${esc(a.name || '')}" placeholder="e.g. Event T-shirt" /></label>
             <label><span>Price ($)</span><input data-a="price" type="number" min="0" step="0.01" value="${esc(a.price ?? '')}" placeholder="0.00" /></label>
@@ -2764,7 +2781,8 @@ async function pageEventForm(id) {
       startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString(),
       tiers: tiers.map((t) => ({ id: t.id, name: t.name, kind: t.kind || 'paid', price: t.kind === 'free' ? 0 : Number(t.price), suggested: t.kind === 'donation' && t.suggested !== '' && t.suggested !== null && t.suggested !== undefined ? Number(t.suggested) : null,
         salesStart: joinLocal(t.ssDate, t.ssTime, '00:00'), salesEnd: joinLocal(t.seDate, t.seTime, '23:59'), maxPerPerson: t.maxPerPerson !== '' && t.maxPerPerson !== null && t.maxPerPerson !== undefined ? Number(t.maxPerPerson) : null, quantity: Number(t.quantity), description: t.description || '',
-        addons: (t.addons || []).map((a) => ({ id: a.id, name: a.name, price: a.price === '' || a.price === null || a.price === undefined ? '' : Number(a.price), choiceLabel: a.choiceLabel || '', choices: String(a.choicesText || '').split(',').map((x) => x.trim()).filter(Boolean) })), visibility: t.visibility === 'private' ? 'private' : 'public', cancelled: !!t.cancelled })),
+        addons: (t.addons || []).map((a) => ({ id: a.id, name: a.name, price: a.price === '' || a.price === null || a.price === undefined ? '' : Number(a.price), choiceLabel: a.choiceLabel || '', choices: String(a.choicesText || '').split(',').map((x) => x.trim()).filter(Boolean) })),
+        addonPick: t.addonPick === 'one' ? 'one' : 'many', visibility: t.visibility === 'private' ? 'private' : 'public', cancelled: !!t.cancelled })),
     };
     const btn = document.getElementById('saveBtn'); btn.disabled = true;
     try {
