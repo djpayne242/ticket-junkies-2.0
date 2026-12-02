@@ -330,7 +330,7 @@ function publicEvent(ev, viewer) {
     // Private ticket types (comps, guest list, staff…) are only visible to the event's organizer and admins.
     // Cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown.
     tiers: ev.tiers.filter((t) => !t.deleted && (isPublicTier(t) || (!!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))))
-      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, t.quantity - t.sold), fee: ticketFee(t.price) })),
+      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, t.quantity - t.sold), fee: ticketFee(t.price), addons: publicAddons(t) })),
   };
 }
 // Cancelled ticket types (sales stopped) and deleted ones are never for sale; tickets already sold stay valid.
@@ -338,6 +338,53 @@ const isPublicTier = (t) => t.visibility !== 'private' && !t.cancelled && !t.del
 const TICKET_KINDS = ['paid', 'free', 'donation'];
 // Older ticket types have no kind: $0 = free, anything else = paid
 function tierKind(t) { return TICKET_KINDS.includes(t.kind) ? t.kind : (t.price > 0 ? 'paid' : 'free'); }
+// ---------- products sold with a ticket type (e.g. a T-shirt or a hat), each with optional choices such as sizes ----------
+const publicAddons = (t) => (Array.isArray(t.addons) ? t.addons : []).map((a) => ({ id: a.id, name: a.name, price: a.price, choiceLabel: a.choiceLabel || '', choices: Array.isArray(a.choices) ? a.choices : [] }));
+function cleanAddons(list, tierName, oldList) {
+  if (list === undefined || list === null) return [];
+  if (!Array.isArray(list)) fail(400, `Products for "${tierName}" are not valid`);
+  if (list.length > 10) fail(400, `"${tierName}" can have up to 10 products`);
+  const old = Array.isArray(oldList) ? oldList : [];
+  return list.map((a, k) => {
+    if (!a || typeof a !== 'object') a = {};
+    const name = str(a.name, { name: `Product #${k + 1} name for "${tierName}"`, max: 60, required: true });
+    const price = round2(Number(a.price === '' || a.price === undefined || a.price === null ? NaN : a.price));
+    if (!Number.isFinite(price) || price < 0 || price > 10000) fail(400, `Price for the product "${name}" must be between 0 and 10,000`);
+    const choiceLabel = str(a.choiceLabel, { name: `Choice name for "${name}"`, max: 30 });
+    const raw = Array.isArray(a.choices) ? a.choices : [];
+    const choices = [...new Set(raw.map((c) => String(c ?? '').trim()).filter(Boolean))];
+    if (choices.length > 30) fail(400, `"${name}" can have up to 30 choices`);
+    if (choices.some((c) => c.length > 40)) fail(400, `Each choice for "${name}" must be 40 characters or fewer`);
+    const keep = a.id && old.find((o) => o.id === a.id);
+    return { id: keep ? keep.id : newId('addon'), name, price, choiceLabel, choices };
+  });
+}
+// Products the buyer added: [{ tierId, addonId, choice, qty }] → checked lines (only for ticket types in this order)
+function orderExtras(ev, body, lines, force = false) {
+  const list = Array.isArray(body.extras) ? body.extras.slice(0, 200) : [];
+  const out = [];
+  for (const x of list) {
+    if (!x || typeof x !== 'object') continue;
+    const qty = Number(x.qty);
+    if (!qty) continue;
+    if (!Number.isInteger(qty) || qty < 0 || qty > 50) fail(400, 'You can add up to 50 of each product');
+    const line = lines.find((l) => l.tier.id === x.tierId);
+    if (!line) fail(400, 'Products can only be bought together with their ticket');
+    const ad = (line.tier.addons || []).find((a) => a.id === x.addonId);
+    if (!ad) fail(400, 'One of the products you picked is no longer available. Please pick it again.');
+    let choice = '';
+    if (ad.choices && ad.choices.length) {
+      choice = String(x.choice ?? '').trim();
+      if (!ad.choices.includes(choice)) fail(400, `Choose a ${(ad.choiceLabel || 'option').toLowerCase()} for "${ad.name}"`);
+    }
+    const same = out.find((e) => e.tierId === line.tier.id && e.addonId === ad.id && e.choice === choice);
+    if (same) same.qty += qty;
+    else out.push({ tierId: line.tier.id, tierName: line.tier.name, addonId: ad.id, name: ad.name, choiceLabel: ad.choiceLabel || '', choice, price: ad.price, qty });
+  }
+  if (!force) for (const e of out) if (e.qty > 50) fail(400, `You can add up to 50 of "${e.name}"`);
+  return out;
+}
+const extraLabel = (x) => `${x.qty} × ${x.name}${x.choice ? ` (${x.choiceLabel || 'Option'}: ${x.choice})` : ''}`;
 // soon = sales not started · open = can be bought · closed = sales end has passed
 function tierSaleState(t) {
   const now = Date.now();
@@ -500,8 +547,9 @@ function validateEvent(b, existing) {
       maxPerPerson = Number(t.maxPerPerson);
       if (!Number.isInteger(maxPerPerson) || maxPerPerson < 1 || maxPerPerson > 100) fail(400, `Max per person for "${name}" must be a whole number from 1 to 100`);
     }
+    const addons = cleanAddons(t.addons, name, old ? old.addons : []);
     const cancelled = !!t.cancelled;
-    return { id: old ? old.id : newId('tier'), name, description, visibility, ...(cancelled ? { cancelled: true } : {}), kind, price, ...(kind === 'donation' ? { suggested } : {}), salesStart, salesEnd, maxPerPerson, quantity, sold: old ? old.sold : 0, comped: old ? (old.comped || 0) : 0 };
+    return { id: old ? old.id : newId('tier'), name, description, visibility, ...(cancelled ? { cancelled: true } : {}), kind, price, ...(kind === 'donation' ? { suggested } : {}), salesStart, salesEnd, maxPerPerson, quantity, addons, sold: old ? old.sold : 0, comped: old ? (old.comped || 0) : 0 };
   });
   // A ticket type with sales that is deleted is kept out of sight (no longer sold or shown) so its sold tickets stay valid and in reports.
   for (const o of oldTiers) {
@@ -543,7 +591,9 @@ function eventStats(ev) {
   // revenue = what buyers actually paid (prices can change after sales start)
   const revenue = round2(ev.tiers.reduce((a, t) => a + donated(t), 0));
   const checkedIn = orders.reduce((a, o) => a + o.tickets.filter((t) => t.checkedIn).length, 0);
-  return { sold, capacity, comped, paidSold: sold - comped, revenue, orders: orders.filter((o) => !o.comp).length, compOrders: orders.filter((o) => o.comp).length, checkedIn, shareViews: ev.shareViews || 0 };
+  const extrasSold = orders.reduce((a, o) => a + (o.extras || []).reduce((x, e) => x + e.qty, 0), 0);
+  const extrasRevenue = round2(orders.reduce((a, o) => a + (o.extras || []).reduce((x, e) => x + e.price * e.qty, 0), 0));
+  return { extrasSold, extrasRevenue, sold, capacity, comped, paidSold: sold - comped, revenue, orders: orders.filter((o) => !o.comp).length, compOrders: orders.filter((o) => o.comp).length, checkedIn, shareViews: ev.shareViews || 0 };
 }
 
 // First/last name for any order (older orders only stored a full name)
@@ -697,7 +747,8 @@ const Notify = {
     const sendEmail = opts.email !== false, sendSms = opts.sms !== false;
     const p = organizerOf(ev);
     const qty = o.tickets.length;
-    const itemsHtml = o.items.map((i) => `${i.qty} × ${h(i.tierName)} (${o.comp ? 'Complimentary' : i.price ? money(i.price) : 'Free'})`).join('<br>');
+    const itemsHtml0 = o.items.map((i) => `${i.qty} × ${h(i.tierName)} (${o.comp ? 'Complimentary' : i.price ? money(i.price) : 'Free'})`).join('<br>');
+    const itemsHtml = itemsHtml0 + (o.extras || []).map((x) => `<br>🛍️ ${h(extraLabel(x))} (${x.price ? money(x.price) : 'Free'})`).join('');
 
     // Buyer: email with a QR code for every ticket
     const qrBlock = (t) => `
@@ -1345,7 +1396,7 @@ route('POST', '/api/cart/checkout', async ({ req, body }) => {
   const jobs = carts.map((c, i) => {
     const ev = db.events.find((e) => e.id === ids[i]);
     if (!ev) fail(404, 'One of the events in your cart is no longer available. Please remove it and try again.');
-    return { ev, b: { ...shared, items: c.items, attendees: c.attendees } };
+    return { ev, b: { ...shared, items: c.items, attendees: c.attendees, extras: c.extras } };
   });
   const coupon = body.coupon ? cpnFind(body.coupon) : null;
   if (coupon && !jobs.some((j) => cpnFits(coupon, j.ev))) fail(400, `Coupon "${coupon.code}" doesn't apply to the tickets in your cart`);
@@ -1388,6 +1439,8 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
     lines.push({ tier, qty, unit });
   }
   if (!lines.length) fail(400, 'Select at least one ticket');
+  // products added to the tickets (no service fee on products)
+  const extras = orderExtras(ev, body, lines);
 
   // Attendee first + last name are both required (older clients that only send buyerName are split on the last space)
   const legacy = String(body.buyerName || '').trim().split(/\s+/);
@@ -1404,7 +1457,8 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
   // a coupon comes off the ticket price; the service fee stays. subtotal = what the organizer earns.
   const gross = round2(lines.reduce((a, l) => a + l.unit * l.qty, 0));
   const discount = cpnDiscount(coupon, ev, lines);
-  const subtotal = round2(gross - discount);
+  const extrasTotal = round2(extras.reduce((a, x) => a + x.price * x.qty, 0));
+  const subtotal = round2(gross - discount + extrasTotal);
   const fees = round2(lines.reduce((a, l) => a + ticketFee(l.unit) * l.qty, 0));
   const total = round2(subtotal + fees);
 
@@ -1436,6 +1490,7 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
   const order = {
     id: newId('ord'), userId: user.id, eventId: ev.id,
     items: lines.map((l) => ({ tierId: l.tier.id, tierName: l.tier.name, price: l.unit, qty: l.qty, ...(tierKind(l.tier) === 'donation' ? { donation: true } : {}) })),
+    ...(extras.length ? { extras } : {}),
     tickets, buyerName, buyerFirstName, buyerLastName, buyerEmail, buyerPhone, subtotal, fees, total, ...(discount ? { discount, coupon: coupon.code } : {}), ...card, status: 'paid',
     key: crypto.randomBytes(12).toString('hex'), createdAt: new Date().toISOString(),
   };
@@ -1510,7 +1565,9 @@ route('GET', '/api/organizer/events/:id/attendees', ({ req, params }) => {
       attendees.push({ code: t.code, tierName: t.tierName, price: t.price, checkedIn: t.checkedIn, checkedInAt: t.checkedInAt || null, holderName: t.holderName || '', holderEmail: t.holderEmail || '', holderPhone: t.holderPhone || '', buyerName: o.buyerName, ...splitName(o), buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '', orderId: o.id, purchasedAt: o.createdAt, test: !!o.test, comp: !!o.comp, compNote: o.compNote || '', issuedBy: o.issuedBy || '' });
     }
   }
-  return { event: { ...publicEvent(ev, user), stats: eventStats(ev) }, attendees };
+  const extras = db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded' && (x.extras || []).length)
+    .map((o) => ({ orderId: o.id, buyerName: o.buyerName, buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '', purchasedAt: o.createdAt, test: !!o.test, items: o.extras }));
+  return { event: { ...publicEvent(ev, user), stats: eventStats(ev) }, attendees, extras };
 });
 
 route('POST', '/api/organizer/checkin', ({ req, body }) => {

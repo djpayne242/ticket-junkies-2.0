@@ -2135,6 +2135,39 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .pf-ua { max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 640px) { .tj-root .pf-ua { max-width: 180px; } .tj-root .pf-log th:last-child, .tj-root .pf-log td:last-child { display: none; } }
 
+/* ---------- products sold with a ticket (v2.0.56) ---------- */
+.tj-root .tier-row .tier-addons { grid-column: 1 / -1; border: 1px dashed var(--field-line); border-radius: 12px; padding: 10px 12px; background: var(--card); }
+.tj-root .tier-addons-head { margin-bottom: 8px; line-height: 1.4; }
+.tj-root .addon-row { display: grid; grid-template-columns: minmax(150px, 1.6fr) minmax(90px, .7fr) minmax(120px, 1fr) minmax(170px, 1.6fr) auto; gap: 8px; align-items: end; padding: 8px 0; border-top: 1px solid var(--line); }
+.tj-root .addon-row label { display: flex; flex-direction: column; gap: 4px; font-size: .8rem; font-weight: 700; margin: 0; }
+.tj-root .addon-row label em { font-style: normal; font-weight: 400; color: var(--muted); }
+.tj-root .addon-row input { width: 100%; box-sizing: border-box; }
+.tj-root .addon-row .addon-rm { align-self: end; }
+@media (max-width: 760px) { .tj-root .addon-row { grid-template-columns: 1fr 1fr; } .tj-root .addon-row .addon-choices { grid-column: 1 / -1; } }
+.tj-root .tier-extras { flex: 0 0 100%; order: 98; box-sizing: border-box; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; background: var(--soft, rgba(0, 0, 0, .03)); }
+.tj-root .tx-head { font-weight: 800; margin-bottom: 6px; }
+.tj-root .tx-row { display: grid; grid-template-columns: 1fr auto; gap: 6px 10px; align-items: center; padding: 8px 0; border-top: 1px dashed var(--line); }
+.tj-root .tx-row:first-of-type { border-top: 0; }
+.tj-root .tx-qty { display: flex; align-items: center; gap: 6px; margin: 0; }
+.tj-root .tx-qty select { width: 70px; }
+.tj-root .tx-choices { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.tj-root .tx-choices label { display: flex; flex-direction: column; gap: 3px; font-size: .78rem; font-weight: 700; margin: 0; min-width: 120px; flex: 1 1 120px; max-width: 220px; }
+.tj-root .tx-choices select.tx-need { border-color: var(--orange); box-shadow: 0 0 0 2px rgba(235, 116, 42, .18); }
+.tj-root .tx-avail { font-size: .82rem; color: var(--muted); margin-top: 4px; }
+.tj-root .tx-pill { display: inline-block; padding: 2px 9px; border-radius: 99px; background: var(--chip, #eef0f4); font-size: .8rem; font-weight: 700; }
+.tj-root .tx-totals { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 12px; }
+.tj-root .tx-totals .tx-pill { font-size: .9rem; padding: 5px 12px; font-weight: 600; }
+.tj-root .cart-extra { border-top-style: dotted; padding-left: 14px; }
+.tj-root .cart-xq { display: inline-flex; align-items: center; gap: 6px; }
+.tj-root .cart-xq .btn { padding: 2px 8px; }
+.tj-root .order-extras { padding: 12px 18px; border-top: 1px dashed var(--line); }
+.tj-root .order-extras ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.tj-root .order-extras li { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.tj-root .addon-row input { padding: 10px 12px; border-radius: 10px; border: 1px solid var(--field-line); font-size: 1rem; font-family: inherit; background: var(--bg); color: var(--ink); }
+.tj-root .addon-row input:focus { outline: 2px solid rgba(55,110,184,.35); border-color: var(--blue); }
+.tj-root .addon-row .addon-rm { padding: 9px 12px; }
+@media (max-width: 760px) { .tj-root .addon-row input { font-size: 16px; } .tj-root .addon-row .addon-rm { grid-column: 2; justify-self: end; width: auto; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

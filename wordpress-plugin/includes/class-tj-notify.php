@@ -420,6 +420,7 @@ class TJ_Notify {
     $comp = !empty($o['comp']);
     $items = array();
     foreach ($o['items'] as $i) $items[] = $i['qty'] . ' × ' . self::h($i['tierName']) . ' (' . ($comp ? 'Complimentary' : ($i['price'] ? self::money($i['price']) : 'Free')) . ')';
+    foreach ((array) (isset($o['extras']) ? $o['extras'] : array()) as $x) $items[] = '🛍️ ' . self::h(TJ_Rest::extra_label($x)) . ' (' . ($x['price'] ? self::money($x['price']) : 'Free') . ')';
     $itemsHtml = implode('<br>', $items);
     $qrBlock = function ($t) use ($ev) {
       return '

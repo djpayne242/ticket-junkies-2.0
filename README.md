@@ -22,6 +22,23 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.56 — Products with tickets
+
+Organizers can sell products together with a ticket, for example a T-shirt or a hat with a concert seat.
+
+**Organizers (Create / Edit event → each ticket type)**
+- New box **🛍️ Products sold with this ticket**: up to 10 products per ticket type, each with a name, a price and optional choices (for example Choice name "Size" with choices "S, M, L, XL").
+- Buyers can only add a product together with the ticket it belongs to. Products have no service fee, and coupons stay on tickets only.
+- The attendees page shows **🛍️ Product sales** and a **Products to hand out** list: totals per product and choice, and who bought what (name, email, phone, order number).
+- The sale emails to the organizer and admin list the products.
+
+**Buyers**
+- After picking a ticket, an **Add to your ticket** box lists its products. Pick how many, then choose a size or option for each one. Go to Cart stays locked until every option is chosen.
+- The cart, checkout, order summary, ticket email and My Tickets dashboard list each product with its choice and price. Products can be removed in the cart.
+
+**WordPress / WooCommerce**
+- Each product gets its own hidden WooCommerce product, so it shows as its own line at the Secure Checkout, with its choice (for example "Size: M") and its ticket. It is paid together with the tickets, and the products are added to the order when WooCommerce confirms the payment.
+
 ## What's new in 2.0.55 — Speed & Security
 
 New Admin Panel card **🛡️ Speed & Security**. Everything is on by default and each part can be switched off.

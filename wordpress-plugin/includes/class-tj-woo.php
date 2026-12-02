@@ -56,7 +56,7 @@ final class TJ_Woo {
     add_action('template_redirect', array(__CLASS__, 'guard_headers'), 99);
     add_action('woocommerce_before_thankyou', array(__CLASS__, 'guard_start'), 0);
     add_action('woocommerce_thankyou', array(__CLASS__, 'guard_end'), 4);
-    add_filter('woocommerce_hidden_order_itemmeta', function ($keys) { $keys[] = '_tj'; return $keys; });
+    add_filter('woocommerce_hidden_order_itemmeta', function ($keys) { $keys[] = '_tj'; $keys[] = '_tjx'; return $keys; });
   }
 
   /** Front-end info: which payment system is used and which gateways are switched on. */
@@ -113,6 +113,35 @@ final class TJ_Woo {
       $p->update_meta_data('_tj_sig', $sig);
       $map[$t['id']] = (int) $p->save();
       $changed = true;
+    }
+    // products sold with a ticket type (T-shirt, hat…): one hidden product each, so they show as their own lines at checkout
+    foreach ($ev['tiers'] as $t) {
+      foreach ((array) (isset($t['addons']) ? $t['addons'] : array()) as $a) {
+        if (!is_array($a) || empty($a['id'])) continue;
+        $sellable = $ev['status'] === 'published' && empty($t['cancelled']) && empty($t['deleted']);
+        $sig = md5(wp_json_encode(array(1, $ev['title'], $ev['startsAt'], $ev['status'], $t['name'], $a['name'], (float) $a['price'], $sellable)));
+        $pid = isset($map[$a['id']]) ? (int) $map[$a['id']] : 0;
+        $p = $pid ? wc_get_product($pid) : null;
+        if ($p && $p->get_meta('_tj_sig') === $sig && $p->get_status() !== 'trash') continue;
+        if (!$p || $p->get_status() === 'trash') $p = new WC_Product_Simple();
+        if ($cat === null) $cat = self::category_id();
+        $p->set_name($a['name'] . ' — ' . $ev['title']);
+        $p->set_regular_price((string) (float) $a['price']);
+        $p->set_virtual(true);
+        $p->set_catalog_visibility('hidden');
+        $p->set_tax_status('none');
+        $p->set_manage_stock(false);
+        $p->set_stock_status('instock');
+        $p->set_reviews_allowed(false);
+        $p->set_status($sellable ? 'publish' : 'private');
+        $p->set_description('TicketJunkies product sold with the "' . $t['name'] . '" ticket for ' . $ev['title'] . '. Sold through the TicketJunkies event page; kept in sync automatically.');
+        if ($cat) $p->set_category_ids(array($cat));
+        $p->update_meta_data('_tj_event_id', $ev['id']);
+        $p->update_meta_data('_tj_addon_id', $a['id']);
+        $p->update_meta_data('_tj_sig', $sig);
+        $map[$a['id']] = (int) $p->save();
+        $changed = true;
+      }
     }
     if ($changed) update_option(self::MAP, $map, false);
   }
@@ -241,7 +270,7 @@ final class TJ_Woo {
     if (function_exists('wc_load_cart') && (!WC()->cart || !WC()->session)) wc_load_cart();
     if (!WC()->cart) throw new Exception('the store cart is unavailable');
     if (WC()->session && method_exists(WC()->session, 'set_customer_session_cookie')) WC()->session->set_customer_session_cookie(true);
-    foreach (WC()->cart->get_cart() as $key => $item) if (isset($item['tj']) || self::is_ticket_product($item)) WC()->cart->remove_cart_item($key);
+    foreach (WC()->cart->get_cart() as $key => $item) if (isset($item['tj']) || isset($item['tjx']) || self::is_ticket_product($item)) WC()->cart->remove_cart_item($key);
     self::$adding = true;
     try {
       foreach ($groups as $g) {
@@ -269,6 +298,23 @@ final class TJ_Woo {
           $key = WC()->cart->add_to_cart($pid, $qty, 0, array(), $data);
           if (!$key) throw new Exception('ticket "' . $tier['name'] . '" could not be added to the cart');
         }
+        foreach ((array) self::g($body, 'extras') as $x) {
+          $xq = (int) self::g($x, 'qty', 0);
+          if ($xq < 1) continue;
+          $tier = null; $ad = null;
+          foreach ($ev['tiers'] as $t) if ($t['id'] === self::g($x, 'tierId')) $tier = $t;
+          if ($tier) foreach ((array) (isset($tier['addons']) ? $tier['addons'] : array()) as $a) if (is_array($a) && $a['id'] === self::g($x, 'addonId')) $ad = $a;
+          if (!$ad) continue;
+          $pid = self::product_id($ad['id']);
+          if (!$pid) throw new Exception('product "' . $ad['name'] . '" is not set up in the store');
+          $choice = is_scalar(self::g($x, 'choice')) ? trim((string) $x['choice']) : '';
+          $data = array('tjx' => array(
+            'eventId' => $ev['id'], 'tierId' => $tier['id'], 'tierName' => $tier['name'], 'addonId' => $ad['id'], 'name' => $ad['name'],
+            'choiceLabel' => isset($ad['choiceLabel']) ? (string) $ad['choiceLabel'] : '', 'choice' => $choice, 'unit' => (float) $ad['price'], 'userId' => (int) $user['id'],
+          ));
+          $key = WC()->cart->add_to_cart($pid, $xq, 0, array(), $data);
+          if (!$key) throw new Exception('product "' . $ad['name'] . '" could not be added to the cart');
+        }
       }
     } finally {
       self::$adding = false;
@@ -293,7 +339,7 @@ final class TJ_Woo {
   /** Ticket products can only be bought through the TicketJunkies checkout (it collects the ticket details). */
   public static function block_direct_add($ok, $product_id) {
     if (self::$adding) return $ok;
-    if (get_post_meta($product_id, '_tj_tier_id', true)) {
+    if (get_post_meta($product_id, '_tj_tier_id', true) || get_post_meta($product_id, '_tj_addon_id', true)) {
       wc_add_notice('Please buy event tickets from the event page.', 'error');
       return false;
     }
@@ -302,7 +348,10 @@ final class TJ_Woo {
 
   public static function cart_prices($cart) {
     if (!is_object($cart) || !method_exists($cart, 'get_cart')) return;
-    foreach ($cart->get_cart() as $item) if (isset($item['tj']) && isset($item['data']) && is_object($item['data'])) $item['data']->set_price((float) $item['tj']['unit']);
+    foreach ($cart->get_cart() as $item) {
+      if (isset($item['tj']) && isset($item['data']) && is_object($item['data'])) $item['data']->set_price((float) $item['tj']['unit']);
+      if (isset($item['tjx']) && isset($item['data']) && is_object($item['data'])) $item['data']->set_price((float) $item['tjx']['unit']);
+    }
   }
 
   /** TicketJunkies service fee (same as shown on the event page). */
@@ -314,13 +363,21 @@ final class TJ_Woo {
   }
 
   public static function fixed_quantity($html, $key, $item) {
-    return isset($item['tj']) ? sprintf('%d <input type="hidden" name="cart[%s][qty]" value="%d" />', (int) $item['quantity'], esc_attr($key), (int) $item['quantity']) : $html;
+    return isset($item['tj']) || isset($item['tjx']) ? sprintf('%d <input type="hidden" name="cart[%s][qty]" value="%d" />', (int) $item['quantity'], esc_attr($key), (int) $item['quantity']) : $html;
   }
   public static function quantity_editable($editable, $product = null, $item = null) {
-    return is_array($item) && isset($item['tj']) ? false : $editable;
+    return is_array($item) && (isset($item['tj']) || isset($item['tjx'])) ? false : $editable;
   }
 
   public static function item_data($data, $item) {
+    // product sold with a ticket: its choice (e.g. Size: M) and which ticket it goes with
+    if (isset($item['tjx'])) {
+      $x = $item['tjx'];
+      if ($x['choice'] !== '') $data[] = array('key' => $x['choiceLabel'] !== '' ? $x['choiceLabel'] : 'Option', 'value' => $x['choice']);
+      $ev = TJ_Store::get_event($item['tjx']['eventId']);
+      $data[] = array('key' => 'With ticket', 'value' => ($ev ? $ev['title'] . ' — ' : '') . $item['tjx']['tierName']);
+      return $data;
+    }
     if (!isset($item['tj'])) return $data;
     $ev = TJ_Store::get_event($item['tj']['eventId']);
     if ($ev) $data[] = array('key' => 'When', 'value' => TJ_Notify::when($ev['startsAt']));
@@ -331,7 +388,7 @@ final class TJ_Woo {
 
   private static function is_ticket_product($item) {
     $pid = is_array($item) && isset($item['product_id']) ? (int) $item['product_id'] : 0;
-    return $pid && get_post_meta($pid, '_tj_tier_id', true);
+    return $pid && (get_post_meta($pid, '_tj_tier_id', true) || get_post_meta($pid, '_tj_addon_id', true));
   }
 
   /** Before payment: make sure every ticket is still available (sold out, sales ended, limits…). */
@@ -339,6 +396,12 @@ final class TJ_Woo {
     if (!WC()->cart) return;
     // A ticket product without ticket details (added from the shop) would be paid for but never issued: remove it.
     foreach (WC()->cart->get_cart() as $key => $item) {
+      if (isset($item['tjx'])) {
+        $has = false;
+        foreach (WC()->cart->get_cart() as $other) if (isset($other['tj']) && $other['tj']['eventId'] === $item['tjx']['eventId'] && $other['tj']['tierId'] === $item['tjx']['tierId']) $has = true;
+        if (!$has) { WC()->cart->remove_cart_item($key); wc_add_notice('"' . $item['tjx']['name'] . '" was removed because its ticket is no longer in your cart.', 'error'); }
+        continue;
+      }
       if (!isset($item['tj']) && self::is_ticket_product($item)) {
         WC()->cart->remove_cart_item($key);
         wc_add_notice('Event tickets must be chosen on the event page, so one item was removed from your cart.', 'error');
@@ -355,8 +418,10 @@ final class TJ_Woo {
 
   /** Group TicketJunkies lines (cart items or order items) by event into checkout bodies. */
   private static function groups_from($items, $qtyOf) {
-    $out = array();
+    $out = array(); $xs = array();
     foreach ($items as $item) {
+      $tjx = is_array($item) ? (isset($item['tjx']) ? $item['tjx'] : null) : $item->get_meta('_tjx');
+      if (is_array($tjx) && !empty($tjx['eventId'])) { $xs[] = array($item, $tjx); continue; }
       $tj = is_array($item) ? (isset($item['tj']) ? $item['tj'] : null) : $item->get_meta('_tj');
       if (!is_array($tj) || empty($tj['eventId'])) continue;
       $q = (int) $qtyOf($item);
@@ -376,6 +441,17 @@ final class TJ_Woo {
       $h = is_array($tj['holders']) ? array_values($tj['holders']) : array();
       for ($k = 0; $k < $q; $k++) $out[$id]['body']['attendees'][] = isset($h[$k]) && is_array($h[$k]) ? $h[$k] : array();
     }
+    foreach ($xs as $pair) {
+      list($item, $x) = $pair;
+      $id = $x['eventId'];
+      $q = (int) $qtyOf($item);
+      if ($q < 1 || !isset($out[$id])) continue;
+      $out[$id]['body']['extras'][] = array('tierId' => $x['tierId'], 'addonId' => $x['addonId'], 'choice' => $x['choice'], 'qty' => $q, 'name' => $x['name'], 'price' => (float) $x['unit'], 'choiceLabel' => $x['choiceLabel']);
+      if (is_object($item) && method_exists($item, 'get_subtotal')) {
+        $d = round((float) $item->get_subtotal() - (float) $item->get_total(), 2);
+        if ($d > 0) $out[$id]['discount'] = round((isset($out[$id]['discount']) ? $out[$id]['discount'] : 0) + $d, 2);
+      }
+    }
     return $out;
   }
 
@@ -383,6 +459,13 @@ final class TJ_Woo {
   // Order
   // =====================================================================
   public static function line_item_meta($item, $key, $values, $order) {
+    if (isset($values['tjx'])) {
+      $x = $values['tjx'];
+      $item->add_meta_data('_tjx', $x, true);
+      if ($x['choice'] !== '') $item->add_meta_data($x['choiceLabel'] !== '' ? $x['choiceLabel'] : 'Option', $x['choice'], true);
+      $item->add_meta_data('With ticket', $x['tierName'], true);
+      return;
+    }
     if (!isset($values['tj'])) return;
     $item->add_meta_data('_tj', $values['tj'], true);
     $ev = TJ_Store::get_event($values['tj']['eventId']);

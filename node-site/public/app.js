@@ -1186,11 +1186,23 @@ async function pageEvent(id) {
   for (const t of ev.tiers) if (tierKindOf(t) === 'donation') amt[t.id] = t.suggested ?? t.price;
   const unitOf = (t) => (tierKindOf(t) === 'donation' ? Number(amt[t.id]) || 0 : tierKindOf(t) === 'free' ? 0 : t.price);
   const amtOk = (t) => tierKindOf(t) !== 'donation' || !qty[t.id] || (Number.isFinite(Number(amt[t.id])) && Number(amt[t.id]) >= t.price);
+  // products added to a ticket (T-shirt, hat…): ext[tierId][addonId] = one choice per item ('' when it has no choices)
+  const extSum = (t) => (qty[t.id] > 0 ? (t.addons || []).reduce((a, x) => a + x.price * ((ext[t.id] || {})[x.id] || []).length, 0) : 0);
+  const extOk = (t) => !(qty[t.id] > 0) || (t.addons || []).every((x) => !(x.choices || []).length || ((ext[t.id] || {})[x.id] || []).every((c) => x.choices.includes(c)));
   const totals = () => {
-    let subtotal = 0, fees = 0, count = 0;
-    for (const t of ev.tiers) { const u = unitOf(t); subtotal += u * qty[t.id]; fees += fee(u) * qty[t.id]; count += qty[t.id]; }
-    return { subtotal: round2(subtotal), fees: round2(fees), total: round2(subtotal + fees), count, ok: ev.tiers.every(amtOk) };
+    let subtotal = 0, fees = 0, count = 0, products = 0;
+    for (const t of ev.tiers) { const u = unitOf(t); subtotal += u * qty[t.id]; fees += fee(u) * qty[t.id]; count += qty[t.id]; products += extSum(t); }
+    const xok = ev.tiers.every(extOk);
+    return { tickets: round2(subtotal), products: round2(products), subtotal: round2(subtotal + products), fees: round2(fees), total: round2(subtotal + products + fees), count, xok, ok: ev.tiers.every(amtOk) && xok };
   };
+  const extrasPickerHtml = (t) => `<div class="tier-extras">
+    <div class="tx-head">🛍️ Add to your ticket <span class="muted small">(optional)</span></div>
+    ${t.addons.map((x) => { const list = (ext[t.id] || {})[x.id] || []; return `<div class="tx-row">
+      <div class="tx-name"><strong>${esc(x.name)}</strong> <span class="muted small">${x.price ? money(x.price) + ' each' : 'Free'}</span></div>
+      <label class="tx-qty"><span class="muted small">Qty</span><select data-xq="${esc(t.id)}|${esc(x.id)}" aria-label="How many ${esc(x.name)}">${Array.from({ length: 11 }, (_, i) => `<option ${i === list.length ? 'selected' : ''}>${i}</option>`).join('')}</select></label>
+      ${(x.choices || []).length && list.length ? `<div class="tx-choices">${list.map((c, k) => `<label><span>${esc(x.choiceLabel || 'Option')}${list.length > 1 ? ` · #${k + 1}` : ''}</span><select data-xc="${esc(t.id)}|${esc(x.id)}|${k}" class="${c ? '' : 'tx-need'}" aria-label="${esc(x.choiceLabel || 'Option')} for ${esc(x.name)}${list.length > 1 ? ' ' + (k + 1) : ''}"><option value="">Choose…</option>${x.choices.map((o) => `<option value="${esc(o)}" ${o === c ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`).join('')}</div>` : ''}
+    </div>`; }).join('')}
+  </div>`;
 
   function renderPicker() {
     const tiers = ev.tiers.map((t) => {
@@ -1225,9 +1237,11 @@ async function pageEvent(id) {
           ${tierKindOf(t) === 'donation' && qty[t.id] > 0 ? `<label class="don-amt"><span>Your donation per ticket</span><span class="don-in">$<input type="number" inputmode="decimal" min="${t.price}" step="0.01" data-amt="${esc(t.id)}" value="${esc(amt[t.id])}" /></span></label>${amtOk(t) ? '' : `<div class="error small" style="margin:6px 0 0">Minimum is ${money(t.price)}</div>`}` : ''}
           <div class="muted small">${t.remaining > 0 ? (t.remaining <= 20 ? `Only ${t.remaining} left!` : 'Available') : 'Sold out'}${salesWindowText(t) ? ' · ' + esc(salesWindowText(t)) : ''}</div>
           ${t.maxPerPerson ? `<div class="limit-note">👤 Limit ${t.maxPerPerson} per person${t.boughtByYou ? ` · you have ${t.boughtByYou}` : ''}</div>` : ''}
+          ${buyable && !(qty[t.id] > 0) && (t.addons || []).length ? `<div class="tx-avail">🛍️ Add-ons available: ${esc(t.addons.map((x) => x.name).join(', '))}</div>` : ''}
           </div>
         ${t.remaining > 0 && buyable ? (max > 0 ? `<select data-tier="${esc(t.id)}">${opts}</select>` : '<span class="badge">Limit reached</span>') : '<span class="badge soldout">Sold out</span>'}
         ${t.salesEnd && t.remaining > 0 && buyable ? `<div class="tier-cd">${clockHtml({ start: t.salesEnd, end: t.salesEnd, size: 'tier', kind: 'saleEnd', label: '⌛ Sales end in', look: clockStyle('ticket') })}</div>` : ''}
+        ${buyable && t.remaining > 0 && qty[t.id] > 0 && (t.addons || []).length ? extrasPickerHtml(t) : ''}
       </div>`;
     }).join('');
     const tt = totals();
@@ -1239,7 +1253,7 @@ async function pageEvent(id) {
       ${!buyable ? `<div class="notice">${ended ? 'This event has ended.' : 'Tickets are not on sale.'}</div>` : ''}
       ${tiers}
       <div class="summary">
-        <div><span class="muted">Subtotal</span><span>${money(tt.subtotal)}</span></div>
+        ${tt.products ? `<div><span class="muted">Tickets</span><span>${money(tt.tickets)}</span></div><div><span class="muted">🛍️ Products</span><span>${money(tt.products)}</span></div>` : `<div><span class="muted">Subtotal</span><span>${money(tt.subtotal)}</span></div>`}
         <div><span class="muted">Service fees</span><span>${money(tt.fees)}</span></div>
         <div class="total"><span>Total</span><span>${money(tt.total)}</span></div>
       </div>
@@ -1261,6 +1275,20 @@ async function pageEvent(id) {
       inp.onchange = () => { amt[inp.dataset.amt] = inp.value === '' ? '' : round2(Number(inp.value)); renderPicker(); };
       inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); inp.onchange(); } };
     });
+    panel.querySelectorAll('select[data-xq]').forEach((s) => (s.onchange = () => {
+      const [tid, aid] = s.dataset.xq.split('|');
+      const x = ((ev.tiers.find((t) => t.id === tid) || {}).addons || []).find((a) => a.id === aid);
+      const n = Number(s.value);
+      ext[tid] = ext[tid] || {};
+      const list = (ext[tid][aid] || []).slice(0, n);
+      while (list.length < n) list.push(x && x.choices && x.choices.length === 1 ? x.choices[0] : '');
+      ext[tid][aid] = list; added = false; renderPicker();
+    }));
+    panel.querySelectorAll('select[data-xc]').forEach((s) => (s.onchange = () => {
+      const [tid, aid, k] = s.dataset.xc.split('|');
+      if (ext[tid] && ext[tid][aid]) ext[tid][aid][Number(k)] = s.value;
+      renderPicker();
+    }));
     // Step 2: every attendee field must be filled in before Go to Cart works
     const gcBtn = document.getElementById('goCart');
     const hint = document.getElementById('attHint');
@@ -1268,7 +1296,7 @@ async function pageEvent(id) {
       const miss = ev.tiers.flatMap((t) => att[t.id] || []).reduce((a, r) => a + attMissing(r), 0);
       const ready = !!(tt.count && tt.ok && !miss);
       if (gcBtn && tt.count && tt.ok) { gcBtn.classList.toggle('is-disabled', !ready); gcBtn.setAttribute('aria-disabled', ready ? 'false' : 'true'); }
-      if (hint) hint.textContent = tt.count && miss ? `Fill in ${miss} more required field${miss === 1 ? '' : 's'} to continue` : '';
+      if (hint) hint.textContent = tt.count && !tt.xok ? 'Choose an option (like the size) for each product you added' : tt.count && miss ? `Fill in ${miss} more required field${miss === 1 ? '' : 's'} to continue` : '';
       return ready;
     };
     const binder = bindAttInputs(panel, (key) => { const [, tid, i] = key.split('|'); return att[tid] && att[tid][Number(i)]; }, refresh);
@@ -1276,7 +1304,7 @@ async function pageEvent(id) {
     // Step 3: Go to Cart
     if (gcBtn) gcBtn.onclick = () => {
       if (!refresh()) { binder.showAll(); toast('Please fill in every attendee field', true); return; }
-      cartPut(ev, qty, amt, att);
+      cartPut(ev, qty, amt, att, ext);
       inCart = true;
       toast('🛒 Added to your cart');
       go('#/cart');
@@ -1290,6 +1318,9 @@ async function pageEvent(id) {
   let added = false;
   // attendee details already entered for tickets in the cart
   let att = {};
+  // products already added to tickets in the cart
+  let ext = {};
+  if (inCart && cartLoad()[ev.id].ext) { try { ext = JSON.parse(JSON.stringify(cartLoad()[ev.id].ext)) || {}; } catch {} }
   if (inCart && cartLoad()[ev.id].att) { try { att = JSON.parse(JSON.stringify(cartLoad()[ev.id].att)); } catch {} }
   if (inCart) { const c = cartLoad()[ev.id]; for (const t of ev.tiers) if (c.qty[t.id]) { qty[t.id] = Math.min(Number(c.qty[t.id]) || 0, tierCap(t)); if (c.amt && c.amt[t.id] !== undefined && tierKindOf(t) === 'donation') amt[t.id] = c.amt[t.id]; } }
   // restore cart after login redirect
@@ -1406,15 +1437,16 @@ function cartSave(c) {
 }
 const cartOnly = (id) => { const e = cartLoad()[id]; return e ? { [id]: e } : {}; };
 const cartCount = (c = cartLoad()) => Object.values(c).reduce((a, e) => a + Object.values(e.qty || {}).reduce((x, y) => x + (Number(y) || 0), 0), 0);
-function cartPut(ev, qty, amt, att) {
+function cartPut(ev, qty, amt, att, ext) {
   const c = cartLoad();
-  const q = {}, a = {}, at = {};
+  const q = {}, a = {}, at = {}, ex = {};
   for (const [k, v] of Object.entries(qty)) if (Number(v) > 0) {
     q[k] = Number(v);
     if (amt && amt[k] !== undefined) a[k] = amt[k];
     if (att && Array.isArray(att[k])) at[k] = att[k].slice(0, q[k]).map((r) => ({ first: r.first || '', last: r.last || '', email: r.email || '', phone: r.phone || '' }));
+    if (ext && ext[k]) { const e = {}; for (const [aid, list] of Object.entries(ext[k])) if (Array.isArray(list) && list.length) e[aid] = list.slice(0, 50).map((x) => String(x || '')); if (Object.keys(e).length) ex[k] = e; }
   }
-  if (Object.keys(q).length) c[ev.id] = { qty: q, amt: a, att: at, title: ev.title, addedAt: Date.now() }; else delete c[ev.id];
+  if (Object.keys(q).length) c[ev.id] = { qty: q, amt: a, att: at, ext: ex, title: ev.title, addedAt: Date.now() }; else delete c[ev.id];
   cartSave(c);
 }
 const CART_ICON = '<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/><path d="M2.5 3h2.6l2.6 12.2a1.6 1.6 0 0 0 1.6 1.3h8.6a1.6 1.6 0 0 0 1.6-1.2L21.5 7H6"/></svg>';
@@ -1461,7 +1493,7 @@ async function cartLines() {
   const out = [];
   ids.forEach((id, i) => {
     const entry = c[id];
-    if (res[i].status !== 'fulfilled') { out.push({ id, entry, ev: null, problem: 'This event is no longer available', lines: [] }); return; }
+    if (res[i].status !== 'fulfilled') { out.push({ id, entry, ev: null, problem: 'This event is no longer available', lines: [], extras: [] }); return; }
     const ev = res[i].value.event;
     const ended = new Date(ev.endsAt) < new Date();
     const problem = ev.status !== 'published' ? (ev.status === 'cancelled' ? 'This event was cancelled' : 'Tickets are not on sale') : ended ? 'This event has ended' : '';
@@ -1475,16 +1507,33 @@ async function cartLines() {
       const unit = tierKindOf(t) === 'donation' ? Math.max(t.price, round2(Number(entry.amt?.[t.id] ?? t.suggested ?? t.price)) || 0) : tierKindOf(t) === 'free' ? 0 : t.price;
       lines.push({ t, want, qty: q, cap, unit, note: !open ? (t.remaining <= 0 ? 'Sold out' : tierSaleState(t) === 'closed' ? 'Sales ended' : tierSaleState(t) === 'soon' ? 'Not on sale yet' : 'Not available') : q < want ? `Only ${q} available for you` : '' });
     }
-    out.push({ id, entry, ev, problem, lines });
+    // products added to the tickets: grouped by product + choice (choices the organizer has since removed are dropped)
+    const extras = [];
+    for (const l of lines) {
+      if (!l.qty) continue;
+      const byAddon = (entry.ext || {})[l.t.id] || {};
+      for (const x of l.t.addons || []) {
+        const counts = new Map();
+        for (const c0 of Array.isArray(byAddon[x.id]) ? byAddon[x.id] : []) {
+          const c = (x.choices || []).length ? (x.choices.includes(c0) ? c0 : null) : '';
+          if (c !== null) counts.set(c, (counts.get(c) || 0) + 1);
+        }
+        for (const [choice, n] of counts) extras.push({ t: l.t, a: x, choice, qty: n });
+      }
+    }
+    out.push({ id, entry, ev, problem, lines, extras });
   });
   return out;
 }
 const cartTotals = (groups) => {
   let subtotal = 0, fees = 0, count = 0;
-  for (const g of groups) if (!g.problem) for (const l of g.lines) { subtotal += l.unit * l.qty; fees += fee(l.unit) * l.qty; count += l.qty; }
+  for (const g of groups) if (!g.problem) { for (const l of g.lines) { subtotal += l.unit * l.qty; fees += fee(l.unit) * l.qty; count += l.qty; } for (const x of g.extras || []) subtotal += x.a.price * x.qty; }
   return { subtotal: round2(subtotal), fees: round2(fees), total: round2(subtotal + fees), count };
 };
 
+// what one event in the cart costs before service fees: tickets + products
+const groupSub = (g) => round2(g.lines.reduce((a, l) => a + l.unit * l.qty, 0) + (g.extras || []).reduce((a, x) => a + x.a.price * x.qty, 0));
+const extraText = (x) => `${x.qty} × ${x.name}${x.choice ? ` (${x.choiceLabel || 'Option'}: ${x.choice})` : ''}`;
 // Cart groups with one attendee row per ticket (older carts without attendee details get blank rows)
 async function cartGroups() {
   const groups = await cartLines();
@@ -1503,6 +1552,7 @@ function checkoutBody(groups) {
       eventId: g.id,
       items: g.lines.filter((l) => l.qty).map((l) => ({ tierId: l.t.id, qty: l.qty, ...(tierKindOf(l.t) === 'donation' ? { amount: l.unit } : {}) })),
       attendees: g.lines.filter((l) => l.qty).flatMap((l) => (g.att[l.t.id] || []).slice(0, l.qty).map(attPayload)),
+      extras: (g.extras || []).map((x) => ({ tierId: x.t.id, addonId: x.a.id, choice: x.choice, qty: x.qty })),
     })),
     buyerFirstName: String(nm.first || '').trim(), buyerLastName: String(nm.last || '').trim(),
     buyerEmail: String(mine.email || first.email || '').trim(),
@@ -1516,6 +1566,7 @@ function cartStoreGroups(groups) {
     if (!c[g.id]) continue;
     for (const l of g.lines) { if (l.qty) c[g.id].qty[l.t.id] = l.qty; else delete c[g.id].qty[l.t.id]; }
     c[g.id].att = Object.fromEntries(g.lines.filter((l) => l.qty).map((l) => [l.t.id, (g.att[l.t.id] || []).slice(0, l.qty)]));
+    if (c[g.id].ext) for (const k of Object.keys(c[g.id].ext)) if (!c[g.id].qty[k]) delete c[g.id].ext[k];
     if (!Object.keys(c[g.id].qty).length) delete c[g.id];
   }
   cartSave(c);
@@ -1559,13 +1610,19 @@ async function pageCart() {
             ${l.cap > 0 && !g.problem ? `<label class="cart-qty"><span class="muted small">Qty</span><select data-cart-ev="${esc(g.id)}" data-cart-tier="${esc(l.t.id)}" aria-label="Quantity of ${esc(l.t.name)}">${Array.from({ length: l.cap + 1 }, (_, i) => `<option ${i === l.qty ? 'selected' : ''}>${i}</option>`).join('')}</select></label>` : '<span class="badge">Unavailable</span>'}
             <strong class="cart-amt">${l.qty ? (l.unit ? money(l.unit * l.qty) : 'Free') : '—'}</strong>
           </div>
+          ${!g.problem && l.qty ? (g.extras || []).filter((x) => x.t.id === l.t.id).map((x) => `
+          <div class="cart-line cart-extra">
+            <div>🛍️ <strong>${esc(x.a.name)}</strong>${x.choice ? ` <span class="tx-pill">${esc(x.a.choiceLabel || 'Option')}: ${esc(x.choice)}</span>` : ''} <span class="muted small">${x.a.price ? money(x.a.price) + ' each' : 'Free'}</span></div>
+            <span class="cart-xq"><span class="muted small">× ${x.qty}</span><button type="button" class="btn btn-ghost btn-sm" data-cart-xrm="${esc(g.id)}|${esc(l.t.id)}|${esc(x.a.id)}|${esc(x.choice)}" title="Remove this product" aria-label="Remove ${esc(x.a.name)}">✕</button></span>
+            <strong class="cart-amt">${x.a.price ? money(x.a.price * x.qty) : 'Free'}</strong>
+          </div>`).join('') : ''}
           ${!g.problem && l.qty ? `<div class="cart-atts">${(g.att[l.t.id] || []).slice(0, l.qty).map((a, i) => attBlockHtml(`${g.id}|${l.t.id}|${i}`, a, ++n, l.t.name, true)).join('')}</div>` : ''}`).join('')}
         </div>`; }).join('')}
       </div>
       <aside class="panel checkout-summary">
         <h3 style="margin-top:0">Order summary</h3>
         <div class="summary">
-          ${groups.filter((g) => !g.problem && g.lines.some((l) => l.qty)).map((g) => `<div><span>${esc(g.ev.title)} <span class="muted small">× ${g.lines.reduce((a, l) => a + l.qty, 0)}</span></span><span>${money(round2(g.lines.reduce((a, l) => a + l.unit * l.qty, 0)))}</span></div>`).join('')}
+          ${groups.filter((g) => !g.problem && g.lines.some((l) => l.qty)).map((g) => `<div><span>${esc(g.ev.title)} <span class="muted small">× ${g.lines.reduce((a, l) => a + l.qty, 0)}</span></span><span>${money(groupSub(g))}</span></div>`).join('')}
           <div><span class="muted">Service fees</span><span>${money(t.fees)}</span></div>
           <div class="total"><span>Total</span><span>${money(t.total)}</span></div>
         </div>
@@ -1603,6 +1660,15 @@ async function pageCart() {
     l.qty = Math.max(0, l.qty - 1);
     cartStoreGroups(groups);
     toast('Ticket removed');
+    pageCart();
+  }));
+  // remove a product (all items of that product + choice) from the cart
+  $app.querySelectorAll('[data-cart-xrm]').forEach((b) => (b.onclick = () => {
+    const [eid, tid, aid, ...rest] = b.dataset.cartXrm.split('|');
+    const choice = rest.join('|');
+    const c = cartLoad();
+    const e = c[eid] && c[eid].ext && c[eid].ext[tid];
+    if (e && Array.isArray(e[aid])) { e[aid] = e[aid].filter((x) => String(x || '') !== choice); if (!e[aid].length) delete e[aid]; cartSave(c); toast('Product removed'); }
     pageCart();
   }));
   $app.querySelectorAll('select[data-cart-ev]').forEach((sel) => (sel.onchange = () => {
@@ -1748,7 +1814,7 @@ async function pageCartCheckout() {
       <aside class="panel checkout-summary">
         <h3 style="margin-top:0">🛒 ${t.count} ticket${t.count === 1 ? '' : 's'} · ${groups.length} event${groups.length === 1 ? '' : 's'}</h3>
         <div class="summary">
-          ${groups.map((g) => `<div class="cart-sum-ev"><strong>${esc(g.ev.title)}</strong><span class="muted small">${esc(fmtLong(g.ev.startsAt))}</span></div>${g.lines.filter((l) => l.qty).map((l) => `<div><span>${l.qty} × ${esc(l.t.name)}</span><span>${l.unit ? money(l.unit * l.qty) : 'Free'}</span></div><div class="att-sum">${(g.att[l.t.id] || []).slice(0, l.qty).map((a) => `👤 ${esc(a.first)} ${esc(a.last)}`).join('<br>')}</div>`).join('')}`).join('')}
+          ${groups.map((g) => `<div class="cart-sum-ev"><strong>${esc(g.ev.title)}</strong><span class="muted small">${esc(fmtLong(g.ev.startsAt))}</span></div>${g.lines.filter((l) => l.qty).map((l) => `<div><span>${l.qty} × ${esc(l.t.name)}</span><span>${l.unit ? money(l.unit * l.qty) : 'Free'}</span></div><div class="att-sum">${(g.att[l.t.id] || []).slice(0, l.qty).map((a) => `👤 ${esc(a.first)} ${esc(a.last)}`).join('<br>')}</div>`).join('')}${(g.extras || []).map((x) => `<div><span>🛍️ ${esc(extraText({ qty: x.qty, name: x.a.name, choiceLabel: x.a.choiceLabel, choice: x.choice }))}</span><span>${x.a.price ? money(x.a.price * x.qty) : 'Free'}</span></div>`).join('')}`).join('')}
           <div id="ccDiscRow" class="hidden"><span class="muted">Coupon <span id="ccDiscCode"></span></span><span id="ccDisc"></span></div>
           <div><span class="muted">Service fees</span><span>${money(t.fees)}</span></div>
           <div class="total"><span>Total</span><span id="ccTotal">${money(t.total)}</span></div>
@@ -1989,6 +2055,7 @@ function orderBlock(o) {
     </div>
     ${ev.startsAt && ev.status !== 'cancelled' && o.status !== 'refunded' && new Date(ev.endsAt || ev.startsAt) > new Date() ? `<div class="order-cd">${countdownHtml(ev, 'card', clockStyle('ticket'))}</div>` : ''}
     <div class="stubs">${o.tickets.map((t) => stub(t, ev)).join('')}</div>
+    ${(o.extras || []).length ? `<div class="order-extras"><strong>🛍️ Products in this order</strong><ul>${o.extras.map((x) => `<li><span>${esc(extraText(x))}</span><span>${x.price ? money(x.price * x.qty) : 'Free'}</span></li>`).join('')}</ul></div>` : ''}
     ${o.status !== 'refunded' ? `<div class="order-actions">
       <span class="muted small">Didn't get your email or text?</span>
       <a class="btn btn-blue btn-sm" href="/api/orders/${esc(o.id)}/tickets.pdf" download>⬇ Download tickets (PDF)</a>
@@ -2054,7 +2121,7 @@ async function pageTickets() {
         <td class="small">${esc(fmtShort(o.createdAt))}</td>
         <td class="code" style="font-size:.85rem">${esc(o.id.slice(-8).toUpperCase())}</td>
         <td>${o.event ? `<a href="#/event/${esc(o.event.id)}">${esc(o.event.title)}</a><div class="muted small">${esc(fmtShort(o.event.startsAt))}</div>` : '<span class="muted">Event removed</span>'}</td>
-        <td>${o.items.map((i) => `${i.qty}× ${esc(i.tierName)}`).join(', ')}</td>
+        <td>${o.items.map((i) => `${i.qty}× ${esc(i.tierName)}`).join(', ')}${(o.extras || []).length ? `<div class="muted small">🛍️ ${esc(o.extras.map(extraText).join(', '))}</div>` : ''}</td>
         <td class="small">${o.cardLast4 ? `${esc(o.cardBrand || 'Card')} •••• ${esc(o.cardLast4)}` : o.comp ? '🎁 Complimentary' : 'Free'}</td>
         <td><strong>${o.comp ? '$0.00' : money(o.total)}</strong></td>
         <td>${o.status === 'refunded' ? '<span class="badge cancelled">Refunded</span>' : o.comp ? '<span class="badge comp">🎁 Comp</span>' : '<span class="badge published">Paid</span>'}</td>
@@ -2138,7 +2205,7 @@ async function pageEventForm(id) {
   const v = ev || { title: '', category: META.categories[0], description: '', startsAt: def.toISOString(), endsAt: defEnd.toISOString(), venue: '', address: '', city: '', imageUrl: '', status: 'published', tiers: [{ name: 'General Admission', price: 25, quantity: 100, sold: 0 }] };
   const isoToLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
   const splitLocal = (iso) => { const v2 = isoToLocalInput(iso); return v2 ? v2.split('T') : ['', '']; };
-  let tiers = v.tiers.filter((t) => !t.deleted).map((t) => { const [ssDate, ssTime] = splitLocal(t.salesStart), [seDate, seTime] = splitLocal(t.salesEnd); return { ...t, kind: tierKindOf(t), suggested: t.suggested ?? '', ssDate, ssTime, seDate, seTime }; });
+  let tiers = v.tiers.filter((t) => !t.deleted).map((t) => { const [ssDate, ssTime] = splitLocal(t.salesStart), [seDate, seTime] = splitLocal(t.salesEnd); return { ...t, kind: tierKindOf(t), suggested: t.suggested ?? '', ssDate, ssTime, seDate, seTime, addons: (t.addons || []).map((a) => ({ ...a, choicesText: (a.choices || []).join(', ') })) }; });
   // date + time boxes → ISO (start time defaults to 12:00 AM, end time to 11:59 PM)
   const joinLocal = (d, tm, dflt) => (d ? new Date(`${d}T${tm || dflt}`).toISOString() : null);
   let imageUrl = v.imageUrl;
@@ -2440,6 +2507,11 @@ async function pageEventForm(id) {
       tiers[i].maxPerPerson = row.querySelector('[data-k=maxPerPerson]').value;
       tiers[i].description = row.querySelector('[data-k=description]').value;
       tiers[i].visibility = row.querySelector('[data-k=visibility]').value;
+      const prev = tiers[i].addons || [];
+      tiers[i].addons = [...row.querySelectorAll('.addon-row')].map((r) => {
+        const g = (k) => r.querySelector(`[data-a="${k}"]`).value;
+        return { id: (prev[Number(r.dataset.j)] || {}).id, name: g('name'), price: g('price'), choiceLabel: g('choiceLabel'), choicesText: g('choices') };
+      });
     });
   };
   const renderTiers = () => {
@@ -2476,7 +2548,34 @@ async function pageEventForm(id) {
           </div>
           <span class="muted small">Leave empty to sell from now until the event ends. Buyers see "On sale in…" before the start and "Sales end in…" while it's selling.</span></div>
         <div class="field tier-desc-field"><label>Description <span class="muted small">(optional)</span></label><input data-k="description" maxlength="300" value="${esc(t.description || '')}" placeholder="e.g. Includes 1 free drink and fast-track entry" /></div>
+        <div class="tier-addons">
+          <div class="tier-addons-head"><strong>🛍️ Products sold with this ticket</strong> <span class="muted small">(optional) — e.g. a T-shirt or a hat. Buyers can add them when they pick this ticket.</span></div>
+          ${(t.addons || []).map((a, j) => `<div class="addon-row" data-j="${j}">
+            <label><span>Product name</span><input data-a="name" maxlength="60" value="${esc(a.name || '')}" placeholder="e.g. Event T-shirt" /></label>
+            <label><span>Price ($)</span><input data-a="price" type="number" min="0" step="0.01" value="${esc(a.price ?? '')}" placeholder="0.00" /></label>
+            <label><span>Choice name <em>(optional)</em></span><input data-a="choiceLabel" maxlength="30" value="${esc(a.choiceLabel || '')}" placeholder="e.g. Size or Colour" /></label>
+            <label class="addon-choices"><span>Choices <em>(optional, separate with commas)</em></span><input data-a="choices" value="${esc(a.choicesText || '')}" placeholder="e.g. S, M, L, XL" /></label>
+            <button type="button" class="btn btn-ghost btn-sm addon-rm" data-xrm="${i}|${j}" title="Remove this product" aria-label="Remove ${esc(a.name || 'product')}">🗑</button>
+          </div>`).join('')}
+          <button type="button" class="btn btn-ghost btn-sm" data-xadd="${i}" ${(t.addons || []).length >= 10 ? 'disabled title="Up to 10 products per ticket"' : ''}>＋ Add a product</button>
+        </div>
       </div>`).join('');
+    document.querySelectorAll('[data-xadd]').forEach((b) => (b.onclick = () => {
+      syncTiers();
+      const i = Number(b.dataset.xadd), t = tiers[i];
+      t.addons = t.addons || [];
+      if (t.addons.length >= 10) return toast('Up to 10 products per ticket', true);
+      t.addons.push({ name: '', price: '', choiceLabel: '', choicesText: '' });
+      renderTiers();
+      const rows = document.querySelectorAll(`.tier-row[data-idx="${i}"] .addon-row`);
+      rows[rows.length - 1]?.querySelector('[data-a=name]')?.focus();
+    }));
+    document.querySelectorAll('[data-xrm]').forEach((b) => (b.onclick = () => {
+      syncTiers();
+      const [i, j] = b.dataset.xrm.split('|').map(Number);
+      tiers[i].addons.splice(j, 1);
+      renderTiers();
+    }));
     document.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = () => {
       syncTiers();
       const t = tiers[Number(b.dataset.rm)];
@@ -2664,7 +2763,8 @@ async function pageEventForm(id) {
       ...f, ...extra, imageUrl, imageShareUrl, lat: geo.lat, lng: geo.lng, geoPrecision: geo.geoPrecision,
       startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString(),
       tiers: tiers.map((t) => ({ id: t.id, name: t.name, kind: t.kind || 'paid', price: t.kind === 'free' ? 0 : Number(t.price), suggested: t.kind === 'donation' && t.suggested !== '' && t.suggested !== null && t.suggested !== undefined ? Number(t.suggested) : null,
-        salesStart: joinLocal(t.ssDate, t.ssTime, '00:00'), salesEnd: joinLocal(t.seDate, t.seTime, '23:59'), maxPerPerson: t.maxPerPerson !== '' && t.maxPerPerson !== null && t.maxPerPerson !== undefined ? Number(t.maxPerPerson) : null, quantity: Number(t.quantity), description: t.description || '', visibility: t.visibility === 'private' ? 'private' : 'public', cancelled: !!t.cancelled })),
+        salesStart: joinLocal(t.ssDate, t.ssTime, '00:00'), salesEnd: joinLocal(t.seDate, t.seTime, '23:59'), maxPerPerson: t.maxPerPerson !== '' && t.maxPerPerson !== null && t.maxPerPerson !== undefined ? Number(t.maxPerPerson) : null, quantity: Number(t.quantity), description: t.description || '',
+        addons: (t.addons || []).map((a) => ({ id: a.id, name: a.name, price: a.price === '' || a.price === null || a.price === undefined ? '' : Number(a.price), choiceLabel: a.choiceLabel || '', choices: String(a.choicesText || '').split(',').map((x) => x.trim()).filter(Boolean) })), visibility: t.visibility === 'private' ? 'private' : 'public', cancelled: !!t.cancelled })),
     };
     const btn = document.getElementById('saveBtn'); btn.disabled = true;
     try {
@@ -2677,7 +2777,10 @@ async function pageEventForm(id) {
 
 async function pageAttendees(id) {
   loading();
-  const { event: ev, attendees } = await api(`/api/organizer/events/${encodeURIComponent(id)}/attendees`);
+  const { event: ev, attendees, extras = [] } = await api(`/api/organizer/events/${encodeURIComponent(id)}/attendees`);
+  // products to hand out: totals per product + choice, and who bought what
+  const xTotals = new Map();
+  for (const o of extras) for (const x of o.items) { const k = x.name + (x.choice ? ` · ${x.choice}` : ''); xTotals.set(k, (xTotals.get(k) || 0) + x.qty); }
   const s = ev.stats;
   $app.innerHTML = `
     <div class="section-head"><div><a href="${me.role === 'admin' ? '#/admin/events' : '#/dashboard'}" class="small">← ${me.role === 'admin' ? 'Admin · Events' : 'Dashboard'}</a><h1>${esc(ev.title)}</h1><div class="muted">${esc(fmtLong(ev.startsAt))} · ${esc(ev.venue)}</div></div>
@@ -2686,6 +2789,7 @@ async function pageAttendees(id) {
       <div class="stat"><div class="muted small">Tickets sold</div><div class="num">${s.paidSold ?? s.sold} / ${s.capacity}</div>${s.comped ? `<div class="muted small">+ ${s.comped} complimentary</div>` : ''}</div>
       <div class="stat"><div class="muted small">Orders</div><div class="num">${s.orders}</div></div>
       <div class="stat"><div class="muted small">Gross ticket sales</div><div class="num">${money(s.revenue)}</div></div>
+      ${s.extrasSold ? `<div class="stat"><div class="muted small">🛍️ Product sales</div><div class="num">${money(s.extrasRevenue)}</div><div class="muted small">${s.extrasSold} item${s.extrasSold === 1 ? '' : 's'}</div></div>` : ''}
       <div class="stat"><div class="muted small">Checked in</div><div class="num">${s.checkedIn}</div></div>
     </div>
     <div class="panel" style="margin-bottom:22px">
@@ -2710,6 +2814,13 @@ async function pageAttendees(id) {
         <div class="comp-actions"><button class="btn btn-primary">🎁 Send complimentary tickets</button></div>
       </form>
     </div>
+    ${extras.length ? `<div class="panel" style="margin-bottom:22px">
+      <h3>🛍️ Products to hand out</h3>
+      <div class="tx-totals">${[...xTotals].map(([k, n]) => `<span class="tx-pill">${esc(k)} <strong>× ${n}</strong></span>`).join('')}</div>
+      <div class="table-wrap"><table><thead><tr><th>Buyer</th><th>Order #</th><th>Products</th></tr></thead><tbody>
+        ${extras.map((o) => `<tr><td><strong>${esc(o.buyerName)}</strong>${o.test ? ' <span class="badge">Test</span>' : ''}<div class="muted small">${esc(o.buyerEmail)}${o.buyerPhone ? ` · ${esc(o.buyerPhone)}` : ''}</div></td><td class="code" style="font-size:.85rem">${esc(o.orderId.slice(-8).toUpperCase())}</td><td>${o.items.map((x) => esc(extraText(x))).join('<br>')}</td></tr>`).join('')}
+      </tbody></table></div>
+    </div>` : ''}
     ${attendees.length ? `<div class="table-wrap"><table><thead><tr><th>Attendee</th><th>Ticket</th><th>Code</th><th>Purchased</th><th>Status</th></tr></thead><tbody>
       ${attendees.map((a) => `<tr><td><strong>${esc(a.holderName || a.buyerName)}</strong>${a.comp ? ' <span class="badge comp">🎁 Comp</span>' : ''}<div class="muted small">${esc(a.holderEmail || a.buyerEmail)}${a.holderPhone ? ` · ${esc(a.holderPhone)}` : ""}</div>${a.holderName && a.holderName !== a.buyerName ? `<div class="muted small">Bought by ${esc(a.buyerName)}</div>` : ''}${a.comp && a.compNote ? `<div class="muted small">“${esc(a.compNote)}”</div>` : ''}</td><td>${esc(a.tierName)}</td><td class="code" style="font-size:.9rem">${esc(a.code)}</td><td class="small">${esc(fmtShort(a.purchasedAt))}</td>
       <td>${a.checkedIn ? `<span class="checked">✓ In at ${esc(fmtTime(a.checkedInAt))}</span>` : `<button class="btn btn-ghost btn-sm" data-ci="${esc(a.code)}">Check in</button>`}</td></tr>`).join('')}
@@ -3718,7 +3829,7 @@ async function refundOrder(id, after) {
 const orderRow = (o) => `<tr>
   <td><strong class="code" style="font-size:.85rem">${esc(o.id.slice(-8).toUpperCase())}</strong><div class="muted small">${esc(fmtShort(o.createdAt))}</div></td>
   <td><strong>${esc(o.buyerName)}</strong><div class="muted small">${esc(o.buyerEmail)}</div>${o.account ? `<a class="small" href="#/admin/user/${esc(o.account.id)}">View account</a>` : ''}</td>
-  <td>${o.event ? `<a href="#/event/${esc(o.event.id)}">${esc(o.event.title)}</a>` : '<span class="muted">Deleted event</span>'}<div class="muted small">${o.items.map((i) => `${i.qty}× ${esc(i.tierName)}`).join(', ')}</div></td>
+  <td>${o.event ? `<a href="#/event/${esc(o.event.id)}">${esc(o.event.title)}</a>` : '<span class="muted">Deleted event</span>'}<div class="muted small">${o.items.map((i) => `${i.qty}× ${esc(i.tierName)}`).join(', ')}</div>${(o.extras || []).length ? `<div class="muted small">🛍️ ${esc(o.extras.map(extraText).join(', '))}</div>` : ''}</td>
   <td><strong>${money(o.total)}</strong><div class="muted small">fees ${money(o.fees)}</div></td>
   <td>${o.status === 'refunded' ? '<span class="badge cancelled">Refunded</span>' : o.comp ? '<span class="badge comp">🎁 Comp</span>' : '<span class="badge published">Paid</span>'}</td>
   <td>${o.status === 'refunded' ? '' : `<button class="btn btn-danger btn-sm" data-refund="${esc(o.id)}">Refund</button>`}</td></tr>`;

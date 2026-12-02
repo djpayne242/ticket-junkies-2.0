@@ -418,6 +418,74 @@ class TJ_Rest {
   private static function is_public_tier($t) { return self::g($t, 'visibility') !== 'private' && empty($t['cancelled']) && empty($t['deleted']); }
   private static function geo_num($v) { return (is_int($v) || is_float($v)) && is_finite((float) $v) ? $v : null; }
   // ---------- ticket kinds: paid = fixed price · free = $0 · donation = buyer picks the amount (price = minimum) ----------
+  // ---------- products sold with a ticket type (e.g. a T-shirt or a hat), each with optional choices such as sizes ----------
+  public static function public_addons($t) {
+    $out = array();
+    foreach ((array) self::g($t, 'addons', array()) as $a) if (is_array($a)) $out[] = array('id' => $a['id'], 'name' => $a['name'], 'price' => $a['price'], 'choiceLabel' => (string) self::g($a, 'choiceLabel', ''), 'choices' => array_values((array) self::g($a, 'choices', array())));
+    return $out;
+  }
+  private static function clean_addons($list, $tierName, $oldList) {
+    if ($list === null || $list === '') return array();
+    if (!is_array($list) || ($list && !wp_is_numeric_array($list))) self::fail(400, 'Products for "' . $tierName . '" are not valid');
+    if (count($list) > 10) self::fail(400, '"' . $tierName . '" can have up to 10 products');
+    $old = is_array($oldList) ? $oldList : array();
+    $out = array();
+    foreach (array_values($list) as $k => $a) {
+      if (!is_array($a)) $a = array();
+      $name = self::str(self::g($a, 'name'), 'Product #' . ($k + 1) . ' name for "' . $tierName . '"', 60, true);
+      $praw = self::g($a, 'price');
+      $price = ($praw === null || $praw === '' || !is_numeric($praw)) ? NAN : self::round2((float) $praw);
+      if (!self::finite($price) || $price < 0 || $price > 10000) self::fail(400, 'Price for the product "' . $name . '" must be between 0 and 10,000');
+      $label = self::str(self::g($a, 'choiceLabel'), 'Choice name for "' . $name . '"', 30);
+      $choices = array();
+      foreach ((array) self::g($a, 'choices', array()) as $c) {
+        if (!is_scalar($c)) continue;
+        $c = trim(wp_strip_all_tags((string) $c));
+        if ($c === '' || in_array($c, $choices, true)) continue;
+        if (mb_strlen($c) > 40) self::fail(400, 'Each choice for "' . $name . '" must be 40 characters or fewer');
+        $choices[] = $c;
+      }
+      if (count($choices) > 30) self::fail(400, '"' . $name . '" can have up to 30 choices');
+      $keep = null;
+      $aid = self::g($a, 'id');
+      if ($aid) foreach ($old as $o) if (is_array($o) && $o['id'] === $aid) { $keep = $o; break; }
+      $out[] = array('id' => $keep ? $keep['id'] : TJ_Store::new_id('addon'), 'name' => $name, 'price' => self::n($price), 'choiceLabel' => $label, 'choices' => $choices);
+    }
+    return $out;
+  }
+  /** Products the buyer added: [{tierId, addonId, choice, qty}] → checked lines (only for ticket types in this order). */
+  private static function order_extras($ev, $body, $lines, $force = false) {
+    $list = is_array(self::g($body, 'extras')) && wp_is_numeric_array($body['extras']) ? array_slice($body['extras'], 0, 200) : array();
+    $out = array();
+    foreach ($list as $x) {
+      if (!is_array($x)) continue;
+      $qty = self::numk($x, 'qty');
+      if (is_nan($qty) || !$qty) continue;
+      if (!self::is_integer_num($qty) || $qty < 0 || $qty > 50) self::fail(400, 'You can add up to 50 of each product');
+      $tier = null;
+      foreach ($lines as $l) if ($ev['tiers'][$l['ti']]['id'] === self::g($x, 'tierId')) $tier = $ev['tiers'][$l['ti']];
+      if (!$tier) self::fail(400, 'Products can only be bought together with their ticket');
+      $ad = null;
+      foreach ((array) self::g($tier, 'addons', array()) as $a) if (is_array($a) && $a['id'] === self::g($x, 'addonId')) $ad = $a;
+      // already paid through WooCommerce but the organizer removed the product since: keep what was bought
+      if (!$ad && $force && is_scalar(self::g($x, 'name')) && is_numeric(self::g($x, 'price'))) $ad = array('id' => (string) $x['addonId'], 'name' => (string) $x['name'], 'price' => (float) $x['price'], 'choiceLabel' => (string) self::g($x, 'choiceLabel', ''), 'choices' => array());
+      if (!$ad) self::fail(400, 'One of the products you picked is no longer available. Please pick it again.');
+      $choice = is_scalar(self::g($x, 'choice')) ? trim((string) $x['choice']) : '';
+      $choices = (array) self::g($ad, 'choices', array());
+      if ($choices && !in_array($choice, $choices, true)) {
+        if (!$force) self::fail(400, 'Choose a ' . strtolower(self::g($ad, 'choiceLabel') ? $ad['choiceLabel'] : 'option') . ' for "' . $ad['name'] . '"');
+      }
+      if (!$choices && !$force) $choice = '';
+      $found = false;
+      foreach ($out as $k => $e) if ($e['tierId'] === $tier['id'] && $e['addonId'] === $ad['id'] && $e['choice'] === $choice) { $out[$k]['qty'] += (int) $qty; $found = true; }
+      if (!$found) $out[] = array('tierId' => $tier['id'], 'tierName' => $tier['name'], 'addonId' => $ad['id'], 'name' => $ad['name'], 'choiceLabel' => (string) self::g($ad, 'choiceLabel', ''), 'choice' => $choice, 'price' => self::n((float) $ad['price']), 'qty' => (int) $qty);
+    }
+    if (!$force) foreach ($out as $e) if ($e['qty'] > 50) self::fail(400, 'You can add up to 50 of "' . $e['name'] . '"');
+    return $out;
+  }
+  public static function extra_label($x) {
+    return $x['qty'] . ' × ' . $x['name'] . ($x['choice'] !== '' ? ' (' . (!empty($x['choiceLabel']) ? $x['choiceLabel'] : 'Option') . ': ' . $x['choice'] . ')' : '');
+  }
   public static function tier_kind($t) {
     $k = self::g($t, 'kind');
     if (in_array($k, array('paid', 'free', 'donation'), true)) return $k;
@@ -465,7 +533,7 @@ class TJ_Rest {
       // cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown
       if (!empty($t['deleted']) || (!self::is_public_tier($t) && !$own)) continue;
       $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'description' => (string) self::g($t, 'description', ''), 'visibility' => self::g($t, 'visibility') === 'private' || !empty($t['cancelled']) ? 'private' : 'public', 'cancelled' => !empty($t['cancelled']),
-        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, $t['quantity'] - $t['sold']), 'fee' => self::n(self::ticket_fee($t['price'])));
+        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, $t['quantity'] - $t['sold']), 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t));
     }
     return array(
       'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'description' => $ev['description'],
@@ -603,10 +671,11 @@ class TJ_Rest {
         if (!self::is_integer_num($mv) || $mv < 1 || $mv > 100) self::fail(400, 'Max per person for "' . $name . '" must be a whole number from 1 to 100');
         $maxPerPerson = (int) $mv;
       }
+      $addons = self::clean_addons(self::g($t, 'addons'), $name, $old ? self::g($old, 'addons', array()) : array());
       $tiers[] = array(
         'id' => $old ? $old['id'] : TJ_Store::new_id('tier'), 'name' => $name, 'description' => $tdesc,
         'visibility' => self::g($t, 'visibility') === 'private' ? 'private' : 'public', 'kind' => $kind, 'price' => self::n($price), 'suggested' => $kind === 'donation' && $suggested !== null ? self::n($suggested) : null, 'salesStart' => $salesStart, 'salesEnd' => $salesEnd, 'maxPerPerson' => $maxPerPerson, 'quantity' => (int) $quantity,
-        'sold' => $old ? (int) $old['sold'] : 0, 'comped' => $old ? (int) self::g($old, 'comped', 0) : 0,
+        'addons' => $addons, 'sold' => $old ? (int) $old['sold'] : 0, 'comped' => $old ? (int) self::g($old, 'comped', 0) : 0,
       );
       if (!empty($t['cancelled'])) $tiers[count($tiers) - 1]['cancelled'] = true;
     }
@@ -672,7 +741,9 @@ class TJ_Rest {
       foreach ($o['tickets'] as $t) if (!empty($t['checkedIn'])) $checked++;
       if (!empty($o['comp'])) $compOrders++; else $paidOrders++;
     }
-    return array('sold' => $sold, 'capacity' => $capacity, 'comped' => $comped, 'paidSold' => $sold - $comped, 'revenue' => self::n(self::round2($revenue)),
+    $xs = 0; $xr = 0;
+    foreach ($orders as $o) foreach ((array) self::g($o, 'extras', array()) as $x) { $xs += (int) $x['qty']; $xr += $x['price'] * $x['qty']; }
+    return array('extrasSold' => $xs, 'extrasRevenue' => self::n(self::round2($xr)), 'sold' => $sold, 'capacity' => $capacity, 'comped' => $comped, 'paidSold' => $sold - $comped, 'revenue' => self::n(self::round2($revenue)),
       'orders' => $paidOrders, 'compOrders' => $compOrders, 'checkedIn' => $checked, 'shareViews' => (int) self::g($ev, 'shareViews', 0));
   }
 
@@ -1214,7 +1285,7 @@ class TJ_Rest {
       foreach ($carts as $i => $x) {
         $ev = TJ_Store::get_event($ids[$i]);
         if (!$ev) self::fail(404, 'One of the events in your cart is no longer available. Please remove it and try again.');
-        $bodies[$i] = array_merge($shared, array('items' => self::g($x, 'items'), 'attendees' => self::g($x, 'attendees')));
+        $bodies[$i] = array_merge($shared, array('items' => self::g($x, 'items'), 'attendees' => self::g($x, 'attendees'), 'extras' => self::g($x, 'extras')));
         try { self::checkout_locked($user, $ids[$i], $bodies[$i], true); }
         catch (TJ_Fail $e) { if (count($carts) > 1) throw new TJ_Fail($e->status, $ev['title'] . ': ' . $e->getMessage()); throw $e; }
       }
@@ -1269,6 +1340,8 @@ class TJ_Rest {
       $lines[] = array('ti' => $ti, 'qty' => (int) $qty, 'unit' => $unit, 'donation' => $kind === 'donation');
     }
     if (!$lines) self::fail(400, 'Select at least one ticket');
+    // products added to the tickets (no service fee on products)
+    $extras = self::order_extras($ev, $body, $lines, $force);
 
     // Attendee first + last name are both required (older clients that only send buyerName are split on the last space)
     $legacy = preg_split('/\s+/', trim(is_scalar(self::g($body, 'buyerName')) ? (string) $body['buyerName'] : ''));
@@ -1288,6 +1361,8 @@ class TJ_Rest {
     $subtotal = 0; $fees = 0;
     foreach ($lines as $l) { $subtotal += $l['unit'] * $l['qty']; $fees += self::ticket_fee($l['unit']) * $l['qty']; }
     $subtotal = self::round2($subtotal); $fees = self::round2($fees);
+    foreach ($extras as $x) $subtotal += $x['price'] * $x['qty'];
+    $subtotal = self::round2($subtotal);
     $total = self::round2($subtotal + $fees);
 
     // REAL PAYMENTS ONLY: paid tickets are charged by the store's WooCommerce payment gateway (TJ_Woo).
@@ -1323,6 +1398,7 @@ class TJ_Rest {
       'buyerEmail' => $buyerEmail, 'buyerPhone' => $buyerPhone, 'subtotal' => self::n($subtotal), 'fees' => self::n($fees), 'total' => self::n($total),
     ), $card, $discount > 0 ? array('discount' => self::n($discount), 'coupon' => $couponCode) : array(), array('status' => 'paid', 'key' => self::rand_hex(12), 'createdAt' => TJ_Store::now_iso()));
     if ($cartId !== '') $order['cartId'] = $cartId;
+    if ($extras) $order['extras'] = $extras;
     TJ_Store::save_event($ev);
     TJ_Store::save_order($order);
     if (!$user['phone']) update_user_meta($user['id'], 'tj_phone', $buyerPhone);
@@ -1388,7 +1464,7 @@ class TJ_Rest {
     foreach ($carts as $i => $x) {
       $ev = TJ_Store::get_event($ids[$i]);
       if (!$ev) self::fail(404, 'One of the events in your cart is no longer available. Please remove it and try again.');
-      $body = array_merge($shared, array('items' => self::g($x, 'items'), 'attendees' => self::g($x, 'attendees')));
+      $body = array_merge($shared, array('items' => self::g($x, 'items'), 'attendees' => self::g($x, 'attendees'), 'extras' => self::g($x, 'extras')));
       try { self::woo_check($user, $ids[$i], $body); }
       catch (TJ_Fail $e) { if (count($carts) > 1) throw new TJ_Fail($e->status, $ev['title'] . ': ' . $e->getMessage()); throw $e; }
       $groups[] = array('ev' => $ev, 'body' => $body);
@@ -1559,7 +1635,12 @@ class TJ_Rest {
           array('buyerEmail' => $o['buyerEmail'], 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'orderId' => $o['id'], 'purchasedAt' => $o['createdAt'], 'test' => !empty($o['test']), 'comp' => !empty($o['comp']), 'compNote' => (string) self::g($o, 'compNote', ''), 'issuedBy' => (string) self::g($o, 'issuedBy', '')));
       }
     }
-    return array('event' => array_merge(self::public_event($ev, $user), array('stats' => self::event_stats($ev))), 'attendees' => $att);
+    $extras = array();
+    foreach (TJ_Store::orders() as $o) {
+      if ($o['eventId'] !== $ev['id'] || $o['status'] === 'refunded' || !self::g($o, 'extras')) continue;
+      $extras[] = array('orderId' => $o['id'], 'buyerName' => $o['buyerName'], 'buyerEmail' => $o['buyerEmail'], 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'purchasedAt' => $o['createdAt'], 'test' => !empty($o['test']), 'items' => $o['extras']);
+    }
+    return array('event' => array_merge(self::public_event($ev, $user), array('stats' => self::event_stats($ev))), 'attendees' => $att, 'extras' => $extras);
   }
   public static function r_checkin($c) {
     $user = self::require_organizer();
