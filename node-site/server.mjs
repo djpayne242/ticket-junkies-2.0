@@ -1273,8 +1273,16 @@ route('GET', '/api/events/:id', ({ req, params }) => {
   const viewer = currentUser(req);
   const ev = findEvent(params.id);
   if (!ev || (ev.status === 'draft' && ev.organizerId !== viewer?.id && viewer?.role !== 'admin')) fail(404, 'Event not found');
-  return { event: publicEvent(ev, viewer) };
+  return { event: { ...publicEvent(ev, viewer), venueInfo: eventVenueInfo(ev) } };
 });
+// Venue card on the event page (next to the organizer): photo, short description and phone of a saved venue
+function eventVenueInfo(ev) {
+  const id = venueIdFor(ev.venue, ev.city);
+  const v = id && (db.venues || []).find((x) => x.id === id);
+  if (!v) return null;
+  applyVenuePhotos();
+  return { id: v.id, imageUrl: v.imageUrl || '', description: String(v.description || '').slice(0, 220), phone: v.phone || '', website: v.website || '' };
+}
 
 route('POST', '/api/events', async ({ req, body }) => {
   const user = requireOrganizer(req);

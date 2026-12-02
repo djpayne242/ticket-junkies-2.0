@@ -1133,7 +1133,7 @@ async function pageEvent(id) {
     weather: () => '<div class="panel wx-card" id="eventWx"></div>',
     about: (s, prev) => `<h2${prev && prev.k === 'venue' ? ' style="margin-top:28px"' : ''}>${esc(s.title)}</h2>
         <div class="desc">${esc(ev.description)}</div>`,
-    organizers: (s) => orgCardsHtml(ev, s),
+    organizers: (s) => orgVenueHtml(ev, s, mapUrl),
     venue: (s) => `<h2 style="margin-top:28px" id="venue">${esc(s.title)}</h2>
         <div class="panel venue-map" id="venueMap"></div>`,
   };
@@ -3476,6 +3476,25 @@ function orgCardsHtml(ev, s) {
             ${ev.status === 'published' ? `<a class="btn btn-blue btn-sm org-msg" href="#/contact-organizer/${esc(ev.id)}?o=${i}">✉️ Contact organizer</a>` : ''}
           </div></div>`).join('')}</div>`;
 }
+// Organizer card(s) with the venue card beside them, in the same style
+function orgVenueHtml(ev, s, mapUrl) {
+  const org = orgCardsHtml(ev, s);
+  if (!ev.venue) return org;
+  const vi = ev.venueInfo || null;
+  const vid = ev.venueId || (vi && vi.id);
+  const name = vid ? `<a href="#/venue/${esc(vid)}" title="About this venue">${esc(ev.venue)}</a>` : esc(ev.venue);
+  const where = [ev.address, ev.city].filter(Boolean).join(', ');
+  const venue = `<div class="ov-col"><h2 style="margin-top:28px">Venue</h2>
+        <div class="org-cards"><div class="org-card venue-card">
+          ${vi && vi.imageUrl ? `<img class="org-logo vc-photo" src="${esc(vi.imageUrl)}" alt="${esc(ev.venue)}" loading="lazy" />` : `<span class="org-logo vc-ico" aria-hidden="true">📍</span>`}
+          <div class="org-info"><strong class="org-name">${name}</strong>
+            ${vi && vi.description ? `<p class="org-desc">${esc(vi.description)}</p>` : ''}
+            ${where ? `<div class="org-contact"><span>📍 ${esc(where)}</span></div>` : ''}
+            ${vi && vi.phone ? `<div class="org-contact"><a href="tel:${esc(vi.phone)}">📞 ${esc(orgPhone(vi.phone))}</a></div>` : ''}
+            <a class="btn btn-blue btn-sm org-msg" href="${esc(mapUrl)}" target="_blank" rel="noopener">🗺️ Get directions</a>
+          </div></div></div></div>`;
+  return org ? `<div class="org-venue"><div class="ov-col">${org}</div>${venue}</div>` : `<div class="org-venue">${venue}</div>`;
+}
 // +12425551234 → +1 242-555-1234 (other numbers as saved)
 const orgPhone = (p) => String(p || '').replace(/^\+1(\d{3})(\d{3})(\d{4})$/, '+1 $1-$2-$3');
 // Logos: at most 400px, PNG/WEBP keep their transparent background.
@@ -5005,7 +5024,7 @@ const PAGE_SECTIONS = {
   event: [
     { k: 'weather', label: '🌤️ Weather forecast' },
     { k: 'about', label: '📝 About this event', title: 'About This Event' },
-    { k: 'organizers', label: '🎤 Organizers', title: 'Organizers', note: 'Logo, name, short description and contact details of each organizer (says "Organizer" when there is only one).' },
+    { k: 'organizers', label: '🎤 Organizers', title: 'Organizers', note: 'Logo, name, short description and contact details of each organizer (says "Organizer" when there is only one), with the venue card beside it.' },
     { k: 'venue', label: '📍 Venue map', title: '📍 Venue & Directions' },
     { k: 'slider', label: '🎞️ Flyer slider', fixed: true, note: 'Always at the bottom, under the tickets.' },
     { k: 'similar', label: '🔁 Similar events', title: 'Similar Events', fixed: true, note: 'Always the last section: up to 4 upcoming events like this one (same category, venue, city or organizer).' },

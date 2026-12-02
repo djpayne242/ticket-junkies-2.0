@@ -2191,3 +2191,13 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .tx-opt input { width: 18px; height: 18px; flex: none; accent-color: var(--orange); }
 .tx-one .tx-choices { margin-top: 6px; }
 @media (max-width: 760px) { .addon-pick select { font-size: 16px; width: 100%; } }
+
+/* ---------- event page: venue card next to the organizer (v2.0.59) ---------- */
+.org-venue { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; align-items: start; }
+.org-venue > .ov-col:only-child { grid-column: 1 / -1; }
+.org-venue .org-cards { grid-template-columns: 1fr; }
+.venue-card .vc-photo { object-fit: cover; padding: 0; background: var(--bg); }
+.venue-card .vc-ico { font-size: 1.35rem; }
+.org-card.venue-card .org-name a, :root[data-theme="dark"] .org-card.venue-card .org-name a { color: var(--ink); }
+.org-card.venue-card .org-name a:hover { color: var(--blue); text-decoration: underline; }
+@media (max-width: 700px) { .org-venue { grid-template-columns: 1fr; } }

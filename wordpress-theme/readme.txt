@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.59 =
+* Released with plugin 2.0.59 (venue card next to the organizer). No theme changes.
+
 = 2.0.58 =
 * Released with plugin 2.0.58 (choose one or several products with a ticket). No theme changes.
 

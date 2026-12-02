@@ -1112,7 +1112,19 @@ class TJ_Rest {
     if (!$ev || ($ev['status'] === 'draft' && (!$viewer || ($ev['organizerId'] !== $viewer['id'] && $viewer['role'] !== 'admin')))) self::fail(404, 'Event not found');
     $out = self::public_event($ev, $viewer);
     $out['views'] = self::event_views($ev['id']);
+    $out['venueInfo'] = self::event_venue_info($ev);
     return array('event' => $out);
+  }
+  /** Venue card on the event page (next to the organizer): photo, short description and phone of a saved venue. */
+  private static function event_venue_info($ev) {
+    $id = self::venue_id_for((string) self::g($ev, 'venue', ''), (string) self::g($ev, 'city', ''));
+    if (!$id) return null;
+    foreach (TJ_Directory::venues() as $v) {
+      if ($v['id'] !== $id) continue;
+      $d = (string) self::g($v, 'description', '');
+      return array('id' => $v['id'], 'imageUrl' => (string) self::g($v, 'imageUrl', ''), 'description' => function_exists('mb_substr') ? mb_substr($d, 0, 220) : substr($d, 0, 220), 'phone' => (string) self::g($v, 'phone', ''), 'website' => (string) self::g($v, 'website', ''));
+    }
+    return null;
   }
   // ---------- page views of a single event page ----------
   // Kept in their own row (option tj_views_<id>) and counted with one SQL update, so a visit never re-saves the event.

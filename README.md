@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.59 — Venue next to the organizer
+
+- Single event page: a **Venue** card now sits beside the **Organizer** card, in the same style. On phones it sits under the organizer.
+- It shows the venue photo (saved venues) or a 📍 badge, the venue name (links to the venue page when it is a saved venue), a short description, the address, the phone number and a **🗺️ Get directions** button (Google Maps).
+- It follows the **Organizers** section switch in Admin → Settings → Page sections.
+
 ## What's new in 2.0.58 — Choose one or several products
 
 - Create / Edit event → each ticket type's **🛍️ Products sold with this ticket** box has a new setting, **Buyers can choose**:
