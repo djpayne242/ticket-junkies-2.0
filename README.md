@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.57 — Square calendar dates on phones
+
+- Home page calendar, Month view on phones: the date boxes are now square, like on desktop (before they were tall rectangles).
+- Each box shows the date, the weather icon and the high temperature. Event days, today and public holidays keep their colours.
+- The chance of rain is still shown in the Week and Day views on phones, and in the Month view on bigger screens.
+
 ## What's new in 2.0.56 — Products with tickets
 
 Organizers can sell products together with a ticket, for example a T-shirt or a hat with a concert seat.

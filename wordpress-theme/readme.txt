@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.57 =
+* Released with plugin 2.0.57 (square calendar dates on phones). No theme changes.
+
 = 2.0.56 =
 * Released with plugin 2.0.56 (Products with tickets). No theme changes.
 

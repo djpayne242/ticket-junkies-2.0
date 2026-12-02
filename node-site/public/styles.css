@@ -2171,3 +2171,15 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .addon-row input:focus { outline: 2px solid rgba(55,110,184,.35); border-color: var(--blue); }
 .addon-row .addon-rm { padding: 9px 12px; }
 @media (max-width: 760px) { .addon-row input { font-size: 16px; } .addon-row .addon-rm { grid-column: 2; justify-self: end; width: auto; } }
+
+/* ---------- phone month calendar: square date boxes like on desktop (v2.0.57) ---------- */
+@media (max-width: 640px) {
+  .cal-card[data-view="month"] .cal-grid { gap: 3px; }
+  .cal-card[data-view="month"] .cal-cell { min-height: 0; aspect-ratio: 1 / 1; padding: 2px 0; gap: 1px; justify-content: center; overflow: hidden; border-radius: 9px; }
+  .cal-card[data-view="month"] .cal-num { width: 24px; height: 24px; font-size: .92rem; }
+  .cal-card[data-view="month"] .cal-wx-m { flex-direction: row; justify-content: center; gap: 0; line-height: 1; }
+  .cal-card[data-view="month"] .cal-wx-m .cal-wx-t { flex-direction: row; gap: 1px; font-size: .66rem; line-height: 1; white-space: nowrap; }
+  .cal-card[data-view="month"] .cal-wx-m .cal-wx-ic { font-size: .9em; }
+  .cal-card[data-view="month"] .cal-wx-m .cal-wx-r,
+  .cal-card[data-view="month"] .cal-dots { display: none; }
+}

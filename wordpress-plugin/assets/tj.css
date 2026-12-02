@@ -2168,6 +2168,17 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .addon-row .addon-rm { padding: 9px 12px; }
 @media (max-width: 760px) { .tj-root .addon-row input { font-size: 16px; } .tj-root .addon-row .addon-rm { grid-column: 2; justify-self: end; width: auto; } }
 
+/* ---------- phone month calendar: square date boxes like on desktop (v2.0.57) ---------- */
+@media (max-width: 640px) {
+  .tj-root .cal-card[data-view="month"] .cal-grid { gap: 3px; }
+  .tj-root .cal-card[data-view="month"] .cal-cell { min-height: 0; aspect-ratio: 1 / 1; padding: 2px 0; gap: 1px; justify-content: center; overflow: hidden; border-radius: 9px; }
+  .tj-root .cal-card[data-view="month"] .cal-num { width: 24px; height: 24px; font-size: .92rem; }
+  .tj-root .cal-card[data-view="month"] .cal-wx-m { flex-direction: row; justify-content: center; gap: 0; line-height: 1; }
+  .tj-root .cal-card[data-view="month"] .cal-wx-m .cal-wx-t { flex-direction: row; gap: 1px; font-size: .66rem; line-height: 1; white-space: nowrap; }
+  .tj-root .cal-card[data-view="month"] .cal-wx-m .cal-wx-ic { font-size: .9em; }
+  .tj-root .cal-card[data-view="month"] .cal-wx-m .cal-wx-r, .tj-root .cal-card[data-view="month"] .cal-dots { display: none; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration
