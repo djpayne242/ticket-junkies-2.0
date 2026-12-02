@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.60 =
+* New: Mobile menu. Two new menu locations in Appearance → Menus ("Mobile menu" and "Mobile menu (logged-in visitors)") and a new Customize → TicketJunkies Theme → Mobile menu section: slide-in from the right or left, full screen or drop-down; which menu to show; TicketJunkies account links above, below or hidden; logo, day/night switch and social icons on or off; button text; text size; colours; and the screen width where it takes over. Works with the TicketJunkies header and the theme header. "Classic" keeps the old menu.
+
 = 2.0.59 =
 * Released with plugin 2.0.59 (venue card next to the organizer). No theme changes.
 

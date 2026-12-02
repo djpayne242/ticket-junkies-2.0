@@ -22,6 +22,22 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.60 — Mobile menu (theme)
+
+**Appearance → Menus**: two new menu locations, separate from the desktop header menu:
+- **Mobile menu**: what phone and tablet visitors see when they tap ☰.
+- **Mobile menu (logged-in visitors)** (optional): shown instead to people who are logged in.
+- Give a menu item the CSS class `tjt-cta` to show it as a button. Sub-menus open with a small arrow.
+
+**Appearance → Customize → TicketJunkies Theme → Mobile menu**:
+- **Menu style**: slide-in panel from the right (default) or left, full screen, drop-down under the header, or **Classic** (the old TicketJunkies menu).
+- **Menu links**: the Mobile menu, the same menu as the desktop header, or none.
+- **TicketJunkies account links** (Log in, Sign up, My Tickets, My Events, Admin Panel, Log out): above your links, below them, or hidden. They always match who is logged in.
+- Logo at the top, day / night / auto switch and social media icons: each on or off.
+- **Menu button text** next to ☰ (e.g. "Menu"), **text size**, **background**, **text** and **highlight** colours, and the **screen width** where the mobile menu takes over (1000 px = phones and tablets).
+
+Works with the TicketJunkies app header (plugin on) and the theme's own header. Closes with ✕, the shaded area, Escape or after tapping a link. The plugin has no changes apart from its version number.
+
 ## What's new in 2.0.59 — Venue next to the organizer
 
 - Single event page: a **Venue** card now sits beside the **Organizer** card, in the same style. On phones it sits under the organizer.
