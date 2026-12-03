@@ -1,6 +1,8 @@
 // ---------- WordPress adapter (TicketJunkies plugin) ----------
 // TJ_CONFIG is printed by the plugin: REST base, nonce, page URLs, asset URL.
 const TJ = Object.assign({ rest: '/wp-json/tj/v1/', nonce: '', home: '/', assets: '', pages: {}, editor: false }, window.TJ_CONFIG || {});
+// Pretty event address (/event/<slug>/): the plugin tells which event this page shows
+if (TJ.eventRoute && TJ.eventRoute.path) window.TJ_PRETTY = Object.assign(window.TJ_PRETTY || {}, { [TJ.eventRoute.path]: TJ.eventRoute.hash });
 let tjBooted = false;
 // True inside the Elementor editor's preview: the page must never move to another page there,
 // otherwise the editor ends up showing (and editing) a different page.
@@ -14,7 +16,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -42,6 +44,7 @@ const TJ_SCREEN_DEFAULT = {
 };
 function tjScreenAllows(hash) { return !!TJ_SCREEN && tjPageOf(hash) === TJ_SCREEN.key; }
 function tjCurrentRoute() {
+  if (!location.hash && typeof prettyHash === 'function' && prettyHash()) return prettyHash();
   if (TJ_SCREEN && location.hash && location.hash.length > 2 && tjScreenAllows(location.hash)) return location.hash;
   if (TJ_SCREEN && location.hash && location.hash.length > 2) return location.hash; // belongs to another page: route() forwards it
   return TJ_SCREEN ? TJ_SCREEN_DEFAULT[TJ_SCREEN.key]() : '#/' + location.search;

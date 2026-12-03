@@ -13,6 +13,7 @@ fs.mkdirSync(path.join(OUT, 'img', 'og'), { recursive: true });
 for (const f of ['logo.png', 'favicon.png', 'tj-icon.png', 'apple-touch-icon.png', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'scanner-192.png', 'scanner-512.png', 'scanner-touch.png']) fs.copyFileSync(path.join(SRC, f), path.join(OUT, 'img', f));
 // app worker (served by the plugin at /?tj_sw=1) and the QR reader used by the door scanner on iPhone
 fs.copyFileSync(path.join(SRC, 'sw.js'), path.join(OUT, 'sw.js'));
+fs.copyFileSync(path.join(SRC, 'cookie-notice.js'), path.join(OUT, 'tj-cookie.js'));
 fs.mkdirSync(path.join(OUT, 'vendor'), { recursive: true });
 fs.copyFileSync(path.join(SRC, 'vendor', 'jsQR.js'), path.join(OUT, 'vendor', 'jsQR.js'));
 for (const f of fs.readdirSync(path.join(SRC, 'og'))) fs.copyFileSync(path.join(SRC, 'og', f), path.join(OUT, 'img', 'og', f));
@@ -53,7 +54,7 @@ app = patch(app, [
   ["const $app = document.getElementById('app');\nconst $nav = document.getElementById('nav');",
    "let $app = document.createElement('div');\nlet $nav = document.getElementById('nav') || document.createElement('nav');"],
   // REST base + WordPress nonce
-  [`async function api(url, { method = 'GET', body } = {}) {
+  [`async function apiFetch(url, method, body) {
   const res = await fetch(url, {
     method, credentials: 'same-origin',
     headers: body ? { 'Content-Type': 'application/json' } : {},
@@ -62,7 +63,7 @@ app = patch(app, [
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error(data.error || 'Request failed'); e.status = res.status; throw e; }
   return data;
-}`, `async function api(url, { method = 'GET', body } = {}) {
+}`, `async function apiFetch(url, method, body) {
   const headers = { 'X-WP-Nonce': TJ.nonce };
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(tjApi(url), { method, credentials: 'same-origin', headers, body: body ? JSON.stringify(body) : undefined });
@@ -73,11 +74,11 @@ app = patch(app, [
 }`],
   ["const t = document.getElementById('toast');", "const t = tjFloat('toast');"],
   ['const go = (hash) => { location.hash = hash; };', 'const go = (hash) => tjGo(hash);'],
-  ['const shareUrl = (ev) => `${location.origin}/e/${ev.id}`;', 'const shareUrl = (ev) => `${TJ.home}e/${ev.id}`;'],
+  ['const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);', 'const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${TJ.home}e/${ev.id}`);'],
   ["  const h = location.hash || '#/';\n  const link = (href, label)", "  if (!document.getElementById('nav')) return;\n  const h = tjCurrentRoute();\n  const link = (href, label)"],
   ["document.getElementById('menuBtn').onclick = () => $nav.classList.toggle('open');",
    "document.addEventListener('click', (e) => { if (e.target.closest('#menuBtn')) $nav.classList.toggle('open'); });"],
-  ["const raw = (location.hash || '#/').slice(1);", 'const raw = tjCurrentRoute().slice(1);'],
+  ["const raw = (location.hash || prettyHash() || '#/').slice(1);", 'const raw = tjCurrentRoute().slice(1);'],
   [/encodeURIComponent\(location\.hash\)/g, 'encodeURIComponent(tjCurrentRoute())'],
   // router: only runs inside a TicketJunkies "screen" widget, and sends routes that belong elsewhere to the right page
   ['async function route() {\n', 'async function route() {\n  if (!TJ_SCREEN) return;\n  $app = TJ_SCREEN.el;\n  if (!tjScreenAllows(tjCurrentRoute())) { if (TJ_EDITING) { tjEditorStay(tjCurrentRoute()); return; } location.href = tjRouteUrl(tjCurrentRoute()); return; }\n'],
@@ -89,23 +90,26 @@ app = patch(app, [
   ['href="/api/orders/${esc(o.id)}/tickets.pdf"', 'href="${TJ.rest}orders/${esc(o.id)}/tickets.pdf?_wpnonce=${TJ.nonce}"'],
   ['href="/api/orders/${esc(order.id)}/tickets.pdf"', 'href="${TJ.rest}orders/${esc(order.id)}/tickets.pdf?_wpnonce=${TJ.nonce}"'],
   ['href="/api/tickets/${esc(order.id)}/pdf?k=', 'href="${TJ.rest}tickets/${esc(order.id)}/pdf?k='],
+  ['href="/api/admin/payouts/${esc(p.id)}/file"', 'href="${TJ.rest}admin/payouts/${esc(p.id)}/file?_wpnonce=${TJ.nonce}"'],
   ["const res = await fetch(`/api/${admin ? 'admin' : 'organizer'}/reports/export?${p}`, { credentials: 'same-origin' });",
    "const res = await fetch(`${TJ.rest}${admin ? 'admin' : 'organizer'}/reports/export?${p}`, { credentials: 'same-origin', headers: { 'X-WP-Nonce': TJ.nonce } });"],
+  // Staff Badges QR images + Ticket Designs sample PDF come from the plugin's REST API
+  ["const badgeQrSrc = (code) => '/qr/' + code + '.svg';", "const badgeQrSrc = (code) => TJ.rest + 'qr/' + code + '.svg';"],
+  ["const res = await fetch(`/api/admin/ticket-design/sample?design=${encodeURIComponent(b.dataset.pdf)}&flyer=${s.showFlyer ? 1 : 0}`, { credentials: 'same-origin' });",
+   "const res = await fetch(`${TJ.rest}admin/ticket-design/sample?design=${encodeURIComponent(b.dataset.pdf)}&flyer=${s.showFlyer ? 1 : 0}`, { credentials: 'same-origin', headers: { 'X-WP-Nonce': TJ.nonce } });"],
   // modals/toasts live in a body-level TicketJunkies container so they keep the plugin's styles
   [/document\.body\.appendChild\(wrap\)/g, "tjFloat().appendChild(wrap)"],
   [".observe(document.getElementById('app'), { childList: true, subtree: true });", '.observe(document.body, { childList: true, subtree: true });'],
   // boot
   [`(async function boot() {
   document.getElementById('year').textContent = new Date().getFullYear();
-  try { META = await api('/api/meta'); } catch {}
-  try { me = (await api('/api/auth/me')).user; } catch {}
+  await Promise.all([api('/api/meta').then((m) => { META = m; }, () => {}), api('/api/auth/me').then((r) => { me = r.user; }, () => {})]);
   route();
   registerAppWorker();
   setTimeout(maybeAppBanner, 4000);
 })();`, `(async function boot() {
   const y = document.getElementById('year'); if (y) y.textContent = new Date().getFullYear();
-  try { META = await api('/api/meta'); } catch {}
-  try { me = (await api('/api/auth/me')).user; } catch {}
+  await Promise.all([api('/api/meta').then((m) => { META = m; }, () => {}), api('/api/auth/me').then((r) => { me = r.user; }, () => {})]);
   renderNav();
   tjMountAll(document);
   tjBooted = true;

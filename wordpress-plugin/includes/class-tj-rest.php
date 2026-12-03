@@ -190,6 +190,15 @@ class TJ_Rest {
     self::route('GET', '/organizer/events/:id/attendees', 'r_attendees');
     self::route('POST', '/organizer/checkin', 'r_checkin');
     self::route('POST', '/organizer/checkin/undo', 'r_checkin_undo');
+    self::route('GET', '/admin/ticket-design', 'r_td_get');
+    self::route('PUT', '/admin/ticket-design', 'r_td_put');
+    self::route('GET', '/admin/ticket-design/preview', 'r_td_preview');
+    self::route('GET', '/admin/ticket-design/sample', 'r_td_sample');
+    self::route('GET', '/organizer/badges', 'r_badges');
+    self::route('POST', '/organizer/badges', 'r_badge_create');
+    self::route('POST', '/organizer/badges/scan', 'r_badge_scan');
+    self::route('PUT', '/organizer/badges/:id', 'r_badge_update');
+    self::route('DELETE', '/organizer/badges/:id', 'r_badge_delete');
     self::route('GET', '/organizer/scanners', 'r_scanners');
     self::route('POST', '/organizer/scanners', 'r_scanner_invite_send');
     self::route('PUT', '/organizer/scanners/:id', 'r_scanner_update');
@@ -260,6 +269,7 @@ class TJ_Rest {
     // QR images (served at /qr/... in the Node app)
     self::route('GET', '/qr/event.svg', 'r_qr_event');
     self::$routes[] = array('GET', '/qr/(?P<code>TJ-[0-9A-Fa-f]{8})\.(?P<ext>png|svg)', 'r_qr_code');
+    self::$routes[] = array('GET', '/qr/(?P<code>TJB-[0-9A-Fa-f]{10})\.(?P<ext>png|svg)', 'r_qr_code');
   }
 
   // =====================================================================
@@ -1575,7 +1585,7 @@ class TJ_Rest {
     $ev = TJ_Store::get_event($o['eventId']);
     if (!$ev) $ev = array('title' => 'Event');
     if (!class_exists('TJ_Export')) self::fail(500, 'PDF export is not available');
-    $buf = TJ_Export::tickets_pdf($o, $ev, TJ_Notify::site());
+    $buf = TJ_Export::tickets_pdf($o, $ev, TJ_Notify::site(), TJ_Notify::pdf_opts($ev));
     self::send_binary('application/pdf', $buf, TJ_Notify::ticket_pdf_name($ev, $o, $suffix));
   }
   private static function can_see_order($user, $o) {
@@ -1717,6 +1727,166 @@ class TJ_Rest {
     $u = isset($t['checkinUndos']) && is_array($t['checkinUndos']) && $t['checkinUndos'] ? end($t['checkinUndos']) : null;
     return is_array($u) ? array('undoneAt' => (string) self::g($u, 'at', ''), 'undoneBy' => (string) self::g($u, 'by', ''), 'undoReason' => (string) self::g($u, 'reason', '')) : array();
   }
+// ---------- Ticket Designs (Admin Panel → Ticket Designs) ----------
+  private static function td_keys() { return array('classic', 'flyer', 'night', 'minimal'); }
+  /** A sample ticket for the Admin Panel previews: the next upcoming event with a flyer (or any upcoming event, or made-up text) */
+  private static function td_sample($with_flyer) {
+    $now = time();
+    $up = array();
+    foreach (TJ_Store::events() as $e) {
+      if ($e['status'] !== 'published') continue;
+      $end = strtotime((string) (self::g($e, 'endsAt') ? $e['endsAt'] : $e['startsAt']));
+      if ($end && $end > $now) $up[] = $e;
+    }
+    usort($up, function ($a, $b) { return strcmp($a['startsAt'], $b['startsAt']); });
+    $real = null;
+    foreach ($up as $e) if (!empty($e['imageUrl'])) { $real = $e; break; }
+    if (!$real && $up) $real = $up[0];
+    $ev = $real ? array('title' => $real['title'], 'startsAt' => $real['startsAt'], 'venue' => $real['venue'], 'address' => self::g($real, 'address', ''), 'city' => $real['city'], 'imageUrl' => $with_flyer ? (string) self::g($real, 'imageUrl', '') : '')
+      : array('title' => 'Sample Event Night', 'startsAt' => gmdate('Y-m-d\TH:i:s.000\Z', $now + 14 * DAY_IN_SECONDS), 'venue' => 'Your Venue', 'address' => '', 'city' => 'Nassau', 'imageUrl' => '');
+    $t = array('code' => 'TJ-1A2B3C4D', 'tierName' => 'General Admission', 'holderName' => 'Sample Guest', 'price' => 25);
+    return array($ev, $t, array('id' => 'ord_sample_SAMPLE01', 'buyerName' => 'Sample Guest', 'tickets' => array($t), 'status' => 'paid', 'comp' => false));
+  }
+  private static function td_pick($c) { $d = (string) self::q($c, 'design'); if (in_array($d, self::td_keys(), true)) return $d; $s = TJ_Notify::ticket_design(); return $s['design']; }
+  private static function td_payload() {
+    list($ev) = self::td_sample(true);
+    return array('settings' => TJ_Notify::ticket_design(), 'designs' => TJ_Notify::ticket_designs(), 'sample' => array('event' => $ev['title'], 'hasFlyer' => $ev['imageUrl'] !== '', 'pdfFlyer' => (bool) TJ_Notify::flyer_jpeg($ev)));
+  }
+  public static function r_td_get($c) { self::require_admin(); return self::td_payload(); }
+  public static function r_td_put($c) {
+    self::require_admin();
+    $b = $c['body'];
+    $cur = TJ_Notify::ticket_design();
+    if (self::has($b, 'design')) { if (!in_array($b['design'], self::td_keys(), true)) self::fail(400, 'Choose one of the ticket designs'); $cur['design'] = $b['design']; }
+    if (self::has($b, 'showFlyer')) $cur['showFlyer'] = !empty($b['showFlyer']);
+    update_option('tj_ticket_design', $cur, false);
+    return self::td_payload();
+  }
+  public static function r_td_preview($c) {
+    self::require_admin();
+    $design = self::td_pick($c); $flyer = self::q($c, 'flyer') !== '0';
+    list($ev, $t) = self::td_sample($flyer);
+    return array('design' => $design, 'html' => TJ_Notify::ticket_block_for($t, $ev, $design, $flyer), 'event' => $ev['title'], 'hasFlyer' => $ev['imageUrl'] !== '');
+  }
+  public static function r_td_sample($c) {
+    self::require_admin();
+    if (!class_exists('TJ_Export')) self::fail(500, 'PDF export is not available');
+    $design = self::td_pick($c); $flyer = self::q($c, 'flyer') !== '0';
+    list($ev, $t, $order) = self::td_sample($flyer);
+    $buf = TJ_Export::tickets_pdf($order, $ev, TJ_Notify::site(), TJ_Notify::pdf_opts($ev, array('design' => $design, 'showFlyer' => $flyer)));
+    self::send_binary('application/pdf', $buf, 'TicketJunkies-sample-ticket-' . $design . '.pdf');
+  }
+
+  // ---------- Staff Badges (organizer): printable ID badges with a QR code that can be scanned once ----------
+  // Option tj_badges: list of { id, orgId, eventId|null, name, role, photo, style, color, showOrg, code: 'TJB-' + 10 hex, usedAt, usedEventId, usedBy, createdAt }
+  private static function badges_load() { $l = get_option('tj_badges', array()); return is_array($l) ? array_values($l) : array(); }
+  private static function badges_save($l) { update_option('tj_badges', array_values($l), false); }
+  private static function badge_styles() { return array('classic', 'bold', 'night', 'minimal'); }
+  private static function badge_events($org_id) {
+    $out = array();
+    foreach (TJ_Store::events() as $e) if ((int) $e['organizerId'] === (int) $org_id && $e['status'] !== 'cancelled') $out[] = $e;
+    self::sort_starts($out);
+    return $out;
+  }
+  private static function badge_out($b) {
+    $ev = !empty($b['eventId']) ? TJ_Store::get_event($b['eventId']) : null;
+    $uev = !empty($b['usedEventId']) ? TJ_Store::get_event($b['usedEventId']) : null;
+    return array('id' => $b['id'], 'eventId' => !empty($b['eventId']) ? $b['eventId'] : null, 'eventTitle' => $ev ? $ev['title'] : '', 'name' => $b['name'], 'role' => $b['role'], 'photo' => (string) self::g($b, 'photo', ''),
+      'style' => $b['style'], 'color' => $b['color'], 'showOrg' => self::g($b, 'showOrg', true) !== false, 'code' => $b['code'], 'usedAt' => self::g($b, 'usedAt') ? $b['usedAt'] : null,
+      'usedEventId' => self::g($b, 'usedEventId') ? $b['usedEventId'] : null, 'usedEventTitle' => $uev ? $uev['title'] : '', 'usedBy' => self::g($b, 'usedBy') ? $b['usedBy'] : null, 'createdAt' => $b['createdAt']);
+  }
+  /** Photo must be an image uploaded to this site (Upload photo button). */
+  private static function badge_photo_ok($url) {
+    $up = wp_upload_dir(null, false);
+    $strip = function ($u) { return preg_replace('~^https?:~i', '', (string) $u); };
+    $base = rtrim($strip($up['baseurl']), '/') . '/';
+    $u = $strip($url);
+    if (strpos($u, $base) !== 0) return false;
+    $rel = substr($u, strlen($base));
+    if (!preg_match('~^[\w/-]+/[\w.-]+\.(png|jpe?g|webp|gif)$~i', $rel) || strpos($rel, '..') !== false) return false;
+    return is_file(trailingslashit($up['basedir']) . $rel);
+  }
+  private static function badge_input($org_id, $b) {
+    $name = self::str(self::g($b, 'name'), 'Name', 60, true);
+    $role = self::str(self::g($b, 'role'), 'Role', 40, true);
+    $style = self::g($b, 'style');
+    if (!is_string($style) || !in_array($style, self::badge_styles(), true)) self::fail(400, 'Choose a badge style');
+    $color = (string) self::g($b, 'color', '');
+    if (!preg_match('/^#[0-9a-f]{6}$/i', $color)) self::fail(400, 'Choose an accent colour, like #eb742a');
+    $photo = trim((string) (is_string(self::g($b, 'photo')) ? $b['photo'] : ''));
+    if ($photo !== '' && !self::badge_photo_ok($photo)) self::fail(400, 'Upload the photo with the Upload photo button');
+    $eid = self::g($b, 'eventId');
+    $eid = is_string($eid) && $eid !== '' ? $eid : null;
+    if ($eid) { $ok = false; foreach (self::badge_events($org_id) as $e) if ($e['id'] === $eid) $ok = true; if (!$ok) self::fail(400, 'Choose one of your events, or All my events'); }
+    return array('name' => $name, 'role' => $role, 'style' => $style, 'color' => strtolower($color), 'photo' => $photo, 'eventId' => $eid, 'showOrg' => self::g($b, 'showOrg', true) !== false);
+  }
+  private static function badge_index($user, $id, $l) {
+    foreach ($l as $i => $x) if ($x['id'] === $id && ((int) $x['orgId'] === (int) $user['id'] || $user['role'] === 'admin')) return $i;
+    self::fail(404, 'That badge was not found');
+  }
+  public static function r_badges($c) {
+    $user = self::require_organizer();
+    $mine = array();
+    foreach (self::badges_load() as $b) if ((int) $b['orgId'] === (int) $user['id']) $mine[] = $b;
+    usort($mine, function ($a, $b) { return strcmp($b['createdAt'], $a['createdAt']); });
+    $evs = array();
+    foreach (self::badge_events($user['id']) as $e) $evs[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'ended' => strtotime((string) (self::g($e, 'endsAt') ? $e['endsAt'] : $e['startsAt'])) < time());
+    return array('badges' => array_map(array(__CLASS__, 'badge_out'), $mine), 'events' => $evs, 'org' => $user['organization'] ? $user['organization'] : $user['name'], 'styles' => self::badge_styles());
+  }
+  public static function r_badge_create($c) {
+    $user = self::require_organizer();
+    $l = self::badges_load();
+    $n = 0; foreach ($l as $x) if ((int) $x['orgId'] === (int) $user['id']) $n++;
+    if ($n >= 500) self::fail(400, 'You can have up to 500 staff badges');
+    $codes = array(); foreach ($l as $x) $codes[$x['code']] = true;
+    do { $code = 'TJB-' . strtoupper(self::rand_hex(5)); } while (isset($codes[$code]));
+    $b = array_merge(array('id' => 'bdg_' . self::rand_hex(8), 'orgId' => (int) $user['id']), self::badge_input($user['id'], $c['body']), array('code' => $code, 'usedAt' => null, 'usedEventId' => null, 'usedBy' => null, 'createdAt' => TJ_Store::now_iso()));
+    $l[] = $b;
+    self::badges_save($l);
+    return array('badge' => self::badge_out($b));
+  }
+  public static function r_badge_update($c) {
+    $user = self::require_organizer();
+    $l = self::badges_load();
+    $i = self::badge_index($user, (string) $c['params']['id'], $l);
+    $l[$i] = array_merge($l[$i], self::badge_input($l[$i]['orgId'], $c['body']));
+    self::badges_save($l);
+    return array('badge' => self::badge_out($l[$i]));
+  }
+  public static function r_badge_delete($c) {
+    $user = self::require_organizer();
+    $l = self::badges_load();
+    $i = self::badge_index($user, (string) $c['params']['id'], $l);
+    array_splice($l, $i, 1);
+    self::badges_save($l);
+    return array('ok' => true);
+  }
+  // Scan once at the door (organizer, admin or Door Scanner staff). Never changes ticket check-in counts.
+  public static function r_badge_scan($c) {
+    $b = $c['body'];
+    $code = strtoupper(substr(trim((string) (is_scalar(self::g($b, 'code')) ? $b['code'] : '')), 0, 20));
+    list($user, $ev) = self::scan_event(is_scalar(self::g($b, 'eventId')) ? (string) $b['eventId'] : '');
+    $org_id = $user['role'] === 'scanner' ? (int) self::g(self::scanner_rec($user), 'orgId', 0) : (int) $user['id'];
+    // one scan at a time, so two phones can't both let the same badge in
+    $lock = 'tj_badge_scan_lock';
+    $got = add_option($lock, time(), '', false);
+    if (!$got && time() - (int) get_option($lock) > 10) { delete_option($lock); $got = add_option($lock, time(), '', false); }
+    for ($try = 0; !$got && $try < 6; $try++) { usleep(250000); $got = add_option($lock, time(), '', false); }
+    if (!$got) self::fail(429, 'The scanner is busy. Please scan the badge again.');
+    try {
+    $l = self::badges_load();
+    $idx = -1;
+    if (preg_match('/^TJB-[0-9A-F]{10}$/', $code)) foreach ($l as $i => $x) if ($x['code'] === $code && ($user['role'] === 'admin' || (int) $x['orgId'] === $org_id)) $idx = $i;
+    if ($idx < 0) self::fail(404, 'Not a staff badge for this organizer');
+    $x = $l[$idx];
+    if (!empty($x['eventId']) && $x['eventId'] !== $ev['id']) { $be = TJ_Store::get_event($x['eventId']); self::fail(409, 'This badge is for ' . ($be ? $be['title'] : 'another event')); }
+    if (!empty($x['usedAt'])) self::fail(409, 'Badge already used ' . TJ_Notify::when($x['usedAt']));
+    $l[$idx]['usedAt'] = TJ_Store::now_iso(); $l[$idx]['usedEventId'] = $ev['id']; $l[$idx]['usedBy'] = $user['name'];
+    self::badges_save($l);
+    } finally { delete_option($lock); }
+    return array('badge' => array('name' => $x['name'], 'role' => $x['role'], 'photo' => (string) self::g($x, 'photo', ''), 'style' => $x['style'], 'color' => $x['color']));
+  }
+
   // Undo a check-in (organizer or admin only, never Door Scanner staff). A reason is required and kept on the ticket.
   public static function r_checkin_undo($c) {
     $b = $c['body'];
@@ -2016,7 +2186,7 @@ class TJ_Rest {
       if (!$u || $u['role'] !== 'scanner') return $result;
       $k = $request->get_method() . ' ' . $request->get_route();
       $ok = array('~^GET /tj/v1/(meta|auth/me)$~', '~^POST /tj/v1/auth/(logout|login)$~', '~^GET /tj/v1/organizer/events$~', '~^GET /tj/v1/organizer/events/[^/]+/(attendees|guests)$~',
-        '~^POST /tj/v1/organizer/checkin$~', '~^POST /tj/v1/organizer/events/[^/]+/guests/[^/]+/checkin$~', '~^(GET|POST) /tj/v1/scanner-invite$~', '~^GET /tj/v1/(events|cities|venues|slider|calendar|search-options)(/|$)~');
+        '~^POST /tj/v1/organizer/checkin$~', '~^POST /tj/v1/organizer/badges/scan$~', '~^POST /tj/v1/organizer/events/[^/]+/guests/[^/]+/checkin$~', '~^(GET|POST) /tj/v1/scanner-invite$~', '~^GET /tj/v1/(events|cities|venues|slider|calendar|search-options)(/|$)~');
       foreach ($ok as $re) if (preg_match($re, $k)) return $result;
       return new WP_REST_Response(array('error' => 'Door scanner accounts can only use the ticket scanner.'), 403);
     }, 5, 3);

@@ -2390,6 +2390,70 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .ck-sticky { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0; border-top: 1px solid var(--line); z-index: 5; }
 @media (max-width: 1100px) { .tj-root .ck-layout { grid-template-columns: 1fr; } .tj-root .ck-side { position: static; order: -1; } .tj-root .ck-prev { height: 380px; } }
 
+/* ---------- Ticket Designs (Admin Panel) ---------- */
+.tj-root .td-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin: 18px 0 10px; }
+.tj-root .td-card { display: flex; flex-direction: column; gap: 10px; padding: 14px; border: 2px solid var(--line); border-radius: 16px; background: var(--card); }
+.tj-root .td-card.on { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(55, 110, 184, .15); }
+.tj-root .td-pick { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.tj-root .td-pick input { margin-top: 4px; accent-color: var(--blue); }
+.tj-root .td-pick > span { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.tj-root .td-use { display: none; font-style: normal; font-weight: 800; font-size: .8rem; color: #fff; background: var(--blue); border-radius: 99px; padding: 3px 10px; white-space: nowrap; }
+.tj-root .td-card.on .td-use { display: inline-block; }
+.tj-root .td-frame { border-radius: 12px; overflow: hidden; background: #f3f4f6; border: 1px solid var(--line); }
+.tj-root .td-frame iframe { display: block; width: 100%; height: 420px; border: 0; }
+.tj-root .td-card .btn { align-self: flex-start; }
+.tj-root .td-actions { align-items: center; gap: 12px; }
+@media (max-width: 860px) { .tj-root .td-grid { grid-template-columns: 1fr; } }
+
+/* ---------- Staff Badges ---------- */
+.tj-root .scan-head-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.tj-root .scan-badge-btn { box-shadow: 0 6px 18px rgba(55, 110, 184, .3); }
+@media (max-width: 640px) { .tj-root .scan-head-btns { width: 100%; } }
+.tj-root .dash-scan.dash-badges { margin-top: -6px; background: linear-gradient(120deg, #7c3aed, #5b21b6); }
+.tj-root .bdg-make { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 22px; align-items: start; margin: 16px 0 28px; }
+.tj-root .bdg-form .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.tj-root .bdg-form .row > .field { margin-bottom: 14px; }
+.tj-root .bdg-form input[list]::-webkit-calendar-picker-indicator { display: none !important; }
+.tj-root .bdg-form input[list] { height: 44px; }
+.tj-root .bdg-roles { display: flex; flex-wrap: wrap; gap: 6px; margin: -4px 0 14px; }
+.tj-root .bdg-roles .chip { border: 1px solid var(--line); background: var(--card); color: inherit; border-radius: 99px; padding: 5px 12px; font: inherit; font-size: .85rem; font-weight: 600; cursor: pointer; }
+.tj-root .bdg-roles .chip:hover { border-color: var(--blue); }
+.tj-root .bdg-roles .chip.on { background: var(--blue); border-color: var(--blue); color: #fff; }
+.tj-root .bdg-photo { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tj-root .bdg-photo label.btn { cursor: pointer; margin: 0; }
+.tj-root .bdg-styles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.tj-root .bdg-style { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; border: 2px solid var(--line); border-radius: 12px; cursor: pointer; background: var(--card); }
+.tj-root .bdg-style.on { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(55, 110, 184, .15); }
+.tj-root .bdg-style input { position: absolute; opacity: 0; pointer-events: none; }
+.tj-root .bdg-mini { display: block; width: calc(54mm * .42); height: calc(86mm * .42); overflow: hidden; pointer-events: none; }
+.tj-root .bdg-mini > .bdg-card { transform: scale(.42); transform-origin: top left; }
+.tj-root .bdg-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tj-root .bdg-sw { width: 30px; height: 30px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; padding: 0; }
+.tj-root .bdg-sw.on { box-shadow: 0 0 0 2px var(--blue); }
+.tj-root .bdg-colors input[type=color] { width: 44px; height: 32px; padding: 0 2px; border-radius: 8px; cursor: pointer; }
+.tj-root .bdg-preview { position: sticky; top: 90px; display: flex; flex-direction: column; align-items: center; padding: 16px; border-radius: 16px; background: repeating-linear-gradient(45deg, #eef0f4 0 10px, #e5e8ee 10px 20px); }
+.tj-root .bdg-preview .bdg-card { box-shadow: 0 10px 30px rgba(0, 0, 0, .18); }
+.tj-root .bdg-listhead { margin-top: 10px; }
+.tj-root .bdg-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 14px; }
+.tj-root .bdg-item { position: relative; display: flex; gap: 14px; padding: 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+.tj-root .bdg-item.used { background: linear-gradient(0deg, rgba(132, 214, 95, .08), rgba(132, 214, 95, .08)), var(--card); }
+.tj-root .bdg-check { position: absolute; top: 10px; right: 12px; display: flex; align-items: center; gap: 5px; font-size: .8rem; color: var(--muted); cursor: pointer; }
+.tj-root .bdg-thumb { flex: none; width: calc(54mm * .6); height: calc(86mm * .6); overflow: hidden; }
+.tj-root .bdg-thumb > .bdg-card { transform: scale(.6); transform-origin: top left; }
+.tj-root .bdg-meta { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding-top: 22px; }
+.tj-root .bdg-meta .actions { margin-top: auto; flex-wrap: wrap; gap: 6px; }
+.tj-root .bdg-used { color: #3e7f22; font-weight: 700; }
+.tj-root .bdg-new { color: var(--muted); }
+.tj-root .scan-result .sr-icon.sr-photo { width: 64px; height: 64px; border: 3px solid #fff; padding: 0; overflow: hidden; background: #fff; }
+.tj-root .scan-result .sr-icon.sr-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+@media (max-width: 760px) {
+  .tj-root .bdg-make { grid-template-columns: 1fr; }
+  .tj-root .bdg-preview { position: static; order: -1; }
+  .tj-root .bdg-form .row { grid-template-columns: 1fr; }
+  .tj-root .bdg-styles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tj-root .bdg-list { grid-template-columns: 1fr; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration

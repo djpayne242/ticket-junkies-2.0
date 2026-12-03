@@ -743,8 +743,35 @@ final class TJ_Export {
 	}
 
 	// ============================================================ TICKET PDF (one ticket per page, vector QR)
-	public static function tickets_pdf(array $order, array $ev, string $site = ''): string {
+	/** Width, height and colour components of a JPEG (from its SOF marker), or null when it isn't a usable JPEG. */
+	public static function jpeg_info(string $buf) {
+		$len = strlen($buf);
+		if ($len < 12 || ord($buf[0]) !== 0xFF || ord($buf[1]) !== 0xD8) return null;
+		$i = 2;
+		while ($i + 4 <= $len) {
+			if (ord($buf[$i]) !== 0xFF) { $i++; continue; }
+			$m = ord($buf[$i + 1]);
+			if ($m === 0xFF) { $i++; continue; }
+			if ($m === 0x01 || ($m >= 0xD0 && $m <= 0xD8)) { $i += 2; continue; }
+			if ($m === 0xD9 || $m === 0xDA) break;
+			$seg = (ord($buf[$i + 2]) << 8) | ord($buf[$i + 3]);
+			if ($m >= 0xC0 && $m <= 0xCF && $m !== 0xC4 && $m !== 0xC8 && $m !== 0xCC) {
+				if ($i + 10 > $len) return null;
+				$bits = ord($buf[$i + 4]); $h = (ord($buf[$i + 5]) << 8) | ord($buf[$i + 6]); $w = (ord($buf[$i + 7]) << 8) | ord($buf[$i + 8]); $comps = ord($buf[$i + 9]);
+				if ($bits !== 8 || !$w || !$h || !in_array($comps, array(1, 3, 4), true)) return null;
+				return array('data' => $buf, 'width' => $w, 'height' => $h, 'comps' => $comps);
+			}
+			$i += 2 + $seg;
+		}
+		return null;
+	}
+
+	// opts: design 'classic'|'flyer'|'night'|'minimal' (Admin Panel → Ticket Designs); flyer: jpeg_info() of the event flyer, or null
+	public static function tickets_pdf(array $order, array $ev, string $site = '', array $opts = array()): string {
 		$W = 612; $H = 792;
+		$design = isset($opts['design']) && is_string($opts['design']) ? $opts['design'] : 'classic';
+		$fl = isset($opts['flyer']) ? $opts['flyer'] : null;
+		$img = is_array($fl) && !empty($fl['data']) && $fl['width'] > 0 && $fl['height'] > 0 && in_array($fl['comps'], array(1, 3, 4), true) ? $fl : null;
 		$tickets = array_values(isset($order['tickets']) && is_array($order['tickets']) ? $order['tickets'] : array());
 		$nt = count($tickets);
 		$order_id = self::jstr(self::g($order, 'id'), '');
@@ -762,43 +789,101 @@ final class TJ_Export {
 			$rect = function ($x, $y, $w, $h, $color) use (&$ops) {
 				$ops[] = self::rgb($color) . ' rg ' . self::f2($x) . ' ' . self::f2($y) . ' ' . self::f2($w) . ' ' . self::f2($h) . ' re f';
 			};
-			$cx = 56; $cw = $W - 112; $top = $H - 56; $ch = 600; $bottom = $top - $ch;
-			$ops[] = self::rgb('EB742A') . ' RG 2 w [6 4] 0 d ' . $cx . ' ' . $bottom . ' ' . $cw . ' ' . $ch . ' re S [] 0 d';
-			$rect($cx, $top - 70, $cw, 70, '1B1F2A');
-			$bx = $cx + 24;
-			foreach (array(array('TICKET', '84D65F'), array('JUNK', '6FA0E6'), array('IES', 'EB742A'), array('.COM', '6FA0E6')) as $sc) {
-				$b = self::win_ansi($sc[0]); $text($bx, $top - 44, $sc[0], 22, true, $sc[1]); $bx += self::text_w($b, 22, true);
-			}
+			$D = in_array($design, array('classic', 'flyer', 'night', 'minimal'), true) ? $design : 'classic';
+			$night = $D === 'night'; $minimal = $D === 'minimal';
+			$C = $night ? array('title' => 'FFFFFF', 'tier' => '84D65F', 'when' => 'C9D1DC', 'where' => '9AA3B2', 'code' => '84D65F', 'label' => '8B95A5', 'value' => 'FFFFFF', 'rule' => '2A3140')
+				: ($minimal ? array('title' => '111111', 'tier' => '6B7280', 'when' => '374151', 'where' => '6B7280', 'code' => '376EB8', 'label' => '9AA3B2', 'value' => '111111', 'rule' => 'E5E7EB')
+				: array('title' => '1B1F2A', 'tier' => 'EB742A', 'when' => '374151', 'where' => '6B7280', 'code' => '376EB8', 'label' => '9AA3B2', 'value' => '1B1F2A', 'rule' => 'E5E7EB'));
+			$rrect = function ($x, $y, $w, $h, $r) {
+				$k = $r * 0.5523; $f = function ($n) { return self::f2($n); };
+				return $f($x + $r) . ' ' . $f($y) . ' m ' . $f($x + $w - $r) . ' ' . $f($y) . ' l ' . $f($x + $w - $r + $k) . ' ' . $f($y) . ' ' . $f($x + $w) . ' ' . $f($y + $r - $k) . ' ' . $f($x + $w) . ' ' . $f($y + $r) . ' c '
+					. $f($x + $w) . ' ' . $f($y + $h - $r) . ' l ' . $f($x + $w) . ' ' . $f($y + $h - $r + $k) . ' ' . $f($x + $w - $r + $k) . ' ' . $f($y + $h) . ' ' . $f($x + $w - $r) . ' ' . $f($y + $h) . ' c '
+					. $f($x + $r) . ' ' . $f($y + $h) . ' l ' . $f($x + $r - $k) . ' ' . $f($y + $h) . ' ' . $f($x) . ' ' . $f($y + $h - $r + $k) . ' ' . $f($x) . ' ' . $f($y + $h - $r) . ' c '
+					. $f($x) . ' ' . $f($y + $r) . ' l ' . $f($x) . ' ' . $f($y + $r - $k) . ' ' . $f($x + $r - $k) . ' ' . $f($y) . ' ' . $f($x + $r) . ' ' . $f($y) . ' c h';
+			};
+			$fillRR = function ($x, $y, $w, $h, $r, $color) use (&$ops, $rrect) { $ops[] = self::rgb($color) . ' rg ' . $rrect($x, $y, $w, $h, $r) . ' f'; };
+			// the flyer, scaled to fit its box with its shape kept (never stretched)
+			$drawFlyer = function ($bx, $by, $bw, $bh, $radius = 0) use (&$ops, $img, $rrect) {
+				$s = min($bw / $img['width'], $bh / $img['height']);
+				$w = $img['width'] * $s; $h = $img['height'] * $s; $x = $bx + ($bw - $w) / 2; $y = $by + ($bh - $h) / 2;
+				$ops[] = 'q ' . ($radius ? $rrect($x, $y, $w, $h, $radius) . ' W n ' : '') . self::f2($w) . ' 0 0 ' . self::f2($h) . ' ' . self::f2($x) . ' ' . self::f2($y) . ' cm /Im1 Do Q';
+			};
+			$brand = function ($x, $y, $size, $parts) use ($text) { $bx = $x; foreach ($parts as $p) { $text($bx, $y, $p[0], $size, true, $p[1]); $bx += self::text_w(self::win_ansi($p[0]), $size, true); } };
+			$BRAND = array(array('TICKET', '84D65F'), array('JUNK', '6FA0E6'), array('IES', 'EB742A'), array('.COM', '6FA0E6'));
 			$tn = 'Ticket ' . ($idx + 1) . ' of ' . $nt;
-			$text($cx + $cw - 24 - self::text_w(self::win_ansi($tn), 11, false), $top - 41, $tn, 11, false, 'CFD5DF');
-			$tier = self::g($t, 'tierName');
-			$center($top - 112, self::upper(self::jstr(self::truthy($tier) ? $tier : 'Admission')), 14, true, 'EB742A', $cx, $cw);
-			$ev_title = self::g($ev, 'title');
-			$lines = self::wrap(self::truthy($ev_title) ? $ev_title : 'Event', $cw - 60, 24, true, 2);
-			$y = $top - 146;
-			foreach ($lines as $l) {
-				// $l is already WinAnsi bytes; re-encode as UTF-8 latin1 so win_ansi() maps it back to the same bytes
-				$center($y, self::latin1_to_utf8($l), 24, true, '1B1F2A', $cx, $cw); $y -= 30;
+			$tnW = function ($size) use ($tn) { return self::text_w(self::win_ansi($tn), $size, false); };
+			$cx = 56; $cw = $W - 112; $top = $H - 56;
+			$bottom = $img ? 70 : $top - 600;
+			if ($D === 'classic') {
+				$ops[] = self::rgb('EB742A') . ' RG 2 w [6 4] 0 d ' . $cx . ' ' . $bottom . ' ' . $cw . ' ' . ($top - $bottom) . ' re S [] 0 d';
+				$rect($cx, $top - 70, $cw, 70, '1B1F2A');
+				$brand($cx + 24, $top - 44, 22, $BRAND);
+				$text($cx + $cw - 24 - $tnW(11), $top - 41, $tn, 11, false, 'CFD5DF');
+				$y = $top - 70;
+				if ($img) { $rect($cx, $y - 146, $cw, 146, '2A303D'); $drawFlyer($cx + 24, $y - 138, $cw - 48, 130, 6); $y -= 146; }
+				$y -= 28;
+			} elseif ($D === 'flyer') {
+				$ops[] = self::rgb('D1D5DB') . ' RG 1 w ' . $cx . ' ' . $bottom . ' ' . $cw . ' ' . ($top - $bottom) . ' re S';
+				if ($img) {
+					$bh = min(200, ($cw * $img['height']) / $img['width']);
+					$rect($cx, $top - $bh, $cw, $bh, '1B1F2A');
+					$drawFlyer($cx, $top - $bh, $cw, $bh);
+					$y = $top - $bh;
+					$brand($cx + 20, $y - 18, 10, array(array('TICKET', '3E7F22'), array('JUNK', '376EB8'), array('IES', 'EB742A'), array('.COM', '376EB8')));
+					$text($cx + $cw - 20 - $tnW(9), $y - 17, $tn, 9, false, '6B7280');
+					$ops[] = self::rgb('E5E7EB') . ' RG 0.75 w ' . $cx . ' ' . self::f2($y - 28) . ' m ' . ($cx + $cw) . ' ' . self::f2($y - 28) . ' l S';
+					$y -= 40;
+				} else {
+					$rect($cx, $top - 56, $cw, 56, 'EB742A');
+					$bw = self::text_w(self::win_ansi('TICKETJUNKIES.COM'), 20, true);
+					$brand($cx + ($cw - $bw) / 2, $top - 36, 20, array(array('TICKETJUNKIES.COM', 'FFFFFF')));
+					$text($cx + $cw - 16 - $tnW(9), $top - 50, $tn, 9, false, 'FDE7D8');
+					$y = $top - 56 - 26;
+				}
+			} elseif ($night) {
+				$fillRR($cx, $bottom, $cw, $top - $bottom, 18, '12161F');
+				$brand($cx + 24, $top - 34, 16, array(array('TICKET', '84D65F'), array('JUNKIES.COM', 'FFFFFF')));
+				$text($cx + $cw - 24 - $tnW(10), $top - 33, $tn, 10, false, '9AA3B2');
+				$y = $top - 50;
+				if ($img) { $bh = min(150, (($cw - 48) * $img['height']) / $img['width']); $drawFlyer($cx + 24, $y - $bh, $cw - 48, $bh, 12); $y -= $bh; }
+				$y -= 26;
+			} else {
+				$ops[] = self::rgb('D1D5DB') . ' RG 0.75 w ' . $cx . ' ' . $bottom . ' ' . $cw . ' ' . ($top - $bottom) . ' re S';
+				$text($cx + 24, $top - 30, 'TICKETJUNKIES.COM', 10, true, '111111');
+				$text($cx + $cw - 24 - $tnW(9), $top - 30, $tn, 9, false, '6B7280');
+				$y = $top - 42;
+				if ($img) { $bw = 200; $bh = min(112, ($bw * $img['height']) / $img['width']); $drawFlyer($cx + ($cw - $bw) / 2, $y - $bh, $bw, $bh, 4); $y -= $bh + 4; }
+				$y -= 22;
 			}
-			$center($y - 2, self::fmt_when(self::g($ev, 'startsAt')), 12.5, false, '374151', $cx, $cw);
+			$tier = self::g($t, 'tierName');
+			$center($y - 14, self::upper(self::jstr(self::truthy($tier) ? $tier : 'Admission')), $minimal ? 11 : 14, true, $C['tier'], $cx, $cw); $y -= 26;
+			$ev_title = self::g($ev, 'title');
+			foreach (self::wrap(self::truthy($ev_title) ? $ev_title : 'Event', $cw - 60, 24, true, 2) as $l) {
+				// $l is already WinAnsi bytes; re-encode as UTF-8 latin1 so win_ansi() maps it back to the same bytes
+				$center($y - 22, self::latin1_to_utf8($l), 24, true, $C['title'], $cx, $cw); $y -= 30;
+			}
+			$center($y - 24, self::fmt_when(self::g($ev, 'startsAt')), 12.5, false, $C['when'], $cx, $cw); $y -= 18;
 			$parts = array();
 			foreach (array('venue', 'address', 'city') as $k) { $pv = self::g($ev, $k); if (self::truthy($pv)) $parts[] = self::jstr($pv); }
-			$center($y - 20, self::js_slice(implode(', ', $parts), 0, 90), 11.5, false, '6B7280', $cx, $cw);
-			// QR
+			$center($y - 24, self::js_slice(implode(', ', $parts), 0, 90), 11.5, false, $C['where'], $cx, $cw); $y -= 18;
+			$y -= $night ? 40 : 38;
+			// QR (as big as the room allows)
 			$code = self::jstr(self::g($t, 'code'), '');
-			$m = TJ_QR::matrix($code); $n = count($m); $size = 250; $mod = $size / ($n + 8);
-			$qx = ($W - $size) / 2; $qy = $y - 52 - $size;
-			$rect($qx, $qy, $size, $size, 'FFFFFF');
+			$m = TJ_QR::matrix($code); $n = count($m);
+			$size = max(140, min($minimal ? 220 : 250, $y - ($bottom + ($night ? 146 : 130))));
+			$mod = $size / ($n + 8);
+			$qx = ($W - $size) / 2; $qy = $y - $size;
+			if ($night) $fillRR($qx - 12, $qy - 12, $size + 24, $size + 24, 12, 'FFFFFF'); else $rect($qx, $qy, $size, $size, 'FFFFFF');
 			$ops[] = self::rgb('000000') . ' rg';
 			$ms = self::f2($mod + 0.05);
 			foreach ($m as $r => $row) foreach ($row as $c => $dark) {
 				if ($dark) $ops[] = self::f2($qx + ($c + 4) * $mod) . ' ' . self::f2($qy + $size - ($r + 5) * $mod) . ' ' . $ms . ' ' . $ms . ' re';
 			}
 			$ops[] = 'f';
-			$codeY = $qy - 34;
+			$codeY = $qy - ($night ? 42 : 34);
 			$cb = self::win_ansi($code);
-			$ops[] = 'BT /F3 22 Tf ' . self::rgb('376EB8') . ' rg ' . self::f2(($W - strlen($cb) * 13.2) / 2) . ' ' . self::js_num($codeY) . ' Td ' . self::pdf_str($cb) . ' Tj ET';
-			$ops[] = self::rgb('E5E7EB') . ' RG 1 w ' . self::js_num($cx + 30) . ' ' . self::js_num($codeY - 22) . ' m ' . self::js_num($cx + $cw - 30) . ' ' . self::js_num($codeY - 22) . ' l S';
+			$ops[] = 'BT /F3 22 Tf ' . self::rgb($C['code']) . ' rg ' . self::f2(($W - strlen($cb) * 13.2) / 2) . ' ' . self::js_num($codeY) . ' Td ' . self::pdf_str($cb) . ' Tj ET';
+			$ops[] = self::rgb($C['rule']) . ' RG 1 w ' . self::js_num($cx + 30) . ' ' . self::js_num($codeY - 22) . ' m ' . self::js_num($cx + $cw - 30) . ' ' . self::js_num($codeY - 22) . ' l S';
 			$price = self::g($t, 'price');
 			$details = array(
 				array('Attendee', self::g($t, 'holderName') ? $t['holderName'] : self::g($order, 'buyerName')),
@@ -808,11 +893,11 @@ final class TJ_Export {
 			$colW = ($cw - 60) / 3;
 			foreach ($details as $i => $kv) {
 				$x0 = $cx + 30 + $i * $colW;
-				$center($codeY - 44, strtoupper($kv[0]), 8.5, true, '9AA3B2', $x0, $colW);
-				$center($codeY - 60, self::js_slice(self::jstr($kv[1], 'undefined'), 0, 28), 12, true, '1B1F2A', $x0, $colW);
+				$center($codeY - 44, strtoupper($kv[0]), 8.5, true, $C['label'], $x0, $colW);
+				$center($codeY - 60, self::js_slice(self::jstr($kv[1], 'undefined'), 0, 28), 12, true, $C['value'], $x0, $colW);
 			}
-			if (self::g($order, 'status') === 'refunded') $center($codeY - 90, 'REFUNDED - THIS TICKET IS NOT VALID', 13, true, 'C62828', $cx, $cw);
-			elseif (self::truthy(self::g($t, 'checkedIn'))) $center($codeY - 90, 'Already checked in', 11, true, '3E7F22', $cx, $cw);
+			if (self::g($order, 'status') === 'refunded') $center($codeY - 90, 'REFUNDED - THIS TICKET IS NOT VALID', 13, true, $night ? 'FF6B6B' : 'C62828', $cx, $cw);
+			elseif (self::truthy(self::g($t, 'checkedIn'))) $center($codeY - 90, 'Already checked in', 11, true, $night ? '84D65F' : '3E7F22', $cx, $cw);
 			$center($bottom - 26, 'Show this QR code at the door - on your phone or printed. Each ticket admits one person and can be scanned once.', 9, false, '6B7280');
 			if ($site !== '') $center($bottom - 40, 'Your tickets are always in your dashboard: ' . $site . '/#/tickets', 9, false, '6B7280');
 			$pages[] = implode("\n", $ops);
@@ -824,12 +909,14 @@ final class TJ_Export {
 		$f1 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
 		$f2 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
 		$f3 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
+		// the flyer is stored once and shared by every page
+		$im = $img ? $add(array('stream' => $img['data'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $img['width'] . ' /Height ' . $img['height'] . ' /ColorSpace /' . ($img['comps'] === 1 ? 'DeviceGray' : ($img['comps'] === 4 ? 'DeviceCMYK' : 'DeviceRGB')) . ($img['comps'] === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : '') . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($img['data']) . ' >>')) : 0;
 		$info = $add('<< /Title ' . self::pdf_str(self::win_ansi('Tickets - ' . self::jstr(self::g($ev, 'title'), ''))) . ' /Producer (TicketJunkies.com) >>');
 		$kids = array();
 		foreach ($pages as $content) {
 			$d = gzcompress($content);
 			$cs = $add(array('stream' => $d, 'dict' => '<< /Length ' . strlen($d) . ' /Filter /FlateDecode >>'));
-			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $f2 . ' 0 R /F3 ' . $f3 . ' 0 R >> >> /Contents ' . $cs . ' 0 R >>');
+			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $f2 . ' 0 R /F3 ' . $f3 . ' 0 R >>' . ($im ? ' /XObject << /Im1 ' . $im . ' 0 R >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
 		}
 		$objs[$catalog - 1] = '<< /Type /Catalog /Pages ' . $pages_obj . ' 0 R >>';
 		$objs[$pages_obj - 1] = '<< /Type /Pages /Kids [' . implode(' ', array_map(function ($k) { return $k . ' 0 R'; }, $kids)) . '] /Count ' . count($kids) . ' >>';

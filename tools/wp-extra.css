@@ -85,3 +85,73 @@ body.tj-page .site-main, body.tj-page .page-content { background: transparent; }
 
 /* preloader host: no box of its own */
 .tj-root.tj-pre-host { display: contents; min-height: 0; }
+
+/* Hero carousel inside Elementor's orange & blue box (.tj-hero-box); the same rules exist scoped to .tj-root for the plugin's own hero */
+.tj-hero-box.has-bg { position: relative; isolation: isolate; }
+.tj-hero-box.has-bg > :not(.hero-bg):not(.hero-dots) { position: relative; z-index: 1; }
+.tj-hero-box.has-bg .elementor-heading-title, .tj-hero-box.has-bg .elementor-widget-text-editor, .tj-hero-box.has-bg .hero-cta { text-shadow: 0 2px 12px rgba(0, 0, 0, .45); }
+.hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }
+.hero-bg::after { content: ''; position: absolute; inset: 0; z-index: 1; opacity: var(--hb-tint, .45);
+  background: radial-gradient(circle at 85% 20%, rgba(132,214,95,.55), transparent 40%), radial-gradient(circle at 10% 90%, rgba(235,116,42,.85), transparent 50%), linear-gradient(135deg, #1d3f73, #376eb8); }
+.hero-bg[data-tint="dark"]::after { background: linear-gradient(180deg, #0b1120, #05070d); }
+.hero-bg[data-tint="none"]::after { display: none; }
+.hb-slide { position: absolute; inset: 0; background: center / cover no-repeat; opacity: 0; will-change: opacity, transform;
+  transition: opacity var(--hb-speed, 1.2s) ease, transform var(--hb-speed, 1.2s) ease, filter var(--hb-speed, 1.2s) ease; }
+.hb-slide[data-pos="top"] { background-position: center top; }
+.hb-slide[data-pos="bottom"] { background-position: center bottom; }
+.hb-slide.on { opacity: 1; }
+.hb-slide.prep { transition: none !important; }
+.hb-slide[data-fx="slide"] { opacity: 1; transform: translateX(100%); }
+.hb-slide[data-fx="slide"].on { transform: none; }
+.hb-slide[data-fx="slide"].out { transform: translateX(-100%); }
+.hb-slide[data-fx="slideUp"] { opacity: 1; transform: translateY(100%); }
+.hb-slide[data-fx="slideUp"].on { transform: none; }
+.hb-slide[data-fx="slideUp"].out { transform: translateY(-100%); }
+.hb-slide[data-fx="kenburns"] { transform: scale(1); }
+.hb-slide[data-fx="kenburns"]:nth-child(odd) { transform-origin: 30% 40%; }
+.hb-slide[data-fx="kenburns"]:nth-child(even) { transform-origin: 70% 60%; }
+.hb-slide[data-fx="kenburns"].on { transform: scale(1.15); transition: opacity var(--hb-speed) ease, transform var(--hb-hold) linear; }
+.hb-slide[data-fx="kenburns"].out { transform: scale(1.15); transition: opacity var(--hb-speed) ease; }
+.hb-slide[data-fx="zoom"] { transform: scale(1.22); }
+.hb-slide[data-fx="zoom"].on { transform: none; }
+.hb-slide[data-fx="zoom"].out { transform: scale(.92); }
+.hb-slide[data-fx="blur"] { filter: blur(16px); transform: scale(1.06); }
+.hb-slide[data-fx="blur"].on { filter: none; transform: none; }
+.hb-slide[data-fx="blur"].out { filter: blur(16px); }
+.hb-slide[data-fx="none"] { transition: none; }
+/* the first image always fades in over the orange & blue box */
+.hb-slide.first { transform: none !important; filter: none !important; opacity: 0; transition: opacity var(--hb-speed) ease !important; }
+.hb-slide.first.on { opacity: 1; }
+.hb-slide[data-fx="kenburns"].first.on { transform: scale(1.15) !important; transition: opacity var(--hb-speed) ease, transform var(--hb-hold) linear !important; }
+.hero-dots { position: absolute; right: 18px; bottom: 14px; z-index: 2; display: flex; gap: 7px; }
+.hero-dots button { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .45); cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); transition: background .2s, transform .2s; }
+.hero-dots button:hover { background: rgba(255, 255, 255, .8); }
+.hero-dots button.on { background: #fff; transform: scale(1.25); }
+@media (max-width: 640px) { .hero-dots { right: 12px; bottom: 10px; } }
+@media print { .hero-bg, .hero-dots { display: none !important; } }
+/* keep the carousel dots round whatever the theme does to buttons */
+body .hero-dots button.hb-dot[data-hb] { display: block; width: 10px; height: 10px; min-width: 0; min-height: 0; padding: 0; margin: 0; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .45); box-shadow: 0 1px 4px rgba(0, 0, 0, .4); font-size: 0; line-height: 0; }
+body .hero-dots button.hb-dot[data-hb]:hover { background: rgba(255, 255, 255, .8); }
+body .hero-dots button.hb-dot[data-hb].on { background: #fff; transform: scale(1.25); }
+/* white text on the blue/orange calendar & map buttons (the general .tj-root button colour rule would make it dark in light mode) */
+.tj-root .cal-views .cal-view.on, .tj-root .events-map .em-types .em-type.on, .tj-root .events-map .em-search .em-go { color: #fff !important; }
+
+/* ---------- back to top (v2.0.61): round green button, bottom right ---------- */
+#tjTop.tj-top { position: fixed; right: 18px; bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px)); z-index: 95; display: grid; place-items: center;
+  width: 48px; height: 48px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: #84d65f; color: #12161f; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(12px) scale(.9); transition: opacity .22s ease, transform .22s ease, background .15s; }
+#tjTop.tj-top[hidden] { display: none; }
+#tjTop.tj-top.is-on { opacity: 1; transform: none; }
+#tjTop.tj-top:hover { background: #6fc04b; color: #12161f; }
+#tjTop.tj-top:focus-visible { outline: 3px solid rgba(132, 214, 95, .55); outline-offset: 3px; }
+#tjTop.tj-top svg { display: block; }
+/* phones: sits above the orange Share button on event pages, and above the app's bottom tabs */
+@media (max-width: 900px) { body:has(.fab-share) #tjTop.tj-top { bottom: max(88px, calc(env(safe-area-inset-bottom) + 80px)); } }
+html[data-tj-app] #tjTop.tj-top { bottom: calc(80px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))); }
+/* hidden while a menu or pop-up is open */
+html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { display: none; }
+@media (prefers-reduced-motion: reduce) { #tjTop.tj-top { transition: none; } }
+@media print { #tjTop.tj-top { display: none !important; } }
+
+/* Door scanner accounts: no cart or shopping links (html.tj-is-scanner is set by the app) */
+.tj-is-scanner .cart-btn, .tj-is-scanner .footer-links, .tj-is-scanner .tj-site-footer .menu { display: none !important; }

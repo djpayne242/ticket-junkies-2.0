@@ -48,6 +48,138 @@ class TJ_Notify {
     return apply_filters('tj_logo_url', self::site() . '/logo.png');
   }
   public static function qr_url($code) { return rest_url('tj/v1/qr/' . $code . '.png'); }
+
+  // ---------- Ticket Designs (Admin Panel → Ticket Designs): how emailed and printed tickets look ----------
+  // Option tj_ticket_design: { design: classic|flyer|night|minimal, showFlyer: true }
+  public static function ticket_designs() {
+    return array(
+      array('key' => 'classic', 'name' => 'Classic', 'desc' => 'Orange dashed border, QR code next to the details'),
+      array('key' => 'flyer', 'name' => 'Flyer', 'desc' => 'The event flyer as a big banner on top'),
+      array('key' => 'night', 'name' => 'Night', 'desc' => 'Dark ticket with green accents'),
+      array('key' => 'minimal', 'name' => 'Minimal', 'desc' => 'Clean white card with black type'),
+    );
+  }
+  public static function ticket_design() {
+    $s = get_option('tj_ticket_design', array());
+    if (!is_array($s)) $s = array();
+    $d = isset($s['design']) && in_array($s['design'], array('classic', 'flyer', 'night', 'minimal'), true) ? $s['design'] : 'classic';
+    return array('design' => $d, 'showFlyer' => !isset($s['showFlyer']) || $s['showFlyer'] !== false);
+  }
+  /** Absolute address of the event flyer ('' = none). */
+  public static function flyer_url($ev) {
+    $u = is_array($ev) && isset($ev['imageUrl']) && is_string($ev['imageUrl']) ? trim($ev['imageUrl']) : '';
+    if ($u === '' || !preg_match('~^(https?://|/)[^\s"\'<>]+$~i', $u)) return '';
+    return preg_match('~^https?://~i', $u) ? $u : home_url($u);
+  }
+  /** The event flyer as a JPEG on this server for the PDF tickets: { data, width, height, comps } or null. Never fetched from the web. */
+  public static function flyer_jpeg($ev) {
+    $u = is_array($ev) && isset($ev['imageUrl']) && is_string($ev['imageUrl']) ? trim($ev['imageUrl']) : '';
+    if ($u === '' || !class_exists('TJ_Export')) return null;
+    $path = (string) wp_parse_url($u, PHP_URL_PATH);
+    $up = wp_upload_dir(null, false);
+    $bases = array(array((string) wp_parse_url($up['baseurl'], PHP_URL_PATH), $up['basedir']));
+    if (defined('TJ_URL')) $bases[] = array((string) wp_parse_url(TJ_URL, PHP_URL_PATH), TJ_DIR);
+    $file = '';
+    foreach ($bases as $b) {
+      $bp = rtrim($b[0], '/') . '/';
+      if ($b[0] !== '' && strpos($path, $bp) === 0) { $file = rtrim($b[1], '/\\') . '/' . rawurldecode(substr($path, strlen($bp))); break; }
+    }
+    if ($file === '' || strpos($file, '..') !== false || !preg_match('/\.(jpe?g|png|webp|gif)$/i', $file)) return null;
+    $real = realpath($file);
+    if (!$real || !is_file($real)) return null;
+    if (preg_match('/\.jpe?g$/i', $real)) {
+      $info = TJ_Export::jpeg_info((string) file_get_contents($real));
+      if ($info) return $info;
+    }
+    // Not a JPEG (or one PDF readers can't use): make a JPEG copy once and keep it
+    $dir = trailingslashit($up['basedir']) . 'tj-ticket-flyers';
+    $out = $dir . '/' . md5($real . '|' . filemtime($real)) . '.jpg';
+    if (!is_file($out)) {
+      if (!wp_mkdir_p($dir)) return null;
+      $ed = wp_get_image_editor($real);
+      if (is_wp_error($ed)) return null;
+      $sz = $ed->get_size();
+      if (!empty($sz['width']) && $sz['width'] > 1400) $ed->resize(1400, null, false);
+      $ed->set_quality(82);
+      $r = $ed->save($out, 'image/jpeg');
+      if (is_wp_error($r) || !is_file($out)) return null;
+    }
+    return TJ_Export::jpeg_info((string) file_get_contents($out));
+  }
+  /** Design + flyer for TJ_Export::tickets_pdf() */
+  public static function pdf_opts($ev, $td = null) {
+    if (!$td) $td = self::ticket_design();
+    return array('design' => $td['design'], 'flyer' => $td['showFlyer'] ? self::flyer_jpeg($ev) : null);
+  }
+  /** The ticket block inside customer ticket emails (also the Admin Panel preview). */
+  public static function ticket_block_for($t, $ev, $design = null, $showFlyer = null) {
+    $td = self::ticket_design();
+    $design = $design ? $design : $td['design'];
+    $showFlyer = $showFlyer === null ? $td['showFlyer'] : $showFlyer;
+    return self::ticket_email_block($t, $ev, $design, $showFlyer ? self::flyer_url($ev) : '', self::qr_url($t['code']), self::when($ev['startsAt']));
+  }
+  public static function ticket_email_block($t, $ev, $design, $flyerUrl, $qrUrl, $whenText) {
+    $e = function ($s) { return self::h($s); };
+    $title = $e(isset($ev['title']) ? $ev['title'] : '');
+    $img = function ($w, $radius) use ($e, $flyerUrl, $title) { return '<img src="' . $e($flyerUrl) . '" alt="' . $title . '" width="' . $w . '" style="display:block;width:100%;max-width:' . $w . 'px;height:auto;border:0;border-radius:' . $radius . ';margin:0 auto">'; };
+    $qr = function ($w) use ($e, $qrUrl, $t) { return '<img src="' . $e($qrUrl) . '" width="' . $w . '" height="' . $w . '" alt="QR code ' . $e($t['code']) . '" style="display:block;width:' . $w . 'px;height:' . $w . 'px;border:0">'; };
+    $mono = 'font-family:Menlo,Consolas,monospace;font-weight:800;letter-spacing:1px';
+    $hn = !empty($t['holderName']) ? $t['holderName'] : '';
+    $holder = function ($color) use ($e, $hn) { return $hn !== '' ? '<div style="font-size:13px;font-weight:700;margin-top:6px;color:' . $color . '">👤 ' . $e($hn) . '</div>' : ''; };
+    $where = $e(implode(', ', array_filter(array(isset($ev['venue']) ? $ev['venue'] : '', isset($ev['city']) ? $ev['city'] : ''))));
+    $tier = $e(isset($t['tierName']) ? $t['tierName'] : '');
+    $code = $e($t['code']);
+    if ($design === 'flyer') {
+      return '
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border:1px solid #e5e7eb;border-radius:14px;border-collapse:separate;background:#ffffff" bgcolor="#ffffff">
+        ' . ($flyerUrl ? '<tr><td style="padding:0;line-height:0;font-size:0">' . $img(560, '13px 13px 0 0') . '</td></tr>' : '<tr><td style="height:10px;line-height:10px;font-size:0;background:#eb742a;border-radius:13px 13px 0 0" bgcolor="#eb742a">&nbsp;</td></tr>') . '
+        <tr><td align="center" style="padding:18px 18px 4px;text-align:center">
+          <div style="font-size:12px;color:#eb742a;font-weight:800;text-transform:uppercase;letter-spacing:1px">' . $tier . '</div>
+          <div style="font-size:22px;font-weight:800;margin:6px 0;color:#1b1f2a">' . $title . '</div>
+          <div style="font-size:14px;color:#4b5563">' . $e($whenText) . '<br>' . $where . '</div>
+        </td></tr>
+        <tr><td align="center" style="padding:12px 18px 4px">' . $qr(180) . '</td></tr>
+        <tr><td align="center" style="padding:4px 18px 18px;text-align:center">
+          <div style="' . $mono . ';font-size:20px;color:#376eb8">' . $code . '</div>' . $holder('#1b1f2a') . '
+        </td></tr></table>';
+    }
+    if ($design === 'night') {
+      return '
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#12161f;border-radius:16px;border-collapse:separate" bgcolor="#12161f">
+        <tr><td style="padding:14px 18px 0;font-size:12px;font-weight:800;letter-spacing:1px;color:#84d65f">TICKET<span style="color:#ffffff">JUNKIES.COM</span></td></tr>
+        ' . ($flyerUrl ? '<tr><td style="padding:12px 14px 0">' . $img(532, '12px') . '</td></tr>' : '') . '
+        <tr><td align="center" style="padding:16px 18px 4px;text-align:center">
+          <div style="font-size:12px;color:#84d65f;font-weight:800;text-transform:uppercase;letter-spacing:1px">' . $tier . '</div>
+          <div style="font-size:21px;font-weight:800;margin:6px 0;color:#ffffff">' . $title . '</div>
+          <div style="font-size:14px;color:#c9d1dc">' . $e($whenText) . '<br>' . $where . '</div>
+        </td></tr>
+        <tr><td align="center" style="padding:14px 18px 6px"><table role="presentation" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;border-collapse:separate" bgcolor="#ffffff"><tr><td style="padding:10px">' . $qr(170) . '</td></tr></table></td></tr>
+        <tr><td align="center" style="padding:6px 18px 20px;text-align:center">
+          <div style="' . $mono . ';font-size:20px;color:#84d65f">' . $code . '</div>' . $holder('#ffffff') . '
+        </td></tr></table>';
+    }
+    if ($design === 'minimal') {
+      return '
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:1px solid #d1d5db;border-radius:8px;border-collapse:separate;background:#ffffff" bgcolor="#ffffff">
+        ' . ($flyerUrl ? '<tr><td colspan="2" style="padding:16px 16px 0">' . str_replace('margin:0 auto', 'margin:0', $img(160, '6px')) . '</td></tr>' : '') . '
+        <tr><td style="padding:16px" valign="top">
+          <div style="font-size:11px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:1px">' . $tier . '</div>
+          <div style="font-size:18px;font-weight:700;margin:4px 0;color:#111111">' . $title . '</div>
+          <div style="font-size:13px;color:#374151">' . $e($whenText) . '<br>' . $where . '</div>
+          <div style="' . $mono . ';font-size:17px;color:#376eb8;margin-top:10px">' . $code . '</div>' . $holder('#111111') . '
+        </td><td style="padding:16px 16px 16px 0;width:130px" valign="top" align="right">' . $qr(130) . '</td></tr></table>';
+    }
+    return '
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:2px dashed #eb742a;border-radius:14px">' . ($flyerUrl ? '<tr><td colspan="2" style="padding:14px 14px 0">' . $img(520, '10px') . '</td></tr>' : '') . '<tr>
+        <td style="padding:14px;width:170px" valign="middle">' . $qr(160) . '</td>
+        <td style="padding:14px 14px 14px 0" valign="middle">
+          <div style="font-size:12px;color:#eb742a;font-weight:800;text-transform:uppercase">' . $tier . '</div>
+          <div style="font-size:17px;font-weight:800;margin:4px 0">' . $title . '</div>
+          <div style="font-size:13px;color:#6b7280">' . $e($whenText) . '<br>' . $e(isset($ev['venue']) ? $ev['venue'] : '') . ', ' . $e(isset($ev['city']) ? $ev['city'] : '') . '</div>
+          <div style="font-family:Menlo,Consolas,monospace;font-size:18px;font-weight:800;color:#376eb8;margin-top:8px;letter-spacing:1px">' . $code . '</div>
+          ' . ($hn !== '' ? '<div style="font-size:13px;font-weight:700;margin-top:6px">👤 ' . $e($hn) . '</div>' : '') . '
+        </td></tr></table>';
+  }
   public static function ticket_link($o) { return self::route('#/t/' . $o['id'] . '/' . $o['key']); }
   public static function ticket_key($o, $code) { return substr(hash_hmac('sha256', (string) $code, (string) $o['key']), 0, 20); }
   public static function ticket_pdf_link($o, $t) { return add_query_arg(array('code' => rawurlencode($t['code']), 'tk' => self::ticket_key($o, $t['code'])), rest_url('tj/v1/tickets/' . $o['id'] . '/pdf')); }
@@ -59,7 +191,7 @@ class TJ_Notify {
   private static function pdf_attachment($o, $ev, $tickets, $suffix = '') {
     if (!class_exists('TJ_Export')) return null;
     $o['tickets'] = array_values($tickets);
-    return array('filename' => self::ticket_pdf_name($ev, $o, $suffix), 'content' => TJ_Export::tickets_pdf($o, $ev, self::site()));
+    return array('filename' => self::ticket_pdf_name($ev, $o, $suffix), 'content' => TJ_Export::tickets_pdf($o, $ev, self::site(), self::pdf_opts($ev)));
   }
   /** Table of every ticket on an order and who it belongs to (organizer + admin sale emails) */
   private static function attendee_table($o) {
@@ -422,18 +554,8 @@ class TJ_Notify {
     foreach ($o['items'] as $i) $items[] = $i['qty'] . ' × ' . self::h($i['tierName']) . ' (' . ($comp ? 'Complimentary' : ($i['price'] ? self::money($i['price']) : 'Free')) . ')';
     foreach ((array) (isset($o['extras']) ? $o['extras'] : array()) as $x) $items[] = '🛍️ ' . self::h(TJ_Rest::extra_label($x)) . ' (' . ($x['price'] ? self::money($x['price']) : 'Free') . ')';
     $itemsHtml = implode('<br>', $items);
-    $qrBlock = function ($t) use ($ev) {
-      return '
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:2px dashed #eb742a;border-radius:14px"><tr>
-        <td style="padding:14px;width:170px" valign="middle"><img src="' . self::h(self::qr_url($t['code'])) . '" width="160" height="160" alt="QR code ' . self::h($t['code']) . '" style="display:block;width:160px;height:160px;border:0"></td>
-        <td style="padding:14px 14px 14px 0" valign="middle">
-          <div style="font-size:12px;color:#eb742a;font-weight:800;text-transform:uppercase">' . self::h($t['tierName']) . '</div>
-          <div style="font-size:17px;font-weight:800;margin:4px 0">' . self::h($ev['title']) . '</div>
-          <div style="font-size:13px;color:#6b7280">' . self::h(self::when($ev['startsAt'])) . '<br>' . self::h($ev['venue']) . ', ' . self::h($ev['city']) . '</div>
-          <div style="font-family:Menlo,Consolas,monospace;font-size:18px;font-weight:800;color:#376eb8;margin-top:8px;letter-spacing:1px">' . self::h($t['code']) . '</div>
-          ' . (!empty($t['holderName']) ? '<div style="font-size:13px;font-weight:700;margin-top:6px">👤 ' . self::h($t['holderName']) . '</div>' : '') . '
-        </td></tr></table>';
-    };
+    // Each ticket in the chosen design (Admin Panel → Ticket Designs), with the event flyer when that is switched on
+    $qrBlock = function ($t) use ($ev) { return self::ticket_block_for($t, $ev); };
     $qrBlocks = implode('', array_map($qrBlock, $o['tickets']));
     $pngs = function ($list) { $out = array(); if (class_exists('TJ_QR')) foreach ($list as $t) $out[] = array('filename' => $t['code'] . '.png', 'content' => TJ_QR::png($t['code'], 10)); return $out; };
     $withPdf = function ($pdf, $rest) { return $pdf ? array_merge(array($pdf), $rest) : $rest; };

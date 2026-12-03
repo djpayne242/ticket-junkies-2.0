@@ -22,6 +22,30 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.68 — Ticket Designs, flyers on tickets and Staff Badges
+
+### 🎫 Ticket Designs (Admin Panel)
+**Admin Panel → Ticket Designs** lets you pick how the tickets customers get look — in their ticket email and in the printable PDF.
+
+- Four designs: **Classic** (today's look), **Flyer** (the event flyer as a big banner on top), **Night** (dark with green accents) and **Minimal** (clean white).
+- Each design has a live preview made from the same code that builds the real email, and a **Download sample PDF** button.
+- Every new ticket email, resent ticket and PDF ticket uses the design you save.
+
+### 🖼️ Event flyer on tickets
+- A **Show the event flyer on tickets** switch (on by default) puts the event's flyer on the tickets sent to customers and in the PDF.
+- The flyer is never stretched. Events without a flyer simply show the ticket.
+- On WordPress, flyers that aren't JPEG photos are turned into a JPEG copy once for the PDF (kept in `uploads/tj-ticket-flyers`).
+
+### 🪪 Staff Badges (organizers)
+Organizers get a **Staff Badges** page — open it from the **🪪 Staff Badges** button next to **Door Scanner Staff** on the Ticket Scanner, or from the organizer dashboard.
+
+- Make a badge for each worker: **name**, **role** (Security, Door, Bar, Promoter, Crew, Manager, VIP Host, Medic, Photographer, DJ — or type your own), an uploaded **staff photo**, which **event** it works at (one event or all your events), one of **4 badge styles** (Classic, Bold, Night, Minimal), an **accent colour**, and whether to show your organizer name.
+- A live preview at real size updates as you type.
+- **Print** one badge, the ones you tick, or all of them. Badges print at real ID-card size (54 × 86 mm), 9 per Letter page, with light cut lines.
+- Every badge has its own **QR code**. Scan it in the normal **Ticket Scanner** (camera or typed code): the first scan shows the worker's photo, name and role and marks the badge as used. **Any later scan is refused as "Badge already used"**, and a badge made for one event is refused at other events.
+- Door Scanner staff can scan badges but can't see, make or delete them. Badge scans never change ticket check-in numbers.
+- The badge list shows which badges have been used, when, at which event and by whom.
+
 ## What's new in 2.0.67 — Cookie Settings panel
 
 **Admin Panel → Cookie Settings** is now a full settings panel with tabs and a live preview that stays in view (switch it between **Notice** and **Choose**). On WordPress it's also in the dashboard menu: **TicketJunkies → Cookie Settings ↗**.

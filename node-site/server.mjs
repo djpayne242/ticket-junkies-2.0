@@ -10,8 +10,8 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { qrPng, qrSvg, qrMatrix } from './qr.mjs';
 import { geocodePlace, forecast, validLatLng, publicHolidays } from './geo.mjs';
-import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf } from './exporters.mjs';
-import { createNotifier, emailLayout, detailTable, escHtml as h, normalizePhone } from './notify.mjs';
+import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf, jpegInfo } from './exporters.mjs';
+import { createNotifier, emailLayout, detailTable, escHtml as h, normalizePhone, ticketEmailBlock, TICKET_DESIGNS } from './notify.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC = path.join(ROOT, 'public');
@@ -643,7 +643,7 @@ const ticketKey = (o, code) => crypto.createHmac('sha256', o.key).update(code).d
 const ticketPdfLink = (o, t) => `${site()}/api/tickets/${o.id}/pdf?code=${encodeURIComponent(t.code)}&tk=${ticketKey(o, t.code)}`;
 const orderPdfLink = (o) => `${site()}/api/tickets/${o.id}/pdf?k=${o.key}`;
 const ticketPdfName = (ev, o, suffix = '') => `TicketJunkies-${String(ev.title || 'Event').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}-${suffix || o.id.slice(-8).toUpperCase()}.pdf`;
-const pdfAttachment = (o, ev, tickets, suffix = '') => ({ filename: ticketPdfName(ev, o, suffix), content: ticketsPdf({ ...o, tickets }, ev, qrMatrix, { site: site() }) });
+const pdfAttachment = (o, ev, tickets, suffix = '') => ({ filename: ticketPdfName(ev, o, suffix), content: ticketPdfBuf({ ...o, tickets }, ev) });
 // Table of every ticket on an order and who it belongs to (organizer + admin sale emails)
 function attendeeTable(o) {
   const th = 'style="text-align:left;padding:8px 10px;border-bottom:2px solid #e5e7eb;font-size:11px;color:#6b7280;text-transform:uppercase"';
@@ -754,16 +754,8 @@ const Notify = {
     const itemsHtml = itemsHtml0 + (o.extras || []).map((x) => `<br>🛍️ ${h(extraLabel(x))} (${x.price ? money(x.price) : 'Free'})`).join('');
 
     // Buyer: email with a QR code for every ticket
-    const qrBlock = (t) => `
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:2px dashed #eb742a;border-radius:14px"><tr>
-        <td style="padding:14px;width:170px" valign="middle"><img src="${site()}/qr/${t.code}.png" width="160" height="160" alt="QR code ${t.code}" style="display:block;width:160px;height:160px;border:0"></td>
-        <td style="padding:14px 14px 14px 0" valign="middle">
-          <div style="font-size:12px;color:#eb742a;font-weight:800;text-transform:uppercase">${h(t.tierName)}</div>
-          <div style="font-size:17px;font-weight:800;margin:4px 0">${h(ev.title)}</div>
-          <div style="font-size:13px;color:#6b7280">${h(when(ev.startsAt))}<br>${h(ev.venue)}, ${h(ev.city)}</div>
-          <div style="font-family:Menlo,Consolas,monospace;font-size:18px;font-weight:800;color:#376eb8;margin-top:8px;letter-spacing:1px">${t.code}</div>
-          ${t.holderName ? `<div style="font-size:13px;font-weight:700;margin-top:6px">👤 ${h(t.holderName)}</div>` : ''}
-        </td></tr></table>`;
+    // Each ticket in the chosen design (Admin Panel → Ticket Designs), with the event flyer when that is switched on
+    const qrBlock = (t) => ticketBlockFor(t, ev);
     const qrBlocks = o.tickets.map(qrBlock).join('');
     const pngs = (list) => list.map((t) => ({ filename: `${t.code}.png`, content: qrPng(t.code, 10) }));
     const buyerMail = String(o.buyerEmail || '').toLowerCase();
@@ -1661,7 +1653,7 @@ function scanEvent(req, id) {
 }
 // Door scanner accounts may call only these (everything else answers 403).
 const SCANNER_API = [/^GET \/api\/(meta|auth\/me)$/, /^POST \/api\/auth\/(logout|login)$/, /^GET \/api\/organizer\/events$/, /^GET \/api\/organizer\/events\/[^/]+\/(attendees|guests)$/,
-  /^POST \/api\/organizer\/checkin$/, /^POST \/api\/organizer\/events\/[^/]+\/guests\/[^/]+\/checkin$/, /^(GET|POST) \/api\/scanner-invite$/, /^GET \/api\/(events|settings|cities|venues|hero)(\/|$)/];
+  /^POST \/api\/organizer\/checkin$/, /^POST \/api\/organizer\/badges\/scan$/, /^POST \/api\/organizer\/events\/[^/]+\/guests\/[^/]+\/checkin$/, /^(GET|POST) \/api\/scanner-invite$/, /^GET \/api\/(events|settings|cities|venues|hero)(\/|$)/];
 function scannerGuard(req, pathname) {
   const u = currentUser(req);
   if (!u || u.role !== 'scanner') return;
@@ -1841,6 +1833,148 @@ route('POST', '/api/organizer/events/:id/guests/:gid/checkin', ({ req, params, b
   }
   saveDb();
   return { guest: guestOut(g) };
+});
+
+// ---------- Ticket Designs (Admin Panel → Ticket Designs): how emailed and printed (PDF) tickets look ----------
+// db.settings.ticketDesign: { design: 'classic'|'flyer'|'night'|'minimal', showFlyer: true }
+const TD_KEYS = TICKET_DESIGNS.map((d) => d.key);
+function ticketDesign() {
+  const s = db.settings.ticketDesign && typeof db.settings.ticketDesign === 'object' ? db.settings.ticketDesign : {};
+  return { design: TD_KEYS.includes(s.design) ? s.design : 'classic', showFlyer: s.showFlyer !== false };
+}
+const absUrl = (u, base = site()) => (/^https?:\/\//i.test(u) ? u : base + (u.startsWith('/') ? u : '/' + u));
+const flyerUrlOf = (ev, base) => (ev && typeof ev.imageUrl === 'string' && /^(https?:\/\/|\/)[^\s"'<>]+$/i.test(ev.imageUrl) ? absUrl(ev.imageUrl, base) : '');
+/** The ticket block inside customer ticket emails (also the Admin Panel preview). */
+function ticketBlockFor(t, ev, { design, showFlyer, base } = {}) {
+  const td = ticketDesign();
+  const b = base || site();
+  return ticketEmailBlock(t, ev, { design: design || td.design, flyerUrl: (showFlyer ?? td.showFlyer) ? flyerUrlOf(ev, b) : '', qrUrl: `${b}/qr/${t.code}.png`, whenText: when(ev.startsAt) });
+}
+/** The event flyer as a JPEG file on this server, for the PDF tickets (prefers the '-opt.jpg' copy; PNG/WebP/GIF without a JPEG copy → null). Never fetched from the web. */
+function flyerJpeg(ev) {
+  const m = /^\/(uploads|flyers)\/([\w.-]+?)\.(png|jpe?g|webp|gif)$/i.exec(String((ev && ev.imageUrl) || ''));
+  if (!m) return null;
+  const files = [...(/-opt$/.test(m[2]) ? [] : [`${m[2]}-opt.jpg`]), ...(/^jpe?g$/i.test(m[3]) ? [`${m[2]}.${m[3]}`] : [])];
+  for (const f of files) {
+    try { const info = jpegInfo(fs.readFileSync(path.join(PUBLIC, m[1], f))); if (info) return info; } catch {}
+  }
+  return null;
+}
+function ticketPdfBuf(o, ev, td = ticketDesign()) {
+  return ticketsPdf(o, ev, qrMatrix, { site: site(), design: td.design, flyer: td.showFlyer ? flyerJpeg(ev) : null });
+}
+// A sample ticket for the Admin Panel previews: the next upcoming event with a flyer (or any upcoming event, or made-up text)
+function tdSample(withFlyer) {
+  const now = Date.now();
+  const up = db.events.filter((e) => e.status === 'published' && new Date(e.endsAt || e.startsAt).getTime() > now).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  const real = up.find((e) => e.imageUrl) || up[0];
+  const ev = real ? { title: real.title, startsAt: real.startsAt, venue: real.venue, address: real.address, city: real.city, imageUrl: withFlyer ? real.imageUrl || '' : '' }
+    : { title: 'Sample Event Night', startsAt: new Date(now + 14 * 86400000).toISOString(), venue: 'Your Venue', address: '', city: 'Nassau', imageUrl: '' };
+  const t = { code: 'TJ-1A2B3C4D', tierName: 'General Admission', holderName: 'Sample Guest', price: 25 };
+  return { ev, t, order: { id: 'ord_sample_SAMPLE01', buyerName: 'Sample Guest', tickets: [t], status: 'paid', comp: false } };
+}
+const tdPick = (query) => (TD_KEYS.includes(query.get('design')) ? query.get('design') : ticketDesign().design);
+const tdPayload = () => { const { ev } = tdSample(true); return { settings: ticketDesign(), designs: TICKET_DESIGNS, sample: { event: ev.title, hasFlyer: !!ev.imageUrl, pdfFlyer: !!flyerJpeg(ev) } }; };
+route('GET', '/api/admin/ticket-design', ({ req }) => { requireAdmin(req); return tdPayload(); });
+route('PUT', '/api/admin/ticket-design', ({ req, body }) => {
+  requireAdmin(req);
+  const cur = ticketDesign();
+  if ('design' in body) { if (!TD_KEYS.includes(body.design)) fail(400, 'Choose one of the ticket designs'); cur.design = body.design; }
+  if ('showFlyer' in body) cur.showFlyer = !!body.showFlyer;
+  db.settings.ticketDesign = cur;
+  saveDb();
+  return tdPayload();
+});
+route('GET', '/api/admin/ticket-design/preview', ({ req, query }) => {
+  requireAdmin(req);
+  const design = tdPick(query), flyer = query.get('flyer') !== '0';
+  const { ev, t } = tdSample(flyer);
+  return { design, html: ticketBlockFor(t, ev, { design, showFlyer: flyer, base: requestOrigin(req) }), event: ev.title, hasFlyer: !!ev.imageUrl };
+});
+route('GET', '/api/admin/ticket-design/sample', ({ req, res, query }) => {
+  requireAdmin(req);
+  const design = tdPick(query), flyer = query.get('flyer') !== '0';
+  const { ev, order } = tdSample(flyer);
+  const buf = ticketPdfBuf(order, ev, { design, showFlyer: flyer });
+  res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Content-Disposition': `attachment; filename="TicketJunkies-sample-ticket-${design}.pdf"`, 'Cache-Control': 'no-store' });
+  res.end(buf);
+  return RAW_SENT;
+});
+
+// ---------- Staff Badges (organizer): printable ID badges with a QR code that can be scanned once ----------
+// db.badges: { id, orgId, eventId|null, name, role, photo, style, color, showOrg, code: 'TJB-' + 10 hex, usedAt, usedEventId, usedBy, createdAt }
+const BADGE_STYLES = ['classic', 'bold', 'night', 'minimal'];
+function badgeCode() {
+  let c;
+  do c = 'TJB-' + crypto.randomBytes(5).toString('hex').toUpperCase(); while ((db.badges ||= []).some((b) => b.code === c));
+  return c;
+}
+const badgeEvents = (orgId) => db.events.filter((e) => e.organizerId === orgId && e.status !== 'cancelled').sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+function badgeOut(b) {
+  const ev = b.eventId && db.events.find((e) => e.id === b.eventId);
+  const uev = b.usedEventId && db.events.find((e) => e.id === b.usedEventId);
+  return { id: b.id, eventId: b.eventId || null, eventTitle: ev ? ev.title : '', name: b.name, role: b.role, photo: b.photo || '', style: b.style, color: b.color, showOrg: b.showOrg !== false,
+    code: b.code, usedAt: b.usedAt || null, usedEventId: b.usedEventId || null, usedEventTitle: uev ? uev.title : '', usedBy: b.usedBy || null, createdAt: b.createdAt };
+}
+function badgeInput(orgId, body) {
+  const name = str(body.name, { name: 'Name', max: 60, required: true });
+  const role = str(body.role, { name: 'Role', max: 40, required: true });
+  const style = BADGE_STYLES.includes(body.style) ? body.style : fail(400, 'Choose a badge style');
+  const color = /^#[0-9a-f]{6}$/i.test(String(body.color || '')) ? String(body.color).toLowerCase() : fail(400, 'Choose an accent colour, like #eb742a');
+  const photo = String(body.photo || '').trim();
+  if (photo && !(/^\/uploads\/[\w-]+\.(png|jpe?g|webp|gif)$/i.test(photo) && fs.existsSync(path.join(UPLOADS, path.basename(photo))))) fail(400, 'Upload the photo with the Upload photo button');
+  const eventId = body.eventId ? String(body.eventId) : null;
+  if (eventId && !badgeEvents(orgId).some((e) => e.id === eventId)) fail(400, 'Choose one of your events, or All my events');
+  return { name, role, style, color, photo, eventId, showOrg: body.showOrg !== false };
+}
+function ownedBadge(user, id) {
+  const b = (db.badges ||= []).find((x) => x.id === id && (x.orgId === user.id || user.role === 'admin'));
+  if (!b) fail(404, 'That badge was not found');
+  return b;
+}
+route('GET', '/api/organizer/badges', ({ req }) => {
+  const user = requireOrganizer(req);
+  return {
+    badges: (db.badges ||= []).filter((b) => b.orgId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(badgeOut),
+    events: badgeEvents(user.id).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, ended: new Date(e.endsAt).getTime() < Date.now() })),
+    org: user.organization || user.name, styles: BADGE_STYLES,
+  };
+});
+route('POST', '/api/organizer/badges', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  const list = (db.badges ||= []);
+  if (list.filter((b) => b.orgId === user.id).length >= 500) fail(400, 'You can have up to 500 staff badges');
+  const b = { id: newId('bdg'), orgId: user.id, ...badgeInput(user.id, body), code: badgeCode(), usedAt: null, usedEventId: null, usedBy: null, createdAt: new Date().toISOString() };
+  list.push(b);
+  saveDb();
+  return { badge: badgeOut(b) };
+});
+route('PUT', '/api/organizer/badges/:id', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const b = ownedBadge(user, params.id);
+  Object.assign(b, badgeInput(b.orgId, body));
+  saveDb();
+  return { badge: badgeOut(b) };
+});
+route('DELETE', '/api/organizer/badges/:id', ({ req, params }) => {
+  const user = requireOrganizer(req);
+  const b = ownedBadge(user, params.id);
+  db.badges = db.badges.filter((x) => x !== b);
+  saveDb();
+  return { ok: true };
+});
+// Scan once at the door (organizer, admin or Door Scanner staff). Never changes ticket check-in counts.
+route('POST', '/api/organizer/badges/scan', ({ req, body }) => {
+  const code = String(body.code || '').trim().toUpperCase().slice(0, 20);
+  const { user, ev } = scanEvent(req, String(body.eventId || ''));
+  const orgId = user.role === 'scanner' ? (scannerRec(user) || {}).orgId : user.id;
+  const b = /^TJB-[0-9A-F]{10}$/.test(code) && (db.badges ||= []).find((x) => x.code === code && (user.role === 'admin' || x.orgId === orgId));
+  if (!b) fail(404, 'Not a staff badge for this organizer');
+  if (b.eventId && b.eventId !== ev.id) { const be = db.events.find((e) => e.id === b.eventId); fail(409, `This badge is for ${be ? be.title : 'another event'}`); }
+  if (b.usedAt) fail(409, `Badge already used ${when(b.usedAt)}`);
+  b.usedAt = new Date().toISOString(); b.usedEventId = ev.id; b.usedBy = user.name;
+  saveDb();
+  return { badge: { name: b.name, role: b.role, photo: b.photo || '', style: b.style, color: b.color } };
 });
 
 route('POST', '/api/upload', ({ req, body }) => {
@@ -3683,7 +3817,7 @@ route('GET', '/api/tickets/:id', ({ params, query }) => {
 // ---------- ticket downloads & resend (attendee dashboard) ----------
 function sendTicketPdf(res, o, suffix = '') {
   const ev = db.events.find((e) => e.id === o.eventId) || { title: 'Event' };
-  const buf = ticketsPdf(o, ev, qrMatrix, { site: site() });
+  const buf = ticketPdfBuf(o, ev);
   const name = ticketPdfName(ev, o, suffix);
   res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
   res.end(buf);
@@ -4262,7 +4396,7 @@ const server = http.createServer(async (req, res) => {
   try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400); return res.end('Bad request'); }
   if (protectGate(req, res, url)) return;
   if (protectSettings().aiTrain) res.setHeader('X-Robots-Tag', 'noai, noimageai');
-  const qr = /^\/qr\/(TJ-[0-9A-F]{8})\.(png|svg)$/.exec(url.pathname);
+  const qr = /^\/qr\/(TJ-[0-9A-F]{8}|TJB-[0-9A-F]{10})\.(png|svg)$/.exec(url.pathname);
   if (qr) {
     const png = qr[2] === 'png';
     res.writeHead(200, { 'Content-Type': png ? 'image/png' : 'image/svg+xml', 'Cache-Control': 'public, max-age=31536000, immutable' });

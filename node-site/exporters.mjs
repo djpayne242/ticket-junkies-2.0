@@ -374,48 +374,136 @@ export function toPdf(model) {
 // order: { id, buyerName, tickets[{code, tierName, price, checkedIn}], comp, status }
 // ev:    { title, startsAt, endsAt, venue, address, city }
 // qrMatrix: function(text) -> boolean[][]
-export function ticketsPdf(order, ev, qrMatrix, { site = '' } = {}) {
+// design: 'classic' | 'flyer' | 'night' | 'minimal' (Admin Panel → Ticket Designs)
+// flyer:  { data, width, height, comps } from jpegInfo() — the event flyer as a JPEG on this server, or null
+
+/** Width, height and colour components of a JPEG (from its SOF marker), or null when it isn't a usable baseline/progressive JPEG. */
+export function jpegInfo(buf) {
+  if (!Buffer.isBuffer(buf) || buf.length < 12 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
+  let i = 2;
+  while (i + 4 <= buf.length) {
+    if (buf[i] !== 0xff) { i++; continue; }
+    const m = buf[i + 1];
+    if (m === 0xff) { i++; continue; }
+    if (m === 0x01 || (m >= 0xd0 && m <= 0xd8)) { i += 2; continue; }
+    if (m === 0xd9 || m === 0xda) break;
+    const len = buf.readUInt16BE(i + 2);
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) {
+      if (i + 10 > buf.length) return null;
+      const bits = buf[i + 4], height = buf.readUInt16BE(i + 5), width = buf.readUInt16BE(i + 7), comps = buf[i + 9];
+      if (bits !== 8 || !width || !height || ![1, 3, 4].includes(comps)) return null;
+      return { data: buf, width, height, comps };
+    }
+    i += 2 + len;
+  }
+  return null;
+}
+
+export function ticketsPdf(order, ev, qrMatrix, { site = '', design = 'classic', flyer = null } = {}) {
   const W = 612, H = 792;
+  const D = ['classic', 'flyer', 'night', 'minimal'].includes(design) ? design : 'classic';
+  const img = flyer && flyer.data && flyer.width > 0 && flyer.height > 0 && [1, 3, 4].includes(flyer.comps) ? flyer : null;
   const rgb = (hex) => [0, 2, 4].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+  const f2 = (n) => Number(n).toFixed(2);
   const fmtWhen = (v) => (v ? new Date(v).toLocaleString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const night = D === 'night', minimal = D === 'minimal';
+  const C = night ? { title: 'FFFFFF', tier: '84D65F', when: 'C9D1DC', where: '9AA3B2', code: '84D65F', label: '8B95A5', value: 'FFFFFF', rule: '2A3140' }
+    : minimal ? { title: '111111', tier: '6B7280', when: '374151', where: '6B7280', code: '376EB8', label: '9AA3B2', value: '111111', rule: 'E5E7EB' }
+    : { title: '1B1F2A', tier: 'EB742A', when: '374151', where: '6B7280', code: '376EB8', label: '9AA3B2', value: '1B1F2A', rule: 'E5E7EB' };
   const pages = order.tickets.map((t, idx) => {
     const ops = [];
     const text = (x, y, s, size, bold = false, color = '1B1F2A') => ops.push(`BT /${bold ? 'F2' : 'F1'} ${size} Tf ${rgb(color)} rg ${x.toFixed(2)} ${y.toFixed(2)} Td ${pdfStr(winAnsi(s))} Tj ET`);
     const center = (y, s, size, bold, color, x0 = 0, w = W) => { const b = winAnsi(s); text(x0 + (w - textW(b, size, bold)) / 2, y, s, size, bold, color); };
     const rect = (x, y, w, h, color) => ops.push(`${rgb(color)} rg ${x.toFixed(2)} ${y.toFixed(2)} ${w.toFixed(2)} ${h.toFixed(2)} re f`);
-    // ticket card
-    const cx = 56, cw = W - 112, top = H - 56, ch = 600, bottom = top - ch;
-    ops.push(`${rgb('EB742A')} RG 2 w [6 4] 0 d ${cx} ${bottom} ${cw} ${ch} re S [] 0 d`);
-    rect(cx, top - 70, cw, 70, '1B1F2A');
-    // brand
-    let bx = cx + 24;
-    for (const [s, c] of [['TICKET', '84D65F'], ['JUNK', '6FA0E6'], ['IES', 'EB742A'], ['.COM', '6FA0E6']]) { const b = winAnsi(s); text(bx, top - 44, s, 22, true, c); bx += textW(b, 22, true); }
-    const tn = `Ticket ${idx + 1} of ${order.tickets.length}`; text(cx + cw - 24 - textW(winAnsi(tn), 11, false), top - 41, tn, 11, false, 'CFD5DF');
+    const rrect = (x, y, w, h, r) => {
+      const k = r * 0.5523;
+      return `${f2(x + r)} ${f2(y)} m ${f2(x + w - r)} ${f2(y)} l ${f2(x + w - r + k)} ${f2(y)} ${f2(x + w)} ${f2(y + r - k)} ${f2(x + w)} ${f2(y + r)} c `
+        + `${f2(x + w)} ${f2(y + h - r)} l ${f2(x + w)} ${f2(y + h - r + k)} ${f2(x + w - r + k)} ${f2(y + h)} ${f2(x + w - r)} ${f2(y + h)} c `
+        + `${f2(x + r)} ${f2(y + h)} l ${f2(x + r - k)} ${f2(y + h)} ${f2(x)} ${f2(y + h - r + k)} ${f2(x)} ${f2(y + h - r)} c `
+        + `${f2(x)} ${f2(y + r)} l ${f2(x)} ${f2(y + r - k)} ${f2(x + r - k)} ${f2(y)} ${f2(x + r)} ${f2(y)} c h`;
+    };
+    const fillRR = (x, y, w, h, r, color) => ops.push(`${rgb(color)} rg ${rrect(x, y, w, h, r)} f`);
+    // The flyer, scaled to fit its box with its shape kept (never stretched), optionally with rounded corners
+    const drawFlyer = (bx, by, bw, bh, radius = 0) => {
+      const s = Math.min(bw / img.width, bh / img.height);
+      const w = img.width * s, h = img.height * s, x = bx + (bw - w) / 2, y = by + (bh - h) / 2;
+      ops.push(`q ${radius ? rrect(x, y, w, h, radius) + ' W n ' : ''}${f2(w)} 0 0 ${f2(h)} ${f2(x)} ${f2(y)} cm /Im1 Do Q`);
+    };
+    const brand = (x, y, size, parts) => { let bx = x; for (const [s, c] of parts) { text(bx, y, s, size, true, c); bx += textW(winAnsi(s), size, true); } };
+    const brandW = (size, parts) => parts.reduce((a, [s]) => a + textW(winAnsi(s), size, true), 0);
+    const BRAND = [['TICKET', '84D65F'], ['JUNK', '6FA0E6'], ['IES', 'EB742A'], ['.COM', '6FA0E6']];
+    const tn = `Ticket ${idx + 1} of ${order.tickets.length}`;
+    const tnW = (size) => textW(winAnsi(tn), size, false);
+    const cx = 56, cw = W - 112, top = H - 56;
+    const bottom = img ? 70 : top - 600;
+    let y;
+    if (D === 'classic') {
+      ops.push(`${rgb('EB742A')} RG 2 w [6 4] 0 d ${cx} ${bottom} ${cw} ${top - bottom} re S [] 0 d`);
+      rect(cx, top - 70, cw, 70, '1B1F2A');
+      brand(cx + 24, top - 44, 22, BRAND);
+      text(cx + cw - 24 - tnW(11), top - 41, tn, 11, false, 'CFD5DF');
+      y = top - 70;
+      if (img) { rect(cx, y - 146, cw, 146, '2A303D'); drawFlyer(cx + 24, y - 138, cw - 48, 130, 6); y -= 146; }
+      y -= 28;
+    } else if (D === 'flyer') {
+      ops.push(`${rgb('D1D5DB')} RG 1 w ${cx} ${bottom} ${cw} ${top - bottom} re S`);
+      if (img) {
+        const bh = Math.min(200, (cw * img.height) / img.width);
+        rect(cx, top - bh, cw, bh, '1B1F2A');
+        drawFlyer(cx, top - bh, cw, bh);
+        y = top - bh;
+        brand(cx + 20, y - 18, 10, [['TICKET', '3E7F22'], ['JUNK', '376EB8'], ['IES', 'EB742A'], ['.COM', '376EB8']]);
+        text(cx + cw - 20 - tnW(9), y - 17, tn, 9, false, '6B7280');
+        ops.push(`${rgb('E5E7EB')} RG 0.75 w ${cx} ${f2(y - 28)} m ${cx + cw} ${f2(y - 28)} l S`);
+        y -= 40;
+      } else {
+        rect(cx, top - 56, cw, 56, 'EB742A');
+        const parts = [['TICKETJUNKIES.COM', 'FFFFFF']];
+        brand(cx + (cw - brandW(20, parts)) / 2, top - 36, 20, parts);
+        text(cx + cw - 16 - tnW(9), top - 50, tn, 9, false, 'FDE7D8');
+        y = top - 56 - 26;
+      }
+    } else if (night) {
+      fillRR(cx, bottom, cw, top - bottom, 18, '12161F');
+      brand(cx + 24, top - 34, 16, [['TICKET', '84D65F'], ['JUNKIES.COM', 'FFFFFF']]);
+      text(cx + cw - 24 - tnW(10), top - 33, tn, 10, false, '9AA3B2');
+      y = top - 50;
+      if (img) { const bh = Math.min(150, ((cw - 48) * img.height) / img.width); drawFlyer(cx + 24, y - bh, cw - 48, bh, 12); y -= bh; }
+      y -= 26;
+    } else {
+      ops.push(`${rgb('D1D5DB')} RG 0.75 w ${cx} ${bottom} ${cw} ${top - bottom} re S`);
+      text(cx + 24, top - 30, 'TICKETJUNKIES.COM', 10, true, '111111');
+      text(cx + cw - 24 - tnW(9), top - 30, tn, 9, false, '6B7280');
+      y = top - 42;
+      if (img) { const bw = 200, bh = Math.min(112, (bw * img.height) / img.width); drawFlyer(cx + (cw - bw) / 2, y - bh, bw, bh, 4); y -= bh + 4; }
+      y -= 22;
+    }
     // tier
-    center(top - 112, String(t.tierName || 'Admission').toUpperCase(), 14, true, 'EB742A', cx, cw);
+    center(y - 14, String(t.tierName || 'Admission').toUpperCase(), minimal ? 11 : 14, true, C.tier, cx, cw); y -= 26;
     // title (wrapped, max 2 lines)
-    const lines = wrap(ev.title || 'Event', cw - 60, 24, true, 2);
-    let y = top - 146;
-    for (const l of lines) { center(y, l.toString('latin1'), 24, true, '1B1F2A', cx, cw); y -= 30; }
-    center(y - 2, fmtWhen(ev.startsAt), 12.5, false, '374151', cx, cw);
-    center(y - 20, [ev.venue, ev.address, ev.city].filter(Boolean).join(', ').slice(0, 90), 11.5, false, '6B7280', cx, cw);
-    // QR
-    const m = qrMatrix(t.code); const n = m.length; const size = 250; const mod = size / (n + 8);
-    const qx = (W - size) / 2, qy = y - 52 - size;
-    rect(qx, qy, size, size, 'FFFFFF');
+    for (const l of wrap(ev.title || 'Event', cw - 60, 24, true, 2)) { center(y - 22, l.toString('latin1'), 24, true, C.title, cx, cw); y -= 30; }
+    center(y - 24, fmtWhen(ev.startsAt), 12.5, false, C.when, cx, cw); y -= 18;
+    center(y - 24, [ev.venue, ev.address, ev.city].filter(Boolean).join(', ').slice(0, 90), 11.5, false, C.where, cx, cw); y -= 18;
+    y -= night ? 40 : 38;
+    // QR (as big as the room allows)
+    const m = qrMatrix(t.code); const n = m.length;
+    const size = Math.max(140, Math.min(minimal ? 220 : 250, y - (bottom + (night ? 146 : 130))));
+    const mod = size / (n + 8);
+    const qx = (W - size) / 2, qy = y - size;
+    if (night) fillRR(qx - 12, qy - 12, size + 24, size + 24, 12, 'FFFFFF'); else rect(qx, qy, size, size, 'FFFFFF');
     ops.push(`${rgb('000000')} rg`);
     m.forEach((row, r) => row.forEach((dark, c) => { if (dark) ops.push(`${(qx + (c + 4) * mod).toFixed(2)} ${(qy + size - (r + 5) * mod).toFixed(2)} ${(mod + 0.05).toFixed(2)} ${(mod + 0.05).toFixed(2)} re`); }));
     ops.push('f');
     // code
-    const codeY = qy - 34;
-    const cb = winAnsi(t.code); ops.push(`BT /F3 22 Tf ${rgb('376EB8')} rg ${((W - cb.length * 13.2) / 2).toFixed(2)} ${codeY} Td ${pdfStr(cb)} Tj ET`);
+    const codeY = qy - (night ? 42 : 34);
+    const cb = winAnsi(t.code); ops.push(`BT /F3 22 Tf ${rgb(C.code)} rg ${((W - cb.length * 13.2) / 2).toFixed(2)} ${codeY} Td ${pdfStr(cb)} Tj ET`);
     // details
-    ops.push(`${rgb('E5E7EB')} RG 1 w ${cx + 30} ${codeY - 22} m ${cx + cw - 30} ${codeY - 22} l S`);
+    ops.push(`${rgb(C.rule)} RG 1 w ${cx + 30} ${codeY - 22} m ${cx + cw - 30} ${codeY - 22} l S`);
     const details = [['Attendee', t.holderName || order.buyerName], ['Order #', order.id.slice(-8).toUpperCase()], ['Price', order.comp ? 'Complimentary' : (t.price ? `$${Number(t.price).toFixed(2)}` : 'Free')]];
     const colW = (cw - 60) / 3;
-    details.forEach(([k, v], i) => { const x0 = cx + 30 + i * colW; center(codeY - 44, k.toUpperCase(), 8.5, true, '9AA3B2', x0, colW); center(codeY - 60, String(v).slice(0, 28), 12, true, '1B1F2A', x0, colW); });
-    if (order.status === 'refunded') { center(codeY - 90, 'REFUNDED - THIS TICKET IS NOT VALID', 13, true, 'C62828', cx, cw); }
-    else if (t.checkedIn) { center(codeY - 90, 'Already checked in', 11, true, '3E7F22', cx, cw); }
+    details.forEach(([k, v], i) => { const x0 = cx + 30 + i * colW; center(codeY - 44, k.toUpperCase(), 8.5, true, C.label, x0, colW); center(codeY - 60, String(v).slice(0, 28), 12, true, C.value, x0, colW); });
+    if (order.status === 'refunded') { center(codeY - 90, 'REFUNDED - THIS TICKET IS NOT VALID', 13, true, night ? 'FF6B6B' : 'C62828', cx, cw); }
+    else if (t.checkedIn) { center(codeY - 90, 'Already checked in', 11, true, night ? '84D65F' : '3E7F22', cx, cw); }
     // footer
     center(bottom - 26, 'Show this QR code at the door - on your phone or printed. Each ticket admits one person and can be scanned once.', 9, false, '6B7280');
     if (site) center(bottom - 40, `Your tickets are always in your dashboard: ${site}/#/tickets`, 9, false, '6B7280');
@@ -425,13 +513,15 @@ export function ticketsPdf(order, ev, qrMatrix, { site = '' } = {}) {
   const objs = []; const add = (s) => { objs.push(s); return objs.length; };
   const catalog = add(null); const pagesObj = add(null);
   const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
-  const f2 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const f2b = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
   const info = add(`<< /Title ${pdfStr(winAnsi('Tickets - ' + (ev.title || '')))} /Producer (TicketJunkies.com) >>`);
+  // the flyer is stored once and shared by every page
+  const im = img ? add({ stream: img.data, dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.comps === 1 ? 'DeviceGray' : img.comps === 4 ? 'DeviceCMYK' : 'DeviceRGB'}${img.comps === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : ''} /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.data.length} >>` }) : 0;
   const kids = pages.map((content) => {
     const d = zlib.deflateSync(Buffer.from(content, 'latin1'));
     const cs = add({ stream: d, dict: `<< /Length ${d.length} /Filter /FlateDecode >>` });
-    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2} 0 R /F3 ${f3} 0 R >> >> /Contents ${cs} 0 R >>`);
+    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R >>${im ? ` /XObject << /Im1 ${im} 0 R >>` : ''} >> /Contents ${cs} 0 R >>`);
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;

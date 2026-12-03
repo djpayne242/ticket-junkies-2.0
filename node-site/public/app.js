@@ -605,6 +605,7 @@ async function routePage() {
     if (me && me.role === 'scanner' && !['scan', 'scanner-invite', 'reset'].includes(a)) return go('#/scan');
     if (a === 'scanner-invite') return await pageScannerInvite(params);
     if (a === 'scanners') return needLogin('organizer') || (await pageScanners(params));
+    if (a === 'badges') return needLogin('organizer') || (await pageBadges());
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
     if (a === 'venue' && b) return await pageVenue(b);
@@ -2253,6 +2254,11 @@ async function pageDashboard() {
     <a class="dash-scan dash-staff" href="#/scanners">
       <span class="ds-icon" aria-hidden="true">👥</span>
       <span class="ds-text"><strong>Door Scanner Staff</strong><span>Invite people who can only scan tickets at your door — for one event, selected events or all of them</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-badges" href="#/badges">
+      <span class="ds-icon" aria-hidden="true">🪪</span>
+      <span class="ds-text"><strong>Staff Badges</strong><span>Make printable ID badges for your workers with their photo and role — each QR code scans in once at the door</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <a class="dash-scan dash-mail" href="#/campaigns">
@@ -4349,6 +4355,7 @@ const ADMIN_MENU = [
   ['ssl', '🔒', 'SSL & HTTPS', 'Padlock check and force https'],
   ['seo', '🔎', 'SEO', 'Google titles, descriptions and sitemap'],
   ['cookies', '🍪', 'Cookie Settings', 'Cookie notice, categories, tracking and stats'],
+  ['ticketdesign', '🎫', 'Ticket Designs', 'Pick how emailed and printed tickets look'],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
 ];
@@ -4533,6 +4540,7 @@ async function pageAdmin(tab, sub, params) {
   if (tab === 'ssl') return adminSsl(body);
   if (tab === 'seo') return adminSeo(body, params);
   if (tab === 'cookies') return adminCookies(body);
+  if (tab === 'ticketdesign') return adminTicketDesign(body);
   if (tab === 'hero') return adminHero(body);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });
@@ -6323,6 +6331,287 @@ function renderAppTabs() {
 window.addEventListener('storage', (e) => { if (e.key === CART_KEY) renderAppTabs(); });
 
 // ---------- Door Scanner staff (organizer) ----------
+// ---------- Admin Panel → Ticket Designs (how emailed and printed tickets look) ----------
+async function adminTicketDesign(body) {
+  let d = await api('/api/admin/ticket-design');
+  const s = { ...d.settings };
+  let saved = JSON.stringify(d.settings);
+  const draw = () => {
+    body.innerHTML = `
+      <div class="section-head"><div><h2>🎫 Ticket Designs</h2><p class="muted">Pick how the tickets your customers get look — in their email and in the printable PDF. Every new ticket email and PDF uses the design you save here.</p></div></div>
+      <div class="seo-card"><div class="pf-rows">
+        <label class="pf-row"><span class="pf-sw"><input type="checkbox" id="tdFlyer" ${s.showFlyer ? 'checked' : ''} /><i></i></span><span><strong>Show the event flyer on tickets</strong><span class="small muted">Puts the event's flyer on the tickets sent to customers and in the PDF. Events without a flyer simply show the ticket.</span></span></label>
+      </div></div>
+      <div class="td-grid" role="radiogroup" aria-label="Ticket design">${d.designs.map((x) => `
+        <div class="td-card${s.design === x.key ? ' on' : ''}" data-k="${esc(x.key)}">
+          <label class="td-pick"><input type="radio" name="tdD" value="${esc(x.key)}" ${s.design === x.key ? 'checked' : ''} /><span><strong>${esc(x.name)}</strong><span class="muted small">${esc(x.desc)}</span></span><em class="td-use">✓ Selected</em></label>
+          <div class="td-frame"><iframe title="${esc(x.name)} ticket preview" sandbox="allow-same-origin" scrolling="no"></iframe></div>
+          <button type="button" class="btn btn-ghost btn-sm" data-pdf="${esc(x.key)}">⬇ Download sample PDF</button>
+        </div>`).join('')}</div>
+      <p class="muted small">${d.sample.hasFlyer ? `Previews use your upcoming event “${esc(d.sample.event)}”.` : 'Previews use a sample event (add a published upcoming event with a flyer to see your own).'}${d.sample.hasFlyer && !d.sample.pdfFlyer ? ' Its flyer isn’t a JPEG photo, so it shows in emails but not in the PDF.' : ''}</p>
+      <div class="actions td-actions"><button type="button" class="btn btn-primary" id="tdSave">Save ticket design</button><span class="muted small" id="tdState"></span></div>`;
+    body.querySelectorAll('input[name=tdD]').forEach((r) => (r.onchange = () => { s.design = r.value; body.querySelectorAll('.td-card').forEach((c) => c.classList.toggle('on', c.dataset.k === s.design)); mark(); }));
+    body.querySelector('#tdFlyer').onchange = (e) => { s.showFlyer = e.target.checked; mark(); previews(); };
+    body.querySelectorAll('[data-pdf]').forEach((b) => (b.onclick = () => samplePdf(b)));
+    body.querySelector('#tdSave').onclick = save;
+    mark();
+    previews();
+  };
+  const mark = () => { const el = body.querySelector('#tdState'); if (el) el.textContent = JSON.stringify({ design: s.design, showFlyer: s.showFlyer }) === saved ? '' : 'You have unsaved changes'; };
+  const previews = () => body.querySelectorAll('.td-card').forEach(async (card) => {
+    const fr = card.querySelector('iframe');
+    try {
+      const r = await api(`/api/admin/ticket-design/preview?design=${encodeURIComponent(card.dataset.k)}&flyer=${s.showFlyer ? 1 : 0}`);
+      fr.onload = () => { try { fr.style.height = fr.contentDocument.documentElement.scrollHeight + 'px'; } catch {} };
+      fr.srcdoc = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:14px;background:#f3f4f6;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#1b1f2a}</style></head><body>${r.html}</body></html>`;
+      setTimeout(() => { try { fr.style.height = fr.contentDocument.documentElement.scrollHeight + 'px'; } catch {} }, 900);
+    } catch (err) { fr.srcdoc = `<p style="font-family:Arial;padding:12px">${esc(err.message)}</p>`; }
+  });
+  const samplePdf = async (b) => {
+    const label = b.innerHTML; b.disabled = true; b.innerHTML = '⏳ Making PDF…';
+    try {
+      const res = await fetch(`/api/admin/ticket-design/sample?design=${encodeURIComponent(b.dataset.pdf)}&flyer=${s.showFlyer ? 1 : 0}`, { credentials: 'same-origin' });
+      if (!res.ok) { const e = await res.json().catch(() => ({})); throw new Error(e.error || e.message || 'Could not make the sample PDF'); }
+      const url = URL.createObjectURL(await res.blob());
+      const a = Object.assign(document.createElement('a'), { href: url, download: `TicketJunkies-sample-ticket-${b.dataset.pdf}.pdf` });
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 30000);
+    } catch (err) { toast(err.message, true); } finally { b.disabled = false; b.innerHTML = label; }
+  };
+  const save = async () => {
+    const b = body.querySelector('#tdSave'); b.disabled = true;
+    try {
+      d = await api('/api/admin/ticket-design', { method: 'PUT', body: { design: s.design, showFlyer: s.showFlyer } });
+      saved = JSON.stringify(d.settings);
+      toast('✓ Ticket design saved — new tickets use it');
+      mark();
+    } catch (err) { toast(err.message, true); } finally { b.disabled = false; }
+  };
+  draw();
+}
+
+// ---------- Staff Badges (organizers): printable ID badges with a QR code that scans once ----------
+const BADGE_STYLES = [['classic', 'Classic'], ['bold', 'Bold'], ['night', 'Night'], ['minimal', 'Minimal']];
+const BADGE_ROLES = ['Security', 'Door', 'Bar', 'Promoter', 'Crew', 'Manager', 'VIP Host', 'Medic', 'Photographer', 'DJ'];
+const badgeQrSrc = (code) => '/qr/' + code + '.svg';
+const badgeCodeIn = (raw) => { const m = String(raw || '').trim().toUpperCase().match(/TJB-[0-9A-F]{10}/); return m ? m[0] : ''; };
+/** One badge at real ID-card size (54 × 86 mm), all styles inline so the preview, the list and the printout match. */
+function badgeHtml(b, org, abs = (u) => u) {
+  const c = /^#[0-9a-f]{6}$/i.test(b.color || '') ? b.color : '#eb742a';
+  const n = parseInt(c.slice(1), 16), lum = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
+  const on = lum > 0.62 ? '#111111' : '#ffffff';
+  const name = String(b.name || '').trim() || 'Staff Name', role = String(b.role || '').trim() || 'Role';
+  const nameMm = name.length > 24 ? 3.3 : name.length > 16 ? 4 : 4.9;
+  const orgName = b.showOrg !== false && org ? org : 'STAFF';
+  const initials = name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
+  const photo = (size, radius, ring, bg) => b.photo
+    ? `<img src="${esc(abs(b.photo))}" alt="" style="display:block;width:${size}mm;height:${size}mm;object-fit:cover;border-radius:${radius};${ring ? `border:0.8mm solid ${ring};` : ''}box-sizing:border-box;flex:none">`
+    : `<div style="width:${size}mm;height:${size}mm;border-radius:${radius};${ring ? `border:0.8mm solid ${ring};` : ''}box-sizing:border-box;background:${bg};color:#9aa3b2;display:flex;align-items:center;justify-content:center;font-size:${size / 3}mm;font-weight:800;flex:none">${esc(initials || '?')}</div>`;
+  const qr = (size, pad) => b.code
+    ? `<div style="background:#fff;padding:${pad}mm;border-radius:1.2mm;flex:none;line-height:0"><img src="${esc(abs(badgeQrSrc(b.code)))}" alt="QR ${esc(b.code)}" style="display:block;width:${size}mm;height:${size}mm"></div>`
+    : `<div style="background:#fff;padding:${pad}mm;border-radius:1.2mm;flex:none"><div style="width:${size}mm;height:${size}mm;background:repeating-conic-gradient(#1b1f2a 0 25%,#fff 0 50%) 0 0/3mm 3mm;opacity:.25"></div></div>`;
+  const code = (color) => `<div style="font:700 1.9mm/1 Menlo,Consolas,monospace;letter-spacing:.2mm;color:${color};margin-top:1mm">${esc(b.code || 'TJB-··········')}</div>`;
+  const clip = (lines) => `overflow:hidden;display:-webkit-box;-webkit-line-clamp:${lines};-webkit-box-orient:vertical;word-break:break-word`;
+  const base = 'width:54mm;height:86mm;box-sizing:border-box;overflow:hidden;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;font-family:Arial,Helvetica,sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact;';
+  const style = BADGE_STYLES.some(([k]) => k === b.style) ? b.style : 'classic';
+  if (style === 'bold') {
+    const roleMm = role.length > 12 ? 4.4 : role.length > 8 ? 5.6 : 7.2;
+    return `<div class="bdg-card" style="${base}background:#fff;border:0.3mm solid #d1d5db;border-radius:3mm">
+      <div style="width:100%;padding:2.6mm 3mm 0;box-sizing:border-box;font-size:2.2mm;font-weight:800;letter-spacing:.3mm;color:#1b1f2a;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(orgName)}</div>
+      <div style="margin-top:2.4mm">${photo(27, '2mm', '', '#eef0f4')}</div>
+      <div style="width:100%;margin-top:3mm;background:${c};color:${on};padding:2mm 2mm;box-sizing:border-box;font-size:${roleMm}mm;font-weight:900;line-height:1;text-transform:uppercase;letter-spacing:.2mm;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(role)}</div>
+      <div style="margin-top:2.2mm;padding:0 3mm;font-size:${nameMm}mm;font-weight:800;line-height:1.12;color:#111;${clip(2)}">${esc(name)}</div>
+      <div style="margin-top:auto;margin-bottom:2.6mm;display:flex;flex-direction:column;align-items:center">${qr(17, 0.6)}${code('#6b7280')}</div>
+    </div>`;
+  }
+  if (style === 'night') {
+    return `<div class="bdg-card" style="${base}background:#12161f;border:0.7mm solid ${c};border-radius:3mm;color:#fff">
+      <div style="width:100%;padding:3mm 3mm 0;box-sizing:border-box;font-size:2.2mm;font-weight:800;letter-spacing:.35mm;color:${c};text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(orgName)}</div>
+      <div style="margin-top:3mm">${photo(24, '50%', c, '#1f2633')}</div>
+      <div style="margin-top:2.6mm;padding:0 3mm;font-size:${nameMm}mm;font-weight:800;line-height:1.12;color:#fff;${clip(2)}">${esc(name)}</div>
+      <div style="margin-top:1.2mm;padding:0 3mm;font-size:3mm;font-weight:800;letter-spacing:.3mm;text-transform:uppercase;color:${c};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;box-sizing:border-box">${esc(role)}</div>
+      <div style="margin-top:auto;margin-bottom:2.8mm;display:flex;flex-direction:column;align-items:center">${qr(18, 1)}${code('#9aa3b2')}</div>
+    </div>`;
+  }
+  if (style === 'minimal') {
+    return `<div class="bdg-card" style="${base}background:#fff;border:0.3mm solid #111;border-radius:2mm;color:#111;align-items:stretch;text-align:left;padding:3.5mm">
+      <div style="font-size:2mm;font-weight:700;letter-spacing:.3mm;color:#6b7280;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(orgName)}</div>
+      <div style="margin-top:3mm">${photo(22, '1.5mm', '', '#f3f4f6')}</div>
+      <div style="margin-top:3mm;font-size:${nameMm}mm;font-weight:800;line-height:1.12;${clip(2)}">${esc(name)}</div>
+      <div style="margin-top:1mm;font-size:2.9mm;color:#4b5563;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="display:inline-block;width:2mm;height:2mm;border-radius:50%;background:${c};margin-right:1mm;vertical-align:middle"></span>${esc(role)}</div>
+      <div style="margin-top:auto;display:flex;align-items:flex-end;justify-content:space-between;gap:2mm"><div style="font:700 1.9mm/1.3 Menlo,Consolas,monospace;color:#9aa3b2">STAFF<br>${esc(b.code || 'TJB-··········')}</div>${qr(15, 0)}</div>
+    </div>`;
+  }
+  return `<div class="bdg-card" style="${base}background:#fff;border:0.3mm solid #d1d5db;border-radius:3mm;color:#1b1f2a">
+    <div style="width:100%;height:11mm;background:${c};color:${on};display:flex;align-items:center;justify-content:center;padding:0 3mm;box-sizing:border-box;font-size:2.6mm;font-weight:800;letter-spacing:.3mm;text-transform:uppercase;flex:none"><span style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(orgName)}</span></div>
+    <div style="margin-top:-4mm;background:#fff;border-radius:50%;padding:0.8mm;flex:none">${photo(24, '50%', c, '#eef0f4')}</div>
+    <div style="margin-top:2mm;padding:0 3mm;font-size:${nameMm}mm;font-weight:800;line-height:1.12;${clip(2)}">${esc(name)}</div>
+    <div style="margin-top:1.4mm;background:${c};color:${on};border-radius:99px;padding:0.9mm 3mm;font-size:2.7mm;font-weight:800;text-transform:uppercase;letter-spacing:.2mm;max-width:46mm;box-sizing:border-box;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(role)}</div>
+    <div style="margin-top:auto;margin-bottom:2.6mm;display:flex;flex-direction:column;align-items:center">${qr(18, 0)}${code('#6b7280')}</div>
+  </div>`;
+}
+/** Opens a print-ready sheet: badges at real size, 3 across, 9 per Letter page, with light cut lines. */
+function printBadges(list, org) {
+  if (!list.length) return toast('Choose at least one badge to print', true);
+  const w = window.open('', '_blank');
+  if (!w) return toast('Your browser blocked the print window. Allow pop-ups for this site and try again.', true);
+  const abs = (u) => { try { return new URL(u, location.href).href; } catch { return u; } };
+  const cards = list.map((b) => `<div class="cut">${badgeHtml(b, org, abs)}</div>`).join('');
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Staff badges (${list.length})</title><style>
+    @page { size: letter; margin: 7mm; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; font-family: Arial, Helvetica, sans-serif; background: #fff; }
+    .tip { margin: 10px auto 14px; max-width: 170mm; padding: 10px 14px; border-radius: 8px; background: #fff7ed; border: 1px solid #fdba74; font-size: 13px; color: #7c2d12; }
+    .sheet { display: grid; grid-template-columns: repeat(3, 54mm); gap: 3mm; justify-content: center; }
+    .cut { width: 54mm; height: 86mm; outline: 0.2mm dashed #c9ced8; break-inside: avoid; page-break-inside: avoid; }
+    @media print { .tip { display: none; } }
+  </style></head><body><div class="tip">🖨️ Print at <b>100% / Actual size</b> on Letter paper — each badge is a standard ID card (54 × 86 mm). Cut along the dashed lines and slide into a badge holder.</div><div class="sheet">${cards}</div></body></html>`);
+  w.document.close();
+  const go = () => { try { w.focus(); w.print(); } catch {} };
+  const imgs = [...w.document.images];
+  let left = imgs.length;
+  if (!left) return setTimeout(go, 200);
+  const done = () => { if (--left === 0) setTimeout(go, 150); };
+  imgs.forEach((i) => { if (i.complete) done(); else { i.onload = done; i.onerror = done; } });
+  setTimeout(() => { if (left > 0) { left = 0; go(); } }, 8000);
+}
+function shrinkPhoto(dataUrl) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 700 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#fff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+      try { resolve(cv.toDataURL('image/jpeg', 0.86)); } catch { resolve(dataUrl); }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+async function pageBadges() {
+  loading();
+  let d = await api('/api/organizer/badges');
+  const blank = () => ({ id: '', name: '', role: '', photo: '', eventId: '', style: 'classic', color: '#eb742a', showOrg: true });
+  let f = blank();
+  const picked = new Set();
+  const evLabel = (b) => (b.eventId ? b.eventTitle || 'One event' : 'All my events');
+  const status = (b) => (b.usedAt ? `<span class="bdg-used">✓ Used ${esc(fmtTime(b.usedAt))}${b.usedEventTitle ? ' · ' + esc(b.usedEventTitle) : ''}${b.usedBy ? ' · by ' + esc(b.usedBy) : ''}</span>` : '<span class="bdg-new">Not used yet</span>');
+  const draw = () => {
+    const upcoming = d.events.filter((e) => !e.ended), past = d.events.filter((e) => e.ended);
+    const opt = (e) => `<option value="${esc(e.id)}" ${f.eventId === e.id ? 'selected' : ''}>${esc(e.title)} — ${esc(fmtShort(e.startsAt))}</option>`;
+    $app.innerHTML = `
+      <div class="section-head"><div><h1>🪪 Staff Badges</h1><div class="muted">Make ID badges for your workers, print them, and scan them at the door. Each badge's QR code works <b>once</b> — a second scan is refused as already used.</div></div>
+        <div class="actions"><a class="btn btn-ghost" href="#/scan">📷 Ticket Scanner</a></div></div>
+      <div class="bdg-make">
+        <form class="seo-card bdg-form" id="bdgForm" novalidate autocomplete="off">
+          <h3 class="pf-h" style="margin-top:0">${f.id ? '✏️ Edit badge' : '➕ New badge'}</h3>
+          <div class="row">
+            <div class="field"><label>Name *</label><input name="name" maxlength="60" required value="${esc(f.name)}" placeholder="e.g. Marcus Rolle" /></div>
+            <div class="field"><label>Role *</label><input name="role" maxlength="40" required list="bdgRoles" value="${esc(f.role)}" placeholder="e.g. Security" /></div>
+          </div>
+          <datalist id="bdgRoles">${BADGE_ROLES.map((r) => `<option value="${esc(r)}"></option>`).join('')}</datalist>
+          <div class="bdg-roles" aria-label="Quick roles">${BADGE_ROLES.map((r) => `<button type="button" class="chip${f.role === r ? ' on' : ''}" data-role="${esc(r)}">${esc(r)}</button>`).join('')}</div>
+          <div class="field"><label>Staff photo</label>
+            <div class="bdg-photo"><label class="btn btn-ghost btn-sm">📷 ${f.photo ? 'Change photo' : 'Upload photo'}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" id="bdgPhoto" hidden /></label>${f.photo ? '<button type="button" class="btn btn-ghost btn-sm" id="bdgNoPhoto">Remove photo</button>' : ''}<span class="muted small">A clear face photo works best. JPG, PNG or WEBP.</span></div></div>
+          <div class="field"><label>Event</label><select name="eventId"><option value="">All my events</option>${upcoming.length ? `<optgroup label="Upcoming">${upcoming.map(opt).join('')}</optgroup>` : ''}${past.length ? `<optgroup label="Past">${past.map(opt).join('')}</optgroup>` : ''}</select>
+            <div class="muted small">Pick one event if the badge should only work at that event's door.</div></div>
+          <div class="field"><label>Badge style</label><div class="bdg-styles" role="radiogroup">${BADGE_STYLES.map(([k, l]) => `<label class="bdg-style${f.style === k ? ' on' : ''}"><input type="radio" name="style" value="${k}" ${f.style === k ? 'checked' : ''} /><span class="bdg-mini" data-mini="${k}">${badgeHtml({ ...f, style: k, name: f.name || 'Name', role: f.role || 'Role' }, d.org)}</span><b>${l}</b></label>`).join('')}</div></div>
+          <div class="row">
+            <div class="field"><label>Accent colour</label><div class="bdg-colors">${['#eb742a', '#376eb8', '#84d65f', '#e53935', '#8e44ad', '#f5b700', '#111111'].map((c) => `<button type="button" class="bdg-sw${f.color === c ? ' on' : ''}" data-color="${c}" style="background:${c}" aria-label="Colour ${c}"></button>`).join('')}<input type="color" name="color" value="${esc(f.color)}" aria-label="Custom colour" /></div></div>
+          </div>
+          <label class="pf-row"><span class="pf-sw"><input type="checkbox" name="showOrg" ${f.showOrg ? 'checked' : ''} /><i></i></span><span><strong>Show my organizer name</strong><span class="small muted">${esc(d.org || '')} — printed at the top of the badge.</span></span></label>
+          <div class="error" id="bdgErr" hidden></div>
+          <div class="actions" style="margin-top:14px"><button class="btn btn-primary" id="bdgSave">${f.id ? 'Save changes' : '🪪 Create badge'}</button>${f.id ? '<button type="button" class="btn btn-ghost" id="bdgCancel">Cancel</button>' : ''}</div>
+        </form>
+        <div class="bdg-preview"><div class="muted small" style="margin-bottom:8px">Live preview · real size</div><div id="bdgLive">${badgeHtml(f, d.org)}</div><div class="muted small" style="margin-top:8px">The QR code appears once the badge is created.</div></div>
+      </div>
+      <div class="section-head bdg-listhead"><div><h2>Your badges <span class="muted">(${d.badges.length})</span></h2></div>
+        <div class="actions"><button type="button" class="btn btn-ghost btn-sm" id="bdgPrintSel" ${d.badges.length ? '' : 'disabled'}>🖨️ Print selected</button><button type="button" class="btn btn-primary btn-sm" id="bdgPrintAll" ${d.badges.length ? '' : 'disabled'}>🖨️ Print all</button></div></div>
+      ${d.badges.length ? `<div class="bdg-list">${d.badges.map((b) => `
+        <div class="bdg-item${b.usedAt ? ' used' : ''}">
+          <label class="bdg-check"><input type="checkbox" data-pick="${esc(b.id)}" ${picked.has(b.id) ? 'checked' : ''} /> Select</label>
+          <div class="bdg-thumb">${badgeHtml(b, d.org)}</div>
+          <div class="bdg-meta"><strong>${esc(b.name)}</strong><div class="muted small">${esc(b.role)} · ${esc(evLabel(b))}</div><div class="small">${status(b)}</div>
+            <div class="actions"><button type="button" class="btn btn-ghost btn-sm" data-print="${esc(b.id)}">🖨️ Print</button><button type="button" class="btn btn-ghost btn-sm" data-edit="${esc(b.id)}">Edit</button><button type="button" class="btn btn-danger btn-sm" data-del="${esc(b.id)}">Delete</button></div></div>
+        </div>`).join('')}</div>` : '<div class="empty"><div class="big">🪪</div><p class="muted">No badges yet. Fill in the form above to make your first one.</p></div>'}`;
+    wire();
+  };
+  const live = () => {
+    document.getElementById('bdgLive').innerHTML = badgeHtml(f, d.org);
+    document.querySelectorAll('[data-mini]').forEach((m) => { m.innerHTML = badgeHtml({ ...f, style: m.dataset.mini, name: f.name || 'Name', role: f.role || 'Role' }, d.org); });
+  };
+  const wire = () => {
+    const form = document.getElementById('bdgForm');
+    form.oninput = (e) => {
+      const t = e.target;
+      if (t.name === 'name' || t.name === 'role') f[t.name] = t.value;
+      if (t.name === 'color') { f.color = t.value; form.querySelectorAll('.bdg-sw').forEach((s) => s.classList.toggle('on', s.dataset.color === f.color)); }
+      if (t.name === 'role') form.querySelectorAll('[data-role]').forEach((c) => c.classList.toggle('on', c.dataset.role === t.value));
+      live();
+    };
+    form.onchange = (e) => {
+      const t = e.target;
+      if (t.name === 'style') { f.style = t.value; form.querySelectorAll('.bdg-style').forEach((l) => l.classList.toggle('on', l.querySelector('input').checked)); live(); }
+      if (t.name === 'eventId') f.eventId = t.value;
+      if (t.name === 'showOrg') { f.showOrg = t.checked; live(); }
+    };
+    form.onclick = (e) => {
+      const r = e.target.closest('[data-role]');
+      if (r) { f.role = r.dataset.role; form.elements.role.value = f.role; form.querySelectorAll('[data-role]').forEach((c) => c.classList.toggle('on', c === r)); live(); return; }
+      const sw = e.target.closest('[data-color]');
+      if (sw) { f.color = sw.dataset.color; form.elements.color.value = f.color; form.querySelectorAll('.bdg-sw').forEach((s) => s.classList.toggle('on', s === sw)); live(); }
+    };
+    document.getElementById('bdgPhoto').onchange = async (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      if (file.size > 15 * 1024 * 1024) return toast('That photo is too big (15 MB max)', true);
+      try {
+        toast('Uploading photo…');
+        const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the photo')); r.readAsDataURL(file); });
+        const { url } = await api('/api/upload', { method: 'POST', body: { dataUrl: /gif/i.test(file.type) ? data : await shrinkPhoto(data) } });
+        f.photo = url; keep(); draw(); toast('✓ Photo added');
+      } catch (err) { toast(err.message, true); }
+    };
+    const np = document.getElementById('bdgNoPhoto'); if (np) np.onclick = () => { keep(); f.photo = ''; draw(); };
+    const cancel = document.getElementById('bdgCancel'); if (cancel) cancel.onclick = () => { f = blank(); draw(); };
+    form.onsubmit = async (e) => {
+      e.preventDefault(); keep();
+      const err = document.getElementById('bdgErr'); err.hidden = true;
+      const problem = !f.name.trim() ? 'Type the staff member’s name' : !f.role.trim() ? 'Type their role, like Security or Bar' : '';
+      if (problem) { err.textContent = problem; err.hidden = false; return; }
+      const btn = document.getElementById('bdgSave'); btn.disabled = true;
+      try {
+        const payload = { name: f.name.trim(), role: f.role.trim(), photo: f.photo, eventId: f.eventId || null, style: f.style, color: f.color, showOrg: f.showOrg };
+        const r = f.id ? await api('/api/organizer/badges/' + encodeURIComponent(f.id), { method: 'PUT', body: payload }) : await api('/api/organizer/badges', { method: 'POST', body: payload });
+        toast(f.id ? '✓ Badge saved' : `✓ Badge made for ${r.badge.name}`);
+        const was = f.id; f = blank();
+        d = await api('/api/organizer/badges');
+        draw();
+        if (!was) { const el = document.querySelector('.bdg-list'); if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+      } catch (ex) { err.textContent = ex.message; err.hidden = false; btn.disabled = false; }
+    };
+    const list = document.querySelector('.bdg-list');
+    if (list) {
+      list.onchange = (e) => { const c = e.target.closest('[data-pick]'); if (c) { if (c.checked) picked.add(c.dataset.pick); else picked.delete(c.dataset.pick); } };
+      list.onclick = async (e) => {
+        const b = e.target.closest('button'); if (!b) return;
+        const badge = d.badges.find((x) => x.id === (b.dataset.print || b.dataset.edit || b.dataset.del)); if (!badge) return;
+        if (b.dataset.print) return printBadges([badge], d.org);
+        if (b.dataset.edit) { f = { id: badge.id, name: badge.name, role: badge.role, photo: badge.photo, eventId: badge.eventId || '', style: badge.style, color: badge.color, showOrg: badge.showOrg }; draw(); window.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+        if (b.dataset.del) {
+          if (!confirm(`Delete ${badge.name}'s badge? Its QR code will stop working.`)) return;
+          try { await api('/api/organizer/badges/' + encodeURIComponent(badge.id), { method: 'DELETE' }); picked.delete(badge.id); if (f.id === badge.id) f = blank(); keep(); d = await api('/api/organizer/badges'); draw(); toast('Badge deleted'); } catch (err) { toast(err.message, true); }
+        }
+      };
+    }
+    document.getElementById('bdgPrintSel').onclick = () => printBadges(d.badges.filter((b) => picked.has(b.id)), d.org);
+    document.getElementById('bdgPrintAll').onclick = () => printBadges(d.badges, d.org);
+  };
+  // keep what's typed when the page redraws
+  const keep = () => { const form = document.getElementById('bdgForm'); if (!form) return; f.name = form.elements.name.value; f.role = form.elements.role.value; f.eventId = form.elements.eventId.value; };
+  draw();
+}
+
 async function pageScanners(params) {
   loading();
   let d = await api('/api/organizer/scanners');
@@ -6508,7 +6797,7 @@ async function pageScan(eventId) {
         <div class="scan-pick-num"><b>${e.stats.checkedIn}</b><span>/ ${e.stats.sold} in</span></div></a>`;
     $app.innerHTML = `
       <div class="scan-app">
-        <div class="section-head"><div><h1 class="scan-brand"><img src="${esc(TJ_ICON_URL)}" alt="" width="44" height="44" />Ticket Junkies Scanner</h1><div class="muted">Choose the event you're checking guests into.${staff && me.scannerFor ? ` Scanning for <b>${esc(me.scannerFor)}</b>.` : ''}</div></div>${staff ? '' : '<a class="btn btn-green scan-staff-btn" href="#/scanners">👥 Door Scanner Staff</a>'}</div>
+        <div class="section-head"><div><h1 class="scan-brand"><img src="${esc(TJ_ICON_URL)}" alt="" width="44" height="44" />Ticket Junkies Scanner</h1><div class="muted">Choose the event you're checking guests into.${staff && me.scannerFor ? ` Scanning for <b>${esc(me.scannerFor)}</b>.` : ''}</div></div>${staff ? '' : '<div class="scan-head-btns"><a class="btn btn-green scan-staff-btn" href="#/scanners">👥 Door Scanner Staff</a><a class="btn btn-primary scan-staff-btn scan-badge-btn" href="#/badges">🪪 Staff Badges</a></div>'}</div>
         ${soon.length ? `<h3 class="scan-h">Today & upcoming</h3><div class="scan-picks">${soon.map(card).join('')}</div>` : ''}
         ${past.length ? `<h3 class="scan-h">Past events</h3><div class="scan-picks">${past.map(card).join('')}</div>` : ''}
         ${!live.length ? (staff ? '<div class="empty"><div class="big">🎟️</div><h2>No events to scan</h2><p class="muted">The organizer hasn\'t given you any events yet. Ask them to add one in <b>Door Scanner Staff</b>.</p></div>' : '<div class="empty"><div class="big">🎟️</div><h2>No events yet</h2><p class="muted">Create an event, sell tickets, then scan guests in here.</p><a class="btn btn-primary" href="#/create">+ Create Event</a></div>') : ''}
@@ -6720,7 +7009,30 @@ async function pageScan(eventId) {
     } catch (err) { toast(err.message, true); }
   };
   $res.onclick = (e) => { const b = e.target.closest('[data-srundo]'); if (b) { clearTimeout(resetTimer); undoTicket(b.dataset.srundo); } };
+  // Staff badges (Staff Badges page): each QR code checks the worker in once; later scans are refused
+  const checkBadge = async (code) => {
+    if (busy) return;
+    busy = true;
+    show('idle', 'Checking staff badge…', code);
+    try {
+      const r = await api('/api/organizer/badges/scan', { method: 'POST', body: { code, eventId: ev.id } });
+      show('ok', 'Staff: ' + r.badge.name + ' — ' + r.badge.role, 'Staff badge · ' + code + ' · first scan, now used');
+      if (r.badge.photo) { const ic = $res.querySelector('.sr-icon'); ic.classList.add('sr-photo'); ic.innerHTML = `<img src="${esc(r.badge.photo)}" alt="" />`; }
+      clearTimeout(resetTimer); resetTimer = setTimeout(() => show('idle', 'Ready for the next guest', 'Point the camera at a ticket QR code'), 5000);
+      addLog('ok', code, 'Staff: ' + r.badge.name + ' — ' + r.badge.role);
+      scanFeedback('ok', soundOn);
+    } catch (e) {
+      const offline = !e.status || e.status === 503;
+      const used = e.status === 409 && /already used/i.test(e.message);
+      const title = offline ? 'No connection' : used ? 'Badge already used' : e.status === 409 ? 'Wrong event for this badge' : e.status === 404 ? 'Not a valid staff badge' : 'Do not admit';
+      show(offline ? 'bad' : used ? 'warn' : 'bad', title, offline ? 'This badge was NOT checked. Check your signal and scan again.' : used ? e.message.replace(/^Badge already used\s*/i, 'First scanned ') + ' · ' + code : e.message);
+      addLog(offline ? 'bad' : used ? 'warn' : 'bad', code, title);
+      scanFeedback('bad', soundOn);
+    } finally { busy = false; }
+  };
   const onRaw = (raw) => {
+    const bcode = badgeCodeIn(raw);
+    if (bcode) { if (bcode === lastCode && Date.now() - lastAt < 3500) return; lastCode = bcode; lastAt = Date.now(); checkBadge(bcode); return; }
     const code = ticketCodeIn(raw);
     if (!code) { if (raw && Date.now() - lastAt > 2500) { lastAt = Date.now(); show('bad', 'Not a TicketJunkies ticket', 'This QR code is not a ticket'); scanFeedback('bad', soundOn); } return; }
     if (code === lastCode && Date.now() - lastAt < 3500) return;
@@ -6761,6 +7073,8 @@ async function pageScan(eventId) {
     e.preventDefault();
     const inp = e.target.elements.code; const raw = inp.value.trim();
     if (!raw) return;
+    const bcode = badgeCodeIn(raw);
+    if (bcode) { inp.value = ''; lastCode = bcode; lastAt = Date.now(); checkBadge(bcode); return; }
     const code = ticketCodeIn(raw) || raw.toUpperCase();
     inp.value = ''; lastCode = code; lastAt = Date.now();
     checkin(code);

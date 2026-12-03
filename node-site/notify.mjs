@@ -94,6 +94,75 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
   return { email, sms, deliverEmail, deliverSms };
 }
 
+// ---------- ticket block inside customer ticket emails (Admin Panel → Ticket Designs) ----------
+export const TICKET_DESIGNS = [
+  { key: 'classic', name: 'Classic', desc: 'Orange dashed border, QR code next to the details' },
+  { key: 'flyer', name: 'Flyer', desc: 'The event flyer as a big banner on top' },
+  { key: 'night', name: 'Night', desc: 'Dark ticket with green accents' },
+  { key: 'minimal', name: 'Minimal', desc: 'Clean white card with black type' },
+];
+// t: { code, tierName, holderName }   ev: { title, venue, city }
+// flyerUrl: absolute address of the event flyer ('' = no flyer)   qrUrl: absolute address of the QR image   whenText: date and time
+export function ticketEmailBlock(t, ev, { design = 'classic', flyerUrl = '', qrUrl = '', whenText = '' } = {}) {
+  const e = escHtml;
+  const title = e(ev.title);
+  const img = (w, radius) => `<img src="${e(flyerUrl)}" alt="${title}" width="${w}" style="display:block;width:100%;max-width:${w}px;height:auto;border:0;border-radius:${radius};margin:0 auto">`;
+  const qr = (w) => `<img src="${e(qrUrl)}" width="${w}" height="${w}" alt="QR code ${e(t.code)}" style="display:block;width:${w}px;height:${w}px;border:0">`;
+  const mono = 'font-family:Menlo,Consolas,monospace;font-weight:800;letter-spacing:1px';
+  const holder = (color) => (t.holderName ? `<div style="font-size:13px;font-weight:700;margin-top:6px;color:${color}">👤 ${e(t.holderName)}</div>` : '');
+  const where = e([ev.venue, ev.city].filter(Boolean).join(', '));
+  if (design === 'flyer') {
+    return `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;border:1px solid #e5e7eb;border-radius:14px;border-collapse:separate;background:#ffffff" bgcolor="#ffffff">
+        ${flyerUrl ? `<tr><td style="padding:0;line-height:0;font-size:0">${img(560, '13px 13px 0 0')}</td></tr>` : '<tr><td style="height:10px;line-height:10px;font-size:0;background:#eb742a;border-radius:13px 13px 0 0" bgcolor="#eb742a">&nbsp;</td></tr>'}
+        <tr><td align="center" style="padding:18px 18px 4px;text-align:center">
+          <div style="font-size:12px;color:#eb742a;font-weight:800;text-transform:uppercase;letter-spacing:1px">${e(t.tierName)}</div>
+          <div style="font-size:22px;font-weight:800;margin:6px 0;color:#1b1f2a">${title}</div>
+          <div style="font-size:14px;color:#4b5563">${e(whenText)}<br>${where}</div>
+        </td></tr>
+        <tr><td align="center" style="padding:12px 18px 4px">${qr(180)}</td></tr>
+        <tr><td align="center" style="padding:4px 18px 18px;text-align:center">
+          <div style="${mono};font-size:20px;color:#376eb8">${e(t.code)}</div>${holder('#1b1f2a')}
+        </td></tr></table>`;
+  }
+  if (design === 'night') {
+    return `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;background:#12161f;border-radius:16px;border-collapse:separate" bgcolor="#12161f">
+        <tr><td style="padding:14px 18px 0;font-size:12px;font-weight:800;letter-spacing:1px;color:#84d65f">TICKET<span style="color:#ffffff">JUNKIES.COM</span></td></tr>
+        ${flyerUrl ? `<tr><td style="padding:12px 14px 0">${img(532, '12px')}</td></tr>` : ''}
+        <tr><td align="center" style="padding:16px 18px 4px;text-align:center">
+          <div style="font-size:12px;color:#84d65f;font-weight:800;text-transform:uppercase;letter-spacing:1px">${e(t.tierName)}</div>
+          <div style="font-size:21px;font-weight:800;margin:6px 0;color:#ffffff">${title}</div>
+          <div style="font-size:14px;color:#c9d1dc">${e(whenText)}<br>${where}</div>
+        </td></tr>
+        <tr><td align="center" style="padding:14px 18px 6px"><table role="presentation" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:12px;border-collapse:separate" bgcolor="#ffffff"><tr><td style="padding:10px">${qr(170)}</td></tr></table></td></tr>
+        <tr><td align="center" style="padding:6px 18px 20px;text-align:center">
+          <div style="${mono};font-size:20px;color:#84d65f">${e(t.code)}</div>${holder('#ffffff')}
+        </td></tr></table>`;
+  }
+  if (design === 'minimal') {
+    return `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:1px solid #d1d5db;border-radius:8px;border-collapse:separate;background:#ffffff" bgcolor="#ffffff">
+        ${flyerUrl ? `<tr><td colspan="2" style="padding:16px 16px 0">${img(160, '6px').replace('margin:0 auto', 'margin:0')}</td></tr>` : ''}
+        <tr><td style="padding:16px" valign="top">
+          <div style="font-size:11px;color:#6b7280;font-weight:700;text-transform:uppercase;letter-spacing:1px">${e(t.tierName)}</div>
+          <div style="font-size:18px;font-weight:700;margin:4px 0;color:#111111">${title}</div>
+          <div style="font-size:13px;color:#374151">${e(whenText)}<br>${where}</div>
+          <div style="${mono};font-size:17px;color:#376eb8;margin-top:10px">${e(t.code)}</div>${holder('#111111')}
+        </td><td style="padding:16px 16px 16px 0;width:130px" valign="top" align="right">${qr(130)}</td></tr></table>`;
+  }
+  return `
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 14px;border:2px dashed #eb742a;border-radius:14px">${flyerUrl ? `<tr><td colspan="2" style="padding:14px 14px 0">${img(520, '10px')}</td></tr>` : ''}<tr>
+        <td style="padding:14px;width:170px" valign="middle">${qr(160)}</td>
+        <td style="padding:14px 14px 14px 0" valign="middle">
+          <div style="font-size:12px;color:#eb742a;font-weight:800;text-transform:uppercase">${e(t.tierName)}</div>
+          <div style="font-size:17px;font-weight:800;margin:4px 0">${title}</div>
+          <div style="font-size:13px;color:#6b7280">${e(whenText)}<br>${e(ev.venue)}, ${e(ev.city)}</div>
+          <div style="font-family:Menlo,Consolas,monospace;font-size:18px;font-weight:800;color:#376eb8;margin-top:8px;letter-spacing:1px">${e(t.code)}</div>
+          ${t.holderName ? `<div style="font-size:13px;font-weight:700;margin-top:6px">👤 ${e(t.holderName)}</div>` : ''}
+        </td></tr></table>`;
+}
+
 // ---------- branded email layout ----------
 export function emailLayout({ siteUrl, preheader = '', heading, bodyHtml, cta, footerNote = '', footerHtml = '', afterHtml = '' }) {
   const btn = cta ? `<tr><td style="padding:8px 0 4px"><a href="${escHtml(cta.url)}" style="display:inline-block;background:#eb742a;color:#ffffff;text-decoration:none;font-weight:700;padding:13px 24px;border-radius:10px;font-size:15px">${escHtml(cta.label)}</a></td></tr>` : '';
