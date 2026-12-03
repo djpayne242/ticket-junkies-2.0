@@ -2436,6 +2436,52 @@ route('POST', '/api/admin/orders/:id/refund', ({ req, params }) => {
   return { order: adminOrder(o) };
 });
 
+// ---------- Cookie notice (Admin Panel → Cookie Notice) ----------
+// db.settings.cookie: what the cookie banner says, where it sits and how it looks. Drawn by public/cookie-notice.js on every page.
+const COOKIE_POS = ['bottom', 'top', 'bottom-left', 'bottom-right', 'center'];
+const COOKIE_THEMES = ['dark', 'light', 'brand'];
+const COOKIE_DEFAULTS = {
+  enabled: true, title: 'We use cookies 🍪',
+  message: 'We use cookies to keep you logged in, remember your cart and understand how the site is used. Essential cookies are always on. You can accept or decline the rest.',
+  acceptText: 'Accept all', declineText: 'Decline', showDecline: true, manageText: 'Choose cookies', showManage: true,
+  policyText: 'Privacy Policy', policyUrl: '', position: 'bottom', theme: 'dark', accent: '#eb742a',
+  expiryDays: 180, version: 1, showReopen: true, reopenText: 'Cookie settings',
+  analyticsLabel: 'Analytics — help us see which pages people use', marketingLabel: 'Marketing — show you relevant ads on other sites',
+};
+function cookieSettings() { return { ...COOKIE_DEFAULTS, ...(db.settings.cookie || {}) }; }
+function cookieClean(inp, cur) {
+  const out = { ...cur };
+  const txt = (v, max) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  for (const [k, max] of Object.entries({ title: 80, message: 600, acceptText: 30, declineText: 30, manageText: 30, policyText: 40, reopenText: 30, analyticsLabel: 120, marketingLabel: 120 })) if (k in inp) out[k] = txt(inp[k], max);
+  for (const k of ['enabled', 'showDecline', 'showManage', 'showReopen']) if (k in inp) out[k] = !!inp[k];
+  if ('position' in inp) out.position = COOKIE_POS.includes(inp.position) ? inp.position : 'bottom';
+  if ('theme' in inp) out.theme = COOKIE_THEMES.includes(inp.theme) ? inp.theme : 'dark';
+  if ('accent' in inp) { const c = String(inp.accent || '').trim(); if (!/^#[0-9a-f]{6}$/i.test(c)) fail(400, 'Pick a button colour'); out.accent = c.toLowerCase(); }
+  if ('expiryDays' in inp) { const n = Number(inp.expiryDays); if (!Number.isInteger(n) || n < 1 || n > 730) fail(400, 'Remember the choice for between 1 and 730 days'); out.expiryDays = n; }
+  if ('policyUrl' in inp) { const u = String(inp.policyUrl || '').trim(); if (u && !/^(https?:\/\/|\/|#)[^\s"'<>]*$/i.test(u)) fail(400, 'The policy link must be a web address (https://…) or start with /'); out.policyUrl = u.slice(0, 300); }
+  if (!out.message) fail(400, 'Please write the cookie message');
+  if (!out.acceptText) fail(400, 'Please name the Accept button');
+  if (out.showDecline && !out.declineText) fail(400, 'Please name the Decline button');
+  if (out.showManage && !out.manageText) fail(400, 'Please name the Choose cookies button');
+  return out;
+}
+let cookieJsV = '';
+function cookieNoticeHtml() {
+  if (!cookieJsV) { try { cookieJsV = crypto.createHash('sha1').update(fs.readFileSync(path.join(PUBLIC, 'cookie-notice.js'))).digest('hex').slice(0, 8); } catch { cookieJsV = '1'; } }
+  return `<script>window.TJ_COOKIE=${JSON.stringify(cookieSettings()).replace(/</g, '\\u003c')}</script><script defer src="/cookie-notice.js?v=${cookieJsV}"></script>`;
+}
+route('GET', '/api/admin/cookies', ({ req }) => { requireAdmin(req); return { settings: cookieSettings(), defaults: COOKIE_DEFAULTS, status: { platform: 'node', policyDefault: '' } }; });
+route('PUT', '/api/admin/cookies', ({ req, body }) => {
+  requireAdmin(req);
+  let cur = cookieSettings();
+  if (body && body.reset) cur = { ...COOKIE_DEFAULTS, version: cur.version };
+  else cur = cookieClean(body && typeof body.settings === 'object' && body.settings ? body.settings : {}, cur);
+  if (body && body.askAgain) cur.version = (Number(cur.version) || 1) + 1;
+  db.settings.cookie = cur;
+  saveDb();
+  return { settings: cur, defaults: COOKIE_DEFAULTS, status: { platform: 'node', policyDefault: '' } };
+});
+
 // ---------- preloader (small icon shown while pages open) ----------
 const PRE_ICONS = ['logo', 'ticket', 'vinyl', 'ring', 'music', 'star', 'bolt', 'heart', 'custom'];
 const PRE_ANIMS = ['spin', 'pulse', 'rumble', 'flash', 'bounce', 'flip', 'still'];
@@ -3641,7 +3687,7 @@ function serveStatic(req, res, pathname, search = '') {
   const headers = { 'Content-Type': MIME[ext] || 'application/octet-stream', 'Cache-Control': cache, 'ETag': e.etag, ...SECURITY_HEADERS };
   if (COMPRESSIBLE.has(ext)) headers['Vary'] = 'Accept-Encoding';
   // The page includes the preloader settings, so its version tag changes when they change.
-  const preHtml = ext === '.html' && e.data.includes('__PRELOADER__') ? preloaderHtml() : null;
+  const preHtml = ext === '.html' && e.data.includes('__PRELOADER__') ? (preloaderHtml() || '') + cookieNoticeHtml() : null;
   const seoTag = ext === '.html' && e.data.includes('__ORIGIN__') ? crypto.createHash('sha1').update(JSON.stringify(db.settings.seo || {})).digest('base64url').slice(0, 8) : '';
   if (preHtml !== null || seoTag) headers['ETag'] = e.etag.slice(0, -1) + '-' + crypto.createHash('sha1').update((preHtml || '') + seoTag).digest('base64url').slice(0, 8) + '"';
   if (req.headers['if-none-match'] === headers['ETag']) { res.writeHead(304, headers); return res.end(); }
@@ -4087,7 +4133,7 @@ function prettyEventPage(req, res, slug) {
   let e;
   try { e = staticEntry(path.join(PUBLIC, 'index.html')); } catch { res.writeHead(404); return res.end('Not found'); }
   const origin = requestOrigin(req);
-  let html = seoHomeHtml(e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join(preloaderHtml() || ''), origin);
+  let html = seoHomeHtml(e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join((preloaderHtml() || '') + cookieNoticeHtml()), origin);
   if (ev && ev.status !== 'draft') {
     const open = ev.tiers.filter((t) => isPublicTier(t) && t.quantity > t.sold);
     const price = !open.length ? 'Sold out' : Math.min(...open.map((t) => t.price)) === 0 ? 'Free entry' : `Tickets from $${Math.min(...open.map((t) => t.price)).toFixed(2)}`;

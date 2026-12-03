@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.66 — Cookie notice
+
+- A cookie notice now shows on every page of the site (any WordPress theme) until the visitor answers. Visitors can **Accept all**, **Decline**, or **Choose cookies** (switches for Analytics and Marketing; Essential is always on). The answer is remembered.
+- New **Admin Panel → Cookie Notice** page with a live preview:
+  - Switch the notice on or off.
+  - Change the heading, message, policy link (WordPress uses your Privacy Policy page when the address is empty) and the text on every button.
+  - Show or hide the **Decline** and **Choose cookies** buttons, and edit the switch labels.
+  - **Where it shows:** bar at the bottom, bar at the top, box bottom left, box bottom right, or a pop-up in the middle. **Colours:** dark, light or TicketJunkies blue, plus your own Accept button colour.
+  - How many days the answer is remembered (1–730), and an optional small 🍪 **Cookie settings** button so visitors can change their mind.
+  - **Ask everyone again** shows the notice to every visitor again (for example after you change your privacy policy). **Restore defaults** puts the original text back.
+- For developers: the answer is in the cookie `tj_cookie_consent`, in `window.TJ_CONSENT`, and in the `tj:cookie-consent` event.
+
 ## What's new in 2.0.65 — Undo a check-in, with a reason
 
 - In the **Ticket Scanner**, organizers now see an **Undo** button next to every ticket that is checked in (**Guest list & check-ins** → **Checked in**). Scanning a ticket that was already checked in also shows an **↩ Undo check-in** button.

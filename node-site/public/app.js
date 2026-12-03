@@ -3544,6 +3544,67 @@ async function adminSsl(body) {
 }
 
 // ---------- Admin Panel → SEO ----------
+async function adminCookies(body) {
+  let d = await api('/api/admin/cookies');
+  let s = { ...d.settings };
+  const POS = [['bottom', 'Bar at the bottom'], ['top', 'Bar at the top'], ['bottom-left', 'Box, bottom left'], ['bottom-right', 'Box, bottom right'], ['center', 'Pop-up in the middle']];
+  const THEMES = [['dark', 'Dark'], ['light', 'Light'], ['brand', 'TicketJunkies blue']];
+  const sw = (k, title, desc) => `<label class="pf-row"><span class="pf-sw"><input type="checkbox" data-c="${k}" ${s[k] ? 'checked' : ''} /><i></i></span><span><strong>${title}</strong><span class="small muted">${desc}</span></span></label>`;
+  const inp = (k, label, max, ph = '') => `<div class="field"><label>${label}</label><input data-c="${k}" maxlength="${max}" value="${esc(s[k] || '')}" placeholder="${esc(ph)}" /></div>`;
+  const loadJs = () => new Promise((res) => { if (window.TJCookie) return res(); const sc = document.createElement('script'); sc.src = (window.TJ_CONFIG && TJ_CONFIG.cookieJs) || '/cookie-notice.js'; sc.onload = res; sc.onerror = res; document.head.appendChild(sc); });
+  const render = () => {
+    body.innerHTML = `<p class="muted">The cookie notice tells visitors the site uses cookies and lets them accept, decline or choose. It shows on every page until they answer, and their answer is remembered.</p>
+      <div class="pf-rows">${sw('enabled', 'Show the cookie notice', 'Switch off to hide it everywhere.')}</div>
+      <h3 class="pf-h">👀 Preview</h3>
+      <div class="ck-prev" id="ckPrev" aria-label="Preview of the cookie notice"><div class="ck-prev-page"><span></span><span></span><span></span><span></span></div></div>
+      <p class="muted small">This is only a preview. Buttons here do nothing.</p>
+      <h3 class="pf-h">✍️ Text</h3>
+      <div class="seo-card">
+        ${inp('title', 'Heading <span class="muted small">— optional</span>', 80, 'We use cookies 🍪')}
+        <div class="field"><label>Message</label><textarea data-c="message" rows="3" maxlength="600">${esc(s.message)}</textarea></div>
+        <div class="row">${inp('policyText', 'Policy link text', 40, 'Privacy Policy')}${inp('policyUrl', 'Policy link address', 300, d.status.policyDefault || 'https://… or /privacy-policy/')}</div>
+        <p class="muted small" style="margin-top:-6px">${d.status.policyDefault ? 'Empty = your Privacy Policy page (' + esc(d.status.policyDefault) + ').' : 'Leave the address empty to show no link.'}</p>
+      </div>
+      <h3 class="pf-h">🔘 Buttons</h3>
+      <div class="seo-card">
+        <div class="row">${inp('acceptText', 'Accept button', 30, 'Accept all')}${inp('declineText', 'Decline button', 30, 'Decline')}${inp('manageText', 'Choose button', 30, 'Choose cookies')}</div>
+        <div class="pf-rows">
+          ${sw('showDecline', 'Show the Decline button', 'Lets visitors say no to everything except essential cookies.')}
+          ${sw('showManage', 'Let visitors choose', 'Adds a “Choose cookies” button with switches for Analytics and Marketing.')}
+        </div>
+        <div class="row">${inp('analyticsLabel', 'Analytics switch text', 120)}${inp('marketingLabel', 'Marketing switch text', 120)}</div>
+      </div>
+      <h3 class="pf-h">🎨 Look</h3>
+      <div class="seo-card"><div class="row">
+        <div class="field"><label>Where it shows</label><select data-c="position">${POS.map(([v, l]) => `<option value="${v}" ${s.position === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field"><label>Colours</label><select data-c="theme">${THEMES.map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field" style="max-width:200px"><label>Accept button colour</label><input type="color" data-c="accent" value="${esc(s.accent)}" class="ck-color" /></div>
+      </div></div>
+      <h3 class="pf-h">⏱️ Remembering the answer</h3>
+      <div class="seo-card">
+        <div class="row"><div class="field" style="max-width:240px"><label>Remember the answer for (days)</label><input type="number" data-c="expiryDays" min="1" max="730" value="${esc(s.expiryDays)}" inputmode="numeric" /></div>
+          ${inp('reopenText', 'Small button text', 30, 'Cookie settings')}</div>
+        <div class="pf-rows">${sw('showReopen', 'Show a small 🍪 button after they answer', 'Sits in the bottom-left corner so visitors can change their mind.')}</div>
+        <p class="muted small">Ask everyone again: clears every visitor's answer, so the notice shows again on their next visit. Use it after you change your cookie or privacy policy.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="ckAgain">🔁 Ask everyone again</button>
+      </div>
+      <div class="ck-save"><button type="button" class="btn btn-primary" id="ckSave">Save cookie notice</button><button type="button" class="btn btn-ghost" id="ckReset">Restore defaults</button></div>`;
+    const read = () => { body.querySelectorAll('[data-c]').forEach((el) => { const k = el.dataset.c; s[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value; }); };
+    const prev = () => { read(); const host = document.getElementById('ckPrev'); if (window.TJCookie && host) window.TJCookie.preview({ ...s, policyUrl: s.policyUrl || d.status.policyDefault || '' }, host); };
+    body.addEventListener('input', prev);
+    body.addEventListener('change', prev);
+    loadJs().then(prev);
+    const put = async (extra, btn, msg) => {
+      read(); btn.disabled = true;
+      try { d = await api('/api/admin/cookies', { method: 'PUT', body: { settings: s, ...extra } }); s = { ...d.settings }; window.TJ_COOKIE = { ...s }; toast(msg); render(); }
+      catch (e) { toast(e.message, true); btn.disabled = false; }
+    };
+    document.getElementById('ckSave').onclick = (e) => put({}, e.target, 'Cookie notice saved');
+    document.getElementById('ckAgain').onclick = (e) => { if (confirm('Show the cookie notice again to everyone, including people who already answered?')) put({ askAgain: true }, e.target, 'Everyone will be asked again'); };
+    document.getElementById('ckReset').onclick = (e) => { if (confirm('Put back the original cookie text, buttons and colours?')) put({ reset: true }, e.target, 'Defaults restored'); };
+  };
+  render();
+}
 async function adminSeo(body, params) {
   let d = await api('/api/admin/seo');
   const wp = d.status && d.status.platform === 'wordpress';
@@ -4186,6 +4247,7 @@ const ADMIN_MENU = [
   ['protect', '🛡️', 'Speed & Security', 'Block hackers and AI bots; faster pages'],
   ['ssl', '🔒', 'SSL & HTTPS', 'Padlock check and force https'],
   ['seo', '🔎', 'SEO', 'Google titles, descriptions and sitemap'],
+  ['cookies', '🍪', 'Cookie Notice', 'Cookie banner text, buttons and look'],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
 ];
@@ -4369,6 +4431,7 @@ async function pageAdmin(tab, sub, params) {
   if (tab === 'protect') return adminProtect(body);
   if (tab === 'ssl') return adminSsl(body);
   if (tab === 'seo') return adminSeo(body, params);
+  if (tab === 'cookies') return adminCookies(body);
   if (tab === 'hero') return adminHero(body);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });

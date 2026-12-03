@@ -2346,6 +2346,15 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .gl-main .undo-note { white-space: normal; overflow: visible; word-break: break-word; }
 .tj-root .scan-log > li { min-width: 0; }
 
+/* Admin Panel → Cookie Notice */
+.tj-root .ck-prev { position: relative; height: 300px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--bg); }
+.tj-root .ck-prev-page { position: absolute; inset: 0; padding: 22px; display: grid; gap: 12px; align-content: start; }
+.tj-root .ck-prev-page span { display: block; height: 14px; border-radius: 8px; background: var(--line); }
+.tj-root .ck-prev-page span:nth-child(1) { width: 40%; height: 22px; }
+.tj-root .ck-prev-page span:nth-child(2) { width: 90%; } .tj-root .ck-prev-page span:nth-child(3) { width: 75%; } .tj-root .ck-prev-page span:nth-child(4) { width: 60%; }
+.tj-root .ck-color { width: 100%; height: 44px; padding: 4px; border-radius: 10px; cursor: pointer; }
+.tj-root .ck-save { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+
 
 /* =========================================================
    WordPress / Elementor integration
