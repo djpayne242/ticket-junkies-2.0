@@ -6303,7 +6303,7 @@ async function pageScan(eventId) {
         <div class="scan-pick-num"><b>${e.stats.checkedIn}</b><span>/ ${e.stats.sold} in</span></div></a>`;
     $app.innerHTML = `
       <div class="scan-app">
-        <div class="section-head"><div><h1 class="scan-brand"><img src="${esc(TJ_ICON_URL)}" alt="" width="44" height="44" />Ticket Junkies Scanner</h1><div class="muted">Choose the event you're checking guests into.${staff && me.scannerFor ? ` Scanning for <b>${esc(me.scannerFor)}</b>.` : ''}</div></div>${staff ? '' : '<a class="btn btn-ghost btn-sm" href="#/scanners">👥 Door scanner staff</a>'}</div>
+        <div class="section-head"><div><h1 class="scan-brand"><img src="${esc(TJ_ICON_URL)}" alt="" width="44" height="44" />Ticket Junkies Scanner</h1><div class="muted">Choose the event you're checking guests into.${staff && me.scannerFor ? ` Scanning for <b>${esc(me.scannerFor)}</b>.` : ''}</div></div>${staff ? '' : '<a class="btn btn-green scan-staff-btn" href="#/scanners">👥 Door Scanner Staff</a>'}</div>
         ${soon.length ? `<h3 class="scan-h">Today & upcoming</h3><div class="scan-picks">${soon.map(card).join('')}</div>` : ''}
         ${past.length ? `<h3 class="scan-h">Past events</h3><div class="scan-picks">${past.map(card).join('')}</div>` : ''}
         ${!live.length ? (staff ? '<div class="empty"><div class="big">🎟️</div><h2>No events to scan</h2><p class="muted">The organizer hasn\'t given you any events yet. Ask them to add one in <b>Door Scanner Staff</b>.</p></div>' : '<div class="empty"><div class="big">🎟️</div><h2>No events yet</h2><p class="muted">Create an event, sell tickets, then scan guests in here.</p><a class="btn btn-primary" href="#/create">+ Create Event</a></div>') : ''}
@@ -6331,7 +6331,7 @@ async function pageScan(eventId) {
   const tally = () => ({ inn: people.reduce((a, p) => a + (p.checkedIn ? p.count : 0), 0), total: people.reduce((a, p) => a + p.count, 0) });
   let { inn: checkedIn, total } = people.length ? tally() : { inn: ev.stats.checkedIn, total: ev.stats.sold };
   $app.innerHTML = `
-    <div class="scan-app scanning">
+    <div class="scan-app scanning"><div class="scan-main">
       <div class="scan-top">
         <a href="#/scan" class="scan-back" aria-label="Choose another event">←</a>
         <div class="scan-title"><strong>${esc(ev.title)}</strong><div class="muted small">${esc(fmtShort(ev.startsAt))}${ev.venue ? ' · ' + esc(ev.venue) : ''}</div></div>
@@ -6352,6 +6352,7 @@ async function pageScan(eventId) {
         <button type="button" class="btn btn-ghost btn-sm" id="scanFlip">🔄 Switch camera</button>
         ${staff ? '' : `<a class="btn btn-ghost btn-sm" href="#/attendees/${esc(ev.id)}">📋 Attendee page</a>`}
       </div>
+      </div>
       <section class="gl" aria-label="Guest list and check-ins">
         <div class="gl-head"><h3 class="scan-h">👥 Guest list & check-ins</h3><button type="button" class="btn btn-primary btn-sm" id="glAddBtn" ${staff ? 'hidden' : ''}>+ Add name</button></div>
         <form id="glAdd" class="gl-add" autocomplete="off" hidden>
@@ -6371,8 +6372,8 @@ async function pageScan(eventId) {
         </div>
         <ul class="gl-list" id="glList"></ul>
       </section>
-      <h3 class="scan-h">Recent scans</h3>
-      <ul class="scan-log" id="scanLog"><li class="muted small">Scans from this phone show up here.</li></ul>
+      <div class="scan-recent"><h3 class="scan-h">Recent scans</h3>
+      <ul class="scan-log" id="scanLog"><li class="muted small">Scans from this phone show up here.</li></ul></div>
     </div>`;
   // ----- guest list & check-ins (search, filter, tap to check in, manual names) -----
   const $gl = document.getElementById('glList');

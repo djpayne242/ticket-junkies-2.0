@@ -1187,9 +1187,15 @@ html:has(#tjPre) .tj-root .loading { color: transparent; }
 html[data-tj-app] .tj-root .footer-links a[href*="app"] { display: none; }
 
 /* ---------- TJ Scanner (door check-in) ---------- */
-.tj-root .scan-app { max-width: 620px; margin: 0 auto; }
+/* The scanner uses the full page width like the other pages */
+.tj-root .scan-app { margin: 0 auto; }
+.tj-root .scan-app > .section-head { display: flex; align-items: center; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.tj-root .scan-staff-btn { font-size: 1.05rem; font-weight: 800; padding: 14px 26px; border-radius: 14px; box-shadow: 0 6px 18px rgba(132, 214, 95, .35); }
+.tj-root .scan-staff-btn:hover { text-decoration: none; transform: translateY(-1px); }
+@media (max-width: 640px) { .tj-root .scan-staff-btn { width: 100%; justify-content: center; text-align: center; } }
 .tj-root .scan-h { margin: 22px 0 10px; font-size: 1rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
-.tj-root .scan-picks { display: grid; gap: 10px; }
+.tj-root .scan-picks { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+@media (max-width: 640px) { .tj-root .scan-picks { grid-template-columns: 1fr; } }
 .tj-root .scan-pick { display: flex; align-items: center; gap: 12px; justify-content: space-between; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; color: var(--ink); box-shadow: var(--shadow); }
 .tj-root .scan-pick:hover { text-decoration: none; border-color: var(--blue); }
 .tj-root .scan-pick.last { border-color: var(--blue); }
@@ -2262,7 +2268,7 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .role-pill.scanner { background: #e7f0ff; color: #1d4fd8; }
 :root[data-theme="dark"] .tj-root .role-pill.scanner { background: #16264a; color: #9cc0ff; }
 .tj-root .dash-scan.dash-staff { margin-top: -6px; background: linear-gradient(120deg, #2b6fe0, #1d4fd8); }
-.tj-root .ss-page { max-width: 900px; margin: 0 auto; }
+.tj-root .ss-page { margin: 0 auto; }
 .tj-root .ss-invite { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); margin: 8px 0 22px; }
 .tj-root .ss-invite h3 { margin: 0 0 12px; }
 .tj-root .ss-lbl { display: block; font-weight: 700; margin: 4px 0 8px; }
@@ -2276,12 +2282,12 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .ss-one[hidden], .tj-root .ss-some[hidden] { display: none; }
 .tj-root .ss-one select { width: 100%; max-width: 520px; }
 .tj-root .tj-is-scanner .cart-btn, .tj-root .tj-is-scanner .footer-links { display: none !important; }
-.tj-root .ss-some { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 280px; overflow: auto; padding: 2px; }
+.tj-root .ss-some { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px; max-height: 280px; overflow: auto; padding: 2px; }
 .tj-root .ss-ev { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .tj-root .ss-ev:has(input:checked) { border-color: var(--green, #84d65f); }
 .tj-root .ss-ev input { width: auto; margin-top: 3px; flex: none; }
 .tj-root .ss-btns { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
-.tj-root .ss-list { display: flex; flex-direction: column; gap: 10px; }
+.tj-root .ss-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); gap: 12px; align-items: start; }
 .tj-root .ss-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .tj-root .ss-card.off { opacity: .75; }
 .tj-root .ss-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
@@ -2306,10 +2312,20 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .ss-join h1 { font-size: 1.6rem; margin: 0 0 8px; }
 .tj-root .ss-joinlist { margin: 0 0 12px; padding-left: 18px; }
 @media (max-width: 640px) {
-  .tj-root .ss-choice, .tj-root .ss-some { grid-template-columns: 1fr; }
+  .tj-root .ss-choice, .tj-root .ss-some, .tj-root .ss-list { grid-template-columns: 1fr; }
   .tj-root .ss-meta { margin-left: 0; }
   .tj-root .ss-join { margin: 12px auto; padding: 18px; }
 }
+
+/* Live scanner on wide screens: camera on the left, guest list on the right */
+@media (min-width: 1000px) {
+  .tj-root .scan-app.scanning { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); grid-template-areas: 'main gl' 'recent gl'; grid-template-rows: auto 1fr; gap: 0 28px; align-items: start; }
+  .tj-root .scan-app.scanning .scan-main { grid-area: main; }
+  .tj-root .scan-app.scanning .gl { grid-area: gl; margin-top: 0; }
+  .tj-root .scan-app.scanning .scan-recent { grid-area: recent; }
+  .tj-root .scan-app.scanning .gl .gl-list { max-height: 70vh; overflow: auto; }
+}
+.tj-root .ss-page > .section-head .btn { white-space: nowrap; flex: none; }
 
 
 /* =========================================================
