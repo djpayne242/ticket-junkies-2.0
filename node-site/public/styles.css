@@ -2201,3 +2201,20 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .org-card.venue-card .org-name a, :root[data-theme="dark"] .org-card.venue-card .org-name a { color: var(--ink); }
 .org-card.venue-card .org-name a:hover { color: var(--blue); text-decoration: underline; }
 @media (max-width: 700px) { .org-venue { grid-template-columns: 1fr; } }
+
+/* ---------- back to top (v2.0.61): round green button, bottom right ---------- */
+#tjTop.tj-top { position: fixed; right: 18px; bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px)); z-index: 95; display: grid; place-items: center;
+  width: 48px; height: 48px; padding: 0; margin: 0; border: 0; border-radius: 50%; background: #84d65f; color: #12161f; cursor: pointer;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, .25); opacity: 0; transform: translateY(12px) scale(.9); transition: opacity .22s ease, transform .22s ease, background .15s; }
+#tjTop.tj-top[hidden] { display: none; }
+#tjTop.tj-top.is-on { opacity: 1; transform: none; }
+#tjTop.tj-top:hover { background: #6fc04b; color: #12161f; }
+#tjTop.tj-top:focus-visible { outline: 3px solid rgba(132, 214, 95, .55); outline-offset: 3px; }
+#tjTop.tj-top svg { display: block; }
+/* phones: sits above the orange Share button on event pages, and above the app's bottom tabs */
+@media (max-width: 900px) { body:has(.fab-share) #tjTop.tj-top { bottom: max(88px, calc(env(safe-area-inset-bottom) + 80px)); } }
+html[data-tj-app] #tjTop.tj-top { bottom: calc(80px + max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px))); }
+/* hidden while a menu or pop-up is open */
+html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { display: none; }
+@media (prefers-reduced-motion: reduce) { #tjTop.tj-top { transition: none; } }
+@media print { #tjTop.tj-top { display: none !important; } }

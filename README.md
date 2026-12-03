@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.61 — Back to top button
+
+- A round green **Back to top** button (TicketJunkies green, dark arrow) in the bottom-right corner of every page.
+- It appears once a visitor scrolls down, and scrolls smoothly back up when tapped (instantly for visitors who turn off animations).
+- On phones it moves up above the orange **Share** button on event pages and above the app's bottom tabs. It hides while the mobile menu or a pop-up is open.
+- WordPress: added by the theme, so it shows on every page (TicketJunkies pages, blog posts, normal pages). Stand-alone site and other WordPress themes: added by the TicketJunkies app. It never shows twice.
+
 ## What's new in 2.0.60 — Mobile menu (theme)
 
 **Appearance → Menus**: two new menu locations, separate from the desktop header menu:

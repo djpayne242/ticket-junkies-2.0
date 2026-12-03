@@ -159,3 +159,11 @@ add_action('wp_footer', function () {
   $GLOBALS['tjt_footer_done'] = true;
   get_template_part('template-parts/site-footer');
 }, 0);
+
+/* Back to top (v2.0.61): a round green button in the bottom-right corner that shows after scrolling down. */
+add_action('wp_footer', function () {
+  if (is_admin()) return;
+  if (tjt_plugin_active() && method_exists('TJ_Frontend', 'is_editor') && TJ_Frontend::is_editor()) return;
+  echo '<button type="button" id="tjTop" class="tj-top tjt-plain" aria-label="' . esc_attr__('Back to top', 'ticketjunkies-theme') . '" title="' . esc_attr__('Back to top', 'ticketjunkies-theme') . '" hidden>'
+    . '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button>' . "\n";
+}, 40);

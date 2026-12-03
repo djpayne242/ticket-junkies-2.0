@@ -1,4 +1,28 @@
 /* TicketJunkies theme: mobile menu + day/night switch (works with or without the TicketJunkies plugin) */
+/* Back to top: shows after scrolling down, smooth scroll back up */
+(function () {
+  var b = document.getElementById('tjTop');
+  if (!b || b.getAttribute('data-ready')) return;
+  b.setAttribute('data-ready', '1');
+  var shown = false, ticking = false;
+  function check() {
+    ticking = false;
+    var on = (window.scrollY || document.documentElement.scrollTop) > 400;
+    if (on === shown) return;
+    shown = on;
+    if (on) { b.hidden = false; requestAnimationFrame(function () { b.classList.add('is-on'); }); }
+    else { b.classList.remove('is-on'); setTimeout(function () { if (!shown) b.hidden = true; }, 250); }
+  }
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(check); } }, { passive: true });
+  b.addEventListener('click', function () {
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    var t = document.querySelector('a.skip-link') ? document.getElementById('content') : null;
+    if (t) { t.setAttribute('tabindex', '-1'); try { t.focus({ preventScroll: true }); } catch (e) {} }
+  });
+  check();
+})();
+
 /* Mobile menu (Customize → TicketJunkies Theme → Mobile menu): opens from the ☰ button of the TicketJunkies header or the theme header */
 (function () {
   var mm = document.getElementById('tjtMM');

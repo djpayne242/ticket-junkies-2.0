@@ -1479,6 +1479,39 @@ function mountCartBtn() {
   updateCartBadge();
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountCartBtn); else mountCartBtn();
+// Back to top: the green round button (the WordPress theme adds its own; this one is for the stand-alone site and other themes)
+function mountBackToTop() {
+  if (document.getElementById('tjTop')) return;
+  const b = document.createElement('button');
+  b.type = 'button'; b.id = 'tjTop'; b.className = 'tj-top tjt-plain'; b.hidden = true;
+  b.setAttribute('aria-label', 'Back to top'); b.title = 'Back to top';
+  b.innerHTML = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+  document.body.appendChild(b);
+  (function () {
+  var b = document.getElementById('tjTop');
+  if (!b || b.getAttribute('data-ready')) return;
+  b.setAttribute('data-ready', '1');
+  var shown = false, ticking = false;
+  function check() {
+    ticking = false;
+    var on = (window.scrollY || document.documentElement.scrollTop) > 400;
+    if (on === shown) return;
+    shown = on;
+    if (on) { b.hidden = false; requestAnimationFrame(function () { b.classList.add('is-on'); }); }
+    else { b.classList.remove('is-on'); setTimeout(function () { if (!shown) b.hidden = true; }, 250); }
+  }
+  window.addEventListener('scroll', function () { if (!ticking) { ticking = true; requestAnimationFrame(check); } }, { passive: true });
+  b.addEventListener('click', function () {
+    var still = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    window.scrollTo({ top: 0, behavior: still ? 'auto' : 'smooth' });
+    var t = document.querySelector('a.skip-link') ? document.getElementById('content') : null;
+    if (t) { t.setAttribute('tabindex', '-1'); try { t.focus({ preventScroll: true }); } catch (e) {} }
+  });
+  check();
+})();
+
+}
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountBackToTop); else mountBackToTop();
 window.addEventListener('storage', (e) => { if (e.key === CART_KEY) updateCartBadge(); });
 // Cart countdown: updates every ".cart-timer" each second; at 0:00 the tickets are removed from the cart.
 const fmtHold = (ms) => { const sec = Math.max(0, Math.ceil(ms / 1000)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); };
