@@ -42,6 +42,7 @@ final class TJ_Admin {
     add_menu_page('TicketJunkies', 'TicketJunkies', 'manage_options', 'ticketjunkies', [__CLASS__, 'page'], 'dashicons-tickets-alt', 26);
     add_submenu_page('ticketjunkies', 'Start here', 'Start here', 'manage_options', 'ticketjunkies', [__CLASS__, 'page']);
     add_submenu_page('ticketjunkies', 'Admin Panel', 'Admin Panel ↗', 'manage_options', 'tj-open-admin', function () { echo '<script>location.href=' . wp_json_encode(tj_page_url('admin')) . '</script>'; });
+    add_submenu_page('ticketjunkies', 'Cookie Settings', 'Cookie Settings ↗', 'manage_options', 'tj-open-cookies', function () { echo '<script>location.href=' . wp_json_encode(tj_page_url('admin') . '#/admin/cookies') . '</script>'; });
   }
 
   public static function page() {

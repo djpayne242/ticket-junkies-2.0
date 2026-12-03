@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.67 — Cookie Settings panel
+
+**Admin Panel → Cookie Settings** is now a full settings panel with tabs and a live preview that stays in view (switch it between **Notice** and **Choose**). On WordPress it's also in the dashboard menu: **TicketJunkies → Cookie Settings ↗**.
+
+- **General:** show or hide the notice, a close (×) button (hides it for this visit only), dim the page until visitors answer, wait a few seconds before showing it, how many days to remember the answer, pages where the notice never shows (the Ticket Scanner is hidden by default), the small 🍪 button (text and which corner), and **Ask everyone again**.
+- **Text & buttons:** heading, message, policy link, the text on every button (including **Save my choices**), show or hide **Decline** and **Choose cookies**, and an option to make **Decline** look the same as **Accept** (expected by GDPR).
+- **Categories:** turn **Functional**, **Analytics** and **Marketing** on or off, rename them, change what each one means for visitors, and choose whether each switch starts on. Essential can be renamed too.
+- **Tracking scripts:** add your **Google Analytics 4 ID** and **Meta (Facebook) Pixel ID**, or paste any other tracking code into the Functional, Analytics or Marketing box. It only runs after the visitor allows that category. **Google Consent Mode v2** tells Google tags what the visitor allowed. (On WordPress, pasting code needs an account that may add scripts.)
+- **Cookie list:** list each cookie with its category, how long it's kept and what it does. Visitors see it under **See cookies** in each category. One-click rows for Google Analytics and Meta Pixel cookies.
+- **Look:** where it shows, colour scheme, text size, Accept button colour, your own background and text colours, and corner roundness.
+- **Consent stats:** how many visitors accepted all, chose, or declined over the last 7 and 30 days, how many allowed each category, and a 30-day chart. Only counts are kept (no names, emails or IP addresses). You can switch counting off or clear the counts.
+
 ## What's new in 2.0.66 — Cookie notice
 
 - A cookie notice now shows on every page of the site (any WordPress theme) until the visitor answers. Visitors can **Accept all**, **Decline**, or **Choose cookies** (switches for Analytics and Marketing; Essential is always on). The answer is remembered.

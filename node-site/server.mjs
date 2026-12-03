@@ -2437,49 +2437,132 @@ route('POST', '/api/admin/orders/:id/refund', ({ req, params }) => {
 });
 
 // ---------- Cookie notice (Admin Panel → Cookie Notice) ----------
-// db.settings.cookie: what the cookie banner says, where it sits and how it looks. Drawn by public/cookie-notice.js on every page.
+// db.settings.cookie: everything about the cookie banner. Drawn by public/cookie-notice.js on every page.
+// db.cookieStats: { 'YYYY-MM-DD': { accepted, declined, custom, functional, analytics, marketing } } — counts only, no personal data.
 const COOKIE_POS = ['bottom', 'top', 'bottom-left', 'bottom-right', 'center'];
 const COOKIE_THEMES = ['dark', 'light', 'brand'];
+const COOKIE_CATS = ['functional', 'analytics', 'marketing'];
+const COOKIE_LIST_CATS = ['essential', ...COOKIE_CATS];
 const COOKIE_DEFAULTS = {
   enabled: true, title: 'We use cookies 🍪',
   message: 'We use cookies to keep you logged in, remember your cart and understand how the site is used. Essential cookies are always on. You can accept or decline the rest.',
-  acceptText: 'Accept all', declineText: 'Decline', showDecline: true, manageText: 'Choose cookies', showManage: true,
+  acceptText: 'Accept all', declineText: 'Decline', showDecline: true, manageText: 'Choose cookies', showManage: true, saveText: 'Save my choices',
   policyText: 'Privacy Policy', policyUrl: '', position: 'bottom', theme: 'dark', accent: '#eb742a',
-  expiryDays: 180, version: 1, showReopen: true, reopenText: 'Cookie settings',
-  analyticsLabel: 'Analytics — help us see which pages people use', marketingLabel: 'Marketing — show you relevant ads on other sites',
+  bgColor: '', textColor: '', fontSize: 'normal', radius: 14, equalButtons: false, showClose: false, blockPage: false,
+  delaySeconds: 0, hidePaths: '#/scan', expiryDays: 180, version: 1, showReopen: true, reopenText: 'Cookie settings', reopenSide: 'left',
+  essential: { name: 'Essential', desc: 'Log in, cart and checkout. Always on.' },
+  categories: {
+    functional: { enabled: false, name: 'Functional', desc: 'Remember your choices, like your city or dark mode.', on: false },
+    analytics: { enabled: true, name: 'Analytics', desc: 'Help us see which pages people use.', on: false },
+    marketing: { enabled: true, name: 'Marketing', desc: 'Show you relevant ads on other sites.', on: false },
+  },
+  cookieList: [
+    { name: 'tj_session', category: 'essential', duration: 'Until you log out', purpose: 'Keeps you logged in.' },
+    { name: 'tj_cookie_consent', category: 'essential', duration: '180 days', purpose: 'Remembers your cookie choice.' },
+  ],
+  gaId: '', pixelId: '', consentMode: true, scripts: { functional: '', analytics: '', marketing: '' }, logConsent: true,
 };
-function cookieSettings() { return { ...COOKIE_DEFAULTS, ...(db.settings.cookie || {}) }; }
+const cookieDefaultsCopy = () => JSON.parse(JSON.stringify(COOKIE_DEFAULTS));
+function cookieSettings() {
+  const s = { ...cookieDefaultsCopy(), ...(db.settings.cookie || {}) };
+  const saved = db.settings.cookie || {};
+  s.essential = { ...COOKIE_DEFAULTS.essential, ...(saved.essential || {}) };
+  s.categories = Object.fromEntries(COOKIE_CATS.map((k) => [k, { ...COOKIE_DEFAULTS.categories[k], ...((saved.categories || {})[k] || {}) }]));
+  s.scripts = { ...COOKIE_DEFAULTS.scripts, ...(saved.scripts || {}) };
+  if (!Array.isArray(s.cookieList)) s.cookieList = cookieDefaultsCopy().cookieList;
+  return s;
+}
 function cookieClean(inp, cur) {
-  const out = { ...cur };
+  const out = JSON.parse(JSON.stringify(cur));
   const txt = (v, max) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
-  for (const [k, max] of Object.entries({ title: 80, message: 600, acceptText: 30, declineText: 30, manageText: 30, policyText: 40, reopenText: 30, analyticsLabel: 120, marketingLabel: 120 })) if (k in inp) out[k] = txt(inp[k], max);
-  for (const k of ['enabled', 'showDecline', 'showManage', 'showReopen']) if (k in inp) out[k] = !!inp[k];
+  for (const [k, max] of Object.entries({ title: 80, message: 600, acceptText: 30, declineText: 30, manageText: 30, saveText: 30, policyText: 40, reopenText: 30 })) if (k in inp) out[k] = txt(inp[k], max);
+  for (const k of ['enabled', 'showDecline', 'showManage', 'showReopen', 'equalButtons', 'showClose', 'blockPage', 'consentMode', 'logConsent']) if (k in inp) out[k] = !!inp[k];
   if ('position' in inp) out.position = COOKIE_POS.includes(inp.position) ? inp.position : 'bottom';
   if ('theme' in inp) out.theme = COOKIE_THEMES.includes(inp.theme) ? inp.theme : 'dark';
-  if ('accent' in inp) { const c = String(inp.accent || '').trim(); if (!/^#[0-9a-f]{6}$/i.test(c)) fail(400, 'Pick a button colour'); out.accent = c.toLowerCase(); }
-  if ('expiryDays' in inp) { const n = Number(inp.expiryDays); if (!Number.isInteger(n) || n < 1 || n > 730) fail(400, 'Remember the choice for between 1 and 730 days'); out.expiryDays = n; }
+  if ('fontSize' in inp) out.fontSize = ['small', 'normal', 'large'].includes(inp.fontSize) ? inp.fontSize : 'normal';
+  if ('reopenSide' in inp) out.reopenSide = inp.reopenSide === 'right' ? 'right' : 'left';
+  const color = (k, optional) => { if (!(k in inp)) return; const c = String(inp[k] || '').trim(); if (optional && !c) { out[k] = ''; return; } if (!/^#[0-9a-f]{6}$/i.test(c)) fail(400, 'Pick a colour like #eb742a'); out[k] = c.toLowerCase(); };
+  color('accent', false); color('bgColor', true); color('textColor', true);
+  const int = (k, lo, hi, msg) => { if (!(k in inp)) return; const n = Number(inp[k]); if (!Number.isInteger(n) || n < lo || n > hi) fail(400, msg); out[k] = n; };
+  int('expiryDays', 1, 730, 'Remember the choice for between 1 and 730 days');
+  int('radius', 0, 28, 'Corner roundness must be between 0 and 28');
+  int('delaySeconds', 0, 60, 'Wait between 0 and 60 seconds before showing');
   if ('policyUrl' in inp) { const u = String(inp.policyUrl || '').trim(); if (u && !/^(https?:\/\/|\/|#)[^\s"'<>]*$/i.test(u)) fail(400, 'The policy link must be a web address (https://…) or start with /'); out.policyUrl = u.slice(0, 300); }
+  if ('hidePaths' in inp) {
+    const lines = String(inp.hidePaths || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    if (lines.length > 40) fail(400, 'Hide on at most 40 pages');
+    for (const l of lines) if (!/^[/#][^\s"'<>]{0,200}$/.test(l)) fail(400, `“${l.slice(0, 40)}” — each page must start with / (like /checkout/) or # (like #/scan)`);
+    out.hidePaths = lines.join('\n');
+  }
+  if (inp.essential && typeof inp.essential === 'object') { out.essential = { name: txt(inp.essential.name, 40) || 'Essential', desc: txt(inp.essential.desc, 200) }; }
+  if (inp.categories && typeof inp.categories === 'object') {
+    for (const k of COOKIE_CATS) {
+      const c = inp.categories[k]; if (!c || typeof c !== 'object') continue;
+      const cur2 = out.categories[k];
+      out.categories[k] = { enabled: 'enabled' in c ? !!c.enabled : cur2.enabled, name: 'name' in c ? (txt(c.name, 40) || COOKIE_DEFAULTS.categories[k].name) : cur2.name, desc: 'desc' in c ? txt(c.desc, 200) : cur2.desc, on: 'on' in c ? !!c.on : cur2.on };
+    }
+  }
+  if ('cookieList' in inp) {
+    if (!Array.isArray(inp.cookieList)) fail(400, 'Cookie list must be a list');
+    if (inp.cookieList.length > 60) fail(400, 'List at most 60 cookies');
+    out.cookieList = inp.cookieList.map((r) => ({ name: txt(r && r.name, 80), category: COOKIE_LIST_CATS.includes(r && r.category) ? r.category : 'essential', duration: txt(r && r.duration, 40), purpose: txt(r && r.purpose, 200) })).filter((r) => r.name);
+  }
+  if ('gaId' in inp) { const g = String(inp.gaId || '').trim().toUpperCase(); if (g && !/^G-[A-Z0-9]{4,16}$/.test(g)) fail(400, 'Google Analytics ID looks like G-XXXXXXXXXX'); out.gaId = g; }
+  if ('pixelId' in inp) { const p = String(inp.pixelId || '').trim(); if (p && !/^\d{6,20}$/.test(p)) fail(400, 'Meta Pixel ID is a number, like 123456789012345'); out.pixelId = p; }
+  if (inp.scripts && typeof inp.scripts === 'object') for (const k of COOKIE_CATS) if (k in inp.scripts) { const v = String(inp.scripts[k] || ''); if (v.length > 20000) fail(400, 'Each script box can hold up to 20,000 characters'); out.scripts[k] = v.trim(); }
   if (!out.message) fail(400, 'Please write the cookie message');
   if (!out.acceptText) fail(400, 'Please name the Accept button');
   if (out.showDecline && !out.declineText) fail(400, 'Please name the Decline button');
   if (out.showManage && !out.manageText) fail(400, 'Please name the Choose cookies button');
   return out;
 }
+const cookieDay = (d = new Date()) => d.toISOString().slice(0, 10);
+function cookieStatsView() {
+  const st = db.cookieStats || {};
+  const days = [];
+  for (let i = 29; i >= 0; i--) { const d = cookieDay(new Date(Date.now() - i * 86400000)); days.push({ day: d, ...{ accepted: 0, declined: 0, custom: 0, functional: 0, analytics: 0, marketing: 0 }, ...(st[d] || {}) }); }
+  const sum = (n, k) => days.slice(-n).reduce((a, d) => a + (d[k] || 0), 0);
+  const tot = (n) => ({ accepted: sum(n, 'accepted'), declined: sum(n, 'declined'), custom: sum(n, 'custom'), functional: sum(n, 'functional'), analytics: sum(n, 'analytics'), marketing: sum(n, 'marketing') });
+  return { days, last7: tot(7), last30: tot(30) };
+}
 let cookieJsV = '';
+function cookieFront() { const s = cookieSettings(); const { logConsent, ...rest } = s; return { ...rest, logUrl: logConsent ? '/api/cookie-consent' : '' }; }
 function cookieNoticeHtml() {
   if (!cookieJsV) { try { cookieJsV = crypto.createHash('sha1').update(fs.readFileSync(path.join(PUBLIC, 'cookie-notice.js'))).digest('hex').slice(0, 8); } catch { cookieJsV = '1'; } }
-  return `<script>window.TJ_COOKIE=${JSON.stringify(cookieSettings()).replace(/</g, '\\u003c')}</script><script defer src="/cookie-notice.js?v=${cookieJsV}"></script>`;
+  return `<script>window.TJ_COOKIE=${JSON.stringify(cookieFront()).replace(/</g, '\\u003c')}</script><script defer src="/cookie-notice.js?v=${cookieJsV}"></script>`;
 }
-route('GET', '/api/admin/cookies', ({ req }) => { requireAdmin(req); return { settings: cookieSettings(), defaults: COOKIE_DEFAULTS, status: { platform: 'node', policyDefault: '' } }; });
+const cookiePayload = () => ({ settings: cookieSettings(), defaults: COOKIE_DEFAULTS, status: { platform: 'node', policyDefault: '', canScripts: true }, stats: cookieStatsView() });
+route('GET', '/api/admin/cookies', ({ req }) => { requireAdmin(req); return cookiePayload(); });
 route('PUT', '/api/admin/cookies', ({ req, body }) => {
   requireAdmin(req);
   let cur = cookieSettings();
-  if (body && body.reset) cur = { ...COOKIE_DEFAULTS, version: cur.version };
+  if (body && body.reset) cur = { ...cookieDefaultsCopy(), version: cur.version };
   else cur = cookieClean(body && typeof body.settings === 'object' && body.settings ? body.settings : {}, cur);
   if (body && body.askAgain) cur.version = (Number(cur.version) || 1) + 1;
+  if (body && body.clearStats) db.cookieStats = {};
   db.settings.cookie = cur;
   saveDb();
-  return { settings: cur, defaults: COOKIE_DEFAULTS, status: { platform: 'node', policyDefault: '' } };
+  return cookiePayload();
+});
+// Visitors' answers, counted per day (no names, addresses or IPs are stored)
+const cookieHits = new Map();
+route('POST', '/api/cookie-consent', ({ req, body }) => {
+  if (!cookieSettings().logConsent) return { ok: true };
+  const ip = clientIp(req), now = Date.now();
+  const h = (cookieHits.get(ip) || []).filter((t) => now - t < 3600000);
+  if (h.length >= 10) return { ok: true };
+  h.push(now); cookieHits.set(ip, h); if (cookieHits.size > 20000) cookieHits.clear();
+  const choice = ['accepted', 'declined', 'custom'].includes(body && body.choice) ? body.choice : null;
+  if (!choice) fail(400, 'Unknown choice');
+  db.cookieStats ||= {};
+  const d = cookieDay();
+  const row = (db.cookieStats[d] ||= { accepted: 0, declined: 0, custom: 0, functional: 0, analytics: 0, marketing: 0 });
+  row[choice]++;
+  for (const k of COOKIE_CATS) if (body[k] === true) row[k]++;
+  const keep = Object.keys(db.cookieStats).sort().slice(-120);
+  for (const k of Object.keys(db.cookieStats)) if (!keep.includes(k)) delete db.cookieStats[k];
+  saveDb();
+  return { ok: true };
 });
 
 // ---------- preloader (small icon shown while pages open) ----------

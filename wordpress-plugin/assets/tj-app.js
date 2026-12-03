@@ -3622,19 +3622,43 @@ async function adminSsl(body) {
 // ---------- Admin Panel → SEO ----------
 async function adminCookies(body) {
   let d = await api('/api/admin/cookies');
-  let s = { ...d.settings };
+  let s = JSON.parse(JSON.stringify(d.settings));
+  let tab = 'general', prevChoose = false, dirty = false;
+  const CATS = [['functional', 'Functional'], ['analytics', 'Analytics'], ['marketing', 'Marketing']];
+  const LIST_CATS = [['essential', 'Essential'], ...CATS];
   const POS = [['bottom', 'Bar at the bottom'], ['top', 'Bar at the top'], ['bottom-left', 'Box, bottom left'], ['bottom-right', 'Box, bottom right'], ['center', 'Pop-up in the middle']];
   const THEMES = [['dark', 'Dark'], ['light', 'Light'], ['brand', 'TicketJunkies blue']];
-  const sw = (k, title, desc) => `<label class="pf-row"><span class="pf-sw"><input type="checkbox" data-c="${k}" ${s[k] ? 'checked' : ''} /><i></i></span><span><strong>${title}</strong><span class="small muted">${desc}</span></span></label>`;
-  const inp = (k, label, max, ph = '') => `<div class="field"><label>${label}</label><input data-c="${k}" maxlength="${max}" value="${esc(s[k] || '')}" placeholder="${esc(ph)}" /></div>`;
-  const loadJs = () => new Promise((res) => { if (window.TJCookie) return res(); const sc = document.createElement('script'); sc.src = (window.TJ_CONFIG && TJ_CONFIG.cookieJs) || '/cookie-notice.js'; sc.onload = res; sc.onerror = res; document.head.appendChild(sc); });
-  const render = () => {
-    body.innerHTML = `<p class="muted">The cookie notice tells visitors the site uses cookies and lets them accept, decline or choose. It shows on every page until they answer, and their answer is remembered.</p>
-      <div class="pf-rows">${sw('enabled', 'Show the cookie notice', 'Switch off to hide it everywhere.')}</div>
-      <h3 class="pf-h">👀 Preview</h3>
-      <div class="ck-prev" id="ckPrev" aria-label="Preview of the cookie notice"><div class="ck-prev-page"><span></span><span></span><span></span><span></span></div></div>
-      <p class="muted small">This is only a preview. Buttons here do nothing.</p>
-      <h3 class="pf-h">✍️ Text</h3>
+  const TABS = [['general', '⚙️', 'General'], ['text', '✍️', 'Text & buttons'], ['cats', '🗂️', 'Categories'], ['scripts', '📊', 'Tracking scripts'], ['list', '📋', 'Cookie list'], ['look', '🎨', 'Look'], ['stats', '📈', 'Consent stats']];
+  const get = (p) => p.split('.').reduce((o, k) => (o == null ? o : o[k]), s);
+  const set = (p, v) => { const ks = p.split('.'); let o = s; ks.slice(0, -1).forEach((k) => { o[k] ||= {}; o = o[k]; }); o[ks[ks.length - 1]] = v; };
+  const sw = (p, title, desc) => `<label class="pf-row"><span class="pf-sw"><input type="checkbox" data-c="${p}" ${get(p) ? 'checked' : ''} /><i></i></span><span><strong>${title}</strong>${desc ? `<span class="small muted">${desc}</span>` : ''}</span></label>`;
+  const inp = (p, label, max, ph = '', extra = '') => `<div class="field"><label>${label}</label><input data-c="${p}" maxlength="${max}" value="${esc(get(p) ?? '')}" placeholder="${esc(ph)}" ${extra} /></div>`;
+  const num = (p, label, lo, hi, help = '') => `<div class="field ck-num"><label>${label}</label><input type="number" data-c="${p}" data-num="1" min="${lo}" max="${hi}" value="${esc(get(p))}" inputmode="numeric" />${help ? `<div class="muted small">${help}</div>` : ''}</div>`;
+  const sel = (p, label, opts) => `<div class="field"><label>${label}</label><select data-c="${p}">${opts.map(([v, l]) => `<option value="${v}" ${String(get(p)) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`;
+  const color = (p, label, optional) => `<div class="field ck-colf"><label>${label}</label><div class="ck-colrow"><input type="color" data-c="${p}" value="${esc(get(p) || (p === 'bgColor' ? '#12161f' : p === 'textColor' ? '#f3f4f6' : '#eb742a'))}" class="ck-color" ${optional && !get(p) ? 'data-unset="1"' : ''} />${optional ? `<label class="ck-auto"><input type="checkbox" data-auto="${p}" ${get(p) ? '' : 'checked'} /> Use the colour scheme</label>` : ''}</div></div>`;
+  const pct = (n, t) => (t ? Math.round((n / t) * 100) : 0);
+  const pane = {
+    general: () => `
+      <div class="seo-card"><div class="pf-rows">
+        ${sw('enabled', 'Show the cookie notice', 'Switch off to hide it everywhere.')}
+        ${sw('showClose', 'Show a close (×) button', 'Closing hides it for this visit only. It comes back next visit until they answer.')}
+        ${sw('blockPage', 'Dim the page until they answer', 'Visitors must answer before using the site. The middle pop-up always dims the page.')}
+      </div>
+      <div class="row">${num('delaySeconds', 'Wait before showing (seconds)', 0, 60, '0 = show straight away.')}${num('expiryDays', 'Remember the answer for (days)', 1, 730, 'After this, visitors are asked again.')}</div></div>
+      <h3 class="pf-h">🙈 Pages without the notice</h3>
+      <div class="seo-card">
+        <div class="field"><label>Don't show the notice on these pages <span class="muted small">— one per line</span></label>
+          <textarea data-c="hidePaths" rows="4" placeholder="/checkout/&#10;#/scan">${esc(s.hidePaths || '')}</textarea></div>
+        <p class="muted small">Start a line with <code>/</code> for a page address (<code>/checkout/</code> also hides every page under it) or <code>#</code> for an app screen (<code>#/scan</code> = Ticket Scanner). End with <code>*</code> to match the start of an address.</p>
+      </div>
+      <h3 class="pf-h">🍪 After they answer</h3>
+      <div class="seo-card">
+        <div class="pf-rows">${sw('showReopen', 'Show a small 🍪 button so visitors can change their mind', '')}</div>
+        <div class="row">${inp('reopenText', 'Button text', 30, 'Cookie settings')}${sel('reopenSide', 'Which corner', [['left', 'Bottom left'], ['right', 'Bottom right']])}</div>
+        <p class="muted small"><b>Ask everyone again</b> clears every visitor's answer, so the notice shows again on their next visit. Use it after you change your cookie or privacy policy. Answers so far: version ${esc(s.version)}.</p>
+        <button type="button" class="btn btn-ghost btn-sm" id="ckAgain">🔁 Ask everyone again</button>
+      </div>`,
+    text: () => `
       <div class="seo-card">
         ${inp('title', 'Heading <span class="muted small">— optional</span>', 80, 'We use cookies 🍪')}
         <div class="field"><label>Message</label><textarea data-c="message" rows="3" maxlength="600">${esc(s.message)}</textarea></div>
@@ -3643,43 +3667,120 @@ async function adminCookies(body) {
       </div>
       <h3 class="pf-h">🔘 Buttons</h3>
       <div class="seo-card">
-        <div class="row">${inp('acceptText', 'Accept button', 30, 'Accept all')}${inp('declineText', 'Decline button', 30, 'Decline')}${inp('manageText', 'Choose button', 30, 'Choose cookies')}</div>
+        <div class="row">${inp('acceptText', 'Accept button', 30, 'Accept all')}${inp('declineText', 'Decline button', 30, 'Decline')}</div>
+        <div class="row">${inp('manageText', 'Choose button', 30, 'Choose cookies')}${inp('saveText', 'Save choices button', 30, 'Save my choices')}</div>
         <div class="pf-rows">
           ${sw('showDecline', 'Show the Decline button', 'Lets visitors say no to everything except essential cookies.')}
-          ${sw('showManage', 'Let visitors choose', 'Adds a “Choose cookies” button with switches for Analytics and Marketing.')}
+          ${sw('showManage', 'Let visitors choose', 'Adds the Choose button with a switch for each category.')}
+          ${sw('equalButtons', 'Make Decline look the same as Accept', 'Some privacy laws (like GDPR) expect saying no to be as easy as saying yes.')}
         </div>
-        <div class="row">${inp('analyticsLabel', 'Analytics switch text', 120)}${inp('marketingLabel', 'Marketing switch text', 120)}</div>
-      </div>
-      <h3 class="pf-h">🎨 Look</h3>
-      <div class="seo-card"><div class="row">
-        <div class="field"><label>Where it shows</label><select data-c="position">${POS.map(([v, l]) => `<option value="${v}" ${s.position === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="field"><label>Colours</label><select data-c="theme">${THEMES.map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div class="field" style="max-width:200px"><label>Accept button colour</label><input type="color" data-c="accent" value="${esc(s.accent)}" class="ck-color" /></div>
-      </div></div>
-      <h3 class="pf-h">⏱️ Remembering the answer</h3>
+      </div>`,
+    cats: () => `
+      <p class="muted">Categories are the switches visitors see under <b>${esc(s.manageText || 'Choose cookies')}</b>. Turn off a category you don't use.</p>
+      <div class="seo-card ck-cat"><div class="ck-cat-h"><strong>🔒 Essential</strong><span class="badge">Always on</span></div>
+        <div class="row">${inp('essential.name', 'Name', 40)}${inp('essential.desc', 'What it means for visitors', 200)}</div></div>
+      ${CATS.map(([k, l]) => `<div class="seo-card ck-cat${get('categories.' + k + '.enabled') ? '' : ' off'}">
+        <div class="pf-rows">${sw('categories.' + k + '.enabled', 'Use the ' + l + ' category', '')}</div>
+        <div class="row">${inp('categories.' + k + '.name', 'Name', 40)}${inp('categories.' + k + '.desc', 'What it means for visitors', 200)}</div>
+        <div class="pf-rows">${sw('categories.' + k + '.on', 'Switched on at first', 'Leave off where the law requires visitors to opt in (EU, UK).')}</div>
+      </div>`).join('')}`,
+    scripts: () => `
+      <p class="muted">Add tracking here instead of in your theme. It only runs after the visitor allows its category, so declining really blocks it.</p>
       <div class="seo-card">
-        <div class="row"><div class="field" style="max-width:240px"><label>Remember the answer for (days)</label><input type="number" data-c="expiryDays" min="1" max="730" value="${esc(s.expiryDays)}" inputmode="numeric" /></div>
-          ${inp('reopenText', 'Small button text', 30, 'Cookie settings')}</div>
-        <div class="pf-rows">${sw('showReopen', 'Show a small 🍪 button after they answer', 'Sits in the bottom-left corner so visitors can change their mind.')}</div>
-        <p class="muted small">Ask everyone again: clears every visitor's answer, so the notice shows again on their next visit. Use it after you change your cookie or privacy policy.</p>
-        <button type="button" class="btn btn-ghost btn-sm" id="ckAgain">🔁 Ask everyone again</button>
+        <div class="row">${inp('gaId', 'Google Analytics 4 ID <span class="muted small">— needs Analytics</span>', 20, 'G-XXXXXXXXXX')}${inp('pixelId', 'Meta (Facebook) Pixel ID <span class="muted small">— needs Marketing</span>', 20, '123456789012345')}</div>
+        <div class="pf-rows">${sw('consentMode', 'Google Consent Mode v2', 'Tells Google tags (Analytics, Ads, Tag Manager) what the visitor allowed. Keep on if you use any Google tags.')}</div>
       </div>
-      <div class="ck-save"><button type="button" class="btn btn-primary" id="ckSave">Save cookie notice</button><button type="button" class="btn btn-ghost" id="ckReset">Restore defaults</button></div>`;
-    const read = () => { body.querySelectorAll('[data-c]').forEach((el) => { const k = el.dataset.c; s[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value; }); };
-    const prev = () => { read(); const host = document.getElementById('ckPrev'); if (window.TJCookie && host) window.TJCookie.preview({ ...s, policyUrl: s.policyUrl || d.status.policyDefault || '' }, host); };
-    body.addEventListener('input', prev);
-    body.addEventListener('change', prev);
-    loadJs().then(prev);
-    const put = async (extra, btn, msg) => {
-      read(); btn.disabled = true;
-      try { d = await api('/api/admin/cookies', { method: 'PUT', body: { settings: s, ...extra } }); s = { ...d.settings }; window.TJ_COOKIE = { ...s }; toast(msg); render(); }
-      catch (e) { toast(e.message, true); btn.disabled = false; }
-    };
-    document.getElementById('ckSave').onclick = (e) => put({}, e.target, 'Cookie notice saved');
-    document.getElementById('ckAgain').onclick = (e) => { if (confirm('Show the cookie notice again to everyone, including people who already answered?')) put({ askAgain: true }, e.target, 'Everyone will be asked again'); };
-    document.getElementById('ckReset').onclick = (e) => { if (confirm('Put back the original cookie text, buttons and colours?')) put({ reset: true }, e.target, 'Defaults restored'); };
+      <h3 class="pf-h">🧩 Your own code</h3>
+      ${d.status.canScripts ? '' : '<p class="pf-st warn small">Your WordPress account can\'t add scripts (it needs the “unfiltered_html” permission), so these boxes are read-only.</p>'}
+      ${CATS.map(([k, l]) => `<div class="seo-card"><div class="field"><label>Runs only after <b>${esc(get('categories.' + k + '.name') || l)}</b> is allowed${get('categories.' + k + '.enabled') ? '' : ' <span class="badge">Category off</span>'}</label>
+        <textarea data-c="scripts.${k}" rows="4" class="ck-code" spellcheck="false" placeholder="&lt;script&gt; … &lt;/script&gt;" ${d.status.canScripts ? '' : 'readonly'}>${esc(get('scripts.' + k) || '')}</textarea></div></div>`).join('')}
+      <p class="muted small">Paste the whole snippet, including &lt;script&gt; tags (for example TikTok Pixel, Hotjar or Google Ads). Remove the same code from your theme or other plugins, or it will run without asking.</p>`,
+    list: () => `
+      <p class="muted">These cookies show under each category when visitors open <b>See cookies</b>. List the cookies your site really uses.</p>
+      <div class="table-wrap"><table class="ck-list"><thead><tr><th>Cookie name</th><th>Category</th><th>Kept for</th><th>What it does</th><th></th></tr></thead><tbody>
+        ${s.cookieList.map((r, i) => `<tr>
+          <td><input data-l="${i}.name" maxlength="80" value="${esc(r.name)}" placeholder="_ga" /></td>
+          <td><select data-l="${i}.category">${LIST_CATS.map(([v, l]) => `<option value="${v}" ${r.category === v ? 'selected' : ''}>${esc(v === 'essential' ? s.essential.name : (s.categories[v] || {}).name || l)}</option>`).join('')}</select></td>
+          <td><input data-l="${i}.duration" maxlength="40" value="${esc(r.duration)}" placeholder="2 years" /></td>
+          <td><input data-l="${i}.purpose" maxlength="200" value="${esc(r.purpose)}" placeholder="Counts visits" /></td>
+          <td><button type="button" class="btn btn-ghost btn-sm" data-ldel="${i}" aria-label="Remove ${esc(r.name)}">✕</button></td></tr>`).join('') || '<tr><td colspan="5" class="muted">No cookies listed yet.</td></tr>'}
+      </tbody></table></div>
+      <div class="ck-save" style="margin-top:10px"><button type="button" class="btn btn-ghost btn-sm" id="ckAdd">+ Add cookie</button>
+        ${s.gaId && !s.cookieList.some((r) => r.name === '_ga') ? '<button type="button" class="btn btn-ghost btn-sm" data-preset="ga">+ Google Analytics cookies</button>' : ''}
+        ${s.pixelId && !s.cookieList.some((r) => r.name === '_fbp') ? '<button type="button" class="btn btn-ghost btn-sm" data-preset="px">+ Meta Pixel cookie</button>' : ''}</div>`,
+    look: () => `
+      <div class="seo-card"><div class="row">${sel('position', 'Where it shows', POS)}${sel('theme', 'Colour scheme', THEMES)}${sel('fontSize', 'Text size', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']])}</div>
+        <div class="row">${color('accent', 'Accept button colour', false)}${color('bgColor', 'Background colour', true)}${color('textColor', 'Text colour', true)}</div>
+        <div class="field ck-range"><label>Corner roundness <b id="ckRad">${esc(s.radius)}px</b></label><input type="range" data-c="radius" data-num="1" min="0" max="28" value="${esc(s.radius)}" /></div>
+      </div>`,
+    stats: () => {
+      const st = d.stats || { days: [], last7: {}, last30: {} };
+      const box = (t, label) => { const all = (t.accepted || 0) + (t.declined || 0) + (t.custom || 0); return `<div class="ck-stat"><div class="muted small">${label}</div><div class="num">${all.toLocaleString()}</div><div class="small">answers</div>
+        <div class="ck-bar">${[['accepted', 'ok'], ['custom', 'mid'], ['declined', 'bad']].map(([k, c]) => `<i class="${c}" style="width:${pct(t[k] || 0, all)}%"></i>`).join('')}</div>
+        <div class="small">✅ Accepted all ${pct(t.accepted || 0, all)}% · 🎛️ Chose ${pct(t.custom || 0, all)}% · ❌ Declined ${pct(t.declined || 0, all)}%</div>
+        <div class="small muted">Allowed: ${CATS.filter(([k]) => s.categories[k].enabled).map(([k]) => `${esc(s.categories[k].name)} ${pct(t[k] || 0, all)}%`).join(' · ')}</div></div>`; };
+      const max = Math.max(1, ...st.days.map((x) => x.accepted + x.declined + x.custom));
+      return `<div class="pf-rows">${sw('logConsent', 'Count answers', 'Counts how many visitors accept, choose or decline each day. No names, emails or IP addresses are kept.')}</div>
+        <div class="ck-stats">${box(st.last7, 'Last 7 days')}${box(st.last30, 'Last 30 days')}</div>
+        <h3 class="pf-h">Last 30 days</h3>
+        <div class="ck-chart" role="img" aria-label="Answers per day">${st.days.map((x) => { const t = x.accepted + x.declined + x.custom; return `<div class="ck-col" title="${esc(x.day)}: ${x.accepted} accepted, ${x.custom} chose, ${x.declined} declined"><i class="ok" style="height:${(x.accepted / max) * 100}%"></i><i class="mid" style="height:${(x.custom / max) * 100}%"></i><i class="bad" style="height:${(x.declined / max) * 100}%"></i>${t ? '' : ''}</div>`; }).join('')}</div>
+        <div class="small muted ck-legend"><span><i class="ok"></i> Accepted all</span><span><i class="mid"></i> Chose</span><span><i class="bad"></i> Declined</span></div>
+        <button type="button" class="btn btn-ghost btn-sm" id="ckClear" style="margin-top:12px">🗑️ Clear the counts</button>`;
+    },
   };
-  render();
+  const loadJs = () => new Promise((res) => { if (window.TJCookie) return res(); const sc = document.createElement('script'); sc.src = (window.TJ_CONFIG && TJ_CONFIG.cookieJs) || '/cookie-notice.js'; sc.onload = res; sc.onerror = res; document.head.appendChild(sc); });
+  const prev = () => { const host = document.getElementById('ckPrev'); if (window.TJCookie && host) window.TJCookie.preview({ ...s, policyUrl: s.policyUrl || d.status.policyDefault || '' }, host, prevChoose); };
+  const read = (el) => {
+    if (el.dataset.auto) { const p = el.dataset.auto; set(p, el.checked ? '' : body.querySelector(`[data-c="${p}"]`).value); return; }
+    if (el.dataset.l) { const [i, k] = el.dataset.l.split('.'); s.cookieList[+i][k] = el.value; return; }
+    const p = el.dataset.c; if (!p) return;
+    const v = el.type === 'checkbox' ? el.checked : el.dataset.num ? Number(el.value) : el.value;
+    set(p, v);
+    if (el.type === 'color' && (p === 'bgColor' || p === 'textColor')) { const a = body.querySelector(`[data-auto="${p}"]`); if (a) a.checked = false; }
+    if (p === 'radius') { const r = document.getElementById('ckRad'); if (r) r.textContent = v + 'px'; }
+  };
+  const draw = () => {
+    body.innerHTML = `<p class="muted">Everything about the cookie notice: what it says, where it shows, which cookies and tracking scripts visitors can allow, and how many say yes.</p>
+      <div class="ck-layout">
+        <div class="ck-main">
+          <nav class="ck-tabs" role="tablist">${TABS.map(([k, i, l]) => `<button type="button" role="tab" aria-selected="${tab === k}" class="${tab === k ? 'on' : ''}" data-tab="${k}"><span aria-hidden="true">${i}</span> ${l}</button>`).join('')}</nav>
+          <div class="ck-pane" role="tabpanel">${pane[tab]()}</div>
+          <div class="ck-save ck-sticky"><button type="button" class="btn btn-primary" id="ckSave">Save cookie settings</button><button type="button" class="btn btn-ghost" id="ckReset">Restore defaults</button><span class="muted small" id="ckDirty">${dirty ? '● Not saved yet' : ''}</span></div>
+        </div>
+        <aside class="ck-side"><div class="ck-side-in">
+          <div class="ck-side-h"><strong>👀 Preview</strong><div class="ck-seg"><button type="button" data-pv="0" class="${prevChoose ? '' : 'on'}">Notice</button><button type="button" data-pv="1" class="${prevChoose ? 'on' : ''}">Choose</button></div></div>
+          <div class="ck-prev" id="ckPrev" aria-label="Preview of the cookie notice"><div class="ck-prev-page"><span></span><span></span><span></span><span></span></div></div>
+          <p class="muted small">Only a preview. Buttons here do nothing.${s.enabled ? '' : ' <b>The notice is switched off.</b>'}</p>
+        </div></aside>
+      </div>`;
+    loadJs().then(prev);
+  };
+  const markDirty = () => { dirty = true; const x = document.getElementById('ckDirty'); if (x) x.textContent = '● Not saved yet'; };
+  body.oninput = (e) => { if (e.target.matches('[data-c],[data-l],[data-auto]')) { read(e.target); markDirty(); prev(); } };
+  body.onchange = (e) => {
+    if (!e.target.matches('[data-c],[data-l],[data-auto]')) return;
+    read(e.target); markDirty(); prev();
+    if (/^categories\.\w+\.enabled$/.test(e.target.dataset.c || '')) e.target.closest('.ck-cat').classList.toggle('off', !e.target.checked);
+  };
+  const put = async (extra, btn, msg) => {
+    btn.disabled = true;
+    try { d = await api('/api/admin/cookies', { method: 'PUT', body: { settings: s, ...extra } }); s = JSON.parse(JSON.stringify(d.settings)); window.TJ_COOKIE = { ...window.TJ_COOKIE, ...s }; dirty = false; toast(msg); draw(); }
+    catch (e) { toast(e.message, true); btn.disabled = false; }
+  };
+  body.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tab) { tab = b.dataset.tab; if (tab === 'cats' || tab === 'list') prevChoose = true; draw(); return; }
+    if (b.dataset.pv) { prevChoose = b.dataset.pv === '1'; body.querySelectorAll('[data-pv]').forEach((x) => x.classList.toggle('on', x === b)); prev(); return; }
+    if (b.id === 'ckSave') return put({}, b, 'Cookie settings saved');
+    if (b.id === 'ckAgain') { if (confirm('Show the cookie notice again to everyone, including people who already answered?')) put({ askAgain: true }, b, 'Everyone will be asked again'); return; }
+    if (b.id === 'ckReset') { if (confirm('Put back the original cookie text, buttons, categories, cookie list and look? Your tracking IDs and scripts are cleared too.')) put({ reset: true }, b, 'Defaults restored'); return; }
+    if (b.id === 'ckClear') { if (confirm('Clear all the answer counts?')) put({ clearStats: true }, b, 'Counts cleared'); return; }
+    if (b.id === 'ckAdd') { s.cookieList.push({ name: '', category: 'analytics', duration: '', purpose: '' }); markDirty(); draw(); const ins = body.querySelectorAll('[data-l$=".name"]'); if (ins.length) ins[ins.length - 1].focus(); return; }
+    if (b.dataset.ldel) { s.cookieList.splice(+b.dataset.ldel, 1); markDirty(); draw(); return; }
+    if (b.dataset.preset === 'ga') { s.cookieList.push({ name: '_ga', category: 'analytics', duration: '2 years', purpose: 'Google Analytics: tells visits apart.' }, { name: '_ga_*', category: 'analytics', duration: '2 years', purpose: 'Google Analytics: keeps the visit going.' }); markDirty(); draw(); return; }
+    if (b.dataset.preset === 'px') { s.cookieList.push({ name: '_fbp', category: 'marketing', duration: '3 months', purpose: 'Meta Pixel: measures ads on Facebook and Instagram.' }); markDirty(); draw(); return; }
+  };
+  draw();
 }
 async function adminSeo(body, params) {
   let d = await api('/api/admin/seo');
@@ -4323,7 +4424,7 @@ const ADMIN_MENU = [
   ['protect', '🛡️', 'Speed & Security', 'Block hackers and AI bots; faster pages'],
   ['ssl', '🔒', 'SSL & HTTPS', 'Padlock check and force https'],
   ['seo', '🔎', 'SEO', 'Google titles, descriptions and sitemap'],
-  ['cookies', '🍪', 'Cookie Notice', 'Cookie banner text, buttons and look'],
+  ['cookies', '🍪', 'Cookie Settings', 'Cookie notice, categories, tracking and stats'],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
 ];
