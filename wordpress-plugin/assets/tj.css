@@ -2258,6 +2258,59 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .seo-snip-t { font-size: 16px; }
 }
 
+/* Door Scanner staff */
+.tj-root .role-pill.scanner { background: #e7f0ff; color: #1d4fd8; }
+:root[data-theme="dark"] .tj-root .role-pill.scanner { background: #16264a; color: #9cc0ff; }
+.tj-root .dash-scan.dash-staff { margin-top: -6px; background: linear-gradient(120deg, #2b6fe0, #1d4fd8); }
+.tj-root .ss-page { max-width: 900px; margin: 0 auto; }
+.tj-root .ss-invite { padding: 18px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); margin: 8px 0 22px; }
+.tj-root .ss-invite h3 { margin: 0 0 12px; }
+.tj-root .ss-lbl { display: block; font-weight: 700; margin: 4px 0 8px; }
+.tj-root .ss-h { margin: 8px 0 12px; }
+.tj-root .ss-choice { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tj-root .ss-choice label { display: flex; gap: 8px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; background: var(--bg); }
+.tj-root .ss-choice label:has(input:checked) { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue) inset; }
+.tj-root .ss-choice input { width: auto; margin-top: 3px; flex: none; }
+.tj-root .ss-choice label > span, .tj-root .ss-ev > span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tj-root .ss-one, .tj-root .ss-some { margin-top: 10px; }
+.tj-root .ss-one[hidden], .tj-root .ss-some[hidden] { display: none; }
+.tj-root .ss-one select { width: 100%; max-width: 520px; }
+.tj-root .tj-is-scanner .cart-btn, .tj-root .tj-is-scanner .footer-links { display: none !important; }
+.tj-root .ss-some { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; max-height: 280px; overflow: auto; padding: 2px; }
+.tj-root .ss-ev { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.tj-root .ss-ev:has(input:checked) { border-color: var(--green, #84d65f); }
+.tj-root .ss-ev input { width: auto; margin-top: 3px; flex: none; }
+.tj-root .ss-btns { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 12px; }
+.tj-root .ss-list { display: flex; flex-direction: column; gap: 10px; }
+.tj-root .ss-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tj-root .ss-card.off { opacity: .75; }
+.tj-root .ss-top { display: flex; justify-content: space-between; gap: 10px; align-items: flex-start; }
+.tj-root .ss-who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.tj-root .ss-who > div { min-width: 0; overflow-wrap: anywhere; }
+.tj-root .ss-av { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: #e7f0ff; color: #1d4fd8; flex: none; }
+.tj-root .ss-badge { font-size: .78rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.tj-root .ss-badge.on { background: #e3f6d9; color: #2f7d16; }
+.tj-root .ss-badge.inv { background: #e7f0ff; color: #1d4fd8; }
+.tj-root .ss-badge.exp { background: #fff1d6; color: #9a6200; }
+.tj-root .ss-badge.off { background: #f0f0f3; color: #6b7080; }
+:root[data-theme="dark"] .tj-root .ss-badge.on { background: #1d3316; color: #a6e48a; }
+:root[data-theme="dark"] .tj-root .ss-badge.inv, :root[data-theme="dark"] .tj-root .ss-av { background: #16264a; color: #9cc0ff; }
+:root[data-theme="dark"] .tj-root .ss-badge.exp { background: #3a2c10; color: #f3c46b; }
+:root[data-theme="dark"] .tj-root .ss-badge.off { background: #2a2e38; color: #a4a9b6; }
+.tj-root .ss-meta { display: flex; gap: 6px 14px; flex-wrap: wrap; margin: 10px 0 0 48px; }
+.tj-root .ss-edit { margin-top: 12px; padding-top: 12px; border-top: 1px dashed var(--line); }
+.tj-root .ss-sw { display: inline-flex; gap: 8px; align-items: center; font-weight: 700; cursor: pointer; margin-right: auto; }
+.tj-root .ss-sw .pf-sw { margin-top: 0; }
+.tj-root .ss-del { color: #d23c3c; }
+.tj-root .ss-join { max-width: 480px; margin: 30px auto; padding: 24px; border: 1px solid var(--line); border-radius: 18px; background: var(--card); }
+.tj-root .ss-join h1 { font-size: 1.6rem; margin: 0 0 8px; }
+.tj-root .ss-joinlist { margin: 0 0 12px; padding-left: 18px; }
+@media (max-width: 640px) {
+  .tj-root .ss-choice, .tj-root .ss-some { grid-template-columns: 1fr; }
+  .tj-root .ss-meta { margin-left: 0; }
+  .tj-root .ss-join { margin: 12px auto; padding: 18px; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration
@@ -2412,3 +2465,6 @@ html[data-tj-app] #tjTop.tj-top { bottom: calc(80px + max(env(safe-area-inset-bo
 html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { display: none; }
 @media (prefers-reduced-motion: reduce) { #tjTop.tj-top { transition: none; } }
 @media print { #tjTop.tj-top { display: none !important; } }
+
+/* Door scanner accounts: no cart or shopping links (html.tj-is-scanner is set by the app) */
+.tj-is-scanner .cart-btn, .tj-is-scanner .footer-links, .tj-is-scanner .tj-site-footer .menu { display: none !important; }

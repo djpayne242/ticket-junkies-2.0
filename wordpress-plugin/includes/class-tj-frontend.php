@@ -26,7 +26,7 @@ function tj_has_page($key) {
 function tj_route_url($hash) {
   $hash = '#/' . ltrim(preg_replace('~^#?/?~', '', (string) $hash), '/');
   $seg = preg_split('~[/?]~', substr($hash, 2))[0];
-  $map = ['' => 'home', 'event' => 'event', 'venue' => 'event', 'city' => 'event', 'checkout' => 'checkout', 'cart' => 'checkout', 'order' => 'checkout', 'tickets' => 'tickets', 'campaigns' => 'organizer', 'coupons' => 'organizer', 'payouts' => 'organizer', 'contact-organizer' => 'event', 'dashboard' => 'organizer', 'create' => 'organizer', 'edit' => 'organizer', 'attendees' => 'organizer', 'reports' => 'organizer', 'admin' => 'admin', 'login' => 'login', 'register' => 'register', 't' => 'ticket', 'scan' => 'scanner', 'app' => 'tickets'];
+  $map = ['' => 'home', 'event' => 'event', 'venue' => 'event', 'city' => 'event', 'checkout' => 'checkout', 'cart' => 'checkout', 'order' => 'checkout', 'tickets' => 'tickets', 'campaigns' => 'organizer', 'coupons' => 'organizer', 'payouts' => 'organizer', 'contact-organizer' => 'event', 'dashboard' => 'organizer', 'create' => 'organizer', 'edit' => 'organizer', 'attendees' => 'organizer', 'reports' => 'organizer', 'admin' => 'admin', 'login' => 'login', 'register' => 'register', 't' => 'ticket', 'scan' => 'scanner', 'scanners' => 'organizer', 'scanner-invite' => 'scanner', 'app' => 'tickets'];
   $key = isset($map[$seg]) ? $map[$seg] : 'home';
   // Sites without the separate Scanner page keep scanning inside the Organizer Dashboard page
   if ($key === 'scanner' && !tj_has_page('scanner')) $key = 'organizer';

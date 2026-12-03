@@ -272,7 +272,8 @@ function currentUser(req) {
   // Ends the session when it is past its time limit, or nobody used it for longer than the idle limit.
   if (!user || s.expires < now || created + sessionMs(user) < now || (idle && s.lastSeen && now - s.lastSeen > idle)) { delete db.sessions[token]; saveSessionsSoon(); return null; }
   if (!s.lastSeen || now - s.lastSeen > 60000) { s.lastSeen = now; saveSessionsSoon(); }
-  return !user.suspended ? user : null;
+  // Door scanner accounts stop working the moment their organizer turns them off
+  return !user.suspended && (user.role !== 'scanner' || scannerUsable(user)) ? user : null;
 }
 function startSession(res, user) {
   const token = crypto.randomBytes(32).toString('hex');
@@ -290,7 +291,7 @@ function checkPassword(pw, label = 'Password') {
 const durLabel = (min) => min % 1440 === 0 ? `${min / 1440} day${min === 1440 ? '' : 's'}` : min % 60 === 0 ? `${min / 60} hour${min === 60 ? '' : 's'}` : `${min} minute${min === 1 ? "" : "s"}`;
 const sha256 = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 const loginFails = new Map(); // email -> { count, until }
-const publicUser = (u) => u && ({ id: u.id, name: u.name, email: u.email, phone: u.phone || '', role: u.role, organization: u.organization, suspended: !!u.suspended });
+const publicUser = (u) => u && ({ id: u.id, name: u.name, email: u.email, phone: u.phone || '', role: u.role, organization: u.organization, suspended: !!u.suspended, ...(u.role === 'scanner' ? { username: u.username || '', scannerFor: (() => { const r = scannerRec(u); const o = scannerOrg(r); return o ? o.organization || o.name : ''; })() } : {}) });
 const requireUser = (req) => currentUser(req) || fail(401, 'Please log in first');
 function requireOrganizer(req) {
   const u = requireUser(req);
@@ -974,6 +975,9 @@ const RATE_LIMITS = {
   'POST /api/auth/reset': [10, 15 * 60000],
   'POST /api/upload': [60, 60 * 60000],
   'POST /api/cart/checkout': [20, 10 * 60000],
+  'GET /api/scanner-invite': [30, 15 * 60000],
+  'POST /api/scanner-invite': [10, 15 * 60000],
+  'POST /api/organizer/scanners': [30, 60 * 60000],
 };
 const rateHits = new Map(); // "rule|ip" -> [timestamps]
 function rateLimit(req, rule, [max, windowMs]) {
@@ -1068,8 +1072,9 @@ route('POST', '/api/auth/register', async ({ req, body, res }) => {
 });
 
 route('POST', '/api/auth/login', ({ body, res }) => {
-  const email = str(body.email, { name: 'Email', max: 160, required: true }).toLowerCase();
-  const user = db.users.find((u) => u.email === email);
+  const email = str(body.email, { name: 'Email or username', max: 160, required: true }).toLowerCase();
+  // Email, or the username of a Door Scanner account
+  const user = db.users.find((u) => u.email === email) || db.users.find((u) => u.username && u.username === email);
   const sec = SEC(), now = Date.now();
   let lf = loginFails.get(email);
   if (lf && lf.until && lf.until <= now) { loginFails.delete(email); lf = null; }
@@ -1085,10 +1090,11 @@ route('POST', '/api/auth/login', ({ body, res }) => {
       const left = sec.maxAttempts - lf.count;
       if (left <= 2) fail(401, `Incorrect email or password (${left} ${left === 1 ? 'try' : 'tries'} left)`);
     }
-    fail(401, 'Incorrect email or password');
+    fail(401, 'Incorrect email, username or password');
   }
   loginFails.delete(email);
   if (user.suspended) fail(403, 'This account has been suspended. Please contact support.');
+  if (user.role === 'scanner' && !scannerUsable(user)) fail(403, 'This door scanner account is turned off. Please contact the event organizer.');
   user.lastLoginAt = new Date().toISOString();
   for (const o of db.orders) if (!o.userId && String(o.buyerEmail || '').toLowerCase() === email) o.userId = user.id;
   startSession(res, user);
@@ -1555,6 +1561,12 @@ route('GET', '/api/orders/:id', ({ req, params }) => {
 });
 
 route('GET', '/api/organizer/events', ({ req }) => {
+  const me = requireUser(req);
+  if (me.role === 'scanner') {
+    // Door scanner: only the events its organizer allowed, without sales figures
+    const list = scannerEvents(scannerRec(me)).filter((e) => e.status !== 'draft').sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+    return { events: list.map((e) => { const st = eventStats(e); return { ...publicEvent(e, me), tiers: [], stats: { sold: st.sold, checkedIn: st.checkedIn } }; }) };
+  }
   const user = requireOrganizer(req);
   const list = db.events.filter((e) => e.organizerId === user.id).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
   return { events: list.map((e) => ({ ...publicEvent(e, user), tiers: e.tiers, stats: eventStats(e) })) };
@@ -1567,8 +1579,7 @@ route('GET', '/api/organizer/events/:id', ({ req, params }) => {
 });
 
 route('GET', '/api/organizer/events/:id/attendees', ({ req, params }) => {
-  const user = requireOrganizer(req);
-  const ev = ownedEvent(user, params.id);
+  const { user, ev, scanner } = scanEvent(req, params.id);
   const attendees = [];
   for (const o of db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded')) {
     for (const t of o.tickets) {
@@ -1577,13 +1588,14 @@ route('GET', '/api/organizer/events/:id/attendees', ({ req, params }) => {
   }
   const extras = db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded' && (x.extras || []).length)
     .map((o) => ({ orderId: o.id, buyerName: o.buyerName, buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '', purchasedAt: o.createdAt, test: !!o.test, items: o.extras }));
+  // Door scanners see who is expected at the door, not phone numbers, prices or orders
+  if (scanner) return { event: { ...publicEvent(ev, user), stats: { sold: eventStats(ev).sold, checkedIn: eventStats(ev).checkedIn } }, attendees: attendees.map((a) => ({ code: a.code, tierName: a.tierName, checkedIn: a.checkedIn, checkedInAt: a.checkedInAt, holderName: a.holderName, holderEmail: a.holderEmail, buyerName: a.buyerName, buyerEmail: a.buyerEmail, comp: a.comp, test: a.test })), extras: [] };
   return { event: { ...publicEvent(ev, user), stats: eventStats(ev) }, attendees, extras };
 });
 
 route('POST', '/api/organizer/checkin', ({ req, body }) => {
-  const user = requireOrganizer(req);
   const code = str(body.code, { name: 'Ticket code', max: 20, required: true }).toUpperCase();
-  const ev = ownedEvent(user, String(body.eventId || ''));
+  const { user, ev } = scanEvent(req, String(body.eventId || ''));
   for (const o of db.orders.filter((x) => x.eventId === ev.id)) {
     const t = o.tickets.find((x) => x.code === code);
     if (!t) continue;
@@ -1591,10 +1603,168 @@ route('POST', '/api/organizer/checkin', ({ req, body }) => {
     if (t.checkedIn) fail(409, `Ticket ${code} was already checked in`);
     t.checkedIn = true;
     t.checkedInAt = new Date().toISOString();
+    if (user.role === 'scanner') t.checkedInBy = user.name;
     saveDb();
     return { ok: true, ticket: { code, tierName: t.tierName, buyerName: t.holderName || o.buyerName } };
   }
   fail(404, `No ticket ${code} for this event`);
+});
+
+// ---------- Door Scanner staff (organizer invites people who may only use the ticket scanner) ----------
+// db.scanners: { id, orgId, email, name, access: 'one'|'some'|'all', eventIds, active, userId, tokenHash, expires, invitedAt, joinedAt, lastScanAt }
+// The Door Scanner account (role 'scanner') logs in with a username or email; it can only open the scanner for the events allowed here.
+const SCANNER_INVITE_DAYS = 7;
+const scannerRec = (u) => (u && u.role === 'scanner' ? (db.scanners ||= []).find((s) => s.id === u.scannerId) || null : null);
+function scannerOrg(rec) { const o = rec && db.users.find((x) => x.id === rec.orgId); return o && !o.suspended && (o.role === 'organizer' || o.role === 'admin') ? o : null; }
+/** Events this door scanner may scan (never more than its organizer's own events). */
+function scannerEvents(rec) {
+  if (!rec) return [];
+  const mine = db.events.filter((e) => e.organizerId === rec.orgId);
+  return rec.access === 'all' ? mine : mine.filter((e) => (rec.eventIds || []).includes(e.id));
+}
+const scannerUsable = (u) => { const rec = scannerRec(u); return !!(rec && rec.active && scannerOrg(rec)); };
+/** Event + user for the scanner screens: the organizer (or admin) for their own events, or a door scanner for its allowed events. */
+function scanEvent(req, id) {
+  const user = requireUser(req);
+  if (user.role === 'scanner') {
+    const rec = scannerRec(user);
+    const ev = scannerEvents(rec).find((e) => e.id === String(id || ''));
+    if (!ev) fail(404, 'Event not found');
+    rec.lastScanAt = new Date().toISOString();
+    return { user, ev, scanner: true };
+  }
+  if (user.role !== 'organizer' && user.role !== 'admin') fail(403, 'Only organizer accounts can do this');
+  return { user, ev: ownedEvent(user, String(id || '')), scanner: false };
+}
+// Door scanner accounts may call only these (everything else answers 403).
+const SCANNER_API = [/^GET \/api\/(meta|auth\/me)$/, /^POST \/api\/auth\/(logout|login)$/, /^GET \/api\/organizer\/events$/, /^GET \/api\/organizer\/events\/[^/]+\/(attendees|guests)$/,
+  /^POST \/api\/organizer\/checkin$/, /^POST \/api\/organizer\/events\/[^/]+\/guests\/[^/]+\/checkin$/, /^(GET|POST) \/api\/scanner-invite$/, /^GET \/api\/(events|settings|cities|venues|hero)(\/|$)/];
+function scannerGuard(req, pathname) {
+  const u = currentUser(req);
+  if (!u || u.role !== 'scanner') return;
+  const k = `${req.method} ${pathname}`;
+  if (!SCANNER_API.some((re) => re.test(k))) fail(403, 'Door scanner accounts can only use the ticket scanner.');
+}
+const usernameOk = (n) => /^[a-z0-9][a-z0-9._-]{2,29}$/.test(n);
+const usernameTaken = (n, exceptId) => db.users.some((u) => u.id !== exceptId && (String(u.username || '').toLowerCase() === n || u.email === n));
+function scannerOut(s) {
+  const u = s.userId && db.users.find((x) => x.id === s.userId);
+  const evs = scannerEvents(s);
+  return {
+    id: s.id, email: s.email, name: (u && u.name) || s.name || '', username: (u && u.username) || '', access: s.access, eventIds: (s.eventIds || []).filter((id) => evs.some((e) => e.id === id)),
+    events: evs.map((e) => ({ id: e.id, title: e.title })), active: !!s.active, status: s.userId ? 'joined' : s.expires < Date.now() ? 'expired' : 'invited',
+    invitedAt: s.invitedAt, joinedAt: s.joinedAt || null, expires: s.userId ? null : new Date(s.expires).toISOString(), lastScanAt: s.lastScanAt || null, lastLoginAt: (u && u.lastLoginAt) || null,
+  };
+}
+function scannerAccessInput(user, body) {
+  const access = ['one', 'some', 'all'].includes(body.access) ? body.access : fail(400, 'Choose which events this person can scan');
+  const mine = new Set(db.events.filter((e) => e.organizerId === user.id).map((e) => e.id));
+  const ids = access === 'all' ? [] : [...new Set((Array.isArray(body.eventIds) ? body.eventIds : []).map(String))].filter((id) => mine.has(id));
+  if (access === 'one' && ids.length !== 1) fail(400, 'Choose the event this person can scan');
+  if (access === 'some' && !ids.length) fail(400, 'Tick at least one event this person can scan');
+  return { access, eventIds: ids };
+}
+function sendScannerInvite(s, org) {
+  const token = crypto.randomBytes(32).toString('hex');
+  s.tokenHash = sha256(token);
+  s.expires = Date.now() + SCANNER_INVITE_DAYS * 86400000;
+  const orgName = org.organization || org.name;
+  const evs = scannerEvents(s);
+  const which = s.access === 'all' ? 'all of their events' : evs.length === 1 ? `<strong>${h(evs[0].title)}</strong>` : `${evs.length} events: ${evs.map((e) => `<strong>${h(e.title)}</strong>`).join(', ')}`;
+  mail(s.email, `${orgName} invited you to scan tickets on TicketJunkies`, {
+    tag: 'scanner.invite', heading: 'You are invited to scan tickets',
+    preheader: `${orgName} wants you to check guests in at the door.`,
+    body: `<p>Hi${s.name ? ' ' + h(s.name.split(' ')[0]) : ''},</p><p><strong>${h(orgName)}</strong> invited you to be a <strong>Door Scanner</strong> on TicketJunkies, so you can scan tickets and check guests in for ${which}.</p><p>Tap the button to create your username and password. The link works for <strong>${SCANNER_INVITE_DAYS} days</strong> and can be used once.</p><p class="muted">This account can only open the ticket scanner. If you weren't expecting this, you can ignore this email.</p>`,
+    cta: { label: 'Create my scanner account', url: `${site()}/#/scanner-invite?token=${token}` },
+  });
+}
+function ownedScanner(user, id) {
+  const s = (db.scanners ||= []).find((x) => x.id === id && (x.orgId === user.id || user.role === 'admin'));
+  if (!s) fail(404, 'That door scanner was not found');
+  return s;
+}
+function removeScannerAccount(s) {
+  if (s.userId) { killSessions(s.userId); db.users = db.users.filter((u) => u.id !== s.userId); }
+  db.scanners = db.scanners.filter((x) => x !== s);
+}
+route('GET', '/api/organizer/scanners', ({ req }) => {
+  const user = requireOrganizer(req);
+  const evs = db.events.filter((e) => e.organizerId === user.id && e.status !== 'cancelled').sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+  return { scanners: (db.scanners ||= []).filter((s) => s.orgId === user.id).map(scannerOut), events: evs.map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, ended: new Date(e.endsAt).getTime() < Date.now() })) };
+});
+route('POST', '/api/organizer/scanners', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  const email = str(body.email, { name: 'Email', max: 160, required: true }).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  const name = str(body.name, { name: 'Name', max: 80 });
+  const acc = scannerAccessInput(user, body);
+  const list = (db.scanners ||= []);
+  if (list.some((s) => s.email === email && s.orgId === user.id)) fail(409, 'This person is already on your door scanner list. Use Resend invite instead.');
+  if (db.users.some((u) => u.email === email) || list.some((s) => s.email === email)) fail(409, 'That email already has a TicketJunkies account. Please use a different email for door staff.');
+  if (list.filter((s) => s.orgId === user.id).length >= 100) fail(400, 'You can have up to 100 door scanners');
+  const s = { id: newId('scn'), orgId: user.id, email, name, ...acc, active: true, userId: null, tokenHash: '', expires: 0, invitedAt: new Date().toISOString(), joinedAt: null, lastScanAt: null };
+  list.push(s);
+  sendScannerInvite(s, user);
+  saveDb();
+  return { scanner: scannerOut(s) };
+});
+route('PUT', '/api/organizer/scanners/:id', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const s = ownedScanner(user, params.id);
+  if ('access' in body) Object.assign(s, scannerAccessInput(db.users.find((u) => u.id === s.orgId) || user, body));
+  if ('active' in body) {
+    s.active = !!body.active;
+    if (!s.active && s.userId) killSessions(s.userId); // logged out straight away
+  }
+  if ('name' in body && !s.userId) s.name = str(body.name, { name: 'Name', max: 80 });
+  saveDb();
+  return { scanner: scannerOut(s) };
+});
+route('POST', '/api/organizer/scanners/:id/resend', ({ req, params }) => {
+  const user = requireOrganizer(req);
+  const s = ownedScanner(user, params.id);
+  if (s.userId) fail(400, 'This person already created their account');
+  sendScannerInvite(s, db.users.find((u) => u.id === s.orgId) || user);
+  saveDb();
+  return { scanner: scannerOut(s) };
+});
+route('DELETE', '/api/organizer/scanners/:id', ({ req, params }) => {
+  const user = requireOrganizer(req);
+  removeScannerAccount(ownedScanner(user, params.id));
+  saveDb();
+  return { ok: true };
+});
+// The invite link: shows who invited you, then creates the Door Scanner account.
+function inviteByToken(token) {
+  const s = /^[a-f0-9]{64}$/.test(String(token || '')) && (db.scanners ||= []).find((x) => !x.userId && x.tokenHash === sha256(token));
+  if (!s || s.expires < Date.now()) fail(400, 'This invite link has expired or was already used. Ask the organizer to send a new one.');
+  const org = scannerOrg(s);
+  if (!org) fail(400, 'This invite is no longer valid.');
+  return { s, org };
+}
+route('GET', '/api/scanner-invite', ({ query }) => {
+  const { s, org } = inviteByToken(query.get('token'));
+  const evs = scannerEvents(s);
+  return { invite: { email: s.email, name: s.name || '', organizer: org.organization || org.name, access: s.access, events: evs.map((e) => ({ title: e.title, startsAt: e.startsAt })), minPassword: SEC().minPassword } };
+});
+route('POST', '/api/scanner-invite', ({ body, res }) => {
+  const { s } = inviteByToken(body.token);
+  const name = str(body.name, { name: 'Your name', max: 80, required: true });
+  const username = str(body.username, { name: 'Username', max: 30, required: true }).toLowerCase();
+  if (!usernameOk(username)) fail(400, 'Username: 3–30 letters or numbers (you can also use . _ -), starting with a letter or number');
+  if (usernameTaken(username)) fail(409, 'That username is taken. Please choose another one.');
+  const password = String(body.password || '');
+  checkPassword(password);
+  if (!/[a-z]/i.test(password) || !/[0-9]/.test(password)) fail(400, 'Password must include at least one letter and one number');
+  if (password.toLowerCase().includes(username)) fail(400, "Password can't contain your username");
+  if (db.users.some((u) => u.email === s.email)) fail(409, 'That email already has a TicketJunkies account.');
+  const now = new Date().toISOString();
+  const user = { id: newId('usr'), name, email: s.email, username, passwordHash: hashPassword(password), role: 'scanner', scannerId: s.id, organization: '', createdAt: now, lastLoginAt: now };
+  db.users.push(user);
+  Object.assign(s, { userId: user.id, tokenHash: '', joinedAt: now, name });
+  startSession(res, user);
+  saveDb();
+  return { user: publicUser(user) };
 });
 
 // ---------- guest list (names the organizer types in, checked in by tapping at the door) ----------
@@ -1611,8 +1781,7 @@ function guestInput(body) {
   return { name, email, note, plus };
 }
 route('GET', '/api/organizer/events/:id/guests', ({ req, params }) => {
-  const user = requireOrganizer(req);
-  const ev = ownedEvent(user, params.id);
+  const { ev } = scanEvent(req, params.id);
   return { guests: (db.guests ||= []).filter((g) => g.eventId === ev.id).map(guestOut) };
 });
 route('POST', '/api/organizer/events/:id/guests', ({ req, params, body }) => {
@@ -1639,8 +1808,9 @@ route('DELETE', '/api/organizer/events/:id/guests/:gid', ({ req, params }) => {
   return { ok: true };
 });
 route('POST', '/api/organizer/events/:id/guests/:gid/checkin', ({ req, params, body }) => {
-  const user = requireOrganizer(req);
-  const g = ownedGuest(user, params);
+  const { ev } = scanEvent(req, params.id);
+  const g = (db.guests ||= []).find((x) => x.id === params.gid && x.eventId === ev.id);
+  if (!g) fail(404, 'That name is not on the guest list');
   if (body.undo) { g.checkedIn = false; g.checkedInAt = null; }
   else {
     if (g.checkedIn) fail(409, `${g.name} was already checked in`);
@@ -3966,6 +4136,7 @@ const server = http.createServer(async (req, res) => {
     const m = r.re.exec(url.pathname);
     let params;
     try { params = Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])); } catch { fail(400, 'Bad address'); }
+    scannerGuard(req, url.pathname);
     const rk = `${req.method} ${url.pathname}`;
     if (RATE_LIMITS[rk]) rateLimit(req, rk, RATE_LIMITS[rk]);
     else if (req.method === 'POST' && /^\/api\/events\/[^/]+\/checkout$/.test(url.pathname)) rateLimit(req, 'checkout', [20, 10 * 60000]);

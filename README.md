@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.63 — Door Scanner staff accounts
+
+- New **Door Scanner Staff** page for organizers (Organizer Dashboard → **Door Scanner Staff**, or the **👥 Door scanner staff** button on the scanner).
+- **Invite by email**: enter the person's email (and name if you like), then choose what they can scan: **One event**, **Selected events** (tick them) or **All my events** (including events created later).
+- The email has a **Create my scanner account** link (works for 7 days, once). The person picks their name, a **username** and a **password** (at least the site's minimum length, with a letter and a number).
+- New **Door Scanner** account type. It can log in with the username or the email, and can only open the **Ticket Scanner** for that organizer's allowed events. Every other page, menu, the cart, WordPress admin and the admin toolbar are blocked (server-side too, not just hidden).
+- Door scanners see guest names, emails and ticket codes for check-in, never phone numbers, prices, sales or orders. They can check in tickets and guest-list names, but can't add or remove guest-list names.
+- **Active / Inactive** switch for each door scanner: turning it off logs them out straight away and stops them logging in, until you turn it back on. You can also **Change events**, **Resend invite** or **Remove** (deletes the account).
+- The log-in page now says **Email or username**.
+
 ## What's new in 2.0.62 — SSL & HTTPS and SEO in the Admin Panel
 
 **🔒 SSL & HTTPS** (Admin Panel → SSL & HTTPS)

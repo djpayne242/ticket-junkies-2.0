@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.63 =
+* Version number matches the TicketJunkies plugin 2.0.63 (new Door Scanner staff accounts). No theme changes.
+
 = 2.0.62 =
 * Version number matches the TicketJunkies plugin 2.0.62 (new SSL & HTTPS and SEO pages in the Admin Panel). No theme changes.
 

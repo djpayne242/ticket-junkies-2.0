@@ -17,7 +17,7 @@ const CAT_STYLE = {
   'Community': ['#3e7f22', '#84d65f', '🥁'],
 };
 
-const ROLE_LABEL = { user: 'Attendee', organizer: 'Organizer', admin: 'Admin' };
+const ROLE_LABEL = { user: 'Attendee', organizer: 'Organizer', admin: 'Admin', scanner: 'Door Scanner' };
 
 // ---------- utils ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -402,10 +402,19 @@ document.addEventListener('click', async (e) => {
 
 // ---------- nav ----------
 function renderNav() {
+  // Door scanner accounts: no cart or shopping links anywhere on the page
+  document.documentElement.classList.toggle('tj-is-scanner', !!(me && me.role === 'scanner'));
   renderAppTabs();
   const h = location.hash || '#/';
   const link = (href, label) => `<a href="${href}" class="${h.startsWith(href) && href !== '#/' ? 'active' : ''}">${label}</a>`;
   let html = link('#/', 'Browse Events');
+  if (me && me.role === 'scanner') {
+    // Door scanner: the scanner and Log Out only
+    $nav.innerHTML = link('#/scan', '📷 Ticket Scanner') + `<span class="who">${esc(me.name)}<span class="role-pill scanner">${ROLE_LABEL.scanner}</span></span><button class="link" id="logoutBtn">Log Out</button>`;
+    fitNav();
+    document.getElementById('logoutBtn').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go('#/login'); };
+    return;
+  }
   if (!me) {
     html += link('#/register?role=organizer', 'Sell Tickets') + link('#/login', 'Log In') + `<a href="#/register" class="btn btn-primary btn-sm" style="color:#fff">Sign Up</a>`;
   } else {
@@ -475,7 +484,7 @@ function parseHash() {
 }
 function needLogin(role) {
   if (!me) { go('#/login?next=' + encodeURIComponent(location.hash)); return true; }
-  const allowed = role === 'organizer' ? ['organizer', 'admin'] : [role];
+  const allowed = role === 'organizer' ? ['organizer', 'admin'] : role === 'scan' ? ['organizer', 'admin', 'scanner'] : [role];
   if (role && !allowed.includes(me.role)) {
     const msg = role === 'admin' ? ['Administrator access required', 'Only the site administrator can open the Admin Panel.'] : ['Organizer account required', 'Only organizer accounts can create and manage events.'];
     $app.innerHTML = `<div class="empty"><div class="big">🔒</div><h2>${msg[0]}</h2><p class="muted">${msg[1]}</p><a class="btn btn-primary" href="#/">Browse events</a></div>`;
@@ -560,6 +569,10 @@ async function routePage() {
   setAppManifest(a === 'scan');
   if (a === 'scan' || a === 'app') hideAppBanner();
   try {
+    // Door scanner accounts can only use the ticket scanner
+    if (me && me.role === 'scanner' && !['scan', 'scanner-invite', 'reset'].includes(a)) return go('#/scan');
+    if (a === 'scanner-invite') return await pageScannerInvite(params);
+    if (a === 'scanners') return needLogin('organizer') || (await pageScanners(params));
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
     if (a === 'venue' && b) return await pageVenue(b);
@@ -579,7 +592,7 @@ async function routePage() {
     if (a === 'create') return needLogin('organizer') || pageEventForm(null);
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
-    if (a === 'scan') return needLogin('organizer') || (await pageScan(b));
+    if (a === 'scan') return needLogin('scan') || (await pageScan(b));
     if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
     if (a === 'coupons') return needLogin('organizer') || (await pageCoupons(params));
     if (a === 'payouts') return needLogin('organizer') || (await pagePayouts());
@@ -1938,7 +1951,7 @@ const minPw = () => (META.security && META.security.minPassword) || 8;
 const resetAllowed = () => !META.security || META.security.allowReset !== false;
 const forgotUrl = () => (window.TJ_CONFIG && TJ_CONFIG.lostPassword) || '#/forgot';
 const durText = (min) => (min % 1440 === 0 ? `${min / 1440} day${min === 1440 ? '' : 's'}` : min % 60 === 0 ? `${min / 60} hour${min === 60 ? '' : 's'}` : `${min} minute${min === 1 ? "" : "s"}`);
-const homeFor = (u) => ({ organizer: '#/dashboard', admin: '#/admin' }[u.role] || '#/tickets');
+const homeFor = (u) => ({ organizer: '#/dashboard', admin: '#/admin', scanner: '#/scan' }[u.role] || '#/tickets');
 
 function pageLogin(params) {
   const next = params.get('next') || '';
@@ -1950,7 +1963,7 @@ function pageLogin(params) {
       ${reason === 'idle' ? `<div class="notice">🔒 You were logged out after ${esc(durText((META.security && META.security.idleMinutes) || 0))} with no activity. Please log in again.</div>` : ''}
       ${errBox('loginErr')}
       <form id="loginForm">
-        <div class="field"><label>Email</label><input name="email" type="email" autocomplete="email" required /></div>
+        <div class="field"><label>Email or username</label><input name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required /></div>
         <div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required /></div>
         ${resetAllowed() ? `<p class="small forgot-row"><a class="forgot-link" href="${esc(forgotUrl())}">Forgot your password?</a></p>` : ''}
         <button class="btn btn-primary btn-block">Log In</button>
@@ -2203,6 +2216,11 @@ async function pageDashboard() {
     <a class="dash-scan" href="#/scan">
       <span class="ds-icon" aria-hidden="true">📷</span>
       <span class="ds-text"><strong>Door Scanner</strong><span>Scan tickets, see who's checked in and manage your guest list</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-staff" href="#/scanners">
+      <span class="ds-icon" aria-hidden="true">👥</span>
+      <span class="ds-text"><strong>Door Scanner Staff</strong><span>Invite people who can only scan tickets at your door — for one event, selected events or all of them</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <a class="dash-scan dash-mail" href="#/campaigns">
@@ -4186,7 +4204,7 @@ async function pageAdmin(tab, sub, params) {
     body.innerHTML = `
       <form class="toolbar" id="uf">
         <input name="q" placeholder="Search name, email, organizer…" value="${esc(q)}" />
-        <select name="role">${[['', 'All accounts'], ['user', 'Attendees (ticket buyers)'], ['organizer', 'Organizers'], ['admin', 'Administrators'], ['suspended', 'Suspended']].map(([v, l]) => `<option value="${v}" ${v === role ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select name="role">${[['', 'All accounts'], ['user', 'Attendees (ticket buyers)'], ['organizer', 'Organizers'], ['admin', 'Administrators'], ['scanner', 'Door scanners'], ['suspended', 'Suspended']].map(([v, l]) => `<option value="${v}" ${v === role ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="btn btn-blue">Filter</button>
         <a class="btn btn-primary" href="#/admin/users/new" style="margin-left:auto">+ Add user</a>
       </form>
@@ -4522,7 +4540,7 @@ function bindUserQuick(after) {
   }));
 }
 
-const roleSelect = (cur) => `<select name="role">${['user', 'organizer', 'admin'].map((r) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${ROLE_LABEL[r]}${r === 'user' ? ' (ticket buyer)' : r === 'organizer' ? ' (can post events)' : ' (full control)'}</option>`).join('')}</select>`;
+const roleSelect = (cur) => cur === 'scanner' ? '<select disabled title="Door scanner accounts are managed by their organizer (Door Scanner Staff)"><option>Door Scanner (managed by the organizer)</option></select>' : `<select name="role">${['user', 'organizer', 'admin'].map((r) => `<option value="${r}" ${r === cur ? 'selected' : ''}>${ROLE_LABEL[r]}${r === 'user' ? ' (ticket buyer)' : r === 'organizer' ? ' (can post events)' : ' (full control)'}</option>`).join('')}</select>`;
 
 async function adminUserDetail(id) {
   adminShell('users', '<div class="loading">Loading…</div>');
@@ -6087,7 +6105,7 @@ function renderAppTabs() {
   }
   const seg = parseHash().parts[0] || '';
   const organizer = me && (me.role === 'organizer' || me.role === 'admin');
-  const items = [
+  const items = me && me.role === 'scanner' ? [['scan', '#/scan', 'Ticket Scanner', seg === 'scan'], ['menu', '#', 'Account', false]] : [
     ['events', '#/', 'Events', seg === '' || seg === 'event'],
     ['tickets', me ? '#/tickets' : '#/login?next=%23%2Ftickets', 'Tickets', seg === 'tickets' || seg === 'order' || seg === 't'],
     organizer ? ['scan', '#/scan', 'Ticket Scanner', seg === 'scan'] : ['cart', '#/cart', 'Cart', seg === 'cart' || seg === 'checkout'],
@@ -6098,6 +6116,145 @@ function renderAppTabs() {
     `<a href="${href}" class="app-tab${on ? ' on' : ''}" ${k === 'menu' ? 'data-tab-menu' : ''} ${on ? 'aria-current="page"' : ''}>${TAB_ICONS[k]}${k === 'cart' && n ? `<b class="app-tab-badge">${n}</b>` : ''}<span>${label}</span></a>`).join('') + '</nav>';
 }
 window.addEventListener('storage', (e) => { if (e.key === CART_KEY) renderAppTabs(); });
+
+// ---------- Door Scanner staff (organizer) ----------
+async function pageScanners(params) {
+  loading();
+  let d = await api('/api/organizer/scanners');
+  const day = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '');
+  const evTitle = (id) => (d.events.find((e) => e.id === id) || {}).title || '';
+  const accessLabel = (s) => (s.access === 'all' ? 'All my events (also new ones)' : s.events.length === 1 ? s.events[0].title : `${s.events.length} events`);
+  const accessForm = (pre, s) => {
+    const acc = s ? s.access : 'one', ids = s ? s.eventIds : [];
+    const upcoming = d.events.filter((e) => !e.ended), past = d.events.filter((e) => e.ended);
+    const opt = (e) => `<option value="${esc(e.id)}" ${ids[0] === e.id ? 'selected' : ''}>${esc(e.title)} — ${esc(fmtShort(e.startsAt))}</option>`;
+    const box = (e) => `<label class="ss-ev"><input type="checkbox" name="${pre}ev" value="${esc(e.id)}" ${ids.includes(e.id) ? 'checked' : ''} /><span><strong>${esc(e.title)}</strong><span class="muted small">${esc(fmtShort(e.startsAt))}${e.ended ? ' · ended' : ''}</span></span></label>`;
+    return `<div class="ss-access" data-pre="${pre}">
+      <div class="ss-choice" role="radiogroup" aria-label="Events this person can scan">
+        <label><input type="radio" name="${pre}acc" value="one" ${acc === 'one' ? 'checked' : ''} /><span><strong>One event</strong><span class="muted small">Just the event you pick</span></span></label>
+        <label><input type="radio" name="${pre}acc" value="some" ${acc === 'some' ? 'checked' : ''} /><span><strong>Selected events</strong><span class="muted small">Tick the events</span></span></label>
+        <label><input type="radio" name="${pre}acc" value="all" ${acc === 'all' ? 'checked' : ''} /><span><strong>All my events</strong><span class="muted small">Including events you create later</span></span></label>
+      </div>
+      <div class="ss-one field" ${acc === 'one' ? '' : 'hidden'}><select name="${pre}one"><option value="">Choose an event…</option>${upcoming.length ? `<optgroup label="Upcoming">${upcoming.map(opt).join('')}</optgroup>` : ''}${past.length ? `<optgroup label="Past">${past.map(opt).join('')}</optgroup>` : ''}</select></div>
+      <div class="ss-some" ${acc === 'some' ? '' : 'hidden'}>${d.events.length ? [...upcoming, ...past].map(box).join('') : '<p class="muted small">You have no events yet.</p>'}</div>
+    </div>`;
+  };
+  const readAccess = (root, pre) => {
+    const access = (root.querySelector(`[name="${pre}acc"]:checked`) || {}).value;
+    const eventIds = access === 'one' ? [root.querySelector(`[name="${pre}one"]`).value].filter(Boolean) : access === 'some' ? [...root.querySelectorAll(`[name="${pre}ev"]:checked`)].map((i) => i.value) : [];
+    return { access, eventIds };
+  };
+  const wireAccess = (root) => root.querySelectorAll('.ss-access').forEach((a) => a.querySelectorAll('input[type=radio]').forEach((r) => (r.onchange = () => {
+    a.querySelector('.ss-one').hidden = r.value !== 'one'; a.querySelector('.ss-some').hidden = r.value !== 'some';
+  })));
+  let editing = params.get('edit') || '';
+  const card = (s) => {
+    const status = !s.active ? ['off', 'Inactive'] : s.status === 'joined' ? ['on', 'Active'] : s.status === 'expired' ? ['exp', 'Invite expired'] : ['inv', 'Invite sent'];
+    return `<div class="ss-card${s.active ? '' : ' off'}" data-id="${esc(s.id)}">
+      <div class="ss-top">
+        <div class="ss-who"><span class="ss-av" aria-hidden="true">${esc((s.name || s.email).slice(0, 1).toUpperCase())}</span><div><strong>${esc(s.name || s.email)}</strong>
+          <div class="muted small">${esc(s.email)}${s.username ? ` · username <b>${esc(s.username)}</b>` : ''}</div></div></div>
+        <span class="ss-badge ${status[0]}">${status[1]}</span>
+      </div>
+      <div class="ss-meta small"><span>🎟️ <b>${esc(accessLabel(s))}</b></span>
+        ${s.status === 'joined' ? `<span class="muted">Joined ${esc(day(s.joinedAt))}${s.lastScanAt ? ' · last scanned ' + esc(day(s.lastScanAt)) : ''}</span>` : `<span class="muted">Invited ${esc(day(s.invitedAt))}${s.status === 'invited' ? ' · link works until ' + esc(day(s.expires)) : ''}</span>`}</div>
+      ${editing === s.id ? `<div class="ss-edit">${accessForm('e_', s)}<div class="ss-btns"><button type="button" class="btn btn-primary btn-sm" data-save="${esc(s.id)}">Save events</button><button type="button" class="btn btn-ghost btn-sm" data-cancel>Cancel</button></div></div>` : ''}
+      <div class="ss-btns">
+        <label class="ss-sw" title="${s.active ? 'Turn off: this person is logged out and can no longer scan' : 'Turn on: this person can scan again'}"><span class="pf-sw"><input type="checkbox" data-active="${esc(s.id)}" ${s.active ? 'checked' : ''} /><i></i></span><span>${s.active ? 'Active' : 'Inactive'}</span></label>
+        ${editing === s.id ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-edit="${esc(s.id)}">✏️ Change events</button>`}
+        ${s.status !== 'joined' ? `<button type="button" class="btn btn-ghost btn-sm" data-resend="${esc(s.id)}">✉️ Resend invite</button>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm ss-del" data-del="${esc(s.id)}">Remove</button>
+      </div>
+    </div>`;
+  };
+  const render = () => {
+    $app.innerHTML = `<div class="ss-page">
+      <div class="section-head"><div><h1>👥 Door Scanner Staff</h1><p class="muted">Invite people to scan tickets at your door. Their account can <b>only</b> open the ticket scanner, for the events you choose — no sales, settings or guest details beyond names.</p></div>
+        <a class="btn btn-ghost" href="#/scan">📷 Open scanner</a></div>
+      <form class="ss-invite" id="ssInvite" autocomplete="off">
+        <h3>✉️ Invite a door scanner</h3>
+        <div class="row"><div class="field"><label>Email address *</label><input name="email" type="email" required maxlength="160" placeholder="name@example.com" /></div>
+          <div class="field"><label>Name <span class="muted small">(optional)</span></label><input name="name" maxlength="80" placeholder="e.g. Marcus at the front door" /></div></div>
+        <label class="ss-lbl">Which events can they scan?</label>
+        ${accessForm('i_', null)}
+        <div class="ss-btns"><button class="btn btn-primary">Send invite</button><span class="muted small">They get an email with a link to create their username and password. The link works for 7 days.</span></div>
+      </form>
+      <h3 class="ss-h">Your door scanners <span class="muted">(${d.scanners.length})</span></h3>
+      <div class="ss-list">${d.scanners.length ? d.scanners.map(card).join('') : '<div class="empty small"><div class="big">🚪</div><p class="muted">No door scanners yet. Invite your first one above.</p></div>'}</div>
+    </div>`;
+    wireAccess($app);
+    const f = document.getElementById('ssInvite');
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const btn = f.querySelector('.btn-primary'); btn.disabled = true;
+      try {
+        const r = await api('/api/organizer/scanners', { method: 'POST', body: { email: f.elements.email.value, name: f.elements.name.value, ...readAccess(f, 'i_') } });
+        d.scanners.push(r.scanner); toast(`Invite sent to ${r.scanner.email}`); render();
+      } catch (err) { toast(err.message, true); btn.disabled = false; }
+    };
+    $app.querySelector('.ss-list').onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      const id = b.dataset.edit || b.dataset.save || b.dataset.resend || b.dataset.del;
+      const i = d.scanners.findIndex((x) => x.id === id);
+      if (b.dataset.edit) { editing = id; render(); return; }
+      if (b.hasAttribute('data-cancel')) { editing = ''; render(); return; }
+      try {
+        if (b.dataset.save) { const r = await api('/api/organizer/scanners/' + encodeURIComponent(id), { method: 'PUT', body: readAccess(b.closest('.ss-card'), 'e_') }); d.scanners[i] = r.scanner; editing = ''; toast('Events updated'); render(); }
+        else if (b.dataset.resend) { b.disabled = true; const r = await api('/api/organizer/scanners/' + encodeURIComponent(id) + '/resend', { method: 'POST' }); d.scanners[i] = r.scanner; toast(`New invite sent to ${r.scanner.email}`); render(); }
+        else if (b.dataset.del) {
+          if (!confirm(`Remove ${d.scanners[i].name || d.scanners[i].email}? Their scanner account is deleted and they are logged out.`)) return;
+          await api('/api/organizer/scanners/' + encodeURIComponent(id), { method: 'DELETE' }); d.scanners.splice(i, 1); toast('Door scanner removed'); render();
+        }
+      } catch (err) { toast(err.message, true); b.disabled = false; }
+    };
+    $app.querySelectorAll('[data-active]').forEach((c) => (c.onchange = async () => {
+      const id = c.dataset.active, i = d.scanners.findIndex((x) => x.id === id);
+      try { const r = await api('/api/organizer/scanners/' + encodeURIComponent(id), { method: 'PUT', body: { active: c.checked } }); d.scanners[i] = r.scanner; toast(c.checked ? 'Active — they can scan again' : 'Inactive — they were logged out and can no longer scan'); render(); }
+      catch (err) { c.checked = !c.checked; toast(err.message, true); }
+    }));
+    if (editing) { const el = $app.querySelector(`.ss-card[data-id="${CSS.escape(editing)}"]`); if (el) el.scrollIntoView({ block: 'center' }); }
+  };
+  render();
+}
+
+// ---------- Door Scanner invite link: create username + password ----------
+async function pageScannerInvite(params) {
+  const token = params.get('token') || '';
+  loading();
+  let inv;
+  try { inv = (await api('/api/scanner-invite?token=' + encodeURIComponent(token))).invite; }
+  catch (e) { $app.innerHTML = `<div class="empty"><div class="big">⌛</div><h2>This invite link doesn't work</h2><p class="muted">${esc(e.message)}</p><a class="btn btn-primary" href="#/login">Log in</a></div>`; return; }
+  const which = inv.access === 'all' ? `all of <b>${esc(inv.organizer)}</b>'s events` : inv.events.length === 1 ? `<b>${esc(inv.events[0].title)}</b>` : `${inv.events.length} events`;
+  $app.innerHTML = `<div class="auth-card ss-join">
+    <h1>🎟️ Become a Door Scanner</h1>
+    <p class="muted"><b>${esc(inv.organizer)}</b> invited you to scan tickets for ${which}. Create your username and password to get started.</p>
+    ${inv.access === 'some' ? `<ul class="ss-joinlist small">${inv.events.map((e) => `<li>${esc(e.title)} <span class="muted">· ${esc(fmtShort(e.startsAt))}</span></li>`).join('')}</ul>` : ''}
+    <form id="ssJoin" autocomplete="on">
+      <div class="field"><label>Email</label><input value="${esc(inv.email)}" disabled /></div>
+      <div class="field"><label>Your name</label><input name="name" required maxlength="80" autocomplete="name" value="${esc(inv.name)}" /></div>
+      <div class="field"><label>Username</label><input name="username" required maxlength="30" autocomplete="username" autocapitalize="none" spellcheck="false" placeholder="e.g. marcus.door" pattern="[A-Za-z0-9][A-Za-z0-9._\\-]{2,29}" title="3–30 letters or numbers; you can also use . _ -" />
+        <div class="muted small">3–30 letters or numbers. You can also use . _ -</div></div>
+      <div class="field"><label>Password</label><input name="password" type="password" required minlength="${inv.minPassword}" autocomplete="new-password" />
+        <div class="muted small" id="ssPwHint">At least ${inv.minPassword} characters, with a letter and a number.</div></div>
+      <div class="field"><label>Confirm password</label><input name="password2" type="password" required autocomplete="new-password" /></div>
+      <button class="btn btn-primary btn-block">Create my scanner account</button>
+    </form>
+    <p class="muted small" style="margin-top:14px">This account can only open the ticket scanner. You'll log in with your username (or email) and password.</p>
+  </div>`;
+  const f = document.getElementById('ssJoin');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const v = Object.fromEntries(new FormData(f));
+    if (v.password !== v.password2) return toast("The passwords don't match", true);
+    const btn = f.querySelector('button'); btn.disabled = true;
+    try {
+      const r = await api('/api/scanner-invite', { method: 'POST', body: { token, name: v.name, username: v.username, password: v.password } });
+      me = r.user;
+      toast('Welcome! Your scanner account is ready.');
+      renderNav(); go('#/scan');
+    } catch (err) { toast(err.message, true); btn.disabled = false; }
+  };
+}
 
 // ---------- door scanner (TJ Scanner) ----------
 // Ticket Junkies ticket icon shown next to the scanner heading (WordPress serves it from the plugin's assets)
@@ -6134,6 +6291,7 @@ async function pageScan(eventId) {
   loading();
   setAppManifest(true);
   const { events } = await api('/api/organizer/events');
+  const staff = me && me.role === 'scanner';
   let last = ''; try { last = localStorage.getItem('tj_scan_event') || ''; } catch {}
   if (!eventId) {
     const now = Date.now();
@@ -6145,10 +6303,10 @@ async function pageScan(eventId) {
         <div class="scan-pick-num"><b>${e.stats.checkedIn}</b><span>/ ${e.stats.sold} in</span></div></a>`;
     $app.innerHTML = `
       <div class="scan-app">
-        <div class="section-head"><div><h1 class="scan-brand"><img src="${esc(TJ_ICON_URL)}" alt="" width="44" height="44" />Ticket Junkies Scanner</h1><div class="muted">Choose the event you're checking guests into.</div></div></div>
+        <div class="section-head"><div><h1 class="scan-brand"><img src="${esc(TJ_ICON_URL)}" alt="" width="44" height="44" />Ticket Junkies Scanner</h1><div class="muted">Choose the event you're checking guests into.${staff && me.scannerFor ? ` Scanning for <b>${esc(me.scannerFor)}</b>.` : ''}</div></div>${staff ? '' : '<a class="btn btn-ghost btn-sm" href="#/scanners">👥 Door scanner staff</a>'}</div>
         ${soon.length ? `<h3 class="scan-h">Today & upcoming</h3><div class="scan-picks">${soon.map(card).join('')}</div>` : ''}
         ${past.length ? `<h3 class="scan-h">Past events</h3><div class="scan-picks">${past.map(card).join('')}</div>` : ''}
-        ${!live.length ? '<div class="empty"><div class="big">🎟️</div><h2>No events yet</h2><p class="muted">Create an event, sell tickets, then scan guests in here.</p><a class="btn btn-primary" href="#/create">+ Create Event</a></div>' : ''}
+        ${!live.length ? (staff ? '<div class="empty"><div class="big">🎟️</div><h2>No events to scan</h2><p class="muted">The organizer hasn\'t given you any events yet. Ask them to add one in <b>Door Scanner Staff</b>.</p></div>' : '<div class="empty"><div class="big">🎟️</div><h2>No events yet</h2><p class="muted">Create an event, sell tickets, then scan guests in here.</p><a class="btn btn-primary" href="#/create">+ Create Event</a></div>') : ''}
       </div>`;
     return;
   }
@@ -6192,10 +6350,10 @@ async function pageScan(eventId) {
       <div class="scan-tools">
         <button type="button" class="btn btn-ghost btn-sm" id="scanSound">${soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button>
         <button type="button" class="btn btn-ghost btn-sm" id="scanFlip">🔄 Switch camera</button>
-        <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(ev.id)}">📋 Attendee page</a>
+        ${staff ? '' : `<a class="btn btn-ghost btn-sm" href="#/attendees/${esc(ev.id)}">📋 Attendee page</a>`}
       </div>
       <section class="gl" aria-label="Guest list and check-ins">
-        <div class="gl-head"><h3 class="scan-h">👥 Guest list & check-ins</h3><button type="button" class="btn btn-primary btn-sm" id="glAddBtn">+ Add name</button></div>
+        <div class="gl-head"><h3 class="scan-h">👥 Guest list & check-ins</h3><button type="button" class="btn btn-primary btn-sm" id="glAddBtn" ${staff ? 'hidden' : ''}>+ Add name</button></div>
         <form id="glAdd" class="gl-add" autocomplete="off" hidden>
           <input name="name" placeholder="Full name *" maxlength="80" required />
           <input name="email" type="email" placeholder="Email (optional)" maxlength="160" />
@@ -6241,7 +6399,7 @@ async function pageScan(eventId) {
         <div class="gl-act">${p.checkedIn
           ? `<span class="checked">✓ In${p.checkedInAt ? ' ' + esc(fmtTime(p.checkedInAt)) : ''}</span>${p.kind === 'guest' ? `<button type="button" class="btn btn-ghost btn-sm" data-glundo="${esc(p.key)}">Undo</button>` : ''}`
           : `<button type="button" class="btn btn-green btn-sm" data-glin="${esc(p.key)}">Check in</button>`}
-          ${p.kind === 'guest' ? `<button type="button" class="gl-del" data-gldel="${esc(p.key)}" title="Remove from guest list" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</div>
+          ${p.kind === 'guest' && !staff ? `<button type="button" class="gl-del" data-gldel="${esc(p.key)}" title="Remove from guest list" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</div>
       </li>`).join('') + (rows.length > shown.length ? `<li class="gl-empty muted small">Showing 300 of ${rows.length}. Search to find someone.</li>` : '');
   };
   const markIn = (key, at) => { const p = people.find((x) => x.key === key); if (p && !p.checkedIn) { p.checkedIn = true; p.checkedInAt = at || new Date().toISOString(); } renderList(); };

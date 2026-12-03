@@ -26,6 +26,7 @@ class TJ_Rest {
     add_action('added_option', $watch);
     add_action('init', array(__CLASS__, 'on_init'), 20);
     self::security_hooks();
+    self::scanner_hooks();
     add_filter('query_vars', function ($v) { $v[] = 'tj_share'; return $v; });
     add_action('template_redirect', array(__CLASS__, 'share_redirect'), 1);
     // Suspended accounts can't log in anywhere (wp-login.php included).
@@ -188,6 +189,13 @@ class TJ_Rest {
     self::route('GET', '/organizer/events/:id', 'r_org_event');
     self::route('GET', '/organizer/events/:id/attendees', 'r_attendees');
     self::route('POST', '/organizer/checkin', 'r_checkin');
+    self::route('GET', '/organizer/scanners', 'r_scanners');
+    self::route('POST', '/organizer/scanners', 'r_scanner_invite_send');
+    self::route('PUT', '/organizer/scanners/:id', 'r_scanner_update');
+    self::route('POST', '/organizer/scanners/:id/resend', 'r_scanner_resend');
+    self::route('DELETE', '/organizer/scanners/:id', 'r_scanner_delete');
+    self::route('GET', '/scanner-invite', 'r_scanner_invite_get');
+    self::route('POST', '/scanner-invite', 'r_scanner_invite_accept');
     self::route('GET', '/organizer/events/:id/guests', 'r_guests');
     self::route('POST', '/organizer/events/:id/guests', 'r_guest_add');
     self::route('DELETE', '/organizer/events/:id/guests/:gid', 'r_guest_delete');
@@ -314,11 +322,12 @@ class TJ_Rest {
     $id = get_current_user_id();
     if (!$id) return null;
     $u = TJ_Store::user_by_id($id);
-    return $u && !$u['suspended'] ? $u : null;
+    // Door scanner accounts stop working the moment their organizer turns them off
+    return $u && !$u['suspended'] && ($u['role'] !== 'scanner' || self::scanner_usable($u)) ? $u : null;
   }
   public static function public_user($u) {
     if (!$u) return null;
-    return array('id' => $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'phone' => $u['phone'] ? $u['phone'] : '', 'role' => $u['role'], 'organization' => $u['organization'], 'suspended' => (bool) $u['suspended']);
+    return array('id' => $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'phone' => $u['phone'] ? $u['phone'] : '', 'role' => $u['role'], 'organization' => $u['organization'], 'scannerFor' => $u['role'] === 'scanner' ? (($o = self::scanner_org(self::scanner_rec($u))) ? ($o['organization'] ? $o['organization'] : $o['name']) : '') : null, 'suspended' => (bool) $u['suspended']);
   }
   private static function require_user() { $u = self::current_user(); if (!$u) self::fail(401, 'Please log in first'); return $u; }
   private static function require_organizer() {
@@ -907,8 +916,10 @@ class TJ_Rest {
   public static function r_login($c) {
     self::rate_limit('login', 20, 10 * MINUTE_IN_SECONDS);
     $b = $c['body'];
-    $email = strtolower(self::str(self::g($b, 'email'), 'Email', 160, true));
+    $email = strtolower(self::str(self::g($b, 'email'), 'Email or username', 160, true));
     $user = TJ_Store::user_by_email($email);
+    // Door Scanner accounts may also log in with their username
+    if (!$user && ($byLogin = get_user_by('login', $email)) && in_array('tj_scanner', (array) $byLogin->roles, true)) $user = TJ_Store::user($byLogin);
     $wpu = $user ? get_userdata($user['id']) : null;
     $pw = self::g($b, 'password');
     $pw = is_string($pw) || is_numeric($pw) ? (string) $pw : '';
@@ -931,10 +942,11 @@ class TJ_Rest {
         $left = $max - $lf['count'];
         if ($left <= 2) self::fail(401, 'Incorrect email or password (' . $left . ($left === 1 ? ' try' : ' tries') . ' left)');
       }
-      self::fail(401, 'Incorrect email or password');
+      self::fail(401, 'Incorrect email, username or password');
     }
     delete_transient($lk);
     if ($user['suspended']) self::fail(403, 'This account has been suspended. Please contact support.');
+    if ($user['role'] === 'scanner' && !self::scanner_usable($user)) self::fail(403, 'This door scanner account is turned off. Please contact the event organizer.');
     self::capture_cookie();
     $signed = wp_signon(array('user_login' => $wpu->user_login, 'user_password' => $pw, 'remember' => true), is_ssl());
     if (is_wp_error($signed)) self::fail(401, 'Incorrect email or password');
@@ -1629,6 +1641,17 @@ class TJ_Rest {
   // organizer
   // =====================================================================
   public static function r_org_events($c) {
+    $me = self::require_user();
+    if ($me['role'] === 'scanner') {
+      // Door scanner: only the events its organizer allowed, without sales figures
+      $out = array();
+      foreach (self::scanner_events(self::scanner_rec($me)) as $e) {
+        if ($e['status'] === 'draft') continue;
+        $st = self::event_stats($e);
+        $out[] = array_merge(self::public_event($e, $me), array('tiers' => array(), 'stats' => array('sold' => $st['sold'], 'checkedIn' => $st['checkedIn'])));
+      }
+      return array('events' => $out);
+    }
     $user = self::require_organizer();
     $list = array();
     foreach (TJ_Store::events() as $e) if ($e['organizerId'] === $user['id']) $list[] = $e;
@@ -1643,8 +1666,7 @@ class TJ_Rest {
     return array('event' => array_merge(self::public_event($ev, $user), array('tiers' => $ev['tiers'], 'stats' => self::event_stats($ev))));
   }
   public static function r_attendees($c) {
-    $user = self::require_organizer();
-    $ev = self::owned_event($user, $c['params']['id']);
+    list($user, $ev, $scanner) = self::scan_event($c['params']['id']);
     $att = array();
     foreach (TJ_Store::orders() as $o) {
       if ($o['eventId'] !== $ev['id'] || $o['status'] === 'refunded') continue;
@@ -1659,13 +1681,19 @@ class TJ_Rest {
       if ($o['eventId'] !== $ev['id'] || $o['status'] === 'refunded' || !self::g($o, 'extras')) continue;
       $extras[] = array('orderId' => $o['id'], 'buyerName' => $o['buyerName'], 'buyerEmail' => $o['buyerEmail'], 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'purchasedAt' => $o['createdAt'], 'test' => !empty($o['test']), 'items' => $o['extras']);
     }
+    if ($scanner) {
+      // Door scanners see who is expected at the door, not phone numbers, prices or orders
+      $slim = array();
+      foreach ($att as $a) $slim[] = array('code' => $a['code'], 'tierName' => $a['tierName'], 'checkedIn' => $a['checkedIn'], 'checkedInAt' => $a['checkedInAt'], 'holderName' => self::g($a, 'holderName', ''), 'holderEmail' => self::g($a, 'holderEmail', ''), 'buyerName' => self::g($a, 'buyerName', ''), 'buyerEmail' => self::g($a, 'buyerEmail', ''), 'comp' => !empty($a['comp']), 'test' => !empty($a['test']));
+      $st = self::event_stats($ev);
+      return array('event' => array_merge(self::public_event($ev, $user), array('stats' => array('sold' => $st['sold'], 'checkedIn' => $st['checkedIn']))), 'attendees' => $slim, 'extras' => array());
+    }
     return array('event' => array_merge(self::public_event($ev, $user), array('stats' => self::event_stats($ev))), 'attendees' => $att, 'extras' => $extras);
   }
   public static function r_checkin($c) {
-    $user = self::require_organizer();
     $b = $c['body'];
     $code = strtoupper(self::str(self::g($b, 'code'), 'Ticket code', 20, true));
-    $ev = self::owned_event($user, is_scalar(self::g($b, 'eventId')) ? (string) $b['eventId'] : '');
+    list($user, $ev) = self::scan_event(is_scalar(self::g($b, 'eventId')) ? (string) $b['eventId'] : '');
     foreach (TJ_Store::orders() as $o) {
       if ($o['eventId'] !== $ev['id']) continue;
       foreach ($o['tickets'] as $k => $t) {
@@ -1674,6 +1702,7 @@ class TJ_Rest {
         if (!empty($t['checkedIn'])) self::fail(409, 'Ticket ' . $code . ' was already checked in');
         $o['tickets'][$k]['checkedIn'] = true;
         $o['tickets'][$k]['checkedInAt'] = TJ_Store::now_iso();
+        if ($user['role'] === 'scanner') $o['tickets'][$k]['checkedInBy'] = $user['name'];
         TJ_Store::save_order($o);
         return array('ok' => true, 'ticket' => array('code' => $code, 'tierName' => $t['tierName'], 'buyerName' => self::g($t, 'holderName') ? $t['holderName'] : $o['buyerName']));
       }
@@ -1693,8 +1722,7 @@ class TJ_Rest {
     return array('id' => (string) $g['id'], 'name' => (string) $g['name'], 'email' => (string) self::g($g, 'email', ''), 'note' => (string) self::g($g, 'note', ''), 'plus' => (int) self::g($g, 'plus', 0), 'addedAt' => (string) self::g($g, 'addedAt', ''), 'addedBy' => (string) self::g($g, 'addedBy', ''), 'checkedIn' => !empty($g['checkedIn']), 'checkedInAt' => self::g($g, 'checkedInAt') ? $g['checkedInAt'] : null);
   }
   public static function r_guests($c) {
-    $user = self::require_organizer();
-    $ev = self::owned_event($user, $c['params']['id']);
+    list($user, $ev) = self::scan_event($c['params']['id']);
     return array('guests' => array_map(array(__CLASS__, 'guest_out'), self::guests_load($ev['id'])));
   }
   public static function r_guest_add($c) {
@@ -1728,8 +1756,7 @@ class TJ_Rest {
     return array('ok' => true);
   }
   public static function r_guest_checkin($c) {
-    $user = self::require_organizer();
-    $ev = self::owned_event($user, $c['params']['id']);
+    list($user, $ev) = self::scan_event($c['params']['id']);
     $list = self::guests_load($ev['id']);
     $i = self::guest_index($list, (string) $c['params']['gid']);
     if (self::g($c['body'], 'undo')) { $list[$i]['checkedIn'] = false; $list[$i]['checkedInAt'] = null; }
@@ -1739,6 +1766,244 @@ class TJ_Rest {
     }
     self::guests_save($ev['id'], $list);
     return array('guest' => self::guest_out($list[$i]));
+  }
+
+  // ---------- Door Scanner staff (organizer invites people who may only use the ticket scanner) ----------
+  // Option tj_scanners: list of { id, orgId, email, name, access: one|some|all, eventIds, active, userId, tokenHash, expires, invitedAt, joinedAt, lastScanAt }.
+  // The account is a WordPress user with role tj_scanner (username = user_login) and user meta tj_scanner_id.
+  const SCANNER_INVITE_DAYS = 7;
+  private static function scanners_load() { $l = get_option('tj_scanners', array()); return is_array($l) ? array_values($l) : array(); }
+  private static function scanners_save($l) { update_option('tj_scanners', array_values($l), false); }
+  private static function scanner_rec($u) {
+    if (!$u || $u['role'] !== 'scanner') return null;
+    $sid = (string) get_user_meta($u['id'], 'tj_scanner_id', true);
+    foreach (self::scanners_load() as $s) if ($s['id'] === $sid) return $s;
+    return null;
+  }
+  private static function scanner_org($rec) {
+    if (!$rec) return null;
+    $o = TJ_Store::user_by_id((int) $rec['orgId']);
+    return $o && !$o['suspended'] && ($o['role'] === 'organizer' || $o['role'] === 'admin') ? $o : null;
+  }
+  /** Events this door scanner may scan (never more than its organizer's own events). */
+  private static function scanner_events($rec) {
+    if (!$rec) return array();
+    $out = array();
+    foreach (TJ_Store::events() as $e) {
+      if ((int) $e['organizerId'] !== (int) $rec['orgId']) continue;
+      if ($rec['access'] !== 'all' && !in_array($e['id'], (array) $rec['eventIds'], true)) continue;
+      $out[] = $e;
+    }
+    self::sort_starts($out);
+    return $out;
+  }
+  public static function scanner_usable($u) { $r = self::scanner_rec($u); return $r && !empty($r['active']) && self::scanner_org($r); }
+  /** Event for the scanner screens: the organizer/admin for their own events, or a door scanner for its allowed events. */
+  private static function scan_event($id) {
+    $user = self::require_user();
+    if ($user['role'] === 'scanner') {
+      $rec = self::scanner_rec($user);
+      foreach (self::scanner_events($rec) as $e) if ($e['id'] === (string) $id) {
+        $l = self::scanners_load();
+        foreach ($l as $i => $s) if ($s['id'] === $rec['id']) $l[$i]['lastScanAt'] = TJ_Store::now_iso();
+        self::scanners_save($l);
+        return array($user, $e, true);
+      }
+      self::fail(404, 'Event not found');
+    }
+    if ($user['role'] !== 'organizer' && $user['role'] !== 'admin') self::fail(403, 'Only organizer accounts can do this');
+    return array($user, self::owned_event($user, (string) $id), false);
+  }
+  private static function scanner_out($s) {
+    $u = !empty($s['userId']) ? get_userdata((int) $s['userId']) : null;
+    $evs = self::scanner_events($s);
+    $ids = array(); foreach ($evs as $e) $ids[] = $e['id'];
+    $list = array(); foreach ($evs as $e) $list[] = array('id' => $e['id'], 'title' => $e['title']);
+    return array(
+      'id' => $s['id'], 'email' => $s['email'], 'name' => $u ? $u->display_name : (string) $s['name'], 'username' => $u ? $u->user_login : '', 'access' => $s['access'],
+      'eventIds' => array_values(array_intersect((array) $s['eventIds'], $ids)), 'events' => $list, 'active' => !empty($s['active']),
+      'status' => !empty($s['userId']) ? 'joined' : ((int) $s['expires'] < time() ? 'expired' : 'invited'),
+      'invitedAt' => $s['invitedAt'], 'joinedAt' => !empty($s['joinedAt']) ? $s['joinedAt'] : null, 'expires' => !empty($s['userId']) ? null : gmdate('c', (int) $s['expires']),
+      'lastScanAt' => !empty($s['lastScanAt']) ? $s['lastScanAt'] : null, 'lastLoginAt' => $u ? ((string) get_user_meta($u->ID, 'tj_last_login', true) ?: null) : null,
+    );
+  }
+  private static function scanner_access_input($org_id, $b) {
+    $access = in_array(self::g($b, 'access'), array('one', 'some', 'all'), true) ? $b['access'] : self::fail(400, 'Choose which events this person can scan');
+    $mine = array(); foreach (TJ_Store::events() as $e) if ((int) $e['organizerId'] === (int) $org_id) $mine[$e['id']] = true;
+    $ids = array();
+    if ($access !== 'all') foreach ((array) self::g($b, 'eventIds', array()) as $id) if (is_scalar($id) && isset($mine[(string) $id]) && !in_array((string) $id, $ids, true)) $ids[] = (string) $id;
+    if ($access === 'one' && count($ids) !== 1) self::fail(400, 'Choose the event this person can scan');
+    if ($access === 'some' && !$ids) self::fail(400, 'Tick at least one event this person can scan');
+    return array('access' => $access, 'eventIds' => $ids);
+  }
+  private static function send_scanner_invite(&$s, $org) {
+    $token = self::rand_hex(32);
+    $s['tokenHash'] = hash('sha256', $token);
+    $s['expires'] = time() + self::SCANNER_INVITE_DAYS * DAY_IN_SECONDS;
+    $orgName = $org['organization'] ? $org['organization'] : $org['name'];
+    $evs = self::scanner_events($s);
+    $h = function ($t) { return esc_html((string) $t); };
+    $names = array(); foreach ($evs as $e) $names[] = '<strong>' . $h($e['title']) . '</strong>';
+    $which = $s['access'] === 'all' ? 'all of their events' : (count($evs) === 1 ? $names[0] : count($evs) . ' events: ' . implode(', ', $names));
+    $first = $s['name'] !== '' ? ' ' . $h(preg_split('/\s+/', trim($s['name']))[0]) : '';
+    TJ_Notify::mail($s['email'], $orgName . ' invited you to scan tickets on TicketJunkies', array(
+      'tag' => 'scanner.invite', 'heading' => 'You are invited to scan tickets',
+      'preheader' => $orgName . ' wants you to check guests in at the door.',
+      'body' => '<p>Hi' . $first . ',</p><p><strong>' . $h($orgName) . '</strong> invited you to be a <strong>Door Scanner</strong> on TicketJunkies, so you can scan tickets and check guests in for ' . $which . '.</p><p>Tap the button to create your username and password. The link works for <strong>' . self::SCANNER_INVITE_DAYS . ' days</strong> and can be used once.</p><p class="muted">This account can only open the ticket scanner. If you weren\'t expecting this, you can ignore this email.</p>',
+      'cta' => array('label' => 'Create my scanner account', 'url' => tj_route_url('#/scanner-invite?token=' . $token)),
+    ));
+  }
+  private static function owned_scanner($user, $id) {
+    foreach (self::scanners_load() as $i => $s) if ($s['id'] === (string) $id && ((int) $s['orgId'] === (int) $user['id'] || $user['role'] === 'admin')) return array($i, $s);
+    self::fail(404, 'That door scanner was not found');
+  }
+  private static function scanner_put($i, $s) { $l = self::scanners_load(); $l[$i] = $s; self::scanners_save($l); }
+  public static function r_scanners($c) {
+    $user = self::require_organizer();
+    $out = array(); foreach (self::scanners_load() as $s) if ((int) $s['orgId'] === (int) $user['id']) $out[] = self::scanner_out($s);
+    $evs = array(); foreach (TJ_Store::events() as $e) if ((int) $e['organizerId'] === (int) $user['id'] && $e['status'] !== 'cancelled') $evs[] = $e;
+    self::sort_starts($evs);
+    $list = array(); foreach ($evs as $e) $list[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'ended' => TJ_Store::ts_ms($e['endsAt']) < time() * 1000);
+    return array('scanners' => $out, 'events' => $list);
+  }
+  public static function r_scanner_invite_send($c) {
+    self::rate_limit('scanner_invite', 30, HOUR_IN_SECONDS);
+    $user = self::require_organizer();
+    $b = $c['body'];
+    $email = strtolower(self::str(self::g($b, 'email'), 'Email', 160, true));
+    if (!self::valid_email($email) || !is_email($email)) self::fail(400, 'Enter a valid email address');
+    $name = self::str(self::g($b, 'name'), 'Name', 80);
+    $acc = self::scanner_access_input($user['id'], $b);
+    $l = self::scanners_load();
+    $n = 0;
+    foreach ($l as $s) {
+      if ($s['email'] === $email && (int) $s['orgId'] === (int) $user['id']) self::fail(409, 'This person is already on your door scanner list. Use Resend invite instead.');
+      if ($s['email'] === $email) self::fail(409, 'That email already has a TicketJunkies account. Please use a different email for door staff.');
+      if ((int) $s['orgId'] === (int) $user['id']) $n++;
+    }
+    if (TJ_Store::user_by_email($email)) self::fail(409, 'That email already has a TicketJunkies account. Please use a different email for door staff.');
+    if ($n >= 100) self::fail(400, 'You can have up to 100 door scanners');
+    $s = array_merge(array('id' => 'scn_' . self::rand_hex(8), 'orgId' => (int) $user['id'], 'email' => $email, 'name' => $name), $acc, array('active' => true, 'userId' => 0, 'tokenHash' => '', 'expires' => 0, 'invitedAt' => TJ_Store::now_iso(), 'joinedAt' => null, 'lastScanAt' => null));
+    self::send_scanner_invite($s, $user);
+    $l[] = $s;
+    self::scanners_save($l);
+    return array('scanner' => self::scanner_out($s));
+  }
+  public static function r_scanner_update($c) {
+    $user = self::require_organizer();
+    list($i, $s) = self::owned_scanner($user, $c['params']['id']);
+    $b = $c['body'];
+    if (array_key_exists('access', $b)) $s = array_merge($s, self::scanner_access_input($s['orgId'], $b));
+    if (array_key_exists('active', $b)) {
+      $s['active'] = (bool) $b['active'];
+      if (!$s['active'] && !empty($s['userId'])) self::kill_sessions((int) $s['userId']); // logged out straight away
+    }
+    if (array_key_exists('name', $b) && empty($s['userId'])) $s['name'] = self::str($b['name'], 'Name', 80);
+    self::scanner_put($i, $s);
+    return array('scanner' => self::scanner_out($s));
+  }
+  public static function r_scanner_resend($c) {
+    $user = self::require_organizer();
+    list($i, $s) = self::owned_scanner($user, $c['params']['id']);
+    if (!empty($s['userId'])) self::fail(400, 'This person already created their account');
+    $org = TJ_Store::user_by_id((int) $s['orgId']);
+    self::send_scanner_invite($s, $org ? $org : $user);
+    self::scanner_put($i, $s);
+    return array('scanner' => self::scanner_out($s));
+  }
+  public static function r_scanner_delete($c) {
+    $user = self::require_organizer();
+    list($i, $s) = self::owned_scanner($user, $c['params']['id']);
+    if (!empty($s['userId'])) {
+      $wpu = get_userdata((int) $s['userId']);
+      if ($wpu && in_array('tj_scanner', (array) $wpu->roles, true)) {
+        self::kill_sessions((int) $s['userId']);
+        require_once ABSPATH . 'wp-admin/includes/user.php';
+        wp_delete_user((int) $s['userId']);
+        TJ_Store::flush_users();
+      }
+    }
+    $l = self::scanners_load(); array_splice($l, $i, 1); self::scanners_save($l);
+    return array('ok' => true);
+  }
+  private static function invite_by_token($token) {
+    $token = is_string($token) ? $token : '';
+    if (preg_match('/^[a-f0-9]{64}$/', $token)) {
+      $hash = hash('sha256', $token);
+      foreach (self::scanners_load() as $i => $s) {
+        if (empty($s['userId']) && !empty($s['tokenHash']) && hash_equals($s['tokenHash'], $hash) && (int) $s['expires'] >= time()) {
+          $org = self::scanner_org($s);
+          if (!$org) self::fail(400, 'This invite is no longer valid.');
+          return array($i, $s, $org);
+        }
+      }
+    }
+    self::fail(400, 'This invite link has expired or was already used. Ask the organizer to send a new one.');
+  }
+  public static function r_scanner_invite_get($c) {
+    self::rate_limit('scanner_join_get', 30, 15 * MINUTE_IN_SECONDS);
+    list($i, $s, $org) = self::invite_by_token(self::g($c['query'], 'token'));
+    $evs = array(); foreach (self::scanner_events($s) as $e) $evs[] = array('title' => $e['title'], 'startsAt' => $e['startsAt']);
+    return array('invite' => array('email' => $s['email'], 'name' => (string) $s['name'], 'organizer' => $org['organization'] ? $org['organization'] : $org['name'], 'access' => $s['access'], 'events' => $evs, 'minPassword' => (int) self::settings()['security']['minPassword']));
+  }
+  public static function r_scanner_invite_accept($c) {
+    self::rate_limit('scanner_join', 10, 15 * MINUTE_IN_SECONDS);
+    $b = $c['body'];
+    list($i, $s, $org) = self::invite_by_token(self::g($b, 'token'));
+    $name = self::str(self::g($b, 'name'), 'Your name', 80, true);
+    $username = strtolower(self::str(self::g($b, 'username'), 'Username', 30, true));
+    if (!preg_match('/^[a-z0-9][a-z0-9._-]{2,29}$/', $username)) self::fail(400, 'Username: 3–30 letters or numbers (you can also use . _ -), starting with a letter or number');
+    if (username_exists($username) || email_exists($username)) self::fail(409, 'That username is taken. Please choose another one.');
+    $password = is_string(self::g($b, 'password')) ? $b['password'] : '';
+    self::check_password($password);
+    if (!preg_match('/[a-z]/i', $password) || !preg_match('/[0-9]/', $password)) self::fail(400, 'Password must include at least one letter and one number');
+    if (stripos($password, $username) !== false) self::fail(400, "Password can't contain your username");
+    if (TJ_Store::user_by_email($s['email'])) self::fail(409, 'That email already has a TicketJunkies account.');
+    TJ_Store::ensure_scanner_role();
+    $parts = preg_split('/\s+/', trim($name));
+    $last = count($parts) > 1 ? array_pop($parts) : '';
+    $id = wp_insert_user(array('user_login' => $username, 'user_email' => $s['email'], 'user_pass' => $password, 'display_name' => $name, 'nickname' => $name, 'first_name' => implode(' ', $parts), 'last_name' => $last, 'role' => 'tj_scanner', 'show_admin_bar_front' => 'false'));
+    if (is_wp_error($id)) self::fail(400, $id->get_error_message());
+    update_user_meta($id, 'tj_scanner_id', $s['id']);
+    update_user_meta($id, 'tj_created_at', TJ_Store::now_iso());
+    update_user_meta($id, 'tj_last_login', TJ_Store::now_iso());
+    TJ_Store::flush_users();
+    $s['userId'] = (int) $id; $s['tokenHash'] = ''; $s['joinedAt'] = TJ_Store::now_iso(); $s['name'] = $name;
+    self::scanner_put($i, $s);
+    self::capture_cookie();
+    wp_set_auth_cookie($id, true, is_ssl());
+    wp_set_current_user($id);
+    return array('user' => self::public_user(TJ_Store::user_by_id($id)), 'nonce' => self::fresh_nonce());
+  }
+  /** Door scanners: REST calls outside the scanner are refused; wp-admin, the toolbar and other pages are off-limits. */
+  public static function scanner_hooks() {
+    add_filter('rest_pre_dispatch', function ($result, $server, $request) {
+      if ($result !== null || !is_user_logged_in()) return $result;
+      $u = TJ_Store::user_by_id(get_current_user_id());
+      if (!$u || $u['role'] !== 'scanner') return $result;
+      $k = $request->get_method() . ' ' . $request->get_route();
+      $ok = array('~^GET /tj/v1/(meta|auth/me)$~', '~^POST /tj/v1/auth/(logout|login)$~', '~^GET /tj/v1/organizer/events$~', '~^GET /tj/v1/organizer/events/[^/]+/(attendees|guests)$~',
+        '~^POST /tj/v1/organizer/checkin$~', '~^POST /tj/v1/organizer/events/[^/]+/guests/[^/]+/checkin$~', '~^(GET|POST) /tj/v1/scanner-invite$~', '~^GET /tj/v1/(events|cities|venues|slider|calendar|search-options)(/|$)~');
+      foreach ($ok as $re) if (preg_match($re, $k)) return $result;
+      return new WP_REST_Response(array('error' => 'Door scanner accounts can only use the ticket scanner.'), 403);
+    }, 5, 3);
+    // Turned-off door scanners can't log in through wp-login.php either
+    add_filter('wp_authenticate_user', function ($user) {
+      if ($user instanceof WP_User && in_array('tj_scanner', (array) $user->roles, true) && !self::scanner_usable(TJ_Store::user($user))) return new WP_Error('tj_scanner_off', 'This door scanner account is turned off. Please contact the event organizer.');
+      return $user;
+    }, 30);
+    add_filter('show_admin_bar', function ($show) { return is_user_logged_in() && current_user_can('tj_scanner_only') ? false : $show; }, 99);
+    add_action('admin_init', function () {
+      if (wp_doing_ajax() || !current_user_can('tj_scanner_only')) return;
+      wp_safe_redirect(tj_route_url('#/scan')); exit;
+    }, 1);
+    add_action('template_redirect', function () {
+      if (!is_user_logged_in() || !current_user_can('tj_scanner_only')) return;
+      $pages = get_option('tj_pages', array());
+      $id = (int) get_queried_object_id();
+      foreach (array('scanner', 'organizer') as $k) if (!empty($pages[$k]) && (int) $pages[$k] === $id) return; // the scanner screen
+      wp_safe_redirect(tj_route_url('#/scan')); exit;
+    }, 2);
   }
 
   public static function r_upload($c) {

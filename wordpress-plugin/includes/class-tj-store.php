@@ -72,6 +72,7 @@ class TJ_Store {
     if (!get_role('tj_organizer')) add_role('tj_organizer', 'Event Organizer', array('read' => true, 'upload_files' => true));
     else { $r = get_role('tj_organizer'); $r->add_cap('read'); $r->add_cap('upload_files'); }
     if (!get_role('tj_attendee')) add_role('tj_attendee', 'Event Attendee', array('read' => true));
+    self::ensure_scanner_role();
 
     // settings (fills in missing keys, keeps existing values)
     self::$settings_cache = null;
@@ -345,7 +346,12 @@ class TJ_Store {
     $roles = (array) $wp_user->roles;
     if (in_array('administrator', $roles, true)) return 'admin';
     if (in_array('tj_organizer', $roles, true)) return 'organizer';
+    if (in_array('tj_scanner', $roles, true)) return 'scanner';
     return 'user';
+  }
+  /** Door Scanner role: can only use the ticket scanner (created by an organizer's invite). */
+  public static function ensure_scanner_role() {
+    if (!get_role('tj_scanner')) add_role('tj_scanner', 'Door Scanner', array('read' => true, 'tj_scanner_only' => true));
   }
   public static function wp_role_for($role) {
     if ($role === 'admin') return 'administrator';
