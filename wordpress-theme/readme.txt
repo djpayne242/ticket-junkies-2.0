@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.65 =
+* Version number matches the TicketJunkies plugin 2.0.65 (undo a check-in with a reason). No theme changes.
+
 = 2.0.64 =
 * Version number matches the TicketJunkies plugin 2.0.64 (wider scanner pages). No theme changes.
 

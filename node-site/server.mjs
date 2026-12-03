@@ -1578,12 +1578,14 @@ route('GET', '/api/organizer/events/:id', ({ req, params }) => {
   return { event: { ...publicEvent(ev, user), tiers: ev.tiers, stats: eventStats(ev) } };
 });
 
+// The most recent "check-in undone" note on a ticket (organizer view only)
+const lastUndo = (t) => { const u = Array.isArray(t.checkinUndos) && t.checkinUndos.length ? t.checkinUndos[t.checkinUndos.length - 1] : null; return u ? { undoneAt: u.at, undoneBy: u.by || '', undoReason: u.reason || '' } : {}; };
 route('GET', '/api/organizer/events/:id/attendees', ({ req, params }) => {
   const { user, ev, scanner } = scanEvent(req, params.id);
   const attendees = [];
   for (const o of db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded')) {
     for (const t of o.tickets) {
-      attendees.push({ code: t.code, tierName: t.tierName, price: t.price, checkedIn: t.checkedIn, checkedInAt: t.checkedInAt || null, holderName: t.holderName || '', holderEmail: t.holderEmail || '', holderPhone: t.holderPhone || '', buyerName: o.buyerName, ...splitName(o), buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '', orderId: o.id, purchasedAt: o.createdAt, test: !!o.test, comp: !!o.comp, compNote: o.compNote || '', issuedBy: o.issuedBy || '' });
+      attendees.push({ code: t.code, tierName: t.tierName, price: t.price, checkedIn: t.checkedIn, checkedInAt: t.checkedInAt || null, holderName: t.holderName || '', holderEmail: t.holderEmail || '', holderPhone: t.holderPhone || '', buyerName: o.buyerName, ...splitName(o), buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '', orderId: o.id, purchasedAt: o.createdAt, test: !!o.test, comp: !!o.comp, compNote: o.compNote || '', issuedBy: o.issuedBy || '', ...lastUndo(t) });
     }
   }
   const extras = db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded' && (x.extras || []).length)
@@ -1606,6 +1608,27 @@ route('POST', '/api/organizer/checkin', ({ req, body }) => {
     if (user.role === 'scanner') t.checkedInBy = user.name;
     saveDb();
     return { ok: true, ticket: { code, tierName: t.tierName, buyerName: t.holderName || o.buyerName } };
+  }
+  fail(404, `No ticket ${code} for this event`);
+});
+
+// Undo a check-in (organizer or admin only, never Door Scanner staff). A reason is required and kept on the ticket.
+route('POST', '/api/organizer/checkin/undo', ({ req, body }) => {
+  const code = str(body.code, { name: 'Ticket code', max: 20, required: true }).toUpperCase();
+  const reason = str(body.reason, { name: 'Reason', max: 200, required: true });
+  if (reason.length < 3) fail(400, 'Please give a reason (at least 3 characters)');
+  const { user, ev, scanner } = scanEvent(req, String(body.eventId || ''));
+  if (scanner || user.role === 'scanner') fail(403, 'Only the event organizer can undo a check-in');
+  for (const o of db.orders.filter((x) => x.eventId === ev.id)) {
+    const t = o.tickets.find((x) => x.code === code);
+    if (!t) continue;
+    if (!t.checkedIn) fail(409, `Ticket ${code} is not checked in`);
+    t.checkinUndos = [...(Array.isArray(t.checkinUndos) ? t.checkinUndos : []), { at: new Date().toISOString(), by: user.name, reason, was: t.checkedInAt || null }].slice(-10);
+    t.checkedIn = false;
+    t.checkedInAt = null;
+    delete t.checkedInBy;
+    saveDb();
+    return { ok: true, ticket: { code, tierName: t.tierName, buyerName: t.holderName || o.buyerName, undo: t.checkinUndos[t.checkinUndos.length - 1] } };
   }
   fail(404, `No ticket ${code} for this event`);
 });

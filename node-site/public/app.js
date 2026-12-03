@@ -62,6 +62,38 @@ function toast(msg, isErr = false) {
   t.textContent = msg; t.className = 'toast' + (isErr ? ' err' : ''); t.hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => (t.hidden = true), 3200);
 }
+// Ask the organizer why a check-in is being undone. Resolves to the reason text, or null when cancelled.
+function askUndoReason(name, code) {
+  return new Promise((resolve) => {
+    toast('', false); document.getElementById('toast').hidden = true;
+    const host = document.getElementById('tj-float') || document.body;
+    const wrap = document.createElement('div');
+    wrap.className = 'undo-ov';
+    const presets = ['Scanned by mistake', 'Wrong ticket scanned', 'Guest left and will come back', 'Guest was turned away'];
+    wrap.innerHTML = `<form class="undo-box" novalidate role="dialog" aria-modal="true" aria-labelledby="undoTitle" autocomplete="off">
+      <h3 id="undoTitle">↩ Undo check-in</h3>
+      <p class="muted small"><strong>${esc(name)}</strong>${code ? ' · <span class="code">' + esc(code) + '</span>' : ''} will be marked as <strong>not checked in</strong>, so the ticket can be scanned again.</p>
+      <label class="undo-l" for="undoReason">Reason <span class="req">*</span></label>
+      <div class="undo-chips">${presets.map((p) => `<button type="button" class="undo-chip" data-r="${esc(p)}">${esc(p)}</button>`).join('')}</div>
+      <textarea id="undoReason" name="reason" rows="2" maxlength="200" required placeholder="Why are you undoing this check-in?"></textarea>
+      <div class="undo-err" hidden>Please give a reason (at least 3 characters).</div>
+      <div class="undo-btns"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary">Undo check-in</button></div>
+    </form>`;
+    host.appendChild(wrap);
+    const f = wrap.querySelector('form'), ta = f.elements.reason, err = wrap.querySelector('.undo-err');
+    const done = (v) => { document.removeEventListener('keydown', onKey); wrap.remove(); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') done(null); };
+    document.addEventListener('keydown', onKey);
+    wrap.onclick = (e) => {
+      if (e.target === wrap || e.target.closest('[data-x]')) return done(null);
+      const chip = e.target.closest('.undo-chip');
+      if (chip) { ta.value = chip.dataset.r; wrap.querySelectorAll('.undo-chip').forEach((c) => c.classList.toggle('on', c === chip)); err.hidden = true; ta.focus(); }
+    };
+    f.onsubmit = (e) => { e.preventDefault(); const v = ta.value.trim(); if (v.length < 3) { err.hidden = false; ta.focus(); return; } done(v); };
+    setTimeout(() => ta.focus(), 30);
+  });
+}
+const undoNote = (a) => (a && !a.checkedIn && a.undoReason ? `<div class="undo-note small">↩ Check-in undone${a.undoneAt ? ' ' + esc(fmtTime(a.undoneAt)) : ''}${a.undoneBy ? ' by ' + esc(a.undoneBy) : ''}: “${esc(a.undoReason)}”</div>` : '');
 const go = (hash) => { location.hash = hash; };
 const loadingHtml = () => (META.preloader && META.preloader.enabled ? '<div class="loading" aria-hidden="true"></div>' : '<div class="loading">Loading…</div>');
 const loading = () => { $app.innerHTML = loadingHtml(); };
@@ -2892,12 +2924,21 @@ async function pageAttendees(id) {
     </div>` : ''}
     ${attendees.length ? `<div class="table-wrap"><table><thead><tr><th>Attendee</th><th>Ticket</th><th>Code</th><th>Purchased</th><th>Status</th></tr></thead><tbody>
       ${attendees.map((a) => `<tr><td><strong>${esc(a.holderName || a.buyerName)}</strong>${a.comp ? ' <span class="badge comp">🎁 Comp</span>' : ''}<div class="muted small">${esc(a.holderEmail || a.buyerEmail)}${a.holderPhone ? ` · ${esc(a.holderPhone)}` : ""}</div>${a.holderName && a.holderName !== a.buyerName ? `<div class="muted small">Bought by ${esc(a.buyerName)}</div>` : ''}${a.comp && a.compNote ? `<div class="muted small">“${esc(a.compNote)}”</div>` : ''}</td><td>${esc(a.tierName)}</td><td class="code" style="font-size:.9rem">${esc(a.code)}</td><td class="small">${esc(fmtShort(a.purchasedAt))}</td>
-      <td>${a.checkedIn ? `<span class="checked">✓ In at ${esc(fmtTime(a.checkedInAt))}</span>` : `<button class="btn btn-ghost btn-sm" data-ci="${esc(a.code)}">Check in</button>`}</td></tr>`).join('')}
+      <td>${a.checkedIn ? `<span class="checked">✓ In at ${esc(fmtTime(a.checkedInAt))}</span> <button class="btn btn-ghost btn-sm" data-unci="${esc(a.code)}">↩ Undo</button>` : `<button class="btn btn-ghost btn-sm" data-ci="${esc(a.code)}">Check in</button>${undoNote(a)}`}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty"><div class="big">🧾</div><h3>No tickets sold yet</h3><p class="muted">Share your event link to start selling.</p></div>'}`;
   const checkin = async (code) => {
     try { const r = await api('/api/organizer/checkin', { method: 'POST', body: { code, eventId: ev.id } }); toast(`✓ ${r.ticket.buyerName} — ${r.ticket.tierName}`); pageAttendees(id); }
     catch (e) { toast(e.message, true); }
   };
+  $app.querySelectorAll('[data-unci]').forEach((b) => (b.onclick = async () => {
+    const code = b.dataset.unci;
+    const a = attendees.find((x) => x.code === code);
+    const reason = await askUndoReason(a ? a.holderName || a.buyerName : 'This ticket', code);
+    if (!reason) return;
+    b.disabled = true;
+    try { const r = await api('/api/organizer/checkin/undo', { method: 'POST', body: { code, eventId: ev.id, reason } }); toast(`↩ ${r.ticket.buyerName} marked as not checked in`); pageAttendees(id); }
+    catch (e) { toast(e.message, true); b.disabled = false; }
+  }));
   document.getElementById('ciForm').onsubmit = (e) => { e.preventDefault(); checkin(new FormData(e.target).get('code').trim()); };
   document.getElementById('compForm').onsubmit = async (e) => {
     e.preventDefault();
@@ -6320,7 +6361,7 @@ async function pageScan(eventId) {
   const loadPeople = async () => {
     const [a, g] = await Promise.all([api(evPath + '/attendees'), api(evPath + '/guests').catch(() => ({ guests: [] }))]);
     people = [
-      ...a.attendees.map((t) => ({ kind: 'ticket', key: 't:' + t.code, code: t.code, name: t.holderName || t.buyerName || 'Guest', email: t.holderEmail || t.buyerEmail || '', sub: t.tierName + (t.comp ? ' · complimentary' : '') + (t.test ? ' · test' : ''), checkedIn: !!t.checkedIn, checkedInAt: t.checkedInAt, count: 1 })),
+      ...a.attendees.map((t) => ({ kind: 'ticket', key: 't:' + t.code, code: t.code, name: t.holderName || t.buyerName || 'Guest', email: t.holderEmail || t.buyerEmail || '', sub: t.tierName + (t.comp ? ' · complimentary' : '') + (t.test ? ' · test' : ''), checkedIn: !!t.checkedIn, checkedInAt: t.checkedInAt, undoneAt: t.undoneAt || null, undoneBy: t.undoneBy || '', undoReason: t.undoReason || '', count: 1 })),
       ...g.guests.map(guestPerson),
     ].sort((x, y) => x.name.localeCompare(y.name, undefined, { sensitivity: 'base' }));
   };
@@ -6396,9 +6437,9 @@ async function pageScan(eventId) {
     const shown = rows.slice(0, 300);
     $gl.innerHTML = shown.map((p) => `<li class="gl-row ${p.checkedIn ? 'in' : 'out'}">
         <div class="gl-main"><strong>${esc(p.name)}</strong>${p.kind === 'guest' ? ' <span class="gl-badge">Guest list</span>' : ''}
-          <div class="muted small">${esc(p.kind === 'guest' ? p.sub : p.sub + ' · ' + p.code)}${p.email ? ' · ' + esc(p.email) : ''}</div></div>
+          <div class="muted small">${esc(p.kind === 'guest' ? p.sub : p.sub + ' · ' + p.code)}${p.email ? ' · ' + esc(p.email) : ''}</div>${p.kind === 'ticket' ? undoNote(p) : ''}</div>
         <div class="gl-act">${p.checkedIn
-          ? `<span class="checked">✓ In${p.checkedInAt ? ' ' + esc(fmtTime(p.checkedInAt)) : ''}</span>${p.kind === 'guest' ? `<button type="button" class="btn btn-ghost btn-sm" data-glundo="${esc(p.key)}">Undo</button>` : ''}`
+          ? `<span class="checked">✓ In${p.checkedInAt ? ' ' + esc(fmtTime(p.checkedInAt)) : ''}</span>${p.kind === 'guest' || !staff ? `<button type="button" class="btn btn-ghost btn-sm" data-glundo="${esc(p.key)}">Undo</button>` : ''}`
           : `<button type="button" class="btn btn-green btn-sm" data-glin="${esc(p.key)}">Check in</button>`}
           ${p.kind === 'guest' && !staff ? `<button type="button" class="gl-del" data-gldel="${esc(p.key)}" title="Remove from guest list" aria-label="Remove ${esc(p.name)}">✕</button>` : ''}</div>
       </li>`).join('') + (rows.length > shown.length ? `<li class="gl-empty muted small">Showing 300 of ${rows.length}. Search to find someone.</li>` : '');
@@ -6441,6 +6482,8 @@ async function pageScan(eventId) {
         addLog('ok', 'GUEST', g.name + (g.plus ? ` +${g.plus}` : ''));
         scanFeedback('ok', soundOn);
       } catch (err) { show(err.status === 409 ? 'warn' : 'bad', err.status === 409 ? 'Already checked in' : 'Not checked in', err.message); scanFeedback('bad', soundOn); if (err.status === 409) markIn(key); else b.disabled = false; }
+    } else if (b.dataset.glundo && p.kind === 'ticket') {
+      await undoTicket(p.code);
     } else if (b.dataset.glundo) {
       if (!confirm(`Mark ${p.name} as NOT checked in?`)) return;
       try { await guestCall(p, true); toast(`${p.name} marked as not checked in`); } catch (err) { toast(err.message, true); }
@@ -6489,10 +6532,30 @@ async function pageScan(eventId) {
       const sub = offline ? 'This ticket was NOT checked in. Check your signal and scan again.' : e.message;
       show(offline ? 'bad' : kind, title, sub);
       addLog(offline ? 'bad' : kind, code, title);
-      if (kind === 'warn' && !offline) markIn('t:' + code);
+      if (kind === 'warn' && !offline) {
+        markIn('t:' + code);
+        if (!staff) { $res.querySelector('div:last-child').insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-ghost btn-sm sr-undo" data-srundo="${esc(code)}">↩ Undo check-in</button>`); clearTimeout(resetTimer); resetTimer = setTimeout(() => show('idle', 'Ready for the next guest', 'Point the camera at a ticket QR code'), 9000); }
+      }
       scanFeedback('bad', soundOn);
     } finally { busy = false; }
   };
+  // Organizer only: undo a ticket check-in with a reason (Door Scanner staff never see this)
+  const undoTicket = async (code) => {
+    if (staff) return;
+    const p = people.find((x) => x.key === 't:' + code);
+    const reason = await askUndoReason(p ? p.name : 'This ticket', code);
+    if (!reason) return;
+    try {
+      const r = await api('/api/organizer/checkin/undo', { method: 'POST', body: { code, eventId: ev.id, reason } });
+      if (p) Object.assign(p, { checkedIn: false, checkedInAt: null, undoneAt: r.ticket.undo.at, undoneBy: r.ticket.undo.by, undoReason: r.ticket.undo.reason });
+      renderList();
+      if (lastCode === code) lastCode = '';
+      show('warn', 'Check-in undone', r.ticket.buyerName + ' · ' + code + ' can be scanned again');
+      addLog('warn', code, 'Check-in undone: ' + reason);
+      toast(`↩ ${r.ticket.buyerName} marked as not checked in`);
+    } catch (err) { toast(err.message, true); }
+  };
+  $res.onclick = (e) => { const b = e.target.closest('[data-srundo]'); if (b) { clearTimeout(resetTimer); undoTicket(b.dataset.srundo); } };
   const onRaw = (raw) => {
     const code = ticketCodeIn(raw);
     if (!code) { if (raw && Date.now() - lastAt > 2500) { lastAt = Date.now(); show('bad', 'Not a TicketJunkies ticket', 'This QR code is not a ticket'); scanFeedback('bad', soundOn); } return; }

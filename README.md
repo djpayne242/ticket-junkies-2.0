@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.65 — Undo a check-in, with a reason
+
+- In the **Ticket Scanner**, organizers now see an **Undo** button next to every ticket that is checked in (**Guest list & check-ins** → **Checked in**). Scanning a ticket that was already checked in also shows an **↩ Undo check-in** button.
+- Undoing asks for a **Reason** (required). Tap a quick reason (Scanned by mistake, Wrong ticket scanned, Guest left and will come back, Guest was turned away) or type your own.
+- The ticket goes back to **Not checked in** and can be scanned again. The row shows who undid it, when, and the reason.
+- The **Attendee page** has the same **↩ Undo** button and shows the reason too.
+- **Door Scanner Staff** cannot undo check-ins and never see the reasons; only the event organizer (and admins) can.
+
 ## What's new in 2.0.64 — Wider scanner pages
 
 - The **Ticket Scanner** now uses the full page width like the other pages. Events show as a grid of cards (one column on phones).

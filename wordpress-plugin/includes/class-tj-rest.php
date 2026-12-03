@@ -189,6 +189,7 @@ class TJ_Rest {
     self::route('GET', '/organizer/events/:id', 'r_org_event');
     self::route('GET', '/organizer/events/:id/attendees', 'r_attendees');
     self::route('POST', '/organizer/checkin', 'r_checkin');
+    self::route('POST', '/organizer/checkin/undo', 'r_checkin_undo');
     self::route('GET', '/organizer/scanners', 'r_scanners');
     self::route('POST', '/organizer/scanners', 'r_scanner_invite_send');
     self::route('PUT', '/organizer/scanners/:id', 'r_scanner_update');
@@ -1673,7 +1674,8 @@ class TJ_Rest {
       foreach ($o['tickets'] as $t) {
         $att[] = array_merge(array('code' => $t['code'], 'tierName' => $t['tierName'], 'price' => $t['price'], 'checkedIn' => !empty($t['checkedIn']), 'checkedInAt' => self::g($t, 'checkedInAt') ? $t['checkedInAt'] : null, 'holderName' => (string) self::g($t, 'holderName', ''), 'holderEmail' => (string) self::g($t, 'holderEmail', ''), 'holderPhone' => (string) self::g($t, 'holderPhone', ''), 'buyerName' => $o['buyerName']),
           self::split_name($o),
-          array('buyerEmail' => $o['buyerEmail'], 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'orderId' => $o['id'], 'purchasedAt' => $o['createdAt'], 'test' => !empty($o['test']), 'comp' => !empty($o['comp']), 'compNote' => (string) self::g($o, 'compNote', ''), 'issuedBy' => (string) self::g($o, 'issuedBy', '')));
+          array('buyerEmail' => $o['buyerEmail'], 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'orderId' => $o['id'], 'purchasedAt' => $o['createdAt'], 'test' => !empty($o['test']), 'comp' => !empty($o['comp']), 'compNote' => (string) self::g($o, 'compNote', ''), 'issuedBy' => (string) self::g($o, 'issuedBy', '')),
+          self::last_undo($t));
       }
     }
     $extras = array();
@@ -1705,6 +1707,37 @@ class TJ_Rest {
         if ($user['role'] === 'scanner') $o['tickets'][$k]['checkedInBy'] = $user['name'];
         TJ_Store::save_order($o);
         return array('ok' => true, 'ticket' => array('code' => $code, 'tierName' => $t['tierName'], 'buyerName' => self::g($t, 'holderName') ? $t['holderName'] : $o['buyerName']));
+      }
+    }
+    self::fail(404, 'No ticket ' . $code . ' for this event');
+  }
+
+  // The most recent "check-in undone" note on a ticket (organizer view only)
+  private static function last_undo($t) {
+    $u = isset($t['checkinUndos']) && is_array($t['checkinUndos']) && $t['checkinUndos'] ? end($t['checkinUndos']) : null;
+    return is_array($u) ? array('undoneAt' => (string) self::g($u, 'at', ''), 'undoneBy' => (string) self::g($u, 'by', ''), 'undoReason' => (string) self::g($u, 'reason', '')) : array();
+  }
+  // Undo a check-in (organizer or admin only, never Door Scanner staff). A reason is required and kept on the ticket.
+  public static function r_checkin_undo($c) {
+    $b = $c['body'];
+    $code = strtoupper(self::str(self::g($b, 'code'), 'Ticket code', 20, true));
+    $reason = self::str(self::g($b, 'reason'), 'Reason', 200, true);
+    if (self::len($reason) < 3) self::fail(400, 'Please give a reason (at least 3 characters)');
+    list($user, $ev, $scanner) = self::scan_event(is_scalar(self::g($b, 'eventId')) ? (string) $b['eventId'] : '');
+    if ($scanner || $user['role'] === 'scanner') self::fail(403, 'Only the event organizer can undo a check-in');
+    foreach (TJ_Store::orders() as $o) {
+      if ($o['eventId'] !== $ev['id']) continue;
+      foreach ($o['tickets'] as $k => $t) {
+        if ($t['code'] !== $code) continue;
+        if (empty($t['checkedIn'])) self::fail(409, 'Ticket ' . $code . ' is not checked in');
+        $u = isset($t['checkinUndos']) && is_array($t['checkinUndos']) ? $t['checkinUndos'] : array();
+        $u[] = array('at' => TJ_Store::now_iso(), 'by' => (string) $user['name'], 'reason' => $reason, 'was' => self::g($t, 'checkedInAt') ? $t['checkedInAt'] : null);
+        $o['tickets'][$k]['checkinUndos'] = array_slice($u, -10);
+        $o['tickets'][$k]['checkedIn'] = false;
+        $o['tickets'][$k]['checkedInAt'] = null;
+        unset($o['tickets'][$k]['checkedInBy']);
+        TJ_Store::save_order($o);
+        return array('ok' => true, 'ticket' => array('code' => $code, 'tierName' => $t['tierName'], 'buyerName' => self::g($t, 'holderName') ? $t['holderName'] : $o['buyerName'], 'undo' => end($u)));
       }
     }
     self::fail(404, 'No ticket ' . $code . ' for this event');
