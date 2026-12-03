@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.62 =
+* Version number matches the TicketJunkies plugin 2.0.62 (new SSL & HTTPS and SEO pages in the Admin Panel). No theme changes.
+
 = 2.0.61 =
 * New: green "Back to top" button in the bottom-right corner on every page. It appears after scrolling down and scrolls smoothly back up. On phones it sits above the orange Share button on event pages.
 

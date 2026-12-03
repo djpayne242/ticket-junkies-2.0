@@ -3449,16 +3449,17 @@ function serveStatic(req, res, pathname, search = '') {
   if (COMPRESSIBLE.has(ext)) headers['Vary'] = 'Accept-Encoding';
   // The page includes the preloader settings, so its version tag changes when they change.
   const preHtml = ext === '.html' && e.data.includes('__PRELOADER__') ? preloaderHtml() : null;
-  if (preHtml !== null) headers['ETag'] = e.etag.slice(0, -1) + '-' + crypto.createHash('sha1').update(preHtml).digest('base64url').slice(0, 8) + '"';
+  const seoTag = ext === '.html' && e.data.includes('__ORIGIN__') ? crypto.createHash('sha1').update(JSON.stringify(db.settings.seo || {})).digest('base64url').slice(0, 8) : '';
+  if (preHtml !== null || seoTag) headers['ETag'] = e.etag.slice(0, -1) + '-' + crypto.createHash('sha1').update((preHtml || '') + seoTag).digest('base64url').slice(0, 8) + '"';
   if (req.headers['if-none-match'] === headers['ETag']) { res.writeHead(304, headers); return res.end(); }
   let body = e.data;
   if (ext === '.html' && e.data.includes('__ORIGIN__')) {
     // Social media previews need full web addresses, so fill in this site's address.
     const origin = requestOrigin(req);
     e.byOrigin ||= new Map();
-    const key = origin + '\n' + (preHtml || '');
+    const key = origin + '\n' + (preHtml || '') + '\n' + seoTag;
     let o = e.byOrigin.get(key);
-    if (!o) { o = { data: Buffer.from(e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join(preHtml || '')) }; if (e.byOrigin.size > 20) e.byOrigin.clear(); e.byOrigin.set(key, o); }
+    if (!o) { o = { data: Buffer.from(seoHomeHtml(e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join(preHtml || ''), origin)) }; if (e.byOrigin.size > 20) e.byOrigin.clear(); e.byOrigin.set(key, o); }
     const enc2 = pickEncoding(req);
     if (enc2) { o[enc2] ||= compress(o.data, enc2); body = o[enc2]; headers['Content-Encoding'] = enc2; } else body = o.data;
     headers['Content-Length'] = body.length;
@@ -3551,17 +3552,273 @@ route('PUT', '/api/admin/protect', ({ req, body }) => {
   return { settings: protectSettings(), status: { platform: 'node', https: requestOrigin(req).startsWith('https:') }, log: protectLog };
 });
 
+// ---------- Admin Panel → SSL & HTTPS ----------
+// The certificate itself comes from the web host / proxy (e.g. a free Let's Encrypt certificate). These settings make the
+// site use it: http → https, HSTS, upgrade insecure items. Force HTTPS only works once the Site address (Notifications) is https.
+const SSL_DEFAULTS = { forceHttps: true, hsts: '6m', hstsSub: false, hstsPreload: false, upgradeInsecure: true };
+function sslSettings() {
+  const s = db.settings.ssl && typeof db.settings.ssl === 'object' ? db.settings.ssl : {};
+  const out = { ...SSL_DEFAULTS };
+  for (const k of Object.keys(SSL_DEFAULTS)) if (k in s) out[k] = k === 'hsts' ? (['off', '6m', '1y'].includes(s[k]) ? s[k] : '6m') : !!s[k];
+  return out;
+}
+const siteHttps = () => /^https:\/\//i.test(String(N().siteUrl || ''));
+function hstsValue() {
+  const s = sslSettings();
+  if (s.hsts === 'off') return '';
+  let v = 'max-age=' + (s.hsts === '1y' ? 31536000 : 15552000);
+  if (s.hstsSub) v += '; includeSubDomains';
+  if (s.hstsSub && s.hstsPreload && s.hsts === '1y') v += '; preload';
+  return v;
+}
+/** Sends http visitors to https and adds the HTTPS headers. Returns true when the request was redirected. */
+function sslGate(req, res) {
+  const s = sslSettings();
+  const https = requestOrigin(req).startsWith('https:');
+  if (!https && s.forceHttps && siteHttps()) {
+    const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+    const siteHost = new URL(site()).host;
+    const bare = (x) => x.toLowerCase().replace(/^www\./, '').replace(/:\d+$/, '');
+    // never for localhost / the server's own address (so the site can still be reached directly)
+    if (host && !/^(localhost|127\.|\[::1\]|0\.0\.0\.0)/i.test(host)) {
+      const to = 'https://' + (bare(host) === bare(siteHost) ? host.replace(/:80$/, '') : siteHost) + req.url;
+      res.writeHead(req.method === 'GET' || req.method === 'HEAD' ? 301 : 308, { Location: to, 'Cache-Control': 'no-cache' });
+      res.end();
+      return true;
+    }
+  }
+  if (https) {
+    const v = hstsValue();
+    if (v) res.setHeader('Strict-Transport-Security', v);
+    if (s.upgradeInsecure) res.setHeader('Content-Security-Policy', BASE_HEADERS['Content-Security-Policy'] + '; upgrade-insecure-requests');
+  }
+  return false;
+}
+async function sslCertInfo(host) {
+  const tls = await import('node:tls');
+  const one = (verify) => new Promise((resolve) => {
+    const sock = tls.connect({ host, port: 443, servername: host, rejectUnauthorized: verify, timeout: 8000 }, () => { const c = sock.getPeerCertificate(); sock.end(); resolve({ ok: true, cert: c }); });
+    sock.on('error', (e) => resolve({ ok: false, error: e.message }));
+    sock.on('timeout', () => { sock.destroy(); resolve({ ok: false, error: 'timed out' }); });
+  });
+  const a = await one(false);
+  if (!a.ok || !a.cert || !a.cert.valid_to) return { host, found: false, trusted: false, error: `No secure connection on port 443${a.error ? ' (' + a.error + ')' : ''}. Turn on SSL with your host.` };
+  const c = a.cert;
+  const names = String(c.subjectaltname || '').split(',').map((x) => x.trim()).filter((x) => x.startsWith('DNS:')).map((x) => x.slice(4).toLowerCase());
+  if (!names.length && c.subject && c.subject.CN) names.push(String(c.subject.CN).toLowerCase());
+  const covers = (hh) => names.some((n) => n === hh || (n.startsWith('*.') && hh.split('.').length === n.split('.').length && hh.slice(hh.indexOf('.')) === n.slice(1)));
+  const bare = host.replace(/^www\./, '');
+  const to = new Date(c.valid_to);
+  const b = await one(true);
+  return {
+    host, found: true, trusted: b.ok, issuer: (c.issuer && (c.issuer.O || c.issuer.CN)) || '', names: names.slice(0, 20),
+    validFrom: new Date(c.valid_from).toISOString(), validTo: to.toISOString(), daysLeft: Math.floor((to - Date.now()) / 86400000),
+    coversHost: covers(host), coversBare: covers(bare), coversWww: covers('www.' + bare),
+  };
+}
+async function sslCheck(host) {
+  const r = { at: Math.floor(Date.now() / 1000), host, siteHttps: siteHttps(), homeUrl: site() + '/' };
+  r.cert = await sslCertInfo(host);
+  const get = async (u, opts = {}) => { const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 12000); try { return await fetch(u, { redirect: 'manual', signal: ac.signal, headers: { 'User-Agent': 'Mozilla/5.0 TicketJunkies SSL check' }, ...opts }); } finally { clearTimeout(t); } };
+  try {
+    const x = await get('http://' + host + '/');
+    const loc = x.headers.get('location') || '';
+    r.redirect = { ok: [301, 302, 307, 308].includes(x.status) && /^https:\/\//i.test(loc), code: x.status, location: loc, permanent: [301, 308].includes(x.status) };
+  } catch (e) { r.redirect = { ok: false, error: e.message }; }
+  try {
+    const x = await get('https://' + host + '/', { redirect: 'follow' });
+    const html = await x.text();
+    const items = new Map();
+    for (const m of html.matchAll(/<(img|script|iframe|source|video|audio|link)\b[^>]*?\b(?:src|href|srcset|poster)\s*=\s*["'](http:\/\/[^"'\s>]+)/gi)) {
+      if (m[1].toLowerCase() === 'link' && !/rel\s*=\s*["']?(?:stylesheet|preload|icon|manifest|apple-touch-icon)/i.test(m[0])) continue;
+      items.set(m[2], m[1].toLowerCase());
+    }
+    const list = [...items].map(([url, type]) => ({ type, url }));
+    r.mixed = { checked: true, code: x.status, count: list.length, items: list.slice(0, 15), upgraded: /upgrade-insecure-requests/i.test(x.headers.get('content-security-policy') || '') };
+    r.hstsHeader = x.headers.get('strict-transport-security') || '';
+  } catch (e) { r.mixed = { checked: false, error: e.message }; }
+  db.settings.sslCheck = r;
+  saveDb();
+  return r;
+}
+function sslStatus(req) {
+  let host = ''; try { host = new URL(site()).hostname; } catch {}
+  return { platform: 'node', https: requestOrigin(req).startsWith('https:'), siteHttps: siteHttps(), homeUrl: site() + '/', host, hstsHeader: hstsValue() };
+}
+route('GET', '/api/admin/ssl', ({ req }) => { requireAdmin(req); return { settings: sslSettings(), status: sslStatus(req), check: db.settings.sslCheck || null }; });
+route('PUT', '/api/admin/ssl', ({ req, body }) => {
+  requireAdmin(req);
+  const inp = body && typeof body.settings === 'object' && body.settings ? body.settings : {};
+  const cur = sslSettings();
+  for (const k of Object.keys(SSL_DEFAULTS)) if (k in inp) cur[k] = k === 'hsts' ? (['off', '6m', '1y'].includes(inp[k]) ? inp[k] : '6m') : !!inp[k];
+  if (cur.forceHttps && !siteHttps() && inp.forceHttps) fail(400, 'Force HTTPS can only be turned on once your Site address (Settings → Notifications) starts with https://. Turn on SSL with your host first.');
+  db.settings.ssl = cur;
+  saveDb();
+  return { settings: sslSettings(), status: sslStatus(req), check: db.settings.sslCheck || null };
+});
+route('POST', '/api/admin/ssl/check', async ({ req, body }) => {
+  requireAdmin(req);
+  let host = String((body && body.host) || '').trim().toLowerCase();
+  if (host && !/^(?=.{3,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(host)) fail(400, 'Enter a domain like ticketjunkies.com');
+  if (!host) { try { host = new URL(site()).hostname; } catch {} }
+  if (!host || /^(localhost|127\.)/.test(host)) fail(400, 'Enter your domain (e.g. ticketjunkies.com) — this server has no public address yet.');
+  const check = await sslCheck(host);
+  return { settings: sslSettings(), status: sslStatus(req), check };
+});
+
+// ---------- Admin Panel → SEO ----------
+const SEO_SEPS = ['|', '-', '–', '—', '·', '•', '»', '/'];
+const SEO_DEFAULTS = {
+  siteName: '', sep: '|', homeTitle: '', homeDesc: '', shareImage: '',
+  eventTitle: '{event} {sep} {site}', eventDesc: '📅 {date} · 📍 {venue}, {city} · 🎟️ {price}. {description}',
+  pastEvents: true, sitemap: true, schemaEvents: true, schemaSite: true, google: '', bing: '', events: {}, searchable: true,
+};
+let seoVer = 1;
+function seoSettings() {
+  const s = db.settings.seo && typeof db.settings.seo === 'object' ? db.settings.seo : {};
+  const out = { ...SEO_DEFAULTS, events: {} };
+  for (const [k, v] of Object.entries(SEO_DEFAULTS)) if (k in s) out[k] = typeof v === 'boolean' ? !!s[k] : typeof v === 'object' ? (s[k] && typeof s[k] === 'object' ? s[k] : {}) : String(s[k]);
+  if (!SEO_SEPS.includes(out.sep)) out.sep = '|';
+  if (!out.eventTitle.trim()) out.eventTitle = SEO_DEFAULTS.eventTitle;
+  if (!out.eventDesc.trim()) out.eventDesc = SEO_DEFAULTS.eventDesc;
+  return out;
+}
+const seoSiteName = () => seoSettings().siteName.trim() || 'TicketJunkies.com';
+const seoCut = (s, n) => { s = String(s || '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).trimEnd() + '…' : s; };
+const seoCode = (v) => { v = String(v || '').trim(); const m = /content\s*=\s*["']([^"']+)/i.exec(v); if (m) v = m[1]; return v.replace(/[^A-Za-z0-9_\-=.:]/g, '').slice(0, 120); };
+function seoPrice(ev) {
+  const open = ev.tiers.filter((t) => isPublicTier(t) && t.quantity > t.sold);
+  if (!open.length) return 'Sold out';
+  const min = Math.min(...open.map((t) => t.price));
+  return min === 0 ? 'Free entry' : `Tickets from $${min.toFixed(2)}`;
+}
+function seoFill(tpl, ev) {
+  const s = seoSettings();
+  const map = {
+    '{event}': ev.title, '{site}': seoSiteName(), '{sep}': s.sep, '{date}': when(ev.startsAt), '{venue}': ev.venue || '', '{city}': ev.city || '',
+    '{price}': seoPrice(ev) + (ev.status === 'cancelled' ? ' · CANCELLED' : ''), '{category}': ev.category || '', '{organizer}': ev.organizerName || '',
+    '{description}': seoCut(ev.description, 140),
+  };
+  let out = tpl.replace(/\{(event|site|sep|date|venue|city|price|category|organizer|description)\}/g, (m) => map[m]);
+  out = out.replace(/\s+,/g, ',').replace(/,\s*(·|\.|$)/g, ' $1').replace(/\s{2,}/g, ' ');
+  const seps = SEO_SEPS.map((x) => x.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&')).join('');
+  return out.replace(new RegExp(`^[\\s${seps}]+|[\\s${seps}]+$`, 'g'), '').trim();
+}
+const seoOverride = (ev, k) => (seoSettings().events[ev.id] || {})[k] || '';
+const seoEventTitle = (ev) => String(seoOverride(ev, 'title')).trim() || seoFill(seoSettings().eventTitle, ev);
+const seoEventDesc = (ev) => String(seoOverride(ev, 'desc')).trim() || seoCut(seoFill(seoSettings().eventDesc, ev), 158);
+const seoEventNoindex = (ev) => !!seoOverride(ev, 'noindex') || ev.status === 'draft' || (!seoSettings().pastEvents && new Date(ev.endsAt).getTime() < Date.now());
+function seoVerifyTags() {
+  const s = seoSettings();
+  let out = '';
+  if (seoCode(s.google)) out += `<meta name="google-site-verification" content="${h(seoCode(s.google))}" />\n  `;
+  if (seoCode(s.bing)) out += `<meta name="msvalidate.01" content="${h(seoCode(s.bing))}" />\n  `;
+  if (!s.searchable) out += '<meta name="robots" content="noindex, nofollow" />\n  ';
+  return out;
+}
+/** Home page <head>: search title/description, site name, share image, verification codes. */
+function seoHomeHtml(html, origin) {
+  const s = seoSettings();
+  const set = (re, val) => { html = html.replace(re, val); };
+  const name = seoSiteName();
+  if (s.homeTitle.trim()) {
+    set(/<title>[^<]*<\/title>/, `<title>${h(s.homeTitle.trim())}</title>`);
+    set(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${h(s.homeTitle.trim())}" />`);
+    set(/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${h(s.homeTitle.trim())}" />`);
+  }
+  if (s.homeDesc.trim()) {
+    const d = seoCut(s.homeDesc, 300);
+    set(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${h(d)}" />`);
+    set(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${h(d)}" />`);
+    set(/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${h(d)}" />`);
+  }
+  if (s.siteName.trim()) {
+    set(/<meta property="og:site_name" content="[^"]*"\s*\/?>/, `<meta property="og:site_name" content="${h(name)}" />`);
+    set(/<meta property="og:image:alt" content="[^"]*"\s*\/?>/, `<meta property="og:image:alt" content="${h(name)}" />`);
+    html = html.replace(/("@type":"WebSite","name":)"[^"]*"/, `$1${JSON.stringify(name).replace(/</g, '\\u003c')}`);
+  }
+  if (s.shareImage.trim()) {
+    const img = s.shareImage.startsWith('/') ? origin + s.shareImage : s.shareImage;
+    set(/<meta property="og:image" content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${h(img)}" />`);
+    set(/<meta name="twitter:image" content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${h(img)}" />`);
+    html = html.replace(/<meta property="og:image:(width|height)" content="[^"]*"\s*\/?>\s*/g, '');
+  }
+  if (!s.schemaSite) html = html.replace(/<script type="application\/ld\+json">\{"@context":"https:\/\/schema\.org","@type":"WebSite"[^<]*<\/script>\s*/, '');
+  const v = seoVerifyTags();
+  if (v) html = html.replace('<meta name="color-scheme"', v + '<meta name="color-scheme"');
+  return html;
+}
+function seoIssues(ev, title, desc) {
+  const i = [];
+  if (!ev.imageUrl) i.push('No flyer image (Google and social media show a picture)');
+  if (String(ev.description || '').trim().length < 80) i.push('Short description (write 2–3 sentences about the event)');
+  if (!String(ev.address || '').trim()) i.push('No street address for the venue');
+  if (title.length > 60) i.push(`Search title is long (${title.length} characters; Google shows about 60)`);
+  if (desc.length > 160) i.push(`Search description is long (${desc.length} characters; Google shows about 155)`);
+  return i;
+}
+function seoSitemapEvents() {
+  const s = seoSettings();
+  return db.events.filter((e) => (e.status === 'published' || e.status === 'cancelled') && !seoEventNoindex(e) && (s.pastEvents || new Date(e.endsAt).getTime() > Date.now()));
+}
+function seoPayload(req) {
+  const s = seoSettings();
+  const origin = requestOrigin(req);
+  const now = Date.now();
+  const events = db.events.filter((e) => e.status !== 'draft' && new Date(e.endsAt).getTime() > now - 60 * 86400000).map((ev) => {
+    const title = seoEventTitle(ev), desc = seoEventDesc(ev);
+    const flyer = ev.imageShareUrl || ev.imageUrl;
+    return {
+      id: ev.id, name: ev.title, startsAt: ev.startsAt, ended: new Date(ev.endsAt).getTime() < now, status: ev.status, url: origin + eventPath(ev),
+      image: flyer ? (flyer.startsWith('/') ? origin + flyer : flyer) : (s.shareImage || `${origin}/og/${OG_CAT[ev.category] || 'default'}.png`),
+      title, desc, autoTitle: seoFill(s.eventTitle, ev), autoDesc: seoCut(seoFill(s.eventDesc, ev), 158), override: s.events[ev.id] || null, noindex: seoEventNoindex(ev), issues: seoIssues(ev, title, desc),
+    };
+  }).sort((a, b) => (a.ended !== b.ended ? (a.ended ? 1 : -1) : a.ended ? b.startsAt.localeCompare(a.startsAt) : a.startsAt.localeCompare(b.startsAt)));
+  return { settings: s, events, status: {
+    platform: 'node', blogPublic: s.searchable, https: origin.startsWith('https:'), seoPlugin: '', homeUrl: origin + '/', siteNameDefault: 'TicketJunkies.com', tagline: '',
+    homeTitleDefault: 'TicketJunkies.com — Discover events & buy tickets', sitemapUrl: origin + '/sitemap.xml', sitemapCount: 1 + seoSitemapEvents().length, prettyLinks: true,
+    logo: origin + '/logo.png', defaultImage: origin + '/og/default.png', seps: SEO_SEPS,
+  } };
+}
+route('GET', '/api/admin/seo', ({ req }) => { requireAdmin(req); return seoPayload(req); });
+route('PUT', '/api/admin/seo', ({ req, body }) => {
+  requireAdmin(req);
+  const inp = body && typeof body.settings === 'object' && body.settings ? body.settings : {};
+  const cur = seoSettings();
+  const txt = (v, max) => String(v ?? '').replace(/<[^>]*>/g, '').trim().slice(0, max);
+  for (const [k, max] of Object.entries({ siteName: 80, homeTitle: 120, homeDesc: 320, eventTitle: 200, eventDesc: 400 })) if (k in inp) cur[k] = txt(inp[k], max);
+  if ('sep' in inp) cur.sep = SEO_SEPS.includes(inp.sep) ? inp.sep : '|';
+  if ('shareImage' in inp) { const u = String(inp.shareImage || '').trim(); if (u && !/^(https?:\/\/|\/)[^\s"'<>]*$/i.test(u)) fail(400, 'The share image must be a web address (https://…)'); cur.shareImage = u; }
+  for (const k of ['google', 'bing']) if (k in inp) cur[k] = seoCode(inp[k]);
+  for (const k of ['pastEvents', 'sitemap', 'schemaEvents', 'schemaSite']) if (k in inp) cur[k] = !!inp[k];
+  if (body && 'blogPublic' in body) cur.searchable = !!body.blogPublic;
+  if (body && body.event && body.event.id) {
+    const id = String(body.event.id);
+    if (!db.events.some((e) => e.id === id)) fail(404, 'Event not found');
+    const o = { title: txt(body.event.title, 120), desc: txt(body.event.desc, 320), noindex: !!body.event.noindex };
+    if (!o.title && !o.desc && !o.noindex) delete cur.events[id]; else cur.events[id] = o;
+  }
+  for (const id of Object.keys(cur.events)) if (!db.events.some((e) => e.id === id)) delete cur.events[id];
+  db.settings.seo = cur;
+  seoVer++;
+  saveDb();
+  return seoPayload(req);
+});
+
 // ---------- SEO: robots.txt + sitemap.xml ----------
 function seoFile(req, res, name) {
   const origin = requestOrigin(req);
   let body, type;
   if (name === 'robots') {
     type = 'text/plain; charset=utf-8';
-    body = `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${origin}/sitemap.xml\n` + protectRobots();
+    const so = seoSettings();
+    body = !so.searchable ? 'User-agent: *\nDisallow: /\n' : `User-agent: *\nAllow: /\nDisallow: /api/\n${so.sitemap ? `\nSitemap: ${origin}/sitemap.xml\n` : ''}` + protectRobots();
   } else {
     type = 'application/xml; charset=utf-8';
     const now = Date.now();
-    const evs = db.events.filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() > now);
+    if (!seoSettings().sitemap || !seoSettings().searchable) { res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('Not found'); }
+    void now;
+    const evs = seoSitemapEvents();
     body = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${h(origin)}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>\n${evs.map((e) => `  <url><loc>${h(origin)}${h(eventPath(e))}</loc><lastmod>${(e.updatedAt || e.createdAt || new Date().toISOString()).slice(0, 10)}</lastmod><changefreq>daily</changefreq><priority>0.8</priority></url>`).join('\n')}\n</urlset>\n`;
   }
   let buf = Buffer.from(body);
@@ -3637,28 +3894,33 @@ function prettyEventPage(req, res, slug) {
   let e;
   try { e = staticEntry(path.join(PUBLIC, 'index.html')); } catch { res.writeHead(404); return res.end('Not found'); }
   const origin = requestOrigin(req);
-  let html = e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join(preloaderHtml() || '');
+  let html = seoHomeHtml(e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join(preloaderHtml() || ''), origin);
   if (ev && ev.status !== 'draft') {
     const open = ev.tiers.filter((t) => isPublicTier(t) && t.quantity > t.sold);
     const price = !open.length ? 'Sold out' : Math.min(...open.map((t) => t.price)) === 0 ? 'Free entry' : `Tickets from $${Math.min(...open.map((t) => t.price)).toFixed(2)}`;
-    const desc = `📅 ${when(ev.startsAt)} · 📍 ${[ev.venue, ev.city].filter(Boolean).join(', ')} · 🎟️ ${price}${ev.status === 'cancelled' ? ' · CANCELLED' : ''}. ${ev.description.replace(/\s+/g, ' ').slice(0, 140)}`;
+    void price;
+    // Admin Panel → SEO: title/description templates or this event's own text
+    const so = seoSettings();
+    const desc = seoEventDesc(ev);
+    const ogTitle = String(seoOverride(ev, 'title')).trim() || ev.title;
     const flyer = ev.imageShareUrl || ev.imageUrl;
-    const img = flyer ? (flyer.startsWith('/') ? origin + flyer : flyer) : `${origin}/og/${OG_CAT[ev.category] || 'default'}.png`;
+    const img = flyer ? (flyer.startsWith('/') ? origin + flyer : flyer) : so.shareImage ? (so.shareImage.startsWith('/') ? origin + so.shareImage : so.shareImage) : `${origin}/og/${OG_CAT[ev.category] || 'default'}.png`;
     const link = origin + eventPath(ev);
     const set = (re, val) => { html = html.replace(re, val); };
-    set(/<title>[^<]*<\/title>/, `<title>${h(ev.title)} | TicketJunkies.com</title>`);
+    set(/<title>[^<]*<\/title>/, `<title>${h(seoEventTitle(ev))}</title>`);
     set(/<meta name="description" content="[^"]*"\s*\/?>/, `<meta name="description" content="${h(desc)}" />`);
     set(/<link rel="canonical" href="[^"]*"\s*\/?>/, `<link rel="canonical" href="${h(link)}" />`);
     set(/<meta property="og:url" content="[^"]*"\s*\/?>/, `<meta property="og:url" content="${h(link)}" />`);
-    set(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${h(ev.title)}" />`);
+    set(/<meta property="og:title" content="[^"]*"\s*\/?>/, `<meta property="og:title" content="${h(ogTitle)}" />`);
     set(/<meta property="og:description" content="[^"]*"\s*\/?>/, `<meta property="og:description" content="${h(desc)}" />`);
     set(/<meta property="og:image" content="[^"]*"\s*\/?>/, `<meta property="og:image" content="${h(img)}" />`);
     set(/<meta property="og:image:alt" content="[^"]*"\s*\/?>/, `<meta property="og:image:alt" content="${h(ev.title)}" />`);
     if (flyer) html = html.replace(/<meta property="og:image:(width|height)" content="[^"]*"\s*\/?>\s*/g, '');
-    set(/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${h(ev.title)}" />`);
+    set(/<meta name="twitter:title" content="[^"]*"\s*\/?>/, `<meta name="twitter:title" content="${h(ogTitle)}" />`);
+    if (seoEventNoindex(ev) && so.searchable) html = html.replace('<meta name="color-scheme"', '<meta name="robots" content="noindex" />\n  <meta name="color-scheme"');
     set(/<meta name="twitter:description" content="[^"]*"\s*\/?>/, `<meta name="twitter:description" content="${h(desc)}" />`);
     set(/<meta name="twitter:image" content="[^"]*"\s*\/?>/, `<meta name="twitter:image" content="${h(img)}" />`);
-    html = html.replace('</head>', `<script>window.TJ_PRETTY={${JSON.stringify(eventPath(ev))}:${JSON.stringify('#/event/' + ev.id)}};</script>\n<script type="application/ld+json">${JSON.stringify(eventJsonLd(ev, origin, img)).replace(/</g, '\\u003c')}</script>\n</head>`);
+    html = html.replace('</head>', `<script>window.TJ_PRETTY={${JSON.stringify(eventPath(ev))}:${JSON.stringify('#/event/' + ev.id)}};</script>\n${so.schemaEvents && !seoEventNoindex(ev) ? `<script type="application/ld+json">${JSON.stringify(eventJsonLd(ev, origin, img)).replace(/</g, '\\u003c')}</script>\n` : ''}</head>`);
   }
   let out = Buffer.from(html);
   const headers = { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache', 'Vary': 'Accept-Encoding', ...SECURITY_HEADERS };
@@ -3672,8 +3934,8 @@ function prettyEventPage(req, res, slug) {
 loadDb();
 const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(BASE_HEADERS)) res.setHeader(k, v);
-  // On https, tell browsers to always use https for this site (6 months)
-  if (requestOrigin(req).startsWith('https:')) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
+  // Admin Panel → SSL & HTTPS: http → https, HSTS, upgrade insecure items
+  if (sslGate(req, res)) return;
   let url;
   try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400); return res.end('Bad request'); }
   if (protectGate(req, res, url)) return;

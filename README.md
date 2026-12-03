@@ -22,6 +22,25 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.62 — SSL & HTTPS and SEO in the Admin Panel
+
+**🔒 SSL & HTTPS** (Admin Panel → SSL & HTTPS)
+- **Check now** reads your SSL certificate: who issued it, the expiry date and days left, whether browsers trust it, and whether it covers both www and non-www. It also checks that http:// goes to https://, and lists any insecure (http://) images or scripts on the home page.
+- **Force HTTPS**: every http:// address is sent to the same page on https:// (301). It only switches on once the Site Address starts with https://, so you can't lock yourself out. Works behind Cloudflare and other proxies without redirect loops.
+- **Remember https (HSTS)**: off, 6 months or 1 year, with optional subdomains and preload.
+- **Upgrade insecure items**: browsers load http:// images and scripts over https. On WordPress it also fixes old http:// links to your own domain, sets secure log-in cookies, and adds safety headers (no framing by other sites, no file-type tricks).
+- The certificate itself still comes from your web host (free Let's Encrypt / AutoSSL in most control panels).
+
+**🔎 SEO** (Admin Panel → SEO)
+- Site name, title separator, home page title and description, and a default share image (upload or Media Library), with a live Google preview and character counters.
+- Templates for every event's search title and description ({event}, {date}, {venue}, {city}, {price}, {category}, {organizer}, {description}, {site}, {sep}). Each event can have its own title and description, or be hidden from Google.
+- Google event results (schema.org Event with date, venue, organizer and prices), plus site name and logo for Google.
+- Events sitemap (WordPress: /tj-sitemap.xml, listed in robots.txt and in Yoast / Rank Math sitemaps; stand-alone site: /sitemap.xml). Past events can be kept or dropped.
+- Cart, checkout, dashboards, log in and sign up pages are kept out of Google.
+- Google Search Console and Bing verification codes (paste the code or the whole tag), and a **Let Google and Bing show my site** switch.
+- An event list shows how each event looks in Google, with tips (no flyer, short description, missing address, text too long).
+- Works next to Yoast, Rank Math, All in One SEO and SEOPress: they keep normal pages and posts, and TicketJunkies handles the event pages.
+
 ## What's new in 2.0.61 — Back to top button
 
 - A round green **Back to top** button (TicketJunkies green, dark arrow) in the bottom-right corner of every page.

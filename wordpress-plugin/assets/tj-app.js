@@ -3445,7 +3445,7 @@ async function adminProtect(body) {
       items.push(!d.settings.serverFiles ? ['info', 'Server file lock is off', ''] : sf && sf.ok ? ['ok', 'Server files locked', 'wp-config.php, backups, logs and scripts in uploads are blocked.'] : ['warn', 'Server file lock not active', esc((sf && sf.msg) || 'Not checked yet.') + ' <button type="button" class="btn btn-ghost btn-sm" id="pfRecheck">Check again</button>']);
       items.push(s.objectCache ? ['ok', 'Object cache on', 'The database is helped by a memory cache.'] : ['info', 'No object cache', 'Optional: if your host offers Redis or Memcached, turn it on in LiteSpeed Cache → Cache → Object for a little more speed.']);
     }
-    items.push(s.https ? ['ok', 'Secure connection (https)', 'Browsers are told to always use https.'] : ['warn', 'Not using https', 'Turn on SSL with your host and use https in Settings → General.']);
+    items.push(s.https ? ['ok', 'Secure connection (https)', 'Certificate check and https settings: <a href="#/admin/ssl">SSL &amp; HTTPS</a>.'] : ['warn', 'Not using https', 'Turn on SSL with your host and use https in Settings → General.']);
     return `<div class="pf-status">${items.map(([k, t, x]) => `<div class="pf-st ${k}"><span class="pf-st-i">${k === 'ok' ? '✅' : k === 'warn' ? '⚠️' : 'ℹ️'}</span><div><strong>${t}</strong>${x ? `<div class="small">${x}</div>` : ''}</div></div>`).join('')}</div>`;
   };
   const rowHtml = ([k, , title, desc]) => `<label class="pf-row"><span class="pf-sw"><input type="checkbox" data-k="${k}" ${d.settings[k] ? 'checked' : ''} /><i></i></span><span><strong>${title}</strong><span class="small muted">${desc}</span></span></label>`;
@@ -3478,6 +3478,251 @@ async function adminProtect(body) {
     const rc = document.getElementById('pfRecheck'); if (rc) rc.onclick = () => save({ recheck: true });
     const cl = document.getElementById('pfClear'); if (cl) cl.onclick = () => { if (confirm('Clear the list of blocked visitors?')) save({ clearLog: true }); };
   };
+  render();
+}
+
+// ---------- Admin Panel → SSL & HTTPS ----------
+async function adminSsl(body) {
+  let d = await api('/api/admin/ssl');
+  const wp = d.status && d.status.platform === 'wordpress';
+  const ico = (k) => (k === 'ok' ? '✅' : k === 'warn' ? '⚠️' : k === 'bad' ? '❌' : 'ℹ️');
+  const item = ([k, t, x]) => `<div class="pf-st ${k === 'bad' ? 'warn' : k}"><span class="pf-st-i">${ico(k)}</span><div><strong>${t}</strong>${x ? `<div class="small">${x}</div>` : ''}</div></div>`;
+  const statusHtml = () => {
+    const s = d.status || {}, items = [];
+    items.push(s.siteHttps
+      ? ['ok', 'Your site address uses https', `<code>${esc(s.homeUrl)}</code>`]
+      : ['warn', 'Your site address still starts with http://', wp ? 'First turn on SSL with your web host. Then go to <b>Settings → General</b> and change <b>WordPress Address</b> and <b>Site Address</b> to <b>https://</b>.' : 'First turn on SSL with your web host. Then change the <b>Site address</b> in <b>Settings → Notifications</b> to <b>https://</b>.']);
+    items.push(s.https ? ['ok', 'You are on a secure connection', 'This page was opened with https.'] : ['info', 'This page was opened with http', s.siteHttps ? 'Visitors will be moved to https once Force HTTPS is on.' : '']);
+    if (s.hstsHeader && s.https) items.push(['ok', 'Browsers are told to always use https', `<code>Strict-Transport-Security: ${esc(s.hstsHeader)}</code>`]);
+    return `<div class="pf-status">${items.map(item).join('')}</div>`;
+  };
+  const checkHtml = () => {
+    const c = d.check;
+    if (!c) return '<p class="muted">Not checked yet. Click <b>Check now</b> to test your certificate, the http → https redirect and insecure items on your home page.</p>';
+    const items = [], ct = c.cert || {};
+    const day = (iso) => new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+    if (!ct.found) items.push(['bad', 'No SSL certificate found', esc(ct.error || '') + ' In your hosting control panel look for <b>SSL/TLS</b>, <b>AutoSSL</b> or <b>Let\'s Encrypt</b> and turn it on for your domain (it\'s free with most hosts).']);
+    else {
+      const covered = ct.coversHost && ct.coversBare !== false;
+      items.push(ct.trusted && ct.daysLeft >= 0 ? ['ok', 'SSL certificate is valid', `Issued by <b>${esc(ct.issuer || 'unknown')}</b> · valid until <b>${esc(day(ct.validTo))}</b> (${ct.daysLeft} days left)`]
+        : ct.daysLeft < 0 ? ['bad', 'SSL certificate has EXPIRED', `It ran out on ${esc(day(ct.validTo))}. Renew it in your hosting control panel (AutoSSL / Let's Encrypt).`]
+          : ['bad', 'Browsers do not trust this certificate', `Issued by <b>${esc(ct.issuer || 'unknown')}</b>. It may be self-signed, for another domain, or missing its middle (intermediate) certificate. Ask your host to install a proper certificate (Let's Encrypt is free).`]);
+      if (ct.found && ct.daysLeft >= 0 && ct.daysLeft < 15) items.push(['warn', `Certificate runs out in ${ct.daysLeft} days`, 'Most hosts renew automatically a few days before. If it doesn\'t renew, ask your host.']);
+      if (!covered || ct.coversWww === false) items.push([covered ? 'info' : 'bad', 'Domains on the certificate', `${(ct.names || []).map((n) => `<code>${esc(n)}</code>`).join(' ')}${!ct.coversWww ? `<br>It doesn't cover <code>www.${esc(String(c.host).replace(/^www\./, ''))}</code> — visitors typing www may see a warning. Add www in your host's SSL settings.` : ''}`]);
+    }
+    const r = c.redirect || {};
+    items.push(r.ok ? [r.permanent ? 'ok' : 'warn', r.permanent ? 'http:// is sent to https://' : 'http:// goes to https://, but not permanently', `<code>${esc(r.code)}</code> → <code>${esc(r.location)}</code>${r.permanent ? '' : '. A permanent (301) redirect is better for Google.'}`]
+      : ['warn', 'http:// is NOT sent to https://', r.error ? esc(r.error) : `The http address answered with <code>${esc(r.code)}</code>. Turn on <b>Force HTTPS</b> below (or in your host's SSL settings).`]);
+    const m = c.mixed || {};
+    if (m.checked) items.push(!m.count ? ['ok', 'No insecure (http://) items on the home page', 'The padlock shows on every visit.']
+      : [m.upgraded ? 'info' : 'warn', `${m.count} insecure (http://) item${m.count === 1 ? '' : 's'} on the home page`, `${m.upgraded ? 'Browsers upgrade these to https automatically, so the padlock still shows. Still worth fixing at the source:' : 'These can break the padlock. Turn on <b>Upgrade insecure items</b>, or change them to https:'}<ul class="ssl-mixed">${m.items.map((x) => `<li><span class="badge">${esc(x.type)}</span> <code>${esc(x.url)}</code></li>`).join('')}</ul>`]);
+    else if (m.error) items.push(['warn', 'Could not open your home page over https', esc(m.error)]);
+    return `<p class="muted small">Checked <b>${esc(c.host)}</b> on ${esc(new Date(c.at * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</p><div class="pf-status">${items.map(item).join('')}</div>`;
+  };
+  const row = (k, title, desc, dis) => `<label class="pf-row${dis ? ' off' : ''}"><span class="pf-sw"><input type="checkbox" data-k="${k}" ${d.settings[k] ? 'checked' : ''} ${dis ? 'disabled' : ''} /><i></i></span><span><strong>${title}</strong><span class="small muted">${desc}</span></span></label>`;
+  const render = () => {
+    const s = d.settings, st = d.status || {};
+    body.innerHTML = `<p class="muted">The SSL certificate (the padlock) comes from your <b>web host</b> — most hosts give one free (Let's Encrypt / AutoSSL) in their control panel. Once it's on, these settings make sure every visitor uses the secure https address, and <b>Check now</b> tests that it all works.</p>
+      <h3 class="pf-h">Status</h3>${statusHtml()}
+      <h3 class="pf-h">🔍 Certificate check</h3>
+      <div class="ssl-check"><input id="sslHost" placeholder="${esc(st.host || 'ticketjunkies.com')}" value="" aria-label="Domain to check" /><button type="button" class="btn btn-primary" id="sslCheck">Check now</button></div>
+      <div id="sslRes">${checkHtml()}</div>
+      <h3 class="pf-h">🔒 HTTPS settings</h3>
+      <div class="pf-rows">
+        ${row('forceHttps', 'Force HTTPS', st.siteHttps ? 'Anyone who opens an http:// address is sent to the same page on https:// (permanent 301 redirect).' : s.forceHttps ? '<b>Waiting:</b> starts working by itself once your site address starts with https:// (see Status above), so you can never lock yourself out.' : 'Can be switched on once your site address starts with https:// (see Status above), so you can never lock yourself out.', !st.siteHttps && !s.forceHttps)}
+        ${row('upgradeInsecure', 'Upgrade insecure items', 'Browsers load any http:// images, videos and scripts over https, so they don\'t break the padlock.')}
+        ${wp ? row('fixLinks', 'Fix old http:// links to this site', 'Links and images in pages and posts that still point to http:// on your own domain are changed to https:// as the page is sent.') : ''}
+        ${wp ? row('secureCookies', 'Secure log-in cookies', 'Log-in cookies are only ever sent over https.') : ''}
+        ${wp ? row('headers', 'Extra safety headers', 'Stops other sites showing your pages inside theirs (click-jacking), file-type tricks and unused browser features (microphone, USB).') : ''}
+      </div>
+      <div class="pf-rows" style="margin-top:10px">
+        <div class="pf-row ssl-hsts"><span class="pf-st-i">🧷</span><span><strong>Remember https (HSTS)</strong><span class="small muted">Browsers remember to only use https for your site, even if someone types http://.</span>
+          <select id="sslHsts"><option value="off" ${s.hsts === 'off' ? 'selected' : ''}>Off</option><option value="6m" ${s.hsts === '6m' ? 'selected' : ''}>6 months (recommended)</option><option value="1y" ${s.hsts === '1y' ? 'selected' : ''}>1 year</option></select>
+          <label class="ssl-opt"><input type="checkbox" data-k="hstsSub" ${s.hstsSub ? 'checked' : ''} /><span>Include subdomains <span class="muted small">— only if every subdomain (shop., mail.…) has SSL</span></span></label>
+          <label class="ssl-opt"><input type="checkbox" data-k="hstsPreload" ${s.hstsPreload ? 'checked' : ''} /><span>Ready for the browser preload list <span class="muted small">— needs 1 year + subdomains; submit at hstspreload.org. Hard to undo.</span></span></label>
+        </span></div>
+      </div>
+      <div class="pf-save"><button type="button" class="btn btn-primary" id="sslSave">Save</button><span class="muted small" id="sslMsg"></span></div>
+      <p class="muted small">Tip: after changing these, purge your cache (e.g. <b>LiteSpeed Cache → Purge All</b>) so every page picks them up.</p>`;
+    document.getElementById('sslSave').onclick = async () => {
+      const btn = document.getElementById('sslSave'); btn.disabled = true;
+      const settings = { hsts: document.getElementById('sslHsts').value };
+      body.querySelectorAll('[data-k]').forEach((i) => { if (!i.disabled) settings[i.dataset.k] = i.checked; });
+      try { d = await api('/api/admin/ssl', { method: 'PUT', body: { settings } }); render(); toast('Saved — HTTPS settings are active'); }
+      catch (e) { toast(e.message, true); btn.disabled = false; }
+    };
+    document.getElementById('sslCheck').onclick = async () => {
+      const btn = document.getElementById('sslCheck'); btn.disabled = true; btn.textContent = 'Checking…';
+      try { const host = document.getElementById('sslHost').value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, ''); d = await api('/api/admin/ssl/check', { method: 'POST', body: { host } }); render(); }
+      catch (e) { toast(e.message, true); btn.disabled = false; btn.textContent = 'Check now'; }
+    };
+  };
+  render();
+}
+
+// ---------- Admin Panel → SEO ----------
+async function adminSeo(body, params) {
+  let d = await api('/api/admin/seo');
+  const wp = d.status && d.status.platform === 'wordpress';
+  const len = (s) => [...String(s || '')].length;
+  const counter = (n, good, max) => `<span class="seo-count ${n === 0 ? '' : n > max ? 'bad' : n >= good ? 'ok' : 'mid'}">${n} / ${max}</span>`;
+  const snippet = (url, title, desc) => `<div class="seo-snip"><div class="seo-snip-url">${esc(String(url || '').replace(/^https?:\/\//, '').replace(/\/$/, '').replace(/\//g, ' › '))}</div><div class="seo-snip-t">${esc(title)}</div><div class="seo-snip-d">${esc(String(desc || '').length > 158 ? [...desc].slice(0, 155).join('') + '…' : desc)}</div></div>`;
+  const statusHtml = () => {
+    const s = d.status || {}, items = [];
+    items.push(s.blogPublic ? ['ok', 'Search engines can find your site', ''] : ['warn', 'Search engines are told to stay away', 'Switch on <b>Let Google and Bing show my site</b> below when you are ready to launch.']);
+    if (!s.https) items.push(['warn', 'Your site is not on https yet', 'Google ranks secure sites higher. See <a href="#/admin/ssl">SSL &amp; HTTPS</a>.']);
+    if (s.seoPlugin) items.push(['info', `${esc(s.seoPlugin)} is also installed`, `${esc(s.seoPlugin)} keeps handling your normal WordPress pages and posts. TicketJunkies handles the event pages, the events sitemap and Google event results. Home page title &amp; description: set them in ${esc(s.seoPlugin)}.`]);
+    if (d.settings.sitemap && s.blogPublic) items.push(['ok', `Sitemap ready — ${s.sitemapCount} address${s.sitemapCount === 1 ? '' : 'es'}`, `<a href="${esc(s.sitemapUrl)}" target="_blank" rel="noopener">${esc(s.sitemapUrl)}</a> — add it in Google Search Console → Sitemaps.`]);
+    if (wp && !s.prettyLinks) items.push(['warn', 'Event pages use #/ addresses', 'Google can\'t list those. In <b>Settings → Permalinks</b> choose <b>Post name</b> and save.']);
+    const probs = d.events.filter((e) => !e.ended && e.issues.length).length;
+    if (probs) items.push(['info', `${probs} upcoming event${probs === 1 ? '' : 's'} could do better in Google`, 'See the tips in <b>Event pages</b> below.']);
+    return `<div class="pf-status">${items.map(([k, t, x]) => `<div class="pf-st ${k}"><span class="pf-st-i">${k === 'ok' ? '✅' : k === 'warn' ? '⚠️' : 'ℹ️'}</span><div><strong>${t}</strong>${x ? `<div class="small">${x}</div>` : ''}</div></div>`).join('')}</div>`;
+  };
+  const sw = (k, title, desc, on = d.settings[k]) => `<label class="pf-row"><span class="pf-sw"><input type="checkbox" data-b="${k}" ${on ? 'checked' : ''} /><i></i></span><span><strong>${title}</strong><span class="small muted">${desc}</span></span></label>`;
+  const evRow = (e) => `<div class="seo-ev${e.noindex ? ' off' : ''}" data-ev="${esc(e.id)}">
+      <img src="${esc(e.image)}" alt="" loading="lazy" />
+      <div class="seo-ev-main">
+        <div class="seo-ev-head"><strong>${esc(e.name)}</strong>${e.ended ? '<span class="badge">Ended</span>' : ''}${e.override ? '<span class="badge seo-own">Own text</span>' : ''}${e.noindex ? '<span class="badge">Hidden from Google</span>' : ''}</div>
+        ${snippet(e.url, e.title, e.desc)}
+        ${e.issues.length ? `<ul class="seo-tips">${e.issues.map((i) => `<li>${esc(i)}</li>`).join('')}</ul>` : '<div class="seo-good small">✅ Looks good</div>'}
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" data-edit="${esc(e.id)}">Edit</button>
+    </div>`;
+  const evEdit = (e) => `<div class="seo-ev seo-ev-edit" data-ev="${esc(e.id)}"><div class="seo-ev-main">
+      <div class="seo-ev-head"><strong>${esc(e.name)}</strong></div>
+      <div class="field"><label>Search title <span class="muted small">— empty = use the template</span> ${counter(len(e.override?.title || ''), 30, 60)}</label><input data-o="title" maxlength="120" placeholder="${esc(e.autoTitle)}" value="${esc(e.override?.title || '')}" /></div>
+      <div class="field"><label>Search description <span class="muted small">— empty = use the template</span> ${counter(len(e.override?.desc || ''), 70, 160)}</label><textarea data-o="desc" rows="3" maxlength="320" placeholder="${esc(e.autoDesc)}">${esc(e.override?.desc || '')}</textarea></div>
+      <label class="ssl-opt"><input type="checkbox" data-o="noindex" ${e.override?.noindex ? 'checked' : ''} /><span>Hide this event from Google (still opens with its link)</span></label>
+      <div class="seo-prev">${snippet(e.url, e.override?.title || e.autoTitle, e.override?.desc || e.autoDesc)}</div>
+      <div class="seo-ev-btns"><button type="button" class="btn btn-primary btn-sm" data-save-ev="${esc(e.id)}">Save event</button><button type="button" class="btn btn-ghost btn-sm" data-cancel>Cancel</button>${e.override ? `<button type="button" class="btn btn-ghost btn-sm" data-reset-ev="${esc(e.id)}">Use template again</button>` : ''}<a class="btn btn-ghost btn-sm" href="${esc(e.url)}" target="_blank" rel="noopener">View page ↗</a></div>
+    </div></div>`;
+  let editing = null;
+  const render = () => {
+    const s = d.settings, st = d.status || {};
+    const homeT = s.homeTitle || st.homeTitleDefault || '';
+    const homeD = s.homeDesc || st.tagline || '';
+    const vars = ['{event}', '{date}', '{venue}', '{city}', '{price}', '{category}', '{organizer}', '{description}', '{site}', '{sep}'];
+    const sample = d.events.find((e) => !e.ended) || d.events[0];
+    body.innerHTML = `<p class="muted">Control how TicketJunkies shows up in Google, Bing and when links are shared. Events are sent to Google with their date, venue and ticket prices, so they can appear as events in search results.</p>
+      <h3 class="pf-h">Status</h3>${statusHtml()}
+      <div class="pf-rows" style="margin-top:10px">${sw('blogPublic', 'Let Google and Bing show my site', 'Switch off only while the site is still being built (it then asks search engines not to list it).', st.blogPublic)}</div>
+
+      <h3 class="pf-h">🏠 Home page &amp; site name</h3>
+      <div class="seo-card">
+        <div class="row"><div class="field"><label>Site name</label><input data-s="siteName" maxlength="80" placeholder="${esc(st.siteNameDefault || 'TicketJunkies.com')}" value="${esc(s.siteName)}" /></div>
+          <div class="field" style="max-width:220px"><label>Title separator</label><select data-s="sep">${(st.seps || ['|']).map((x) => `<option value="${esc(x)}" ${x === s.sep ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div></div>
+        ${st.seoPlugin ? `<p class="muted small">Home page title and description are set in ${esc(st.seoPlugin)}.</p>` : `
+        <div class="field"><label>Home page title ${counter(len(s.homeTitle), 30, 60)}</label><input data-s="homeTitle" maxlength="120" placeholder="${esc(st.homeTitleDefault || '')}" value="${esc(s.homeTitle)}" /></div>
+        <div class="field"><label>Home page description ${counter(len(s.homeDesc), 70, 160)}</label><textarea data-s="homeDesc" rows="3" maxlength="320" placeholder="Find concerts, parties, comedy and food festivals in The Bahamas. Buy tickets online in seconds.">${esc(s.homeDesc)}</textarea></div>
+        <div class="seo-prev" id="seoHomePrev">${snippet(st.homeUrl, homeT, homeD)}</div>`}
+        <div class="field"><label>Default share image <span class="muted small">— shown when a link without its own picture is shared (best 1200 × 630)</span></label>
+          <div class="seo-img"><img id="seoImgPrev" src="${esc(s.shareImage || st.defaultImage)}" alt="" /><div class="seo-img-in"><input data-s="shareImage" placeholder="${esc(st.defaultImage)}" value="${esc(s.shareImage)}" />
+          <div class="seo-ev-btns"><label class="btn btn-ghost btn-sm">Upload image<input type="file" id="seoImgFile" accept="image/png,image/jpeg,image/webp" hidden /></label>${wp && window.wp && window.wp.media ? '<button type="button" class="btn btn-ghost btn-sm" id="seoImgMedia">Media Library</button>' : ''}${s.shareImage ? '<button type="button" class="btn btn-ghost btn-sm" id="seoImgClear">Use the default</button>' : ''}</div></div></div></div>
+      </div>
+
+      <h3 class="pf-h">🎟️ Event pages</h3>
+      <div class="seo-card">
+        <p class="muted small">Templates for every event's search title and description. Use: ${vars.map((v) => `<code class="seo-var" data-var="${v}" title="Click to add">${v}</code>`).join(' ')}</p>
+        <div class="field"><label>Event title template</label><input data-s="eventTitle" maxlength="200" value="${esc(s.eventTitle)}" /></div>
+        <div class="field"><label>Event description template</label><textarea data-s="eventDesc" rows="2" maxlength="400">${esc(s.eventDesc)}</textarea></div>
+        ${sample ? `<p class="muted small">Example (save to refresh): ${esc(sample.name)}</p>${snippet(sample.url, sample.autoTitle, sample.autoDesc)}` : ''}
+      </div>
+      <div class="pf-rows" style="margin-top:10px">
+        ${sw('schemaEvents', 'Google event results', 'Tell Google each event\'s date, venue, organizer and ticket prices (schema.org Event), so events can show with dates and prices in search.')}
+        ${sw('pastEvents', 'Keep past events in Google', 'Past event pages stay findable (good for "last year\'s" searches). Switch off to hide events once they end.')}
+        ${sw('sitemap', 'Events sitemap', `A list of every event page for Google and Bing${st.sitemapUrl ? `: <code>${esc(st.sitemapUrl)}</code>` : ''}.`)}
+        ${sw('schemaSite', 'Site name &amp; logo for Google', 'Tell Google your site name and logo on the home page.')}
+        ${wp ? sw('hidePrivate', 'Keep private pages out of Google', 'Cart, checkout, My Tickets, organizer and admin dashboards, log in and sign up pages are never listed.') : ''}
+      </div>
+
+      <h3 class="pf-h">✅ Search Console verification</h3>
+      <div class="seo-card">
+        <p class="muted small">In <a href="https://search.google.com/search-console" target="_blank" rel="noopener">Google Search Console</a> add your site, choose <b>HTML tag</b> and paste the code (or the whole tag) here. Same for <a href="https://www.bing.com/webmasters" target="_blank" rel="noopener">Bing Webmaster Tools</a>.</p>
+        <div class="row"><div class="field"><label>Google code</label><input data-s="google" maxlength="300" placeholder="e.g. abc123XYZ…" value="${esc(s.google)}" /></div>
+          <div class="field"><label>Bing code</label><input data-s="bing" maxlength="300" placeholder="e.g. 1A2B3C…" value="${esc(s.bing)}" /></div></div>
+      </div>
+      <div class="pf-save"><button type="button" class="btn btn-primary" id="seoSave">Save</button></div>
+
+      <h3 class="pf-h">📄 Event pages in Google</h3>
+      <p class="muted small">How each upcoming event (and those from the last 60 days) looks in search. Click <b>Edit</b> to write an event's own title and description.</p>
+      <div class="seo-evs">${d.events.length ? d.events.map((e) => (e.id === editing ? evEdit(e) : evRow(e))).join('') : '<p class="muted">No events yet.</p>'}</div>`;
+    wire();
+  };
+  const collect = () => {
+    const settings = {};
+    body.querySelectorAll('[data-s]').forEach((i) => { settings[i.dataset.s] = i.value; });
+    body.querySelectorAll('[data-b]').forEach((i) => { if (i.dataset.b !== 'blogPublic') settings[i.dataset.b] = i.checked; });
+    const bp = body.querySelector('[data-b="blogPublic"]');
+    return { settings, blogPublic: bp ? bp.checked : undefined };
+  };
+  const put = async (payload, msg) => { d = await api('/api/admin/seo', { method: 'PUT', body: payload }); render(); toast(msg); };
+  const wire = () => {
+    const st = d.status || {};
+    document.getElementById('seoSave').onclick = async () => {
+      const btn = document.getElementById('seoSave'); btn.disabled = true;
+      try { await put(collect(), 'Saved — SEO settings are live'); } catch (e) { toast(e.message, true); btn.disabled = false; }
+    };
+    // live counters + home preview
+    body.querySelectorAll('[data-s="homeTitle"],[data-s="homeDesc"]').forEach((i) => i.addEventListener('input', () => {
+      const t = body.querySelector('[data-s="homeTitle"]'), de = body.querySelector('[data-s="homeDesc"]');
+      const c = i.closest('.field').querySelector('.seo-count'); if (c) c.outerHTML = i.dataset.s === 'homeTitle' ? counter(len(i.value), 30, 60) : counter(len(i.value), 70, 160);
+      const p = document.getElementById('seoHomePrev'); if (p) p.innerHTML = snippet(st.homeUrl, t.value || st.homeTitleDefault, de.value || st.tagline || '');
+    }));
+    // click a {variable} to add it to the last template box used
+    let lastTpl = body.querySelector('[data-s="eventTitle"]');
+    body.querySelectorAll('[data-s="eventTitle"],[data-s="eventDesc"]').forEach((i) => i.addEventListener('focus', () => { lastTpl = i; }));
+    body.querySelectorAll('[data-var]').forEach((c) => c.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      const i = lastTpl, v = c.dataset.var, a = i.selectionStart ?? i.value.length, b = i.selectionEnd ?? i.value.length;
+      i.value = i.value.slice(0, a) + v + i.value.slice(b); i.focus(); i.setSelectionRange(a + v.length, a + v.length);
+    }));
+    // share image
+    const imgIn = body.querySelector('[data-s="shareImage"]'), imgPrev = document.getElementById('seoImgPrev');
+    imgIn.addEventListener('change', () => { imgPrev.src = imgIn.value.trim() || st.defaultImage; });
+    document.getElementById('seoImgFile').onchange = async (e) => {
+      const f = e.target.files[0]; e.target.value = '';
+      if (!f) return;
+      if (!/^image\/(png|jpe?g|webp)$/.test(f.type)) return toast('Use a PNG, JPG or WEBP image', true);
+      try {
+        toast('Uploading…');
+        const data = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the file')); r.readAsDataURL(f); });
+        const { url } = await api('/api/upload', { method: 'POST', body: { dataUrl: data } });
+        imgIn.value = url; imgPrev.src = url; toast('Image added — click Save');
+      } catch (err) { toast(err.message, true); }
+    };
+    const mb = document.getElementById('seoImgMedia');
+    if (mb) mb.onclick = () => {
+      const frame = window.wp.media({ title: 'Choose the default share image', button: { text: 'Use this image' }, multiple: false, library: { type: 'image' } });
+      frame.on('select', () => { const j = frame.state().get('selection').first().toJSON(); if (j.url) { imgIn.value = j.url; imgPrev.src = j.url; toast('Image chosen — click Save'); } });
+      frame.open();
+    };
+    const clr = document.getElementById('seoImgClear'); if (clr) clr.onclick = () => { imgIn.value = ''; imgPrev.src = st.defaultImage; };
+    // per-event
+    body.querySelectorAll('[data-edit]').forEach((b) => b.onclick = () => { editing = b.dataset.edit; const keep = collect(); render(); restore(keep); });
+    body.querySelectorAll('[data-cancel]').forEach((b) => b.onclick = () => { editing = null; const keep = collect(); render(); restore(keep); });
+    const evSave = async (id, reset) => {
+      const box = body.querySelector(`.seo-ev-edit[data-ev="${CSS.escape(id)}"]`);
+      const ev = reset ? { id, title: '', desc: '', noindex: false } : { id, title: box.querySelector('[data-o="title"]').value, desc: box.querySelector('[data-o="desc"]').value, noindex: box.querySelector('[data-o="noindex"]').checked };
+      try { editing = null; await put({ event: ev }, reset ? 'Back to the template' : 'Event saved'); } catch (e) { editing = id; toast(e.message, true); }
+    };
+    body.querySelectorAll('[data-save-ev]').forEach((b) => b.onclick = () => evSave(b.dataset.saveEv));
+    body.querySelectorAll('[data-reset-ev]').forEach((b) => b.onclick = () => evSave(b.dataset.resetEv, true));
+    const ed = body.querySelector('.seo-ev-edit');
+    if (ed) {
+      const e = d.events.find((x) => x.id === editing);
+      ed.querySelectorAll('[data-o="title"],[data-o="desc"]').forEach((i) => i.addEventListener('input', () => {
+        const c = i.closest('.field').querySelector('.seo-count'); if (c) c.outerHTML = i.dataset.o === 'title' ? counter(len(i.value), 30, 60) : counter(len(i.value), 70, 160);
+        ed.querySelector('.seo-prev').innerHTML = snippet(e.url, ed.querySelector('[data-o="title"]').value || e.autoTitle, ed.querySelector('[data-o="desc"]').value || e.autoDesc);
+      }));
+      ed.scrollIntoView({ block: 'center' });
+    }
+  };
+  // keep unsaved site settings when switching an event into edit mode
+  const restore = (keep) => {
+    Object.entries(keep.settings).forEach(([k, v]) => { const i = body.querySelector(`[data-s="${k}"]`) || body.querySelector(`[data-b="${k}"]`); if (!i) return; if (i.type === 'checkbox') i.checked = v; else i.value = v; });
+    const bp = body.querySelector('[data-b="blogPublic"]'); if (bp && keep.blogPublic !== undefined) bp.checked = keep.blogPublic;
+  };
+  void params;
   render();
 }
 
@@ -3956,6 +4201,8 @@ const ADMIN_MENU = [
   ['hero', '🖼️', 'Hero carousel', 'Background images behind the search box'],
   ['forms', '📝', 'Forms', "Edit the site's forms and their fields"],
   ['protect', '🛡️', 'Speed & Security', 'Block hackers and AI bots; faster pages'],
+  ['ssl', '🔒', 'SSL & HTTPS', 'Padlock check and force https'],
+  ['seo', '🔎', 'SEO', 'Google titles, descriptions and sitemap'],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
 ];
@@ -4137,6 +4384,8 @@ async function pageAdmin(tab, sub, params) {
   if (tab === 'payouts') return adminPayouts(body, params, reload);
   if (tab === 'forms') return adminForms(body, params);
   if (tab === 'protect') return adminProtect(body);
+  if (tab === 'ssl') return adminSsl(body);
+  if (tab === 'seo') return adminSeo(body, params);
   if (tab === 'hero') return adminHero(body);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });

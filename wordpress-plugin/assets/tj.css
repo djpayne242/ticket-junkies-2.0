@@ -2214,6 +2214,50 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 @media (prefers-reduced-motion: reduce) { .tj-root #tjTop.tj-top { transition: none; } }
 @media print { .tj-root #tjTop.tj-top { display: none !important; } }
 
+/* Admin Panel → SSL & HTTPS / SEO */
+.tj-root .ssl-check { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.tj-root .ssl-check input { flex: 1 1 220px; max-width: 360px; }
+.tj-root .ssl-mixed { margin: 6px 0 0; padding-left: 18px; }
+.tj-root .ssl-mixed li { margin: 3px 0; word-break: break-all; }
+.tj-root .ssl-hsts { cursor: default; }
+.tj-root .ssl-hsts select { margin-top: 8px; max-width: 260px; }
+.tj-root .ssl-opt { display: flex; gap: 8px; align-items: flex-start; margin-top: 8px; font-size: .92rem; cursor: pointer; }
+.tj-root .ssl-opt input { margin-top: 3px; width: auto; flex: none; }
+.tj-root .pf-row.off { opacity: .6; }
+.tj-root .seo-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tj-root .seo-card .field:last-child { margin-bottom: 0; }
+.tj-root .seo-count { float: right; font-size: .78rem; font-weight: 600; color: var(--muted); }
+.tj-root .seo-count.ok { color: #1a9b4b; }
+.tj-root .seo-count.mid { color: #c98a00; }
+.tj-root .seo-count.bad { color: #d23c3c; }
+.tj-root .seo-snip { padding: 10px 12px; border-radius: 10px; background: var(--bg); border: 1px dashed var(--line); font-family: Arial, Helvetica, sans-serif; max-width: 640px; overflow: hidden; }
+.tj-root .seo-snip-url { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tj-root .seo-snip-t { font-size: 18px; line-height: 1.3; color: var(--blue); margin: 2px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tj-root .seo-snip-d { font-size: 13px; line-height: 1.45; color: var(--ink); opacity: .85; }
+.tj-root .seo-prev { margin-top: 8px; }
+.tj-root .seo-var { cursor: pointer; padding: 1px 5px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
+.tj-root .seo-var:hover { border-color: var(--blue); }
+.tj-root .seo-img { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+.tj-root .seo-img img { width: 180px; aspect-ratio: 1200 / 630; object-fit: cover; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
+.tj-root .seo-img-in { flex: 1 1 240px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.tj-root .seo-ev-btns { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 4px; }
+.tj-root .seo-evs { display: flex; flex-direction: column; gap: 10px; }
+.tj-root .seo-ev { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tj-root .seo-ev.off { opacity: .7; }
+.tj-root .seo-ev > img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; flex: none; background: var(--bg); }
+.tj-root .seo-ev-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tj-root .seo-ev-head { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.tj-root .seo-own { background: #e7f0ff; color: #1d4fd8; }
+.tj-root .seo-tips { margin: 0; padding-left: 18px; font-size: .86rem; color: #b06d00; }
+.tj-root .seo-good { color: #1a9b4b; }
+@media (max-width: 640px) {
+  .tj-root .seo-ev { flex-wrap: wrap; }
+  .tj-root .seo-ev > img { width: 56px; height: 56px; }
+  .tj-root .seo-ev > .btn { margin-left: auto; }
+  .tj-root .seo-ev-main { order: 3; flex-basis: 100%; }
+  .tj-root .seo-snip-t { font-size: 16px; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration

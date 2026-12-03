@@ -238,9 +238,10 @@ final class TJ_Frontend {
       $title = wp_strip_all_tags(get_the_title()) . ' | ' . get_bloginfo('name');
       $desc = get_bloginfo('description') ? get_bloginfo('description') : 'Discover events and buy tickets.';
       $img = has_post_thumbnail() ? get_the_post_thumbnail_url(null, 'large') : TJ_URL . 'assets/img/og/default.png';
+      if (class_exists('TJ_Seo')) { $pv = TJ_Seo::page_preview(); $title = $pv['title']; $desc = $pv['desc']; $img = $pv['image']; }
       $url = get_permalink();
       printf("<meta property=\"og:type\" content=\"website\" />\n<meta property=\"og:site_name\" content=\"%s\" />\n<meta property=\"og:title\" content=\"%s\" />\n<meta property=\"og:description\" content=\"%s\" />\n<meta property=\"og:url\" content=\"%s\" />\n<meta property=\"og:image\" content=\"%s\" />\n<meta name=\"twitter:card\" content=\"summary_large_image\" />\n<meta name=\"twitter:title\" content=\"%s\" />\n<meta name=\"twitter:description\" content=\"%s\" />\n<meta name=\"twitter:image\" content=\"%s\" />\n",
-        esc_attr(get_bloginfo('name')), esc_attr($title), esc_attr($desc), esc_url($url), esc_url($img), esc_attr($title), esc_attr($desc), esc_url($img));
+        esc_attr(class_exists('TJ_Seo') ? TJ_Seo::site_name() : get_bloginfo('name')), esc_attr($title), esc_attr($desc), esc_url($url), esc_url($img), esc_attr($title), esc_attr($desc), esc_url($img));
     }
   }
 

@@ -89,7 +89,7 @@ class TJ_Permalinks {
     $ev = self::current();
     if (!$ev) { status_header(404); return; }
     if ($ev['status'] === 'draft') return; // drafts: the app shows them to their organizer only, no preview tags
-    add_filter('pre_get_document_title', function () use ($ev) { return $ev['title'] . ' | ' . get_bloginfo('name'); }, 99);
+    add_filter('pre_get_document_title', function () use ($ev) { return class_exists('TJ_Seo') ? TJ_Seo::event_title($ev) : $ev['title'] . ' | ' . get_bloginfo('name'); }, 99);
     add_filter('jetpack_enable_open_graph', '__return_false');
     add_filter('wpseo_opengraph_url', function () use ($ev) { return self::url($ev); });
     remove_action('wp_head', 'rel_canonical');
@@ -108,13 +108,24 @@ class TJ_Permalinks {
     $img = !empty($ev['imageShareUrl']) ? $ev['imageShareUrl'] : (!empty($ev['imageUrl']) ? $ev['imageUrl'] : '');
     if ($img && strpos($img, '/') === 0) $img = untrailingslashit(home_url()) . $img;
     $site = get_bloginfo('name') ?: 'TicketJunkies.com';
+    $ogTitle = $ev['title'];
+    // Admin Panel → SEO: search title/description templates, per-event text, default share image and Google event data
+    $ld = '';
+    if (class_exists('TJ_Seo')) {
+      $desc = TJ_Seo::event_desc($ev);
+      $site = TJ_Seo::site_name();
+      $img = TJ_Seo::event_image($ev);
+      $o = TJ_Seo::get()['events'][$ev['id']]['title'] ?? '';
+      if (trim((string) $o) !== '') $ogTitle = $o;
+      $ld = TJ_Seo::event_jsonld($ev, $url, $img);
+    }
     return "\n<link rel=\"canonical\" href=\"" . esc_url($url) . "\">\n"
       . '<meta name="description" content="' . $h($desc) . "\">\n"
       . '<meta property="og:type" content="website"><meta property="og:site_name" content="' . $h($site) . '">'
-      . '<meta property="og:title" content="' . $h($ev['title']) . '"><meta property="og:description" content="' . $h($desc) . '">'
+      . '<meta property="og:title" content="' . $h($ogTitle) . '"><meta property="og:description" content="' . $h($desc) . '">'
       . '<meta property="og:url" content="' . esc_url($url) . '">' . ($img ? '<meta property="og:image" content="' . esc_url($img) . '"><meta property="og:image:alt" content="' . $h($ev['title']) . '">' : '') . "\n"
-      . '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' . $h($ev['title']) . '"><meta name="twitter:description" content="' . $h($desc) . '">' . ($img ? '<meta name="twitter:image" content="' . esc_url($img) . '">' : '') . "\n"
-      . '<meta property="event:start_time" content="' . $h($ev['startsAt']) . '"><meta property="event:end_time" content="' . $h($ev['endsAt']) . "\">\n";
+      . '<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="' . $h($ogTitle) . '"><meta name="twitter:description" content="' . $h($desc) . '">' . ($img ? '<meta name="twitter:image" content="' . esc_url($img) . '">' : '') . "\n"
+      . '<meta property="event:start_time" content="' . $h($ev['startsAt']) . '"><meta property="event:end_time" content="' . $h($ev['endsAt']) . "\">\n" . $ld;
   }
   /** For TJ_CONFIG: which event this page shows, and the pretty-link base. */
   public static function config() {
