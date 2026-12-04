@@ -1662,6 +1662,40 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .pe-card.open .pe-desc { display: block; -webkit-line-clamp: unset; }
 .pe-more { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--blue); font-weight: 700; font-size: .88rem; cursor: pointer; }
 .pe-foot { text-align: center; margin-top: 18px; }
+/* Expired Events: 2 columns of wide cards (flyer left, details right) so they look different from Upcoming Events */
+.pe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.pe-card { flex-direction: row; align-items: stretch; }
+.pe-card .pe-img { flex: 0 0 40%; max-width: 40%; }
+.pe-card .pe-img .cover { height: 100%; min-height: 190px; aspect-ratio: auto; }
+.pe-card .pe-body { flex: 1; min-width: 0; padding: 14px 16px; }
+.pe-card .pe-desc { -webkit-line-clamp: 3; }
+@media (max-width: 900px) { .pe-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .pe-card { flex-direction: column; } .pe-card .pe-img { flex: none; max-width: none; } .pe-card .pe-img .cover { aspect-ratio: 16/9; height: auto; min-height: 0; } }
+
+/* Upcoming Events: Style switch (Grid / Large / List) */
+.ev-head { flex-wrap: wrap; gap: 10px 16px; }
+.ev-head-r { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-left: auto; }
+.ev-style { display: inline-flex; align-items: center; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px; box-shadow: var(--shadow); }
+.ev-style-l { font-size: .74rem; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); padding: 0 8px 0 10px; }
+.ev-style button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .85rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.ev-style button:hover { color: var(--ink); }
+.ev-style button.on { background: var(--orange); color: #fff; }
+.grid.ev-view-large { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: clamp(18px, 2vw, 30px); }
+.grid.ev-view-large .card-body h3 { font-size: 1.3rem; }
+.grid.ev-view-list { grid-template-columns: 1fr; gap: 14px; }
+.grid.ev-view-list .card { flex-direction: row; align-items: stretch; }
+.grid.ev-view-list .card > .cover { flex: 0 0 min(42%, 480px); aspect-ratio: auto; min-height: 200px; }
+.grid.ev-view-list .card-body { padding: 14px 18px; }
+.grid.ev-view-list .card-buy { margin-top: auto; }
+@media (max-width: 600px) {
+  .ev-style-l, .ev-style button span { display: none; }
+  .ev-style button { padding: 7px 10px; }
+  .grid.ev-view-list .card > .cover { flex-basis: 40%; min-height: 150px; }
+  .grid.ev-view-list .card-cd, .grid.ev-view-list .card-foot { display: none; }
+  .grid.ev-view-list .card-buy { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .grid.ev-view-list .card-body { padding: 10px 12px; }
+  .grid.ev-view-list .card-body h3 { font-size: 1rem; }
+}
 
 /* page views on the single event page */
 .ev-views { white-space: nowrap; font-variant-numeric: tabular-nums; }

@@ -22,6 +22,21 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.78 — Expired Events layout, Upcoming Events style switch
+
+### ⏮️ Expired Events: new 2-column layout
+- On the home page, **Expired Events** now shows in **2 columns** of wide cards: the flyer on the left, then the date, title, who presented it, venue, category and description on the right. That makes it look clearly different from Upcoming Events.
+- It shows **2 rows (4 events)** at a time. **Show more expired events** adds 2 more rows.
+- Tablets show 1 column of wide cards. Phones show the flyer on top again so it stays easy to read.
+
+### 🎨 Style switch for Upcoming Events
+- A **Style** switch now sits on the right side of the **Upcoming Events** heading, with three choices:
+  - **Grid**: the usual cards (default).
+  - **Large**: bigger flyers, 2 per row on a computer.
+  - **List**: one event per row, with the flyer on the left and the details, countdown and **Get tickets** on the right.
+- The site remembers each visitor's choice in their browser. On phones the switch shows just the icons, and List view leaves out the countdown to stay compact.
+- WordPress: the switch is also on the **Upcoming Events** (events grid) block used by the home page. A fixed column count set on the block still applies to Grid view.
+
 ## What's new in 2.0.77 — Payouts page layout
 
 ### 💸 Payouts page matches the other organizer pages

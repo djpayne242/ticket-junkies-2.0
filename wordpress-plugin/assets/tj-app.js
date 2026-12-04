@@ -1171,8 +1171,8 @@ async function pageHome(params) {
       <div class="events-map" id="eventsMap"><div class="loading">Loading map…</div></div>
     </section>`,
     calendar: (s) => calendarHtml({ title: s.title }),
-    events: (s) => `<div class="section-head"><h2>${searchActive(sv) ? 'Search results' : esc(s.title)}</h2><span class="muted small" id="count"></span></div>
-    <div class="grid" id="grid"><div class="loading">Loading events…</div></div>`,
+    events: (s) => `<div class="section-head ev-head"><h2>${searchActive(sv) ? 'Search results' : esc(s.title)}</h2><div class="ev-head-r"><span class="muted small" id="count"></span>${evStyleHtml()}</div></div>
+    <div class="grid ev-view-${evStyle()}" id="grid"><div class="loading">Loading events…</div></div>`,
     slider: () => '<div id="homeSlider" class="fs-wrap"></div>',
     past: () => '<div id="homePast" class="pe-wrap"></div>',
     venues: () => '<div id="homeVenues" class="vn-wrap"></div>',
@@ -1193,6 +1193,7 @@ async function pageHome(params) {
   const form = $app.querySelector('form.search-adv');
   if (form) wireSearchForm(form, sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
   const cal = $app.querySelector('.cal-section'); if (cal) mountCalendar(cal);
+  wireEvStyle($app);
   mountHeroBg($app.querySelector('section.hero'));
   mountFlyerSlider(document.getElementById('homeSlider'));
   mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
@@ -5338,8 +5339,28 @@ function sliderWidgetCfg(o = {}) {
 const SLIDER_SHORTCODE = '[tj_flyer_slider]';
 
 // ---------- Expired events (home page, under the flyer slider) ----------
+// Upcoming Events style switch (home page): Grid · Large · List, remembered in this browser
+const EV_STYLES = [['grid', 'Grid', '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>'],
+  ['large', 'Large', '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="11" rx="1.8"/><rect x="3" y="16.5" width="18" height="4.5" rx="1.5"/></svg>'],
+  ['list', 'List', '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3" y="4" width="6" height="5" rx="1.2"/><rect x="11" y="5" width="10" height="3" rx="1.2"/><rect x="3" y="15" width="6" height="5" rx="1.2"/><rect x="11" y="16" width="10" height="3" rx="1.2"/></svg>']];
+const evStyle = () => { let v = ''; try { v = localStorage.getItem('tj_ev_style') || ''; } catch {} return EV_STYLES.some((x) => x[0] === v) ? v : 'grid'; };
+const evStyleHtml = () => `<div class="ev-style" role="group" aria-label="Choose how events are shown"><span class="ev-style-l">Style</span>${EV_STYLES.map(([k, l, ic]) => `<button type="button" class="${k === evStyle() ? 'on' : ''}" data-evstyle="${k}" aria-pressed="${k === evStyle()}" title="${l} view">${ic}<span>${l}</span></button>`).join('')}</div>`;
+/** Applies a style to an events grid (a fixed column count set on a WordPress widget only applies to Grid). */
+function setEvStyle(g, k) {
+  if (!g) return;
+  EV_STYLES.forEach(([x]) => g.classList.remove('ev-view-' + x)); g.classList.add('ev-view-' + k);
+  if (g.dataset.cols) g.style.gridTemplateColumns = k === 'grid' ? `repeat(${g.dataset.cols},minmax(0,1fr))` : '';
+}
+function wireEvStyle(root, grid) {
+  root.querySelectorAll('[data-evstyle]').forEach((b) => (b.onclick = () => {
+    const k = b.dataset.evstyle;
+    try { localStorage.setItem('tj_ev_style', k); } catch {}
+    setEvStyle(grid || document.getElementById('grid'), k);
+    b.parentElement.querySelectorAll('button').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-pressed', on); });
+  }));
+}
 // Events that already ended, most recent first: flyer, date, venue, who presented it and what it was about. No ticket sales.
-const PE_STEP = 6;
+const PE_STEP = 4;   // 2 rows of 2
 const peDate = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
 function pastEventCard(e) {
   const href = e.url || '#/event/' + e.id;
@@ -8079,8 +8100,9 @@ const TJ_WIDGETS = {
   async grid(el, o) {
     const query = o.category ? { q: '', category: o.category } : tjHomeQuery();
     const filtered = !o.category && searchActive(searchValues(query));
-    el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || pageSection('home', 'events').title))}</h2>${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}</div>`}
-      <div class="grid"${o.columns ? ` style="grid-template-columns:repeat(${Number(o.columns)},minmax(0,1fr))"` : ''}><div class="loading">Loading events…</div></div>`;
+    el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head ev-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || pageSection('home', 'events').title))}</h2><div class="ev-head-r">${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}${o.styleSwitch === false ? '' : evStyleHtml()}</div></div>`}
+      <div class="grid ev-view-${o.styleSwitch === false ? 'grid' : evStyle()}"${o.columns ? ` data-cols="${Number(o.columns)}"` : ''}><div class="loading">Loading events…</div></div>`;
+    { const g = el.querySelector('.grid'); setEvStyle(g, o.styleSwitch === false ? 'grid' : evStyle()); wireEvStyle(el, g); }
     // Flyer slider underneath the events (Admin → Settings → Flyer slider). Skipped if this page already has a slider widget/shortcode.
     if (o.slider !== false && !document.querySelector('[data-tj-widget="slider"]')) {
       const sw = document.createElement('div'); sw.className = 'fs-wrap'; el.appendChild(sw);

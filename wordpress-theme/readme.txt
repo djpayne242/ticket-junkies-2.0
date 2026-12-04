@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.78 =
+* Version number matches the TicketJunkies plugin 2.0.78 (Expired Events in 2 columns, Style switch for Upcoming Events). No theme changes.
+
 = 2.0.77 =
 * Version number matches the TicketJunkies plugin 2.0.77 (Payouts page layout). No theme changes.
 

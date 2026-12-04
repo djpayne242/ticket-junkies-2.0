@@ -1662,6 +1662,40 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .pe-card.open .pe-desc { display: block; -webkit-line-clamp: unset; }
 .tj-root .pe-more { align-self: flex-start; background: none; border: 0; padding: 0; color: var(--blue); font-weight: 700; font-size: .88rem; cursor: pointer; }
 .tj-root .pe-foot { text-align: center; margin-top: 18px; }
+/* Expired Events: 2 columns of wide cards (flyer left, details right) so they look different from Upcoming Events */
+.tj-root .pe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.tj-root .pe-card { flex-direction: row; align-items: stretch; }
+.tj-root .pe-card .pe-img { flex: 0 0 40%; max-width: 40%; }
+.tj-root .pe-card .pe-img .cover { height: 100%; min-height: 190px; aspect-ratio: auto; }
+.tj-root .pe-card .pe-body { flex: 1; min-width: 0; padding: 14px 16px; }
+.tj-root .pe-card .pe-desc { -webkit-line-clamp: 3; }
+@media (max-width: 900px) { .tj-root .pe-grid { grid-template-columns: 1fr; } }
+@media (max-width: 520px) { .tj-root .pe-card { flex-direction: column; } .tj-root .pe-card .pe-img { flex: none; max-width: none; } .tj-root .pe-card .pe-img .cover { aspect-ratio: 16/9; height: auto; min-height: 0; } }
+
+/* Upcoming Events: Style switch (Grid / Large / List) */
+.tj-root .ev-head { flex-wrap: wrap; gap: 10px 16px; }
+.tj-root .ev-head-r { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-left: auto; }
+.tj-root .ev-style { display: inline-flex; align-items: center; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 3px; box-shadow: var(--shadow); }
+.tj-root .ev-style-l { font-size: .74rem; font-weight: 800; letter-spacing: .5px; text-transform: uppercase; color: var(--muted); padding: 0 8px 0 10px; }
+.tj-root .ev-style button { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--muted); font: inherit; font-size: .85rem; font-weight: 700; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.tj-root .ev-style button:hover { color: var(--ink); }
+.tj-root .ev-style button.on { background: var(--orange); color: #fff; }
+.tj-root .grid.ev-view-large { grid-template-columns: repeat(auto-fill, minmax(min(100%, 440px), 1fr)); gap: clamp(18px, 2vw, 30px); }
+.tj-root .grid.ev-view-large .card-body h3 { font-size: 1.3rem; }
+.tj-root .grid.ev-view-list { grid-template-columns: 1fr; gap: 14px; }
+.tj-root .grid.ev-view-list .card { flex-direction: row; align-items: stretch; }
+.tj-root .grid.ev-view-list .card > .cover { flex: 0 0 min(42%, 480px); aspect-ratio: auto; min-height: 200px; }
+.tj-root .grid.ev-view-list .card-body { padding: 14px 18px; }
+.tj-root .grid.ev-view-list .card-buy { margin-top: auto; }
+@media (max-width: 600px) {
+  .tj-root .ev-style-l, .tj-root .ev-style button span { display: none; }
+  .tj-root .ev-style button { padding: 7px 10px; }
+  .tj-root .grid.ev-view-list .card > .cover { flex-basis: 40%; min-height: 150px; }
+  .tj-root .grid.ev-view-list .card-cd, .tj-root .grid.ev-view-list .card-foot { display: none; }
+  .tj-root .grid.ev-view-list .card-buy { flex-direction: column; align-items: flex-start; gap: 6px; }
+  .tj-root .grid.ev-view-list .card-body { padding: 10px 12px; }
+  .tj-root .grid.ev-view-list .card-body h3 { font-size: 1rem; }
+}
 
 /* page views on the single event page */
 .tj-root .ev-views { white-space: nowrap; font-variant-numeric: tabular-nums; }
