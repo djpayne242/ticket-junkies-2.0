@@ -588,22 +588,27 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
       }
       // ---- left: the ticket details
       const px = x + 11, pw = MW - 22;
-      let ty = y + TH - 17;
-      if (on('promoter') && D.promoter) { txt(px, ty, fit(String(D.promoter).toUpperCase(), pw, 6.8, true), 6.8, true, C.accent); ty -= 15; } else ty -= 3;
-      if (on('event')) {
-        const lines = wrap(ev.title || 'Event', pw, 12.5, true, 2);
-        for (const l of lines) { txt(px, ty, l, 12.5, true, C.text); ty -= 14; }
-        ty -= 1;
-      }
-      if (on('when') && whenText) { txt(px, ty, fit(whenText, pw, 7.4, false), 7.4, false, C.text); ty -= 10; }
-      if (on('where') && where) { txt(px, ty, fit(where, pw, 7, false), 7, false, C.text); ty -= 10; }
-      if (on('extra') && D.extra) { txt(px, ty, fit(D.extra, pw, 6.8, false), 6.8, false, C.text); ty -= 10; }
       // bottom-right: TicketJunkies logo, ticket number above it, then ticket type + price above that
       let by = y + 11;
       { let yb = y + 6;
         if (logo && on('logo')) { const lh = 9, lw = lh * logo.w / logo.h; ops.push(`q ${f2(lw)} 0 0 ${f2(lh)} ${f2(x + MW - 11 - lw)} ${f2(yb)} cm /Im2 Do Q`); yb += lh + 4; }
         if (on('number')) { const nb = winAnsi('TICKET NO. ' + String(t.no).padStart(4, '0')); txt(x + MW - 11 - textW(nb, 7, true), yb + 1, nb, 7, true, C.text); yb += 12; }
         by = Math.max(by, yb + 1); }
+      // top text: nothing is cut off. Long title / location / extra line wrap to 2 lines; everything shrinks a little until it fits above the bottom row.
+      const floor = by + ((on('price') || on('tier') || on('seat')) ? 15 : 4);
+      let plan = null;
+      for (const s of [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65]) {
+        const out = []; let ty = y + TH - 17, last = ty;
+        const put = (buf, size, bold, color, lh) => { out.push([ty, buf, size, bold, color]); last = ty; ty -= lh; };
+        if (on('promoter') && D.promoter) put(fit(String(D.promoter).toUpperCase(), pw, 6.8 * s, true), 6.8 * s, true, C.accent, 15 * s); else ty -= 3;
+        if (on('event')) { for (const l of wrap(ev.title || 'Event', pw, 12.5 * s, true, 2)) put(l, 12.5 * s, true, C.text, 14 * s); ty -= 1; }
+        if (on('when') && whenText) put(fit(whenText, pw, 7.4 * s, false), 7.4 * s, false, C.text, 10 * s);
+        if (on('where') && where) { const ls = wrap(where, pw, 7 * s, false, 2); ls.forEach((l, i) => put(l, 7 * s, false, C.text, i === ls.length - 1 ? 10 * s : 8.6 * s)); }
+        if (on('extra') && D.extra) { const ls = wrap(String(D.extra), pw, 6.8 * s, false, 2); ls.forEach((l, i) => put(l, 6.8 * s, false, C.text, i === ls.length - 1 ? 10 * s : 8.4 * s)); }
+        plan = out;
+        if (last >= floor) break;
+      }
+      for (const [ly, buf, size, bold, color] of plan) txt(px, ly, buf, +size.toFixed(2), bold, color);
       const priceB = on('price') ? winAnsi(money(t.price)) : null;
       const priceW = priceB ? textW(priceB, 11, true) : 0;
       if (priceB) txt(x + MW - 11 - priceW, by, priceB, 11, true, C.accent);

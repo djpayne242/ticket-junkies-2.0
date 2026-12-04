@@ -2540,10 +2540,11 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 /* one printed ticket (sizes scale with the ticket width, like the PDF) */
 .ptk { container-type: inline-size; display: flex; width: 100%; aspect-ratio: 276 / 140.8; border-radius: 4px; overflow: hidden; box-shadow: 0 6px 18px rgba(0, 0, 0, .2); background: #fff; font-family: Helvetica, Arial, sans-serif; }
 .ptk + .ptk { margin-top: 10px; }
-.ptk-main { flex: 0 0 69.57%; position: relative; background: var(--pk-main) center / cover no-repeat; color: var(--pk-text); padding: 4cqw 4cqw 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 1.1cqw; overflow: hidden; }
-.ptk-promo { color: var(--pk-accent); font-weight: 700; font-size: 2.46cqw; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ptk-title { font-weight: 800; font-size: 4.5cqw; line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.ptk-line { font-size: 2.6cqw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptk-main { flex: 0 0 69.57%; position: relative; background: var(--pk-main) center / cover no-repeat; color: var(--pk-text); padding: 4cqw 4cqw 0; box-sizing: border-box; display: flex; flex-direction: column; gap: calc(1.1cqw * var(--pk-s)); overflow: hidden; }
+.ptk-promo { color: var(--pk-accent); font-weight: 700; font-size: calc(2.46cqw * var(--pk-s)); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ptk-title { font-weight: 800; font-size: calc(4.5cqw * var(--pk-s)); line-height: 1.12; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ptk { --pk-s: 1; }
+.ptk-line { font-size: calc(2.6cqw * var(--pk-s)); line-height: 1.22; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ptk-foot { position: absolute; left: 4cqw; right: 4cqw; bottom: 2.2cqw; display: flex; flex-direction: column; align-items: flex-end; gap: .9cqw; }
 .ptk-bottom { align-self: stretch; display: flex; justify-content: space-between; align-items: baseline; gap: 2cqw; }
 .ptk-num { font-weight: 700; font-size: 2.5cqw; letter-spacing: .02em; }

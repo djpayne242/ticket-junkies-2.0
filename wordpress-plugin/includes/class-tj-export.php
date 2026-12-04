@@ -977,20 +977,27 @@ final class TJ_Export {
 					$ops[] = 'q ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($MW) . ' ' . $f2($TH) . ' re W n ' . $f2($w) . ' 0 0 ' . $f2($h) . ' ' . $f2($x + ($MW - $w) / 2) . ' ' . $f2($y + ($TH - $h) / 2) . ' cm /Im1 Do Q';
 					if ($shade > 0) $ops[] = 'q /GS1 gs 0 0 0 rg ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($MW) . ' ' . $f2($TH) . ' re f Q';
 				}
-				$px = $x + 11; $pw = $MW - 22; $ty = $y + $TH - 17;
-				if ($on('promoter') && $promoter !== '') { $txt($px, $ty, $fit(self::upper($promoter), $pw, 6.8, true), 6.8, true, $C['accent']); $ty -= 15; } else $ty -= 3;
-				if ($on('event')) {
-					foreach (self::wrap(!empty($ev['title']) ? (string) $ev['title'] : 'Event', $pw, 12.5, true, 2) as $l) { $txt($px, $ty, $l, 12.5, true, $C['text']); $ty -= 14; }
-					$ty -= 1;
-				}
-				if ($on('when') && $whenText !== '') { $txt($px, $ty, $fit($whenText, $pw, 7.4, false), 7.4, false, $C['text']); $ty -= 10; }
-				if ($on('where') && $where !== '') { $txt($px, $ty, $fit($where, $pw, 7, false), 7, false, $C['text']); $ty -= 10; }
-				if ($on('extra') && $extra !== '') { $txt($px, $ty, $fit($extra, $pw, 6.8, false), 6.8, false, $C['text']); $ty -= 10; }
+				$px = $x + 11; $pw = $MW - 22;
 				$by = $y + 11;
 				$yb = $y + 6;
 				if ($logo && $on('logo')) { $lh = 9; $lw = $lh * $logo['w'] / $logo['h']; $ops[] = 'q ' . $f2($lw) . ' 0 0 ' . $f2($lh) . ' ' . $f2($x + $MW - 11 - $lw) . ' ' . $f2($yb) . ' cm /Im2 Do Q'; $yb += $lh + 4; }
 				if ($on('number')) { $nb = self::win_ansi('TICKET NO. ' . str_pad((string) $t['no'], 4, '0', STR_PAD_LEFT)); $txt($x + $MW - 11 - self::text_w($nb, 7, true), $yb + 1, $nb, 7, true, $C['text']); $yb += 12; }
 				$by = max($by, $yb + 1);
+				// top text: nothing is cut off. Long title / location / extra line wrap to 2 lines; everything shrinks a little until it fits above the bottom row.
+				$floor = $by + (($on('price') || $on('tier') || $on('seat')) ? 15 : 4);
+				$plan = array();
+				foreach (array(1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65) as $s) {
+					$out = array(); $ty = $y + $TH - 17; $lastY = $ty;
+					$put = function ($buf, $size, $bold, $color, $lh) use (&$out, &$ty, &$lastY) { $out[] = array($ty, $buf, $size, $bold, $color); $lastY = $ty; $ty -= $lh; };
+					if ($on('promoter') && $promoter !== '') $put($fit(self::upper($promoter), $pw, 6.8 * $s, true), 6.8 * $s, true, $C['accent'], 15 * $s); else $ty -= 3;
+					if ($on('event')) { foreach (self::wrap(!empty($ev['title']) ? (string) $ev['title'] : 'Event', $pw, 12.5 * $s, true, 2) as $l) $put($l, 12.5 * $s, true, $C['text'], 14 * $s); $ty -= 1; }
+					if ($on('when') && $whenText !== '') $put($fit($whenText, $pw, 7.4 * $s, false), 7.4 * $s, false, $C['text'], 10 * $s);
+					if ($on('where') && $where !== '') { $ls = self::wrap($where, $pw, 7 * $s, false, 2); $n = count($ls); foreach ($ls as $i => $l) $put($l, 7 * $s, false, $C['text'], $i === $n - 1 ? 10 * $s : 8.6 * $s); }
+					if ($on('extra') && $extra !== '') { $ls = self::wrap($extra, $pw, 6.8 * $s, false, 2); $n = count($ls); foreach ($ls as $i => $l) $put($l, 6.8 * $s, false, $C['text'], $i === $n - 1 ? 10 * $s : 8.4 * $s); }
+					$plan = $out;
+					if ($lastY >= $floor) break;
+				}
+				foreach ($plan as $pl) $txt($px, $pl[0], $pl[1], round($pl[2], 2), $pl[3], $pl[4]);
 				$priceB = $on('price') ? self::win_ansi((float) $t['price'] > 0 ? '$' . number_format((float) $t['price'], 2, '.', '') : 'FREE') : null;
 				$priceW = $priceB !== null ? self::text_w($priceB, 11, true) : 0;
 				if ($priceB !== null) $txt($x + $MW - 11 - $priceW, $by, $priceB, 11, true, $C['accent']);

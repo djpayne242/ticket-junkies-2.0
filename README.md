@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.72 — Printed tickets: no more cut-off text
+
+### 🎟️ Long text fits on printed tickets
+- The location and the extra line used to be cut off with "..." when they were long. They now go onto a second line instead.
+- When a ticket has a lot of text (long event name, long location and a long extra line), the text gets a little smaller so everything fits above the ticket type, price, ticket number and logo. Short text stays full size.
+- Works the same in the live preview, the proof and the print file.
+
 ## What's new in 2.0.71 — Set the price printed on tickets
 
 ### 💲 Price on the ticket (Printed Tickets → New request → 2. How many of each ticket)

@@ -6529,6 +6529,18 @@ async function downloadPdf(url, opts = {}) {
   setTimeout(() => URL.revokeObjectURL(href), 30000);
 }
 /** One printed ticket as HTML, laid out like the PDF (sizes scale with the ticket's width). */
+// Shrink a ticket's top text until it clears the bottom row (ticket type, price, number, logo) — nothing gets cut off.
+function printFitTickets(root) {
+  root.querySelectorAll('.ptk').forEach((tk) => {
+    const foot = tk.querySelector('.ptk-foot'); const main = tk.querySelector('.ptk-main'); if (!foot || !main) return;
+    const kids = [...main.children].filter((c) => c !== foot);
+    for (const s of [1, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65]) {
+      tk.style.setProperty('--pk-s', s);
+      const last = kids[kids.length - 1];
+      if (!last || last.getBoundingClientRect().bottom <= foot.getBoundingClientRect().top - tk.clientWidth * 0.015) break;
+    }
+  });
+}
 function printTicketHtml(t, ev, d) {
   const show = (k) => !d.show || d.show[k] !== false;
   const where = [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
@@ -6671,6 +6683,7 @@ async function pagePrint(params) {
     let ls = lines();
     if (!ls.length && ev && ev.tiers[0]) ls = [{ tierName: ev.tiers[0].name, price: ev.tiers[0].price, qty: 2, seatLabel: '', seatStart: 1 }];
     el.innerHTML = ev ? printSampleTickets(ls).map((t) => printTicketHtml(t, ev, f.design)).join('') : '';
+    printFitTickets(el);
   };
   const summary = () => {
     const el = document.getElementById('prtSum'); if (!el) return;
