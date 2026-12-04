@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.79 — Full flyers in Expired Events
+
+### ⏮️ Expired Events show the full flyer
+- Each expired event on the home page now shows its **whole flyer**, never cropped, in its own shape (tall, square or wide), across the full width of the card. The date, title, who presented it, venue, category and description sit underneath.
+- Still **2 columns, 2 rows at a time** on a computer, with **Show more expired events** for more. Tablets and phones show 1 column.
+- Very tall flyers are limited to 720px high on a computer, shown whole and centred on a dark backing.
+
 ## What's new in 2.0.78 — Expired Events layout, Upcoming Events style switch
 
 ### ⏮️ Expired Events: new 2-column layout

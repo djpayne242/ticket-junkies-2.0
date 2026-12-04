@@ -1671,6 +1671,17 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .pe-card .pe-desc { -webkit-line-clamp: 3; }
 @media (max-width: 900px) { .pe-grid { grid-template-columns: 1fr; } }
 @media (max-width: 520px) { .pe-card { flex-direction: column; } .pe-card .pe-img { flex: none; max-width: none; } .pe-card .pe-img .cover { aspect-ratio: 16/9; height: auto; min-height: 0; } }
+/* Expired Events: the whole flyer, never cropped (its own shape, centred on a dark backing) */
+.pe-card .pe-img { display: flex; align-items: center; justify-content: center; background: #0d1017; }
+.pe-card .pe-img .cover.has-img { width: 100%; height: auto; min-height: 0; aspect-ratio: auto; background: transparent; }
+.pe-card .pe-img .cover.has-img .cover-img { position: static; display: block; width: 100%; height: auto; max-height: 560px; object-fit: contain; }
+/* the full flyer goes across the top of the card, big enough to read; the details sit underneath */
+.pe-card { flex-direction: column; }
+.pe-card .pe-img { flex: none; max-width: none; }
+.pe-card .pe-img .cover.has-img .cover-img { width: 100%; height: auto; max-height: 720px; object-fit: contain; }
+.pe-card .pe-img .cover:not(.has-img) { aspect-ratio: 16/9; height: auto; min-height: 0; }
+.pe-card .pe-body { padding: 14px 18px 18px; }
+.pe-grid { align-items: start; }
 
 /* Upcoming Events: Style switch (Grid / Large / List) */
 .ev-head { flex-wrap: wrap; gap: 10px 16px; }
