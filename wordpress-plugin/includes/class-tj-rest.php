@@ -1195,25 +1195,62 @@ class TJ_Rest {
         $made[] = array_merge(array('id' => TJ_Store::new_id('evt'), 'organizerId' => $user['id']), $data, array('seriesId' => $series_id, 'createdAt' => $now));
       }
       self::sort_starts($made);
+      self::follow_lead_organizer($made, $user);
       $first = self::ensure_geo($made[0]);
       foreach ($made as $k => $e) {
         if ($k > 0 && TJ_Geo::valid_lat_lng(self::g($first, 'lat'), self::g($first, 'lng'))) { $e['lat'] = $first['lat']; $e['lng'] = $first['lng']; $e['geoPrecision'] = self::g($first, 'geoPrecision'); }
         TJ_Store::save_event($k === 0 ? $first : $e);
       }
-      TJ_Directory::sync_event($first, $user);
+      TJ_Directory::sync_event($first, ($ou = TJ_Store::user_by_id((int) $first['organizerId'])) ? $ou : $user);
       TJ_Notify::event_created($first, $user);
       return array('event' => self::public_event($first, $user), 'created' => count($made));
     }
     if (self::g($body, 'schedule') === 'series') $body['schedule'] = 'single';
     $data = self::validate_event($body, null);
     $ev = array_merge(array('id' => TJ_Store::new_id('evt'), 'organizerId' => $user['id']), $data, array('createdAt' => TJ_Store::now_iso()));
+    $one = array($ev); self::follow_lead_organizer($one, $user); $ev = $one[0];
     TJ_Store::save_event($ev);
     $ev = self::ensure_geo($ev);
-    TJ_Directory::sync_event($ev, $user);
+    TJ_Directory::sync_event($ev, ($ou = TJ_Store::user_by_id((int) $ev['organizerId'])) ? $ou : $user);
     TJ_Notify::event_created($ev, $user);
     return array('event' => self::public_event($ev, $user), 'created' => 1);
   }
 
+  /** The organizer account behind an organizer name: the saved organizer's linked account, else an account with its email, else an organizer account with that organization / name. */
+  private static function account_for_organizer($name) {
+    $ok = function ($u) { return $u && $u['role'] === 'organizer' && empty($u['suspended']); };
+    $o = TJ_Directory::find_org(TJ_Directory::organizers(), $name);
+    $u = $o && !empty($o['userId']) ? TJ_Store::user_by_id((int) $o['userId']) : null;
+    if ($ok($u)) return $u;
+    if ($o && !empty($o['email'])) { $u = TJ_Store::user_by_email($o['email']); if ($ok($u)) return $u; }
+    foreach (TJ_Store::users() as $u) if ($ok($u) && TJ_Directory::norm($u['organization'] ? $u['organization'] : $u['name']) === TJ_Directory::norm($name)) return $u;
+    return null;
+  }
+  /** When an admin saves an event, it belongs to the account of its main (first) organizer, so it shows on that organizer's My Events. */
+  private static function follow_lead_organizer(&$list, $actor) {
+    if (!$actor || $actor['role'] !== 'admin' || !$list) return null;
+    $names = TJ_Directory::event_organizers($list[0]);
+    $to = $names ? self::account_for_organizer($names[0]) : null;
+    if (!$to || (int) $to['id'] === (int) $list[0]['organizerId']) return null;
+    $from = TJ_Store::user_by_id((int) $list[0]['organizerId']);
+    foreach ($list as &$e) $e['organizerId'] = (int) $to['id'];
+    unset($e);
+    $orgs = TJ_Directory::organizers(); $changed = false;
+    foreach ($orgs as &$o) if (TJ_Directory::norm($o['name']) === TJ_Directory::norm($names[0]) && empty($o['userId'])) { $o['userId'] = (int) $to['id']; $changed = true; }
+    unset($o);
+    if ($changed) TJ_Directory::save_organizers($orgs);
+    return array('to' => $to, 'from' => $from);
+  }
+  private static function assigned_mail($ev, $to, $from, $admin) {
+    $msgs = array(
+      array($to, 'An event was assigned to you', 'Event assigned to you: ', '"' . $ev['title'] . '" was assigned to your account by a TicketJunkies administrator. You can now edit it, see sales and check guests in.'),
+      array($from, 'An event was moved', 'Event moved: ', '"' . $ev['title'] . '" was moved to another organizer by a TicketJunkies administrator.'),
+    );
+    foreach ($msgs as $m) {
+      list($u, $heading, $subj, $msg) = $m;
+      if ($u && !empty($u['email']) && (int) $u['id'] !== (int) $admin['id']) TJ_Notify::mail($u['email'], $subj . $ev['title'], array('tag' => 'organizer.eventAssigned', 'heading' => $heading, 'preheader' => $msg, 'body' => '<p>' . TJ_Notify::h($msg) . '</p>', 'cta' => array('label' => 'Open dashboard', 'url' => TJ_Notify::site() . '/#/dashboard')));
+    }
+  }
   public static function r_event_update($c) {
     $user = self::require_organizer();
     $ev = self::owned_event($user, $c['params']['id']);
@@ -1227,11 +1264,15 @@ class TJ_Rest {
     if ($moved && !self::has($body, 'lat')) { $merged['lat'] = null; $merged['lng'] = null; }
     $before = array('status' => $ev['status']);
     $ev = array_merge($ev, self::validate_event($merged, $ev), array('updatedAt' => TJ_Store::now_iso()));
+    $one = array($ev); $mv = self::follow_lead_organizer($one, $user); $ev = $one[0];
     TJ_Store::save_event($ev);
     $ev = self::ensure_geo($ev);
-    TJ_Directory::sync_event($ev, $user);
+    TJ_Directory::sync_event($ev, $mv ? $mv['to'] : $user);
+    if ($mv) self::assigned_mail($ev, $mv['to'], $mv['from'], $user);
     TJ_Notify::event_changed($ev, $before, $user);
-    return array('event' => self::public_event($ev, $user));
+    $out = array('event' => self::public_event($ev, $user));
+    if ($mv) $out['assignedTo'] = array('id' => (int) $mv['to']['id'], 'name' => $mv['to']['organization'] ? $mv['to']['organization'] : $mv['to']['name']);
+    return $out;
   }
 
   public static function r_event_delete($c) {

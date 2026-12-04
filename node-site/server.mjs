@@ -424,7 +424,7 @@ function lowestPrice(tiers) {
 function cleanImageUrl(v) {
   const s = str(v, { name: 'Image URL', max: 500 });
   if (!s) return '';
-  if (!/^(\/(uploads|cities|venues)\/[\w.-]+|https?:\/\/[^\s"'()\\<>]+)$/.test(s)) fail(400, 'Image URL is not valid');
+  if (!/^(\/(uploads|cities|venues|flyers)\/[\w.-]+|https?:\/\/[^\s"'()\\<>]+)$/.test(s)) fail(400, 'Image URL is not valid');
   return s;
 }
 
@@ -485,6 +485,34 @@ function syncDirectory(ev, user) {
   }
 }
 
+// The organizer account behind an organizer name: the saved organizer's linked account,
+// else an account with the saved organizer's email, else an organizer account with that organization / name.
+function accountForOrganizer(name) {
+  const ok = (u) => u && u.role === 'organizer' && !u.suspended;
+  const o = (db.organizers || []).find((x) => norm(x.name) === norm(name));
+  let u = o && o.userId ? db.users.find((x) => x.id === o.userId) : null;
+  if (ok(u)) return u;
+  if (o && o.email) { u = db.users.find((x) => String(x.email || '').toLowerCase() === String(o.email).toLowerCase()); if (ok(u)) return u; }
+  return db.users.find((x) => ok(x) && norm(x.organization || x.name) === norm(name)) || null;
+}
+// When an admin saves an event, it belongs to the account of its main (first) organizer,
+// so it shows on that organizer's My Events. Returns { to, from } when the owner changed.
+function followLeadOrganizer(list, actor) {
+  if (!actor || actor.role !== 'admin' || !list.length) return null;
+  const lead = eventOrganizers(list[0])[0];
+  const to = lead ? accountForOrganizer(lead) : null;
+  if (!to || to.id === list[0].organizerId) return null;
+  const from = db.users.find((u) => u.id === list[0].organizerId) || null;
+  for (const e of list) e.organizerId = to.id;
+  const o = (db.organizers || []).find((x) => norm(x.name) === norm(lead));
+  if (o && !o.userId) o.userId = to.id;
+  return { to, from };
+}
+function assignedMail(ev, to, from, admin) {
+  for (const [u, msg] of [[to, `"${ev.title}" was assigned to your account by a TicketJunkies administrator. You can now edit it, see sales and check guests in.`], [from, `"${ev.title}" was moved to another organizer by a TicketJunkies administrator.`]]) {
+    if (u && u.email && u.id !== admin.id) mail(u.email, `Event ${u === to ? 'assigned to you' : 'moved'}: ${ev.title}`, { tag: 'organizer.eventAssigned', heading: u === to ? 'An event was assigned to you' : 'An event was moved', preheader: msg, body: `<p>${h(msg)}</p>`, cta: { label: 'Open dashboard', url: `${site()}/#/dashboard` } });
+  }
+}
 function validateEvent(b, existing) {
   const title = str(b.title, { name: 'Title', max: 120, required: true });
   const category = CATEGORIES.includes(b.category) ? b.category : fail(400, 'Choose a valid category');
@@ -1310,7 +1338,8 @@ route('POST', '/api/events', async ({ req, body }) => {
     for (const e of made) { if (seen.has(e.startsAt)) fail(400, 'Two dates/times start at exactly the same moment. Change or remove one.'); seen.add(e.startsAt); }
     made.sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
     db.events.push(...made);
-    syncDirectory(made[0], user);
+    followLeadOrganizer(made, user);
+    syncDirectory(made[0], db.users.find((u) => u.id === made[0].organizerId) || user);
     saveDb();
     await withTimeout(ensureGeo(made[0]), 10000);
     const first = db.events.find((e) => e.id === made[0].id) || made[0];
@@ -1322,7 +1351,8 @@ route('POST', '/api/events', async ({ req, body }) => {
   const data = validateEvent(base, null);
   const ev = { id: newId('evt'), organizerId: user.id, ...data, createdAt: new Date().toISOString() };
   db.events.push(ev);
-  syncDirectory(ev, user);
+  followLeadOrganizer([ev], user);
+  syncDirectory(ev, db.users.find((u) => u.id === ev.organizerId) || user);
   saveDb();
   await withTimeout(ensureGeo(ev), 10000);
   Notify.eventCreated(ev, user);
@@ -1338,11 +1368,13 @@ route('PUT', '/api/events/:id', async ({ req, body, params }) => {
   if (moved && body.lat === undefined) { merged.lat = null; merged.lng = null; }
   const before = { status: ev.status };
   Object.assign(ev, validateEvent(merged, ev), { updatedAt: new Date().toISOString() });
-  syncDirectory(ev, user);
+  const moved2 = followLeadOrganizer([ev], user);
+  syncDirectory(ev, moved2 ? moved2.to : user);
   saveDb();
   await withTimeout(ensureGeo(ev), 10000);
+  if (moved2) assignedMail(ev, moved2.to, moved2.from, user);
   Notify.eventChanged(ev, before, user);
-  return { event: publicEvent(ev, user) };
+  return { event: publicEvent(ev, user), ...(moved2 ? { assignedTo: { id: moved2.to.id, name: moved2.to.organization || moved2.to.name } } : {}) };
 });
 
 route('DELETE', '/api/events/:id', ({ req, params }) => {

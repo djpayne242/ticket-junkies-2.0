@@ -22,6 +22,22 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.75 — Organizer assignment fix, Bahamas time
+
+### 👥 Events now show on the new organizer's My Events
+- **The problem:** changing the **Organizer** on an event only changed the name shown on it. The event stayed in the account that created it, so it didn't show on the new organizer's **My Events**.
+- **The fix:** when an administrator saves an event (new or edited), it moves to the account of its **main (first) organizer**. It then shows on that organizer's **My Events**, and they can edit it, see sales and check guests in.
+- The account is found from the organizer's **Linked account** in **Admin Panel → Organizers**. If there isn't one, it uses the account with the same email, then an organizer account with the same organization name.
+- After saving, a message says "The event now shows on [organizer]'s My Events". The new organizer gets the "An event was assigned to you" email, and the old one gets "An event was moved".
+- An organizer adding a co-organizer to their own event does **not** give the event away. Only admin saves move events.
+- Already-affected events: open the event as an administrator and click **Save**, and it moves to the right organizer.
+
+### 🕐 WordPress uses Bahamas time
+- The plugin sets **Settings → General → Timezone** to **Nassau** (America/Nassau, Eastern Time with daylight saving) once, when it updates. Event times, emails, PDFs, reports and the admin all follow Bahamas time. You can still change it later in Settings → General.
+
+### 🛠️ Fix (stand-alone site)
+- Bundled demo events with a flyer from the site's own flyers folder can be edited and saved again (before: "Image URL is not valid").
+
 ## What's new in 2.0.74 — Ticket Designer, layers, print by pages
 
 ### 🎨 Ticket Designer with layers (Printed Tickets → 3. Design → 🎨 Designer)

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TicketJunkies – Event Ticketing for Elementor
  * Description: Complete event ticketing (events, ticket types, checkout, QR tickets, organizer & attendee dashboards, reports, admin panel) with drag-and-drop Elementor widgets.
- * Version: 2.0.74
+ * Version: 2.0.75
  * Author: Dj Payne Events
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -12,7 +12,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-define('TJ_VERSION', '2.0.74');
+define('TJ_VERSION', '2.0.75');
 define('TJ_FILE', __FILE__);
 define('TJ_DIR', plugin_dir_path(__FILE__));
 define('TJ_URL', plugin_dir_url(__FILE__));
@@ -34,7 +34,14 @@ register_activation_hook(__FILE__, function () {
 });
 register_deactivation_hook(__FILE__, function () { wp_clear_scheduled_hook('tj_campaign_tick'); flush_rewrite_rules(); });
 
+// TicketJunkies runs on Bahamas time: set the WordPress time zone to Nassau once (Settings → General can still change it)
+function tj_set_bahamas_time() {
+  if (get_option('tj_tz_nassau') === '1') return;
+  if (get_option('timezone_string') !== 'America/Nassau') { update_option('timezone_string', 'America/Nassau'); update_option('gmt_offset', ''); }
+  update_option('tj_tz_nassau', '1');
+}
 add_action('plugins_loaded', function () {
+  tj_set_bahamas_time();
   if (class_exists('TJ_Store')) TJ_Store::maybe_upgrade();
   if (class_exists('TJ_Rest')) TJ_Rest::init();
   if (class_exists('TJ_Permalinks')) TJ_Permalinks::init();

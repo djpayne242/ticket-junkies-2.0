@@ -2960,8 +2960,8 @@ async function pageEventForm(id) {
     };
     const btn = document.getElementById('saveBtn'); btn.disabled = true;
     try {
-      const { event, created } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
-      toast(ev ? 'Changes saved' : (created > 1 ? `${created} shows created${event.status === 'published' ? ' and live! 🎉' : ' as drafts'}` : (event.status === 'published' ? 'Your event is live! 🎉' : 'Draft saved')));
+      const { event, created, assignedTo } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
+      toast(assignedTo ? `Changes saved. The event now shows on ${assignedTo.name}'s My Events.` : ev ? 'Changes saved' : (created > 1 ? `${created} shows created${event.status === 'published' ? ' and live! 🎉' : ' as drafts'}` : (event.status === 'published' ? 'Your event is live! 🎉' : 'Draft saved')));
       go('#/event/' + event.id);
     } catch (err) { showErr('evErr', err.message); btn.disabled = false; }
   };

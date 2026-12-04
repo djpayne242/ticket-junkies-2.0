@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.75 =
+* Version number matches the TicketJunkies plugin 2.0.75 (events follow their main organizer, Bahamas time zone). No theme changes.
+
 = 2.0.74 =
 * Version number matches the TicketJunkies plugin 2.0.74 (ticket Designer with layers, print file by pages, download without payment). No theme changes.
 
