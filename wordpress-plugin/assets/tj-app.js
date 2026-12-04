@@ -2301,6 +2301,47 @@ async function pageTickets() {
   warmTicketsOffline();
 }
 
+// Admin: move an event (all dates of a recurring series) to another organizer account
+let assignOrgList = null;
+async function openAssignOrg(ev, done) {
+  document.getElementById('assignOrgModal')?.remove();
+  if (!assignOrgList) {
+    const [o1, o2] = await Promise.all([api('/api/admin/users?role=organizer'), api('/api/admin/users?role=admin')].map((p) => p.catch(() => ({ users: [] }))));
+    assignOrgList = [...o1.users, ...o2.users].filter((x) => !x.suspended).sort((a, b) => (a.organization || a.name).localeCompare(b.organization || b.name));
+  }
+  const cur = assignOrgList.find((x) => x.id == ev.organizerId);
+  const opts = assignOrgList.filter((x) => x.id != ev.organizerId)
+    .map((x) => `<option value="${esc(x.id)}">${esc(x.organization || x.name)}${x.organization ? ` (${esc(x.name)})` : ''}${x.role === 'admin' ? ' · admin' : ''} · ${esc(x.email)}</option>`).join('');
+  const wrap = document.createElement('div');
+  wrap.id = 'assignOrgModal'; wrap.className = 'modal-backdrop tj-root';
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Assign organizer">
+    <div class="modal-head"><h3>👥 Assign organizer</h3><button class="modal-x" aria-label="Close">×</button></div>
+    <p style="margin:0 0 4px"><strong>${esc(ev.title)}</strong></p>
+    <p class="muted small" style="margin:0 0 14px">Now with: <strong>${esc(cur ? (cur.organization || cur.name) : (ev.organizer || '—'))}</strong>${ev.seriesId ? ' · all dates of this recurring event move together' : ''}</p>
+    ${opts ? `<div class="field"><label for="assignOrgSel">New organizer</label><select id="assignOrgSel"><option value="">Choose an organizer account…</option>${opts}</select></div>
+    <p class="muted small">They will see it on their <strong>My Events</strong> and manage it, its sales and check-in from now on. Both organizers get an email.</p>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="button" class="btn btn-primary" id="assignOrgGo">Assign</button></div>`
+    : '<p class="muted">There are no other organizer accounts yet. Create one in <a href="#/admin/users">Users</a> first.</p>'}
+  </div>`;
+  tjFloat().appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap || e.target.closest('.modal-x,[data-x]')) close(); };
+  const go2 = wrap.querySelector('#assignOrgGo');
+  if (!go2) return;
+  wrap.querySelector('#assignOrgSel').focus();
+  go2.onclick = async () => {
+    const sel = wrap.querySelector('#assignOrgSel');
+    if (!sel.value) { toast('Choose an organizer first', true); sel.focus(); return; }
+    go2.disabled = true; go2.textContent = 'Assigning…';
+    try {
+      const r = await api('/api/admin/events/' + encodeURIComponent(ev.id) + '/assign', { method: 'POST', body: { organizerId: sel.value } });
+      close(); toast(`✓ "${ev.title}" now shows on ${r.organizer.name}'s My Events${r.moved > 1 ? ` (${r.moved} dates)` : ''}`);
+      if (done) done();
+    } catch (err) { toast(err.message, true); go2.disabled = false; go2.textContent = 'Assign'; }
+  };
+}
+const assignOrgBtn = (e, ownerId) => `<button type="button" class="btn btn-ghost btn-sm" data-assignorg="${esc(e.id)}" data-owner="${esc(ownerId)}" data-title="${esc(e.title)}" data-series="${e.seriesId ? esc(e.seriesId) : ''}" data-org="${esc(e.organizer || '')}">👥 Assign organizer</button>`;
+const bindAssignOrg = (root, done) => root.querySelectorAll('[data-assignorg]').forEach((b) => (b.onclick = () => openAssignOrg({ id: b.dataset.assignorg, organizerId: b.dataset.owner, title: b.dataset.title, seriesId: b.dataset.series, organizer: b.dataset.org }, done)));
 async function pageDashboard() {
   loading();
   const { events } = await api('/api/organizer/events');
@@ -2321,6 +2362,7 @@ async function pageDashboard() {
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-share="${esc(e.id)}" title="${e.stats.shareViews} visits from shared links">${SHARE_ICON} Share</button>` : ''}
         ${e.status === 'draft' ? `<button class="btn btn-green btn-sm" data-pub="${esc(e.id)}">Publish</button>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-unpub="${esc(e.id)}">Unpublish</button>` : ''}
+        ${me.role === 'admin' && e.status !== 'cancelled' ? assignOrgBtn(e, me.id) : ''}
         ${e.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-del="${esc(e.id)}" data-sold="${e.stats.orders}">${e.stats.orders ? 'Cancel' : 'Delete'}</button>` : ''}
       </div></td></tr>`;
   }).join('');
@@ -2374,6 +2416,7 @@ async function pageDashboard() {
     catch (e) { toast(e.message, true); }
   };
   $app.querySelectorAll('[data-pub]').forEach((b) => (b.onclick = () => setStatus(b.dataset.pub, 'published')));
+  bindAssignOrg($app, () => pageDashboard());
   $app.querySelectorAll('[data-unpub]').forEach((b) => (b.onclick = () => setStatus(b.dataset.unpub, 'draft')));
   $app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
     const hasSales = b.dataset.sold !== '0';
@@ -4536,11 +4579,13 @@ async function pageAdmin(tab, sub, params) {
         <td><div class="actions">
           <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
           <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+          ${e.status !== 'cancelled' ? assignOrgBtn(e, e.organizerId) : ''}
           ${e.status !== 'cancelled' ? `<button class="btn btn-sm ${e.featured ? 'btn-feat on' : 'btn-ghost btn-feat'}" data-feat="${esc(e.id)}" data-on="${e.featured ? 1 : 0}" title="${e.featured ? 'Remove from the flyer slider' : 'Show this flyer in the flyer slider'}">${e.featured ? '★ Featured' : '☆ Feature'}</button>` : ''}
           ${e.status !== 'published' ? `<button class="btn btn-green btn-sm" data-st="published" data-id="${esc(e.id)}">Publish</button>` : `<button class="btn btn-ghost btn-sm" data-st="draft" data-id="${esc(e.id)}">Unpublish</button>`}
           ${e.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-del="${esc(e.id)}" data-sold="${e.stats.orders}">${e.stats.orders ? 'Cancel' : 'Delete'}</button>` : ''}
         </div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><div class="big">🎪</div><h3>No events found</h3></div>'}`;
     document.getElementById('ef').onsubmit = (e) => { e.preventDefault(); go('#/admin/events?' + new URLSearchParams(new FormData(e.target))); };
+    bindAssignOrg(body, reload);
     body.querySelectorAll('[data-st]').forEach((b) => (b.onclick = async () => {
       try { await api('/api/events/' + b.dataset.id, { method: 'PUT', body: { status: b.dataset.st } }); toast('Event updated'); reload(); } catch (e) { toast(e.message, true); }
     }));

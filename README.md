@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.76 — Assign organizer button
+
+### 👥 Assign organizer, right from the events list
+- Every event in **Admin Panel → Events** has a new **👥 Assign organizer** button. On your own **My Events** page, your events have it too (administrators only).
+- It opens a small window that shows who has the event now. Pick the new organizer account from the list and click **Assign**.
+- The event moves to that organizer straight away (all dates move together for a recurring event). It shows on their **My Events**, and they manage it, its sales and check-in from then on. Both organizers get an email.
+- The **Organizer** column updates right away, and the event leaves your list when you move it from My Events.
+
 ## What's new in 2.0.75 — Organizer assignment fix, Bahamas time
 
 ### 👥 Events now show on the new organizer's My Events
