@@ -10,7 +10,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { qrPng, qrSvg, qrMatrix } from './qr.mjs';
 import { geocodePlace, forecast, validLatLng, publicHolidays } from './geo.mjs';
-import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf, jpegInfo } from './exporters.mjs';
+import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf, jpegInfo, printSheetPdf } from './exporters.mjs';
 import { createNotifier, emailLayout, detailTable, escHtml as h, normalizePhone, ticketEmailBlock, TICKET_DESIGNS } from './notify.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -35,6 +35,8 @@ fs.mkdirSync(UPLOADS, { recursive: true });
 // ---------- helpers ----------
 const newId = (p) => `${p}_${crypto.randomBytes(8).toString('hex')}`;
 const round2 = (n) => Math.round(n * 100) / 100;
+// Draft and private events are never shown to the public (private = sold only as printed tickets)
+const hiddenStatus = (s) => s === 'draft' || s === 'private';
 const ticketFee = (price) => {
   const s = (db && db.settings) || { feePercent: FEE_PERCENT, feeFixed: FEE_FIXED };
   return price > 0 ? round2(price * s.feePercent + s.feeFixed) : 0;
@@ -502,7 +504,7 @@ function validateEvent(b, existing) {
   const city = str(b.city, { name: 'City', max: 80, required: true });
   const imageUrl = cleanImageUrl(b.imageUrl);
   const imageShareUrl = imageUrl ? cleanImageUrl(b.imageShareUrl) : '';
-  const allowed = existing ? ['published', 'draft', 'cancelled'] : ['published', 'draft'];
+  const allowed = existing ? ['published', 'private', 'draft', 'cancelled'] : ['published', 'private', 'draft'];
   const status = allowed.includes(b.status) ? b.status : 'draft';
 
   if (!Array.isArray(b.tiers) || b.tiers.length < 1) fail(400, 'Add at least one ticket type');
@@ -710,7 +712,13 @@ const Notify = {
       body: detailTable([...evRows(ev), ['Organizer', `${h((ev?.organizerName || p?.organization || p?.name))}<br><span style="color:#6b7280;font-weight:400">${h(p?.email)}</span>`], ['Status', live ? 'Published' : 'Draft'], ['Tickets', ev.tiers.map((t) => `${h(t.name)} — ${t.price ? money(t.price) : 'Free'} × ${t.quantity}`).join('<br>')]]),
       cta: { label: 'Review event', url: eventLink(ev) },
     });
-    if (p) mail(p.email, live ? `Your event is live: ${ev.title}` : `Draft saved: ${ev.title}`, {
+    if (p && ev.status === 'private') mail(p.email, `Private event saved: ${ev.title}`, {
+      tag: 'organizer.eventCreated', heading: 'Your private event is saved',
+      preheader: 'It is not listed on the site. Sell it with printed tickets.',
+      body: `<p>Your event is <strong>private</strong>: it is not listed on TicketJunkies.com and is not sold online. Order printed tickets for it from <strong>Printed Tickets</strong> in your dashboard.</p>${detailTable(evRows(ev))}`,
+      cta: { label: 'Order printed tickets', url: `${site()}/#/print?event=${ev.id}` },
+    });
+    else if (p) mail(p.email, live ? `Your event is live: ${ev.title}` : `Draft saved: ${ev.title}`, {
       tag: 'organizer.eventCreated',
       heading: live ? 'Your event is live! 🎉' : 'Your event draft is saved',
       preheader: live ? 'Tickets are now on sale.' : 'Publish it when you are ready to sell.',
@@ -723,7 +731,7 @@ const Notify = {
     const p = organizerOf(ev);
     if (!p) return;
     const byAdmin = actor && actor.id !== ev.organizerId;
-    const statusMsg = { published: ['Your event is live', 'Tickets are now on sale.'], draft: ['Your event was unpublished', 'It is hidden from the public and tickets are not on sale.'], cancelled: ['Your event was cancelled', 'Ticket sales have stopped.'] };
+    const statusMsg = { published: ['Your event is live', 'Tickets are now on sale.'], draft: ['Your event was unpublished', 'It is hidden from the public and tickets are not on sale.'], private: ['Your event is now private', 'It is not listed on the site and not sold online. Sell it with printed tickets.'], cancelled: ['Your event was cancelled', 'Ticket sales have stopped.'] };
     if (before.status !== ev.status) {
       const [heading, msg] = statusMsg[ev.status];
       mail(p.email, `${heading}: ${ev.title}`, { tag: 'organizer.eventStatus', heading, preheader: msg, body: `<p>${msg}${byAdmin ? ' This change was made by a TicketJunkies administrator.' : ''}</p>${detailTable(evRows(ev))}`, cta: { label: 'Open dashboard', url: `${site()}/#/dashboard` } });
@@ -739,7 +747,7 @@ const Notify = {
   },
 
   eventCancelledBuyers(ev) {
-    for (const o of db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded' && !x.test)) {
+    for (const o of db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded' && !x.test && !x.printed && x.buyerEmail)) {
       mail(o.buyerEmail, `Event cancelled: ${ev.title}`, { tag: 'buyer.eventCancelled', heading: 'Your event has been cancelled', preheader: `"${ev.title}" will not go ahead.`, body: `<p>Hi ${h(o.buyerName.split(' ')[0])}, we're sorry — the organizer has cancelled this event. Your order (${o.tickets.length} ticket${o.tickets.length > 1 ? 's' : ''}, ${money(o.total)}) will be refunded.</p>${detailTable(evRows(ev))}` });
       if (o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.eventCancelled', body: `TicketJunkies: "${ev.title}" on ${when(ev.startsAt)} has been CANCELLED. Your order of ${money(o.total)} will be refunded.` });
     }
@@ -1257,7 +1265,7 @@ route('GET', '/api/past-events', () => {
 // Page views of a single event page (shown on the page). Not counted: the event's organizer, admins, search bots.
 route('POST', '/api/events/:id/view', ({ req, params }) => {
   const ev = findEvent(params.id);
-  if (!ev || ev.status === 'draft') fail(404, 'Event not found');
+  if (!ev || hiddenStatus(ev.status)) fail(404, 'Event not found');
   const viewer = currentUser(req);
   const bot = /bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless|lighthouse|curl|wget|python|node-fetch/i.test(String(req.headers['user-agent'] || ''));
   if (!bot && !(viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))) {
@@ -1270,7 +1278,7 @@ route('POST', '/api/events/:id/view', ({ req, params }) => {
 route('GET', '/api/events/:id', ({ req, params }) => {
   const viewer = currentUser(req);
   const ev = findEvent(params.id);
-  if (!ev || (ev.status === 'draft' && ev.organizerId !== viewer?.id && viewer?.role !== 'admin')) fail(404, 'Event not found');
+  if (!ev || (hiddenStatus(ev.status) && ev.organizerId !== viewer?.id && viewer?.role !== 'admin')) fail(404, 'Event not found');
   return { event: { ...publicEvent(ev, viewer), venueInfo: eventVenueInfo(ev) } };
 });
 // Venue card on the event page (next to the organizer): photo, short description and phone of a saved venue
@@ -1975,6 +1983,283 @@ route('POST', '/api/organizer/badges/scan', ({ req, body }) => {
   b.usedAt = new Date().toISOString(); b.usedEventId = ev.id; b.usedBy = user.name;
   saveDb();
   return { badge: { name: b.name, role: b.role, photo: b.photo || '', style: b.style, color: b.color } };
+});
+
+// ---------- Printed Tickets: organizers order physical tickets; TicketJunkies prints them (Admin Panel → Printed Tickets) ----------
+// db.settings.printTickets: price per ticket by quantity, pickup/delivery.  db.printOrders: one per request.
+// Each paid request issues real tickets (one order, printed: true) so every printed QR code works once in the Ticket Scanner.
+const PRINT_STATUSES = ['awaiting_payment', 'paid', 'printing', 'ready', 'delivered', 'cancelled'];
+const PRINT_FIELDS = ['promoter', 'event', 'when', 'where', 'tier', 'seat', 'price', 'extra'];
+const PRINT_DEFAULTS = {
+  enabled: true, minQty: 50, maxQty: 5000,
+  rates: [{ from: 50, each: 0.8 }, { from: 100, each: 0.7 }, { from: 150, each: 0.6 }, { from: 250, each: 0.5 }],
+  setupFee: 0, pickup: true, pickupPlace: 'TicketJunkies, Nassau. We will message you when your tickets are ready.',
+  delivery: true, deliveryFee: 15, deliveryNote: 'New Providence only', turnaround: '3-5 business days after payment',
+};
+const hexOk = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ''));
+function printSettings() {
+  const s = { ...PRINT_DEFAULTS, ...(db.settings.printTickets && typeof db.settings.printTickets === 'object' ? db.settings.printTickets : {}) };
+  s.rates = (Array.isArray(s.rates) && s.rates.length ? s.rates : PRINT_DEFAULTS.rates).map((r) => ({ from: Math.max(1, Math.round(Number(r.from) || 1)), each: round2(Math.max(0, Number(r.each) || 0)) })).sort((a, b) => a.from - b.from);
+  return s;
+}
+/** Price of a request: the per-ticket rate of the biggest quantity step reached, plus setup and delivery. */
+function printPrice(qty, method, s = printSettings()) {
+  let each = s.rates[0].each;
+  for (const r of s.rates) if (qty >= r.from) each = r.each;
+  const tickets = round2(qty * each), setup = round2(s.setupFee || 0), delivery = method === 'delivery' ? round2(s.deliveryFee || 0) : 0;
+  return { qty, each, tickets, setup, delivery, total: round2(tickets + setup + delivery) };
+}
+const printPublicSettings = (s = printSettings()) => ({ enabled: s.enabled, minQty: s.minQty, maxQty: s.maxQty, rates: s.rates, setupFee: s.setupFee, pickup: s.pickup, pickupPlace: s.pickupPlace, delivery: s.delivery, deliveryFee: s.deliveryFee, deliveryNote: s.deliveryNote, turnaround: s.turnaround });
+/** A JPEG uploaded to this site (/uploads/…jpg) for the PDF, or null. */
+function uploadJpeg(url) {
+  const m = /^\/uploads\/([\w-]+\.jpe?g)$/i.exec(String(url || ''));
+  if (!m) return null;
+  try { return jpegInfo(fs.readFileSync(path.join(UPLOADS, m[1]))); } catch { return null; }
+}
+function printDesign(b) {
+  const d = b && typeof b === 'object' ? b : {};
+  const bgImage = String(d.bgImage || '').trim();
+  if (bgImage && !uploadJpeg(bgImage)) fail(400, 'Upload the background graphic again (JPG or PNG)');
+  const color = (v, def, name) => { if (v == null || v === '') return def; if (!hexOk(v)) fail(400, `${name} must be a colour like #1b1f2a`); return String(v).toLowerCase(); };
+  const showIn = d.show && typeof d.show === 'object' ? d.show : {};
+  const show = {}; for (const k of PRINT_FIELDS) show[k] = showIn[k] !== false;
+  const shade = Number(d.bgShade);
+  return {
+    bgImage, bgShade: Number.isFinite(shade) ? Math.max(0, Math.min(80, Math.round(shade))) : 45,
+    mainColor: color(d.mainColor, '#1b1f2a', 'Ticket colour'), textColor: color(d.textColor, '#ffffff', 'Text colour'), accent: color(d.accent, '#eb742a', 'Highlight colour'),
+    stubColor: color(d.stubColor, '#ffffff', 'Stub colour'), stubText: color(d.stubText, '#1b1f2a', 'Stub text colour'),
+    promoter: str(d.promoter, { name: 'Promotion name', max: 60 }), extra: str(d.extra, { name: 'Extra line', max: 80 }), show,
+  };
+}
+const printEvents = (user) => db.events.filter((e) => e.organizerId === user.id && e.status !== 'cancelled' && new Date(e.endsAt).getTime() > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+const tierLeft = (t) => Math.max(0, t.quantity - t.sold);
+function printLines(ev, list, s) {
+  if (!Array.isArray(list)) fail(400, 'Choose how many tickets you need');
+  const lines = [];
+  for (const it of list.slice(0, 30)) {
+    const qty = Number(it && it.qty);
+    if (!qty) continue;
+    if (!Number.isInteger(qty) || qty < 0) fail(400, 'Ticket quantities must be whole numbers');
+    const tier = ev.tiers.find((t) => t.id === it.tierId && !t.deleted && !t.cancelled) || fail(400, 'Choose one of this event\'s ticket types');
+    if (lines.some((l) => l.tierId === tier.id)) fail(400, 'Each ticket type can only be listed once');
+    if (qty > tierLeft(tier)) fail(409, `Only ${tierLeft(tier)} "${tier.name}" tickets are left. Raise its quantity in your event first.`);
+    const seatLabel = str(it.seatLabel, { name: 'Numbering label', max: 20 });
+    const start = seatLabel ? Number(it.seatStart || 1) : 1;
+    if (seatLabel && (!Number.isInteger(start) || start < 0 || start > 99999)) fail(400, 'The first number must be a whole number');
+    lines.push({ tierId: tier.id, tierName: tier.name, price: tier.price, qty, seatLabel, seatStart: start });
+  }
+  const total = lines.reduce((a, l) => a + l.qty, 0);
+  if (!total) fail(400, 'Choose how many tickets you need');
+  if (total < s.minQty) fail(400, `The smallest order is ${s.minQty} printed tickets`);
+  if (total > s.maxQty) fail(400, `The biggest order is ${s.maxQty} printed tickets. Send us a message for more.`);
+  return lines;
+}
+function printFulfil(b, s) {
+  const f = b && typeof b === 'object' ? b : {};
+  const method = f.method === 'delivery' ? 'delivery' : 'pickup';
+  if (method === 'delivery' && !s.delivery) fail(400, 'Delivery is not available. Please choose pickup.');
+  if (method === 'pickup' && !s.pickup) fail(400, 'Pickup is not available. Please choose delivery.');
+  const name = str(f.name, { name: 'Contact name', max: 80, required: true });
+  const phone = str(f.phone, { name: 'Phone', max: 30, required: true });
+  const address = str(f.address, { name: 'Delivery address', max: 300, required: method === 'delivery' });
+  const note = str(f.note, { name: 'Note', max: 500 });
+  return { method, name, phone, address: method === 'delivery' ? address : '', note };
+}
+const printRef = (po) => 'PRT-' + po.id.slice(-6).toUpperCase();
+/** Tickets for the PDF: every printed ticket in order, numbered 1…n, with its table/seat label. */
+function printTicketsOf(po) {
+  const o = po.orderId && db.orders.find((x) => x.id === po.orderId);
+  return o ? o.tickets.map((t) => ({ code: t.code, no: t.printNo, tierName: t.tierName, price: t.price, seat: t.seat || '' })) : [];
+}
+function printSample(lines) {
+  const out = []; let no = 1;
+  for (const l of lines) for (let i = 0; i < l.qty && out.length < 10; i++) out.push({ code: 'TJ-' + (0x5A3F00 + no).toString(16).toUpperCase().padStart(8, '0'), no: no++, tierName: l.tierName, price: l.price, seat: l.seatLabel ? `${l.seatLabel} ${l.seatStart + i}` : '' });
+  return out;
+}
+function printOut(po, admin = false) {
+  const ev = db.events.find((e) => e.id === po.eventId);
+  const org = db.users.find((u) => u.id === po.orgId);
+  return { id: po.id, ref: printRef(po), eventId: po.eventId, eventTitle: ev ? ev.title : '(deleted event)', eventStartsAt: ev ? ev.startsAt : null, status: po.status, lines: po.lines, design: po.design, fulfil: po.fulfil,
+    price: po.price, createdAt: po.createdAt, paidAt: po.paidAt || null, issued: !!po.orderId, statusLog: po.statusLog || [], payUrl: '',
+    ...(admin ? { orgName: org ? org.organization || org.name : '', orgEmail: org ? org.email : '', adminNote: po.adminNote || '' } : {}) };
+}
+/** Payment received: create the real tickets (once). */
+function printIssue(po, by) {
+  if (po.orderId) return;
+  const ev = db.events.find((e) => e.id === po.eventId) || fail(409, 'The event for this request was deleted');
+  for (const l of po.lines) { const t = ev.tiers.find((x) => x.id === l.tierId); if (!t) fail(409, `Ticket type "${l.tierName}" no longer exists`); if (l.qty > tierLeft(t)) fail(409, `Only ${tierLeft(t)} "${t.name}" tickets are left. Raise its quantity first.`); }
+  const used = new Set(db.orders.flatMap((o) => o.tickets.map((t) => t.code)));
+  const code = () => { let c; do c = 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(); while (used.has(c)); used.add(c); return c; };
+  const tickets = []; let no = 1;
+  for (const l of po.lines) {
+    const t = ev.tiers.find((x) => x.id === l.tierId);
+    t.sold += l.qty; t.printed = (t.printed || 0) + l.qty;
+    for (let i = 0; i < l.qty; i++) {
+      const seat = l.seatLabel ? `${l.seatLabel} ${l.seatStart + i}` : '';
+      tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: t.price, checkedIn: false, printNo: no, seat, holderName: `Printed ticket #${no}${seat ? ' · ' + seat : ''}` });
+      no++;
+    }
+  }
+  const order = { id: newId('ord'), userId: null, eventId: ev.id, printed: true, printOrderId: po.id, comp: false, issuedBy: by || 'TicketJunkies',
+    items: po.lines.map((l) => ({ tierId: l.tierId, tierName: l.tierName, price: 0, qty: l.qty })), tickets,
+    buyerName: 'Printed tickets (' + printRef(po) + ')', buyerEmail: '', buyerPhone: '', subtotal: 0, fees: 0, total: 0,
+    cardLast4: '', cardBrand: '', cardHolder: '', cardFingerprint: '', status: 'paid', key: crypto.randomBytes(12).toString('hex'), createdAt: new Date().toISOString() };
+  db.orders.push(order);
+  po.orderId = order.id;
+}
+const PRINT_LABEL = { awaiting_payment: 'Awaiting payment', paid: 'Paid', printing: 'Printing', ready: 'Ready', delivered: 'Delivered', cancelled: 'Cancelled' };
+function printStatusMail(po) {
+  const org = db.users.find((u) => u.id === po.orgId);
+  const ev = db.events.find((e) => e.id === po.eventId);
+  if (!org || !ev) return;
+  const ready = po.status === 'ready';
+  const msg = { paid: 'We received your payment. Your tickets are now in line for printing.', printing: 'Your tickets are being printed.',
+    ready: po.fulfil.method === 'delivery' ? 'Your printed tickets are ready and on their way to you.' : `Your printed tickets are ready for pickup: ${printSettings().pickupPlace}`,
+    delivered: 'Your printed tickets were delivered. Have a great event!', cancelled: 'Your printed tickets request was cancelled. Reply to this email if you have questions.' }[po.status];
+  if (!msg) return;
+  mail(org.email, `Printed tickets ${printRef(po)}: ${PRINT_LABEL[po.status]}`, {
+    tag: 'organizer.printStatus', heading: ready ? 'Your printed tickets are ready 🎟️' : `Printed tickets: ${PRINT_LABEL[po.status]}`, preheader: msg,
+    body: `<p>${h(msg)}</p>${detailTable([...evRows(ev), ['Request', h(printRef(po))], ['Tickets', po.lines.map((l) => `${l.qty} × ${h(l.tierName)}`).join('<br>')], ['Total', `<strong>${money(po.price.total)}</strong>`]])}`,
+    cta: { label: 'See your request', url: `${site()}/#/print` },
+  });
+}
+function printSetStatus(po, status, by) {
+  if (!PRINT_STATUSES.includes(status)) fail(400, 'Choose a status');
+  if (status === po.status) return false;
+  if (po.status === 'cancelled') fail(409, 'This request was cancelled. Ask the organizer to send a new one.');
+  if (status === 'awaiting_payment' && po.orderId) fail(409, 'The tickets for this request were already created, so it can\'t go back to Awaiting payment');
+  if (status !== 'cancelled' && status !== 'awaiting_payment') { printIssue(po, by); if (!po.paidAt) po.paidAt = new Date().toISOString(); }
+  if (status === 'cancelled' && po.orderId) {
+    const o = db.orders.find((x) => x.id === po.orderId);
+    if (o && o.tickets.some((t) => t.checkedIn)) fail(409, 'Some of these tickets were already scanned at the door, so the request can\'t be cancelled');
+    if (o && o.status !== 'refunded') {
+      const ev = db.events.find((e) => e.id === o.eventId);
+      for (const it of o.items) { const t = ev && ev.tiers.find((x) => x.id === it.tierId); if (t) { t.sold = Math.max(0, t.sold - it.qty); t.printed = Math.max(0, (t.printed || 0) - it.qty); } }
+      o.status = 'refunded'; o.refundedAt = new Date().toISOString();
+    }
+  }
+  po.status = status;
+  po.statusLog = [...(po.statusLog || []), { status, at: new Date().toISOString(), by: by || '' }].slice(-30);
+  return true;
+}
+function printPdfSend(res, buf, name) {
+  res.writeHead(200, { 'Content-Type': 'application/pdf', 'Content-Length': buf.length, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'no-store' });
+  res.end(buf);
+  return RAW_SENT;
+}
+const printFileName = (ev, suffix) => `TicketJunkies-printed-${String(ev.title || 'event').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}-${suffix}.pdf`;
+
+route('GET', '/api/organizer/print', ({ req }) => {
+  const user = requireOrganizer(req);
+  const s = printSettings();
+  return {
+    settings: printPublicSettings(s), org: user.organization || user.name,
+    orders: (db.printOrders ||= []).filter((p) => p.orgId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => printOut(p)),
+    events: printEvents(user).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, address: e.address, city: e.city, status: e.status,
+      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })) })),
+    payment: 'invoice',
+  };
+});
+// A one-page proof (sample codes, marked PROOF) of the design before ordering
+route('POST', '/api/organizer/print/proof', ({ req, res, body }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, String(body.eventId || ''));
+  const design = printDesign(body.design);
+  let lines;
+  try { lines = printLines(ev, body.lines, { ...printSettings(), minQty: 1, maxQty: 1e9 }); }
+  catch { const t = ev.tiers.find((x) => !x.deleted && !x.cancelled); lines = t ? [{ tierId: t.id, tierName: t.name, price: t.price, qty: 10, seatLabel: '', seatStart: 1 }] : []; }
+  const sample = printSample(lines);
+  return printPdfSend(res, printSheetPdf(sample, ev, design, qrMatrix, uploadJpeg(design.bgImage), { proof: true, total: sample.length }), printFileName(ev, 'PROOF'));
+});
+route('POST', '/api/organizer/print', ({ req, body }) => {
+  const user = requireOrganizer(req);
+  const s = printSettings();
+  if (!s.enabled) fail(403, 'Printed tickets are not available right now');
+  const ev = ownedEvent(user, String(body.eventId || ''));
+  if (ev.status === 'cancelled' || new Date(ev.endsAt).getTime() < Date.now()) fail(400, 'Choose an upcoming event');
+  const lines = printLines(ev, body.lines, s);
+  const design = printDesign(body.design);
+  const fulfil = printFulfil(body.fulfil, s);
+  const qty = lines.reduce((a, l) => a + l.qty, 0);
+  const list = (db.printOrders ||= []);
+  if (list.filter((p) => p.orgId === user.id && p.status === 'awaiting_payment').length >= 10) fail(429, 'You have 10 unpaid requests. Pay or cancel some first.');
+  const po = { id: newId('prt'), orgId: user.id, eventId: ev.id, status: 'awaiting_payment', lines, design, fulfil, price: printPrice(qty, fulfil.method, s),
+    orderId: null, paidAt: null, adminNote: '', createdAt: new Date().toISOString(), statusLog: [{ status: 'awaiting_payment', at: new Date().toISOString(), by: user.name }] };
+  list.push(po);
+  saveDb();
+  mail(adminRecipients(), `[Admin] Printed tickets request ${printRef(po)}: ${qty} tickets for ${ev.title}`, {
+    tag: 'admin.printRequest', heading: 'New printed tickets request',
+    preheader: `${user.organization || user.name} asked for ${qty} printed tickets (${money(po.price.total)}).`,
+    body: detailTable([...evRows(ev), ['Organizer', `${h(user.organization || user.name)}<br><span style="color:#6b7280;font-weight:400">${h(user.email)}</span>`], ['Tickets', lines.map((l) => `${l.qty} × ${h(l.tierName)}${l.seatLabel ? ` (${h(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join('<br>')], ['Total', `<strong>${money(po.price.total)}</strong>`], ['Pickup or delivery', fulfil.method === 'delivery' ? `Delivery to ${h(fulfil.address)}` : 'Pickup'], ['Contact', `${h(fulfil.name)} · ${h(fulfil.phone)}`]]),
+    cta: { label: 'Open Printed Tickets', url: `${site()}/#/admin/print` },
+    footerNote: 'You receive this because you are a TicketJunkies administrator.',
+  });
+  return { order: printOut(po) };
+});
+route('POST', '/api/organizer/print/:id/cancel', ({ req, params }) => {
+  const user = requireOrganizer(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id && p.orgId === user.id) || fail(404, 'Request not found');
+  if (po.status !== 'awaiting_payment') fail(409, 'Paid requests can only be cancelled by TicketJunkies. Send us a message.');
+  printSetStatus(po, 'cancelled', user.name);
+  saveDb();
+  return { order: printOut(po) };
+});
+route('GET', '/api/admin/print', ({ req }) => {
+  requireAdmin(req);
+  const list = (db.printOrders ||= []).slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const counts = {}; for (const st of PRINT_STATUSES) counts[st] = list.filter((p) => p.status === st).length;
+  return { settings: printSettings(), orders: list.map((p) => printOut(p, true)), counts };
+});
+route('PUT', '/api/admin/print/settings', ({ req, body }) => {
+  requireAdmin(req);
+  const cur = printSettings();
+  const num = (v, name, lo, hi) => { const n = Number(v); if (!Number.isFinite(n) || n < lo || n > hi) fail(400, `${name} must be between ${lo} and ${hi}`); return n; };
+  if ('enabled' in body) cur.enabled = !!body.enabled;
+  if ('minQty' in body) cur.minQty = Math.round(num(body.minQty, 'Smallest order', 1, 100000));
+  if ('maxQty' in body) cur.maxQty = Math.round(num(body.maxQty, 'Biggest order', 1, 100000));
+  if (cur.maxQty < cur.minQty) fail(400, 'The biggest order must be at least the smallest order');
+  if ('rates' in body) {
+    if (!Array.isArray(body.rates) || !body.rates.length || body.rates.length > 20) fail(400, 'Add between 1 and 20 price steps');
+    const rates = body.rates.map((r) => ({ from: Math.round(num(r && r.from, 'Quantity', 1, 100000)), each: round2(num(r && r.each, 'Price per ticket', 0, 1000)) })).sort((a, b) => a.from - b.from);
+    if (new Set(rates.map((r) => r.from)).size !== rates.length) fail(400, 'Each price step needs a different quantity');
+    cur.rates = rates;
+  }
+  if ('setupFee' in body) cur.setupFee = round2(num(body.setupFee, 'Setup fee', 0, 10000));
+  if ('pickup' in body) cur.pickup = !!body.pickup;
+  if ('delivery' in body) cur.delivery = !!body.delivery;
+  if (!cur.pickup && !cur.delivery) fail(400, 'Keep pickup or delivery switched on');
+  if ('deliveryFee' in body) cur.deliveryFee = round2(num(body.deliveryFee, 'Delivery fee', 0, 10000));
+  if ('pickupPlace' in body) cur.pickupPlace = str(body.pickupPlace, { name: 'Pickup place', max: 200 });
+  if ('deliveryNote' in body) cur.deliveryNote = str(body.deliveryNote, { name: 'Delivery note', max: 200 });
+  if ('turnaround' in body) cur.turnaround = str(body.turnaround, { name: 'Printing time', max: 120 });
+  db.settings.printTickets = cur;
+  saveDb();
+  return { settings: printSettings() };
+});
+route('PUT', '/api/admin/print/:id', ({ req, params, body }) => {
+  const admin = requireAdmin(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
+  if ('adminNote' in body) po.adminNote = str(body.adminNote, { name: 'Note', max: 1000 });
+  const changed = 'status' in body ? printSetStatus(po, String(body.status), admin.name) : false;
+  saveDb();
+  if (changed) printStatusMail(po);
+  return { order: printOut(po, true) };
+});
+// The print-ready file: every ticket with its own QR code, 10 per Letter page (admin only, after payment)
+route('GET', '/api/admin/print/:id/pdf', ({ req, res, params }) => {
+  requireAdmin(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
+  const ev = db.events.find((e) => e.id === po.eventId) || fail(404, 'The event was deleted');
+  const tickets = printTicketsOf(po);
+  if (!tickets.length) fail(409, 'Mark the request as paid first. The tickets are created when it is paid.');
+  return printPdfSend(res, printSheetPdf(tickets, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { ref: printRef(po), total: tickets.length }), printFileName(ev, printRef(po)));
+});
+route('GET', '/api/admin/print/:id/proof', ({ req, res, params }) => {
+  requireAdmin(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
+  const ev = db.events.find((e) => e.id === po.eventId) || fail(404, 'The event was deleted');
+  const sample = printSample(po.lines);
+  return printPdfSend(res, printSheetPdf(sample, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { proof: true, total: sample.length }), printFileName(ev, 'PROOF'));
 });
 
 route('POST', '/api/upload', ({ req, body }) => {
@@ -4163,7 +4448,7 @@ function seoFill(tpl, ev) {
 const seoOverride = (ev, k) => (seoSettings().events[ev.id] || {})[k] || '';
 const seoEventTitle = (ev) => String(seoOverride(ev, 'title')).trim() || seoFill(seoSettings().eventTitle, ev);
 const seoEventDesc = (ev) => String(seoOverride(ev, 'desc')).trim() || seoCut(seoFill(seoSettings().eventDesc, ev), 158);
-const seoEventNoindex = (ev) => !!seoOverride(ev, 'noindex') || ev.status === 'draft' || (!seoSettings().pastEvents && new Date(ev.endsAt).getTime() < Date.now());
+const seoEventNoindex = (ev) => !!seoOverride(ev, 'noindex') || hiddenStatus(ev.status) || (!seoSettings().pastEvents && new Date(ev.endsAt).getTime() < Date.now());
 function seoVerifyTags() {
   const s = seoSettings();
   let out = '';
@@ -4221,7 +4506,7 @@ function seoPayload(req) {
   const s = seoSettings();
   const origin = requestOrigin(req);
   const now = Date.now();
-  const events = db.events.filter((e) => e.status !== 'draft' && new Date(e.endsAt).getTime() > now - 60 * 86400000).map((ev) => {
+  const events = db.events.filter((e) => !hiddenStatus(e.status) && new Date(e.endsAt).getTime() > now - 60 * 86400000).map((ev) => {
     const title = seoEventTitle(ev), desc = seoEventDesc(ev);
     const flyer = ev.imageShareUrl || ev.imageUrl;
     return {
@@ -4308,7 +4593,7 @@ function eventJsonLd(ev, origin, img) {
   };
 }
 function sharePage(req, res, id) {
-  const ev = db.events.find((e) => e.id === id && e.status !== 'draft');
+  const ev = db.events.find((e) => e.id === id && !hiddenStatus(e.status));
   const origin = requestOrigin(req);
   const target = ev ? eventPath(ev) : '/';
   const title = ev ? ev.title : 'TicketJunkies.com';
@@ -4351,7 +4636,7 @@ function prettyEventPage(req, res, slug) {
   try { e = staticEntry(path.join(PUBLIC, 'index.html')); } catch { res.writeHead(404); return res.end('Not found'); }
   const origin = requestOrigin(req);
   let html = seoHomeHtml(e.data.toString('utf8').split('__ORIGIN__').join(origin).split('__PRELOADER__').join((preloaderHtml() || '') + cookieNoticeHtml()), origin);
-  if (ev && ev.status !== 'draft') {
+  if (ev && !hiddenStatus(ev.status)) {
     const open = ev.tiers.filter((t) => isPublicTier(t) && t.quantity > t.sold);
     const price = !open.length ? 'Sold out' : Math.min(...open.map((t) => t.price)) === 0 ? 'Free entry' : `Tickets from $${Math.min(...open.map((t) => t.price)).toFixed(2)}`;
     void price;

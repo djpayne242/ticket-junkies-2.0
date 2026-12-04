@@ -642,7 +642,7 @@ class TJ_Rest {
     $city = self::str(self::g($b, 'city'), 'City', 80, true);
     $imageUrl = self::clean_image_url(self::g($b, 'imageUrl'));
     $imageShareUrl = $imageUrl ? self::clean_image_url(self::g($b, 'imageShareUrl')) : '';
-    $allowed = $existing ? array('published', 'draft', 'cancelled') : array('published', 'draft');
+    $allowed = $existing ? array('published', 'private', 'draft', 'cancelled') : array('published', 'private', 'draft');
     $status = in_array(self::g($b, 'status'), $allowed, true) ? $b['status'] : 'draft';
 
     $bt = self::g($b, 'tiers');
@@ -1132,7 +1132,7 @@ class TJ_Rest {
     $viewer = self::current_user();
     $ev = TJ_Store::get_event($c['params']['id']);
     if (!$ev && class_exists('TJ_Permalinks') && preg_match('~^[a-z0-9][a-z0-9-]*$~', (string) $c['params']['id'])) $ev = TJ_Permalinks::find($c['params']['id']);
-    if (!$ev || ($ev['status'] === 'draft' && (!$viewer || ($ev['organizerId'] !== $viewer['id'] && $viewer['role'] !== 'admin')))) self::fail(404, 'Event not found');
+    if (!$ev || (in_array($ev['status'], array('draft', 'private'), true) && (!$viewer || ($ev['organizerId'] !== $viewer['id'] && $viewer['role'] !== 'admin')))) self::fail(404, 'Event not found');
     $out = self::public_event($ev, $viewer);
     $out['views'] = self::event_views($ev['id']);
     $out['venueInfo'] = self::event_venue_info($ev);
@@ -1159,7 +1159,7 @@ class TJ_Rest {
     global $wpdb;
     $ev = TJ_Store::get_event($c['params']['id']);
     if (!$ev && class_exists('TJ_Permalinks')) $ev = TJ_Permalinks::find($c['params']['id']);
-    if (!$ev || $ev['status'] === 'draft') self::fail(404, 'Event not found');
+    if (!$ev || in_array($ev['status'], array('draft', 'private'), true)) self::fail(404, 'Event not found');
     $viewer = self::current_user();
     $ua = isset($_SERVER['HTTP_USER_AGENT']) ? (string) $_SERVER['HTTP_USER_AGENT'] : '';
     $bot = (bool) preg_match('~bot|crawl|spider|slurp|preview|facebookexternalhit|whatsapp|headless|lighthouse|curl|wget|python|node-fetch~i', $ua);
@@ -3712,7 +3712,7 @@ class TJ_Rest {
   }
   public static function share_page($id) {
     $ev = TJ_Store::get_event($id);
-    if ($ev && $ev['status'] === 'draft') $ev = null;
+    if ($ev && in_array($ev['status'], array('draft', 'private'), true)) $ev = null;
     $h = array('TJ_Notify', 'h');
     $origin = self::origin();
     $target = $ev ? (class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : (function_exists('tj_route_url') ? tj_route_url('#/event/' . $ev['id']) : home_url('/#/event/' . $ev['id']))) : home_url('/');

@@ -534,3 +534,119 @@ export function ticketsPdf(order, ev, qrMatrix, { site = '', design = 'classic',
   chunks.push(Buffer.from(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${xref.map((p) => String(p).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${pos}\n%%EOF\n`, 'latin1'));
   return Buffer.concat(chunks);
 }
+
+// ---------------------------------------------------------------- PRINTED TICKETS SHEET (Letter, 2 columns x 5 rows)
+// tickets: [{ code, no, tierName, price, seat }]   ev: { title, startsAt, venue, address, city }
+// design:  { mainColor, textColor, accent, stubColor, stubText, bgShade (0-80), promoter, extra, show: { promoter, event, when, where, tier, seat, price, extra } }
+// bg: jpegInfo() of the background graphic (left section only) or null.  meta: { proof, ref, total }
+export const PRINT_SHEET = { W: 612, H: 792, MX: 24, MY: 28, GX: 12, GY: 8, COLS: 2, ROWS: 5, STUB: 84 };
+export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {}) {
+  const { W, H, MX, MY, GX, GY, COLS, ROWS, STUB } = PRINT_SHEET;
+  const TW = (W - 2 * MX - (COLS - 1) * GX) / COLS, TH = (H - 2 * MY - (ROWS - 1) * GY) / ROWS, MW = TW - STUB;
+  const img = bg && bg.data && bg.width > 0 && bg.height > 0 && [1, 3, 4].includes(bg.comps) ? bg : null;
+  const hex = (v, d) => (/^#?[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).replace('#', '').toUpperCase() : d);
+  const D = design || {};
+  const show = D.show || {};
+  const on = (k) => show[k] !== false;
+  const C = { main: hex(D.mainColor, '1B1F2A'), text: hex(D.textColor, 'FFFFFF'), accent: hex(D.accent, 'EB742A'), stub: hex(D.stubColor, 'FFFFFF'), stubText: hex(D.stubText, '1B1F2A') };
+  const shade = Math.max(0, Math.min(80, Number(D.bgShade) || 0)) / 100;
+  const rgb = (h) => [0, 2, 4].map((i) => (parseInt(h.slice(i, i + 2), 16) / 255).toFixed(3)).join(' ');
+  const f2 = (n) => Number(n).toFixed(2);
+  const fmtWhen = (v) => (v ? new Date(v).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const money = (n) => (Number(n) > 0 ? '$' + Number(n).toFixed(2) : 'FREE');
+  const fit = (s, maxW, size, bold) => { let b = winAnsi(String(s || '')); if (textW(b, size, bold) <= maxW) return b; let t = b.toString('latin1'); while (t.length > 1 && textW(Buffer.from(t + '...', 'latin1'), size, bold) > maxW) t = t.slice(0, -1); return Buffer.from(t.trimEnd() + '...', 'latin1'); };
+  const where = [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
+  const whenText = fmtWhen(ev.startsAt);
+  const perPage = COLS * ROWS;
+  const pages = [];
+  for (let p = 0; p < Math.max(1, Math.ceil(tickets.length / perPage)); p++) {
+    const ops = [];
+    const txt = (x, y, buf, size, bold, color, font) => ops.push(`BT /${font || (bold ? 'F2' : 'F1')} ${size} Tf ${rgb(color)} rg ${f2(x)} ${f2(y)} Td ${pdfStr(buf)} Tj ET`);
+    const rect = (x, y, w, h, color) => ops.push(`${rgb(color)} rg ${f2(x)} ${f2(y)} ${f2(w)} ${f2(h)} re f`);
+    const circle = (cx, cy, r, color) => { const k = r * 0.5523; ops.push(`${rgb(color)} rg ${f2(cx + r)} ${f2(cy)} m ${f2(cx + r)} ${f2(cy + k)} ${f2(cx + k)} ${f2(cy + r)} ${f2(cx)} ${f2(cy + r)} c ${f2(cx - k)} ${f2(cy + r)} ${f2(cx - r)} ${f2(cy + k)} ${f2(cx - r)} ${f2(cy)} c ${f2(cx - r)} ${f2(cy - k)} ${f2(cx - k)} ${f2(cy - r)} ${f2(cx)} ${f2(cy - r)} c ${f2(cx + k)} ${f2(cy - r)} ${f2(cx + r)} ${f2(cy - k)} ${f2(cx + r)} ${f2(cy)} c f`); };
+    const slice = tickets.slice(p * perPage, (p + 1) * perPage);
+    slice.forEach((t, i) => {
+      const col = i % COLS, row = Math.floor(i / COLS);
+      const x = MX + col * (TW + GX), y = H - MY - (row + 1) * TH - row * GY;
+      // ---- left: background colour, graphic (cover-fit, clipped to this section), darkening
+      rect(x, y, MW, TH, C.main);
+      if (img) {
+        const s = Math.max(MW / img.width, TH / img.height);
+        const w = img.width * s, h = img.height * s;
+        ops.push(`q ${f2(x)} ${f2(y)} ${f2(MW)} ${f2(TH)} re W n ${f2(w)} 0 0 ${f2(h)} ${f2(x + (MW - w) / 2)} ${f2(y + (TH - h) / 2)} cm /Im1 Do Q`);
+        if (shade > 0) ops.push(`q /GS1 gs 0 0 0 rg ${f2(x)} ${f2(y)} ${f2(MW)} ${f2(TH)} re f Q`);
+      }
+      // ---- left: the ticket details
+      const px = x + 11, pw = MW - 22;
+      let ty = y + TH - 17;
+      if (on('promoter') && D.promoter) { txt(px, ty, fit(String(D.promoter).toUpperCase(), pw, 6.8, true), 6.8, true, C.accent); ty -= 15; } else ty -= 3;
+      if (on('event')) {
+        const lines = wrap(ev.title || 'Event', pw, 12.5, true, 2);
+        for (const l of lines) { txt(px, ty, l, 12.5, true, C.text); ty -= 14; }
+        ty -= 1;
+      }
+      if (on('when') && whenText) { txt(px, ty, fit(whenText, pw, 7.4, false), 7.4, false, C.text); ty -= 10; }
+      if (on('where') && where) { txt(px, ty, fit(where, pw, 7, false), 7, false, C.text); ty -= 10; }
+      if (on('extra') && D.extra) { txt(px, ty, fit(D.extra, pw, 6.8, false), 6.8, false, C.text); ty -= 10; }
+      // bottom row: ticket type + seat/table on the left, price on the right
+      const by = y + 11;
+      const priceB = on('price') ? winAnsi(money(t.price)) : null;
+      const priceW = priceB ? textW(priceB, 11, true) : 0;
+      if (priceB) txt(x + MW - 11 - priceW, by, priceB, 11, true, C.accent);
+      const leftW = pw - (priceB ? priceW + 8 : 0);
+      const bits = [on('tier') ? String(t.tierName || '').toUpperCase() : '', on('seat') && t.seat ? t.seat : ''].filter(Boolean);
+      if (bits.length) txt(px, by, fit(bits.join('  \u00b7  '), leftW, 8, true), 8, true, C.text);
+      // ---- right: stub
+      const sx = x + MW;
+      rect(sx, y, STUB, TH, C.stub);
+      const ac = winAnsi('ADMIT ONE');
+      txt(sx + (STUB - textW(ac, 6.5, true)) / 2, y + TH - 14, ac, 6.5, true, C.stubText);
+      const m = qrMatrix(t.code); const n = m.length; const qs = 58; const mod = qs / (n + 4);
+      const qx = sx + (STUB - qs) / 2, qy = y + TH - 22 - qs;
+      rect(qx, qy, qs, qs, 'FFFFFF');
+      const dots = [];
+      m.forEach((r, ri) => r.forEach((dark, ci) => { if (dark) dots.push(`${f2(qx + (ci + 2) * mod)} ${f2(qy + qs - (ri + 3) * mod)} ${f2(mod + 0.04)} ${f2(mod + 0.04)} re`); }));
+      ops.push(`${rgb('000000')} rg ${dots.join(' ')} f`);
+      const cb = winAnsi(t.code);
+      txt(sx + (STUB - cb.length * 4.5) / 2, qy - 10, cb, 7.5, true, C.stubText, 'F3');
+      const nb = winAnsi('No. ' + String(t.no).padStart(4, '0'));
+      txt(sx + (STUB - textW(nb, 7, true)) / 2, qy - 20, nb, 7, true, C.stubText);
+      if (t.seat) { const sb = fit(t.seat, STUB - 10, 6.5, false); txt(sx + (STUB - textW(sb, 6.5, false)) / 2, qy - 29, sb, 6.5, false, C.stubText); }
+      // ---- tear line + notches, cut guide
+      ops.push(`${rgb('9AA3B2')} RG 0.8 w [2.2 2.2] 0 d ${f2(sx)} ${f2(y + 5)} m ${f2(sx)} ${f2(y + TH - 5)} l S [] 0 d`);
+      circle(sx, y + TH, 4.2, 'FFFFFF'); circle(sx, y, 4.2, 'FFFFFF');
+      ops.push(`${rgb('C9CED8')} RG 0.4 w ${f2(x)} ${f2(y)} ${f2(TW)} ${f2(TH)} re S`);
+      if (meta.proof) {
+        const pb = winAnsi('PROOF');
+        ops.push(`q 1 0 0 1 ${f2(sx + STUB / 2)} ${f2(qy + qs / 2)} cm 0.8 0.5 -0.5 0.8 0 0 cm BT /F2 15 Tf 0.86 0.15 0.15 rg ${f2(-textW(pb, 15, true) / 2)} -5 Td ${pdfStr(pb)} Tj ET Q`);
+      }
+    });
+    const first = p * perPage + 1, last = p * perPage + slice.length;
+    const foot = winAnsi(`${meta.proof ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets'}  \u00b7  ${ev.title || ''}  \u00b7  tickets ${first}-${last} of ${meta.total || tickets.length}${meta.ref ? '  \u00b7  ' + meta.ref : ''}`);
+    txt(MX, 12, fit(foot.toString('latin1'), W - 2 * MX, 7, false), 7, false, '6B7280');
+    pages.push(ops.join('\n'));
+  }
+  const objs = []; const add = (s) => { objs.push(s); return objs.length; };
+  const catalog = add(null); const pagesObj = add(null);
+  const f1 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+  const f2b = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+  const f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
+  const gs = add(`<< /Type /ExtGState /ca ${shade.toFixed(2)} >>`);
+  const info = add(`<< /Title ${pdfStr(winAnsi('Printed tickets - ' + (ev.title || '')))} /Producer (TicketJunkies.com) >>`);
+  const im = img ? add({ stream: img.data, dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.comps === 1 ? 'DeviceGray' : img.comps === 4 ? 'DeviceCMYK' : 'DeviceRGB'}${img.comps === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : ''} /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.data.length} >>` }) : 0;
+  const kids = pages.map((content) => {
+    const d = zlib.deflateSync(Buffer.from(content, 'latin1'));
+    const cs = add({ stream: d, dict: `<< /Length ${d.length} /Filter /FlateDecode >>` });
+    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R >> /ExtGState << /GS1 ${gs} 0 R >>${im ? ` /XObject << /Im1 ${im} 0 R >>` : ''} >> /Contents ${cs} 0 R >>`);
+  });
+  objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
+  objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
+  const chunks = [Buffer.from('%PDF-1.4\n%\xe2\xe3\xcf\xd3\n', 'latin1')]; let pos = chunks[0].length; const xref = [];
+  objs.forEach((o, i) => {
+    xref.push(pos);
+    const b = o && o.stream ? Buffer.concat([Buffer.from(`${i + 1} 0 obj\n${o.dict}\nstream\n`, 'latin1'), o.stream, Buffer.from('\nendstream\nendobj\n', 'latin1')]) : Buffer.from(`${i + 1} 0 obj\n${o}\nendobj\n`, 'latin1');
+    chunks.push(b); pos += b.length;
+  });
+  chunks.push(Buffer.from(`xref\n0 ${objs.length + 1}\n0000000000 65535 f \n${xref.map((q) => String(q).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${objs.length + 1} /Root ${catalog} 0 R /Info ${info} 0 R >>\nstartxref\n${pos}\n%%EOF\n`, 'latin1'));
+  return Buffer.concat(chunks);
+}

@@ -103,7 +103,7 @@ class TJ_Seo {
   public static function event_desc($ev) { $o = trim((string) self::override($ev, 'desc')); return $o !== '' ? $o : self::cut(self::fill(self::get()['eventDesc'], $ev), 158); }
   public static function event_noindex($ev) {
     if (!empty(self::override($ev, 'noindex'))) return true;
-    if ($ev['status'] === 'draft') return true;
+    if (in_array($ev['status'], array('draft', 'private'), true)) return true;
     if (!self::get()['pastEvents'] && TJ_Store::ts_ms($ev['endsAt']) < time() * 1000) return true;
     return false;
   }
@@ -279,7 +279,7 @@ class TJ_Seo {
     $now = time() * 1000;
     $events = array();
     foreach (TJ_Store::events() as $ev) {
-      if ($ev['status'] === 'draft') continue;
+      if (in_array($ev['status'], array('draft', 'private'), true)) continue;
       $end = TJ_Store::ts_ms($ev['endsAt']);
       if ($end < $now - 60 * 86400000) continue; // upcoming + the last 60 days
       $title = self::event_title($ev); $desc = self::event_desc($ev);

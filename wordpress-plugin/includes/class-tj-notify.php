@@ -502,7 +502,12 @@ class TJ_Notify {
       ))),
       'cta' => array('label' => 'Review event', 'url' => self::event_link($ev)),
     ));
-    if ($p) self::mail($p['email'], $live ? 'Your event is live: ' . $ev['title'] : 'Draft saved: ' . $ev['title'], array(
+    if ($p && $ev['status'] === 'private') self::mail($p['email'], 'Private event saved: ' . $ev['title'], array(
+      'tag' => 'organizer.eventCreated', 'heading' => 'Your private event is saved', 'preheader' => 'It is not listed on the site. Sell it with printed tickets.',
+      'body' => '<p>Your event is <strong>private</strong>: it is not listed on TicketJunkies.com and is not sold online. Order printed tickets for it from <strong>Printed Tickets</strong> in your dashboard.</p>' . self::detail_table(self::ev_rows($ev)),
+      'cta' => array('label' => 'Order printed tickets', 'url' => self::route('#/print?event=' . $ev['id'])),
+    ));
+    elseif ($p) self::mail($p['email'], $live ? 'Your event is live: ' . $ev['title'] : 'Draft saved: ' . $ev['title'], array(
       'tag' => 'organizer.eventCreated',
       'heading' => $live ? 'Your event is live! 🎉' : 'Your event draft is saved',
       'preheader' => $live ? 'Tickets are now on sale.' : 'Publish it when you are ready to sell.',
@@ -518,6 +523,7 @@ class TJ_Notify {
     $statusMsg = array(
       'published' => array('Your event is live', 'Tickets are now on sale.'),
       'draft' => array('Your event was unpublished', 'It is hidden from the public and tickets are not on sale.'),
+      'private' => array('Your event is now private', 'It is not listed on the site and not sold online. Sell it with printed tickets.'),
       'cancelled' => array('Your event was cancelled', 'Ticket sales have stopped.'),
     );
     if ($before['status'] !== $ev['status']) {
@@ -536,7 +542,7 @@ class TJ_Notify {
 
   public static function event_cancelled_buyers($ev) {
     foreach (TJ_Store::orders() as $o) {
-      if ($o['eventId'] !== $ev['id'] || $o['status'] === 'refunded' || !empty($o['test'])) continue;
+      if ($o['eventId'] !== $ev['id'] || $o['status'] === 'refunded' || !empty($o['test']) || !empty($o['printed']) || empty($o['buyerEmail'])) continue;
       $n = count($o['tickets']);
       self::mail($o['buyerEmail'], 'Event cancelled: ' . $ev['title'], array('tag' => 'buyer.eventCancelled', 'heading' => 'Your event has been cancelled', 'preheader' => '"' . $ev['title'] . '" will not go ahead.', 'body' => '<p>Hi ' . self::h(self::first_name($o['buyerName'])) . ', we\'re sorry — the organizer has cancelled this event. Your order (' . $n . ' ticket' . self::s($n) . ', ' . self::money($o['total']) . ') will be refunded.</p>' . self::detail_table(self::ev_rows($ev))));
       if (!empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.eventCancelled', 'body' => 'TicketJunkies: "' . $ev['title'] . '" on ' . self::when($ev['startsAt']) . ' has been CANCELLED. Your order of ' . self::money($o['total']) . ' will be refunded.'));

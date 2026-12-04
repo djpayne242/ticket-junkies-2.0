@@ -22,6 +22,31 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.69 — Printed Tickets and private events
+
+### 🖨️ Printed Tickets (organizers)
+Organizers can order real paper tickets for their events, and TicketJunkies prints them. Open **Printed Tickets** from the organizer dashboard, or use the **🖨️ Printed tickets** button on an event.
+
+- Choose how many of each ticket type you need (for example 50 General Admission, 50 VIP and 10 Table). Any ticket type can be **numbered** (for example "Table 1–10" or "Seat 101–150").
+- Design the tickets: upload a **background graphic** (it covers the left part only), pick the ticket, text, highlight, stub and stub-text colours, add a **promotion name** and an extra line, and choose what shows (event name, date and time, location, ticket type, table or seat, price).
+- A **live preview** updates as you type, and **Download proof (PDF)** gives a full sample page with sample codes marked PROOF.
+- Pick **Pickup (free)** or **Delivery** (fee set by TicketJunkies), and see the price before you send.
+- **WordPress:** **Continue to payment** takes the organizer to the WooCommerce checkout. When the order is Processing or Completed, the request is marked paid and its tickets are created. **Stand-alone site:** TicketJunkies marks the request as paid.
+- Organizers get an email at every step (paid, printing, ready, delivered, cancelled).
+
+### 🎟️ The print file
+- Letter paper, **10 tickets per page (2 columns × 5 rows)**.
+- The left part shows the event information over your graphic; the right **stub** has the ticket's own **QR code**, ticket code and number, divided by a dashed **tear line**.
+- Every printed ticket is a real ticket: its QR code **scans once** in the normal Ticket Scanner, and printed tickets count against each ticket type's quantity.
+- Only the admin can download the real print file. Organizers only see proofs.
+
+### 🛠️ Admin Panel → Printed Tickets
+- **Requests:** filter by status, move a request along (Paid → Printing → Ready → Delivered), add a note, download the proof and the **print file**, or cancel (cancelling a paid request puts its tickets back on sale; it's blocked once any of its tickets was scanned).
+- **Prices & delivery:** per-ticket price steps so bigger orders cost less per ticket (default 50+ $0.80, 100+ $0.70, 150+ $0.60, 250+ $0.50), setup fee, smallest and biggest order, pickup place, delivery fee and note, and printing time.
+
+### 🔒 Private events
+- Events can be set to **Private — not listed online (printed tickets only)**. Private events don't appear anywhere public (lists, search, maps, sitemap, share pages) and can't be bought online, but the organizer can still order printed tickets for them and scan them at the door.
+
 ## What's new in 2.0.68 — Ticket Designs, flyers on tickets and Staff Badges
 
 ### 🎫 Ticket Designs (Admin Panel)

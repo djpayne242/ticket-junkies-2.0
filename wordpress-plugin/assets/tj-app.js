@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -682,6 +682,7 @@ async function routePage() {
     if (a === 'scanner-invite') return await pageScannerInvite(params);
     if (a === 'scanners') return needLogin('organizer') || (await pageScanners(params));
     if (a === 'badges') return needLogin('organizer') || (await pageBadges());
+    if (a === 'print') return await pagePrint(params);
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
     if (a === 'venue' && b) return await pageVenue(b);
@@ -1227,7 +1228,7 @@ async function pageHome(params) {
 const viewsText = (n) => { n = Number(n) || 0; return n.toLocaleString() + (n === 1 ? ' view' : ' views'); };
 /** Counts this visit once per browser every 12 hours, then shows the new total. */
 async function countEventView(ev) {
-  if (!ev || ev.status === 'draft') return;
+  if (!ev || ev.status === 'draft' || ev.status === 'private') return;
   const key = 'tj_viewed_' + ev.id;
   let last = 0; try { last = Number(localStorage.getItem(key)) || 0; } catch {}
   if (Date.now() - last < 12 * 3600000) return;
@@ -1263,6 +1264,7 @@ async function pageEvent(id) {
     ${ev.isOwner ? `<div class="notice">${me?.role === 'admin' ? '⚙ Admin view.' : "You're the organizer of this event."} <a href="#/edit/${esc(ev.id)}">Edit event</a> · <a href="#/attendees/${esc(ev.id)}">View attendees</a></div>` : ''}
     ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
     ${ev.status === 'draft' ? '<div class="notice">Draft — only you can see this page. Publish it from your dashboard to start selling.</div>' : ''}
+    ${ev.status === 'private' ? `<div class="notice">🔒 Private event — it isn't listed on the site and isn't sold online. Sell it with <a href="#/print?event=${esc(ev.id)}">printed tickets</a>.</div>` : ''}
     ${cover(ev, 'big')}
     <div class="event-layout">
       <div>
@@ -2315,6 +2317,7 @@ async function pageDashboard() {
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
         ${e.status !== 'draft' ? `<a class="btn btn-ghost btn-sm" href="#/campaigns?event=${esc(e.id)}">✉️ Email guests</a>` : ''}
         ${e.status !== 'cancelled' ? `<a class="btn btn-ghost btn-sm" href="#/coupons?event=${esc(e.id)}">🏷️ Coupons</a>` : ''}
+        ${e.status !== 'cancelled' && new Date(e.endsAt || e.startsAt) > new Date() ? `<a class="btn btn-ghost btn-sm" href="#/print?event=${esc(e.id)}">🖨️ Printed tickets</a>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-share="${esc(e.id)}" title="${e.stats.shareViews} visits from shared links">${SHARE_ICON} Share</button>` : ''}
         ${e.status === 'draft' ? `<button class="btn btn-green btn-sm" data-pub="${esc(e.id)}">Publish</button>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-unpub="${esc(e.id)}">Unpublish</button>` : ''}
@@ -2335,6 +2338,11 @@ async function pageDashboard() {
     <a class="dash-scan dash-badges" href="#/badges">
       <span class="ds-icon" aria-hidden="true">🪪</span>
       <span class="ds-text"><strong>Staff Badges</strong><span>Make printable ID badges for your workers with their photo and role — each QR code scans in once at the door</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-print" href="#/print">
+      <span class="ds-icon" aria-hidden="true">🖨️</span>
+      <span class="ds-text"><strong>Printed Tickets</strong><span>Order paper tickets for your event, each with its own QR code that scans once at the door</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <a class="dash-scan dash-mail" href="#/campaigns">
@@ -2492,6 +2500,7 @@ async function pageEventForm(id) {
         <div class="form-section ev-status">
         <div class="field"><label>Status</label><select name="status">
             <option value="published" ${v.status === 'published' ? 'selected' : ''}>Published — on sale now</option>
+            <option value="private" ${v.status === 'private' ? 'selected' : ''}>Private — not listed online (printed tickets only)</option>
             <option value="draft" ${v.status === 'draft' ? 'selected' : ''}>Draft — hidden</option>
             ${ev ? `<option value="cancelled" ${v.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>` : ''}
           </select></div>
@@ -4432,6 +4441,7 @@ const ADMIN_MENU = [
   ['seo', '🔎', 'SEO', 'Google titles, descriptions and sitemap'],
   ['cookies', '🍪', 'Cookie Settings', 'Cookie notice, categories, tracking and stats'],
   ['ticketdesign', '🎫', 'Ticket Designs', 'Pick how emailed and printed tickets look'],
+  ['print', '🖨️', 'Printed Tickets', 'Paper ticket orders, print files and prices'],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
 ];
@@ -4512,7 +4522,7 @@ async function pageAdmin(tab, sub, params) {
     body.innerHTML = `
       <form class="toolbar" id="ef">
         <input name="q" placeholder="Search title, venue, organizer…" value="${esc(q)}" />
-        <select name="status">${[['', 'All statuses'], ['published', 'Published'], ['draft', 'Draft'], ['cancelled', 'Cancelled'], ['featured', '★ Featured']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select name="status">${[['', 'All statuses'], ['published', 'Published'], ['private', 'Private'], ['draft', 'Draft'], ['cancelled', 'Cancelled'], ['featured', '★ Featured']].map(([v, l]) => `<option value="${v}" ${v === status ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="btn btn-blue">Filter</button>
         <a class="btn btn-primary" href="#/create" style="margin-left:auto">+ Create event</a>
       </form>
@@ -4617,6 +4627,7 @@ async function pageAdmin(tab, sub, params) {
   if (tab === 'seo') return adminSeo(body, params);
   if (tab === 'cookies') return adminCookies(body);
   if (tab === 'ticketdesign') return adminTicketDesign(body);
+  if (tab === 'print') return adminPrint(body, params);
   if (tab === 'hero') return adminHero(body);
   if (tab === 'campaigns') return renderCampaigns(body);
   if (tab === 'coupons') return renderCoupons(body, params).catch((err) => { body.innerHTML = `<div class="empty"><p class="muted">${esc(err.message)}</p></div>`; });
@@ -6467,6 +6478,341 @@ async function adminTicketDesign(body) {
   draw();
 }
 
+// ---------- Printed Tickets (organizers order physical tickets; TicketJunkies prints them) ----------
+const PRINT_STATUS = { awaiting_payment: ['Awaiting payment', 'draft'], paid: ['Paid', 'published'], printing: ['Printing', 'published'], ready: ['Ready', 'published'], delivered: ['Delivered', 'published'], cancelled: ['Cancelled', 'cancelled'] };
+const printBadge = (st) => `<span class="badge ${(PRINT_STATUS[st] || [])[1] || 'draft'}">${esc((PRINT_STATUS[st] || [st])[0])}</span>`;
+const PRINT_FIELDS_UI = [['promoter', 'Promotion name'], ['event', 'Event name'], ['when', 'Date & time'], ['where', 'Location'], ['tier', 'Ticket type'], ['seat', 'Table / seat number'], ['price', 'Price'], ['extra', 'Extra line']];
+const printEach = (qty, rates) => { let each = rates[0] ? rates[0].each : 0; for (const r of rates) if (qty >= r.from) each = r.each; return each; };
+const r2 = (n) => Math.round(n * 100) / 100;
+function printQuote(qty, method, s) {
+  const each = printEach(qty, s.rates), tickets = r2(qty * each), delivery = method === 'delivery' ? s.deliveryFee : 0;
+  return { qty, each, tickets, setup: s.setupFee, delivery, total: r2(tickets + s.setupFee + delivery) };
+}
+const printRatesText = (s) => s.rates.map((r, i) => `<li><b>${r.from}${s.rates[i + 1] ? '–' + (s.rates[i + 1].from - 1) : '+'}</b> tickets: <b>${money(r.each)}</b> each</li>`).join('');
+const fmtPrintWhen = (v) => (v ? new Date(v).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+/** Downloads a PDF from the API (GET, or POST with a body), on both the stand-alone site and WordPress. */
+async function downloadPdf(url, opts = {}) {
+  const wp = typeof TJ !== 'undefined' && typeof tjApi === 'function';
+  const headers = {};
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  if (wp) headers['X-WP-Nonce'] = TJ.nonce;
+  const res = await fetch(wp ? tjApi(url) : url, { method: opts.method || 'GET', credentials: 'same-origin', headers, body: opts.body ? JSON.stringify(opts.body) : undefined });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || d.message || 'Could not make the PDF'); }
+  const name = (/filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') || '') || [])[1] || 'TicketJunkies-printed-tickets.pdf';
+  const href = URL.createObjectURL(await res.blob());
+  const a = Object.assign(document.createElement('a'), { href, download: name });
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 30000);
+}
+/** One printed ticket as HTML, laid out like the PDF (sizes scale with the ticket's width). */
+function printTicketHtml(t, ev, d) {
+  const show = (k) => !d.show || d.show[k] !== false;
+  const where = [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
+  const sh = (Number(d.bgShade) || 0) / 100;
+  const bg = d.bgImage ? `background-image:linear-gradient(rgba(0,0,0,${sh}),rgba(0,0,0,${sh})),url('${esc(d.bgImage)}');` : '';
+  const bottom = [show('tier') ? String(t.tierName || '').toUpperCase() : '', show('seat') && t.seat ? t.seat : ''].filter(Boolean);
+  return `<div class="ptk" style="--pk-main:${esc(d.mainColor)};--pk-text:${esc(d.textColor)};--pk-accent:${esc(d.accent)};--pk-stub:${esc(d.stubColor)};--pk-stubtext:${esc(d.stubText)}">
+    <div class="ptk-main" style="${bg}">
+      ${show('promoter') && d.promoter ? `<div class="ptk-promo">${esc(d.promoter)}</div>` : ''}
+      ${show('event') ? `<div class="ptk-title">${esc(ev.title)}</div>` : ''}
+      ${show('when') ? `<div class="ptk-line">${esc(fmtPrintWhen(ev.startsAt))}</div>` : ''}
+      ${show('where') && where ? `<div class="ptk-line">${esc(where)}</div>` : ''}
+      ${show('extra') && d.extra ? `<div class="ptk-line">${esc(d.extra)}</div>` : ''}
+      <div class="ptk-bottom"><span>${bottom.map(esc).join(' · ')}</span>${show('price') ? `<b>${Number(t.price) > 0 ? money(t.price) : 'FREE'}</b>` : ''}</div>
+    </div>
+    <div class="ptk-stub"><div class="ptk-admit">ADMIT ONE</div><img class="ptk-qr" src="${TJ.rest}qr/${esc(t.code)}.svg" alt="" /><div class="ptk-code">${esc(t.code)}</div><div class="ptk-no">No. ${String(t.no).padStart(4, '0')}</div>${t.seat ? `<div class="ptk-seat">${esc(t.seat)}</div>` : ''}</div>
+  </div>`;
+}
+const printSampleTickets = (lines) => { const out = []; let no = 1; for (const l of lines) for (let i = 0; i < l.qty && out.length < 2; i++) out.push({ code: 'TJ-' + (0x5A3F00 + no).toString(16).toUpperCase().padStart(8, '0'), no: no++, tierName: l.tierName, price: l.price, seat: l.seatLabel ? `${l.seatLabel} ${l.seatStart + i}` : '' }); return out; };
+/** Any picture → JPEG (max 1600 px) so it prints and fits in the PDF. */
+function toJpeg(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1600 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas'); cv.width = Math.round(img.width * s); cv.height = Math.round(img.height * s);
+      const cx = cv.getContext('2d'); cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, cv.width, cv.height); cx.drawImage(img, 0, 0, cv.width, cv.height);
+      resolve(cv.toDataURL('image/jpeg', 0.88));
+    };
+    img.onerror = () => reject(new Error('That picture could not be opened. Try a JPG or PNG.'));
+    img.src = dataUrl;
+  });
+}
+function printIntro(s, why) {
+  $app.innerHTML = `
+    <div class="prt-intro">
+      <div class="big">🖨️</div>
+      <h1>Printed tickets for your event</h1>
+      <p class="muted">Sell tickets on paper too. TicketJunkies prints real tickets with your design, and every ticket has its own QR code that works once at the door with the Ticket Scanner.</p>
+      ${s ? `<ul class="prt-rates">${printRatesText(s)}</ul>` : ''}
+      <div class="notice">${why}</div>
+      <div class="actions" style="justify-content:center">${me ? '' : '<a class="btn btn-primary" href="#/register?role=organizer">Create an organizer account</a><a class="btn btn-ghost" href="#/login?next=%23%2Fprint">Log in</a>'}</div>
+    </div>`;
+}
+async function pagePrint(params) {
+  if (!me) return printIntro(null, 'To order printed tickets, create a free <b>organizer account</b> and add your event. If you only sell on paper, make the event <b>Private</b> so it isn\'t listed online.');
+  if (me.role !== 'organizer' && me.role !== 'admin') return printIntro(null, 'Printed tickets are for <b>organizer accounts</b>. Your account is an attendee account. Contact TicketJunkies to switch it to an organizer account, or log out and create one.');
+  loading();
+  let d = await api('/api/organizer/print');
+  const s = d.settings;
+  if (!s.enabled) return printIntro(null, 'Printed tickets are not available right now. Please check back soon.');
+  const woo = d.payment === 'woocommerce';
+  const f = {
+    eventId: params.get('event') && d.events.some((e) => e.id === params.get('event')) ? params.get('event') : (d.events[0] || {}).id || '',
+    qty: {}, num: {},
+    design: { bgImage: '', bgShade: 45, mainColor: '#1b1f2a', textColor: '#ffffff', accent: '#eb742a', stubColor: '#ffffff', stubText: '#1b1f2a', promoter: d.org || '', extra: '', show: {} },
+    fulfil: { method: s.pickup ? 'pickup' : 'delivery', name: me.name || '', phone: me.phone || '', address: '', note: '' },
+  };
+  const evOf = () => d.events.find((e) => e.id === f.eventId);
+  const lines = () => { const ev = evOf(); if (!ev) return []; return ev.tiers.filter((t) => (f.qty[t.id] || 0) > 0).map((t) => { const n = f.num[t.id] || {}; return { tierId: t.id, tierName: t.name, price: t.price, qty: f.qty[t.id], seatLabel: n.on ? (n.label || '').trim() : '', seatStart: n.on ? Number(n.start) || 1 : 1 }; }); };
+  const total = () => lines().reduce((a, l) => a + l.qty, 0);
+  const orderCard = (o) => `<div class="prt-ord">
+      <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}</div>
+        <div class="muted small">${o.price.qty} tickets · <b>${money(o.price.total)}</b> · ${o.fulfil.method === 'delivery' ? 'Delivery' : 'Pickup'} · requested ${esc(fmtShort(o.createdAt))}</div>
+        <div class="small">${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
+        ${o.status === 'awaiting_payment' && !woo ? '<div class="small prt-wait">TicketJunkies will contact you to take payment. Printing starts once it is paid.</div>' : ''}</div>
+      <div class="actions">${o.status === 'awaiting_payment' && woo ? `<button type="button" class="btn btn-primary btn-sm" data-pay="${esc(o.id)}">💳 Pay ${money(o.price.total)}</button>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm" data-oproof="${esc(o.id)}">⬇ Proof (PDF)</button>
+        ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-ghost btn-sm" data-ocancel="${esc(o.id)}">Cancel</button>` : ''}</div>
+    </div>`;
+  const draw = () => {
+    const ev = evOf();
+    const D = f.design;
+    $app.innerHTML = `<div id="prtPage">
+      <div class="section-head"><div><h1>🖨️ Printed Tickets</h1><div class="muted">Order real paper tickets for your event. We print them with your design, 10 to a page, and every ticket has its own QR code that scans once at the door.</div></div></div>
+      <div class="prt-top">
+        <div class="seo-card prt-pricebox"><h3 class="pf-h" style="margin-top:0">💲 Prices</h3><ul class="prt-rates">${printRatesText(s)}</ul>
+          <div class="muted small">Smallest order ${s.minQty} tickets${s.setupFee ? ` · setup ${money(s.setupFee)}` : ''}${s.delivery ? ` · delivery ${money(s.deliveryFee)}${s.deliveryNote ? ' (' + esc(s.deliveryNote) + ')' : ''}` : ''}${s.turnaround ? ` · ready in ${esc(s.turnaround)}` : ''}</div></div>
+        ${d.orders.length ? `<div class="prt-orders"><h3 class="pf-h" style="margin-top:0">Your requests</h3>${d.orders.map(orderCard).join('')}</div>` : ''}
+      </div>
+      <h2 class="prt-h2">➕ New request</h2>
+      ${!d.events.length ? '<div class="empty"><p class="muted">You have no upcoming events. <a href="#/create">Create an event</a> first. If you only sell on paper, set its status to <b>Private</b>.</p></div>' : `
+      <div class="prt-make">
+        <form class="prt-form" id="prtForm" novalidate autocomplete="off">
+          <div class="seo-card">
+            <h3 class="pf-h" style="margin-top:0">1. Event</h3>
+            <div class="field"><select name="eventId">${d.events.map((e) => `<option value="${esc(e.id)}" ${e.id === f.eventId ? 'selected' : ''}>${esc(e.title)} — ${esc(fmtShort(e.startsAt))}${e.status === 'private' ? ' (private)' : e.status === 'draft' ? ' (draft)' : ''}</option>`).join('')}</select></div>
+            <p class="muted small" style="margin:0">${ev && ev.status === 'private' ? '🔒 This event is <b>private</b>: it isn\'t listed online, so it is sold on paper only.' : `Selling only on paper? Set the event's status to <b>Private</b> in <a href="#/edit/${esc(f.eventId)}">Edit event</a> so it isn't listed online.`}</p>
+          </div>
+          <div class="seo-card">
+            <h3 class="pf-h" style="margin-top:0">2. How many of each ticket</h3>
+            ${ev ? `<div class="prt-tiers">${ev.tiers.map((t) => { const n = f.num[t.id] || {}; return `<div class="prt-tier">
+                <div class="prt-tier-row"><div><strong>${esc(t.name)}</strong><div class="muted small">${t.price > 0 ? money(t.price) : 'Free'} · ${t.left} left</div></div>
+                  <input type="number" min="0" max="${t.left}" step="1" inputmode="numeric" data-qty="${esc(t.id)}" value="${f.qty[t.id] || ''}" placeholder="0" aria-label="How many ${esc(t.name)}" /></div>
+                <label class="prt-num"><input type="checkbox" data-numon="${esc(t.id)}" ${n.on ? 'checked' : ''} /> Number them (tables or seats)</label>
+                ${n.on ? `<div class="prt-num-row"><input data-numlabel="${esc(t.id)}" maxlength="20" value="${esc(n.label || '')}" placeholder="Table, Seat, Booth…" /><span class="muted small">starting at</span><input type="number" min="0" step="1" data-numstart="${esc(t.id)}" value="${esc(n.start || 1)}" /></div>` : ''}
+              </div>`; }).join('')}</div>${ev.tiers.length ? '' : '<p class="muted">This event has no ticket types yet.</p>'}` : ''}
+            <div class="muted small" id="prtQtyNote"></div>
+          </div>
+          <div class="seo-card">
+            <h3 class="pf-h" style="margin-top:0">3. Design</h3>
+            <div class="field"><label>Background graphic <span class="muted small">— on the left part only</span></label>
+              <div class="bdg-photo"><label class="btn btn-ghost btn-sm">🖼️ ${D.bgImage ? 'Change graphic' : 'Upload graphic'}<input type="file" accept="image/png,image/jpeg,image/webp" id="prtBg" hidden /></label>${D.bgImage ? '<button type="button" class="btn btn-ghost btn-sm" id="prtNoBg">Remove</button>' : ''}<span class="muted small">A wide picture works best (about 2 × 1).</span></div></div>
+            ${D.bgImage ? `<div class="field"><label>Darken the graphic so text is easy to read: <b id="prtShadeV">${D.bgShade}%</b></label><input type="range" min="0" max="80" step="5" data-d="bgShade" value="${D.bgShade}" /></div>` : ''}
+            <div class="prt-colors">
+              ${[['mainColor', 'Ticket colour'], ['textColor', 'Text'], ['accent', 'Highlight'], ['stubColor', 'Stub colour'], ['stubText', 'Stub text']].map(([k, l]) => `<label class="prt-color"><input type="color" data-d="${k}" value="${esc(D[k])}" /><span>${l}</span></label>`).join('')}
+            </div>
+            <div class="row prt-row2">
+              <div class="field"><label>Promotion name</label><input data-d="promoter" maxlength="60" value="${esc(D.promoter)}" placeholder="e.g. Dj Payne Events presents" /></div>
+              <div class="field"><label>Extra line <span class="muted small">— optional</span></label><input data-d="extra" maxlength="80" value="${esc(D.extra)}" placeholder="e.g. Doors 8 PM · No re-entry" /></div>
+            </div>
+            <div class="field"><label>Show on the ticket</label><div class="prt-show">${PRINT_FIELDS_UI.map(([k, l]) => `<label class="chip-check"><input type="checkbox" data-show="${k}" ${D.show[k] !== false ? 'checked' : ''} /> ${l}</label>`).join('')}</div></div>
+          </div>
+          <div class="seo-card">
+            <h3 class="pf-h" style="margin-top:0">4. Pickup or delivery</h3>
+            <div class="prt-method">
+              ${s.pickup ? `<label class="prt-opt"><input type="radio" name="method" value="pickup" ${f.fulfil.method === 'pickup' ? 'checked' : ''} /><span><strong>Pickup — free</strong><span class="muted small">${esc(s.pickupPlace)}</span></span></label>` : ''}
+              ${s.delivery ? `<label class="prt-opt"><input type="radio" name="method" value="delivery" ${f.fulfil.method === 'delivery' ? 'checked' : ''} /><span><strong>Delivery — ${money(s.deliveryFee)}</strong><span class="muted small">${esc(s.deliveryNote)}</span></span></label>` : ''}
+            </div>
+            <div class="row prt-row2">
+              <div class="field"><label>Contact name *</label><input data-f="name" maxlength="80" value="${esc(f.fulfil.name)}" /></div>
+              <div class="field"><label>Phone *</label><input data-f="phone" type="tel" maxlength="30" value="${esc(f.fulfil.phone)}" placeholder="242-555-1234" /></div>
+            </div>
+            ${f.fulfil.method === 'delivery' ? `<div class="field"><label>Delivery address *</label><textarea data-f="address" rows="2" maxlength="300">${esc(f.fulfil.address)}</textarea></div>` : ''}
+            <div class="field"><label>Note for us <span class="muted small">— optional</span></label><textarea data-f="note" rows="2" maxlength="500">${esc(f.fulfil.note)}</textarea></div>
+          </div>
+          <div class="error" id="prtErr" hidden></div>
+        </form>
+        <aside class="prt-side">
+          <div class="prt-prevbox"><div class="muted small">Live preview</div><div id="prtPrev"></div>
+            <button type="button" class="btn btn-ghost btn-sm" id="prtProof">⬇ Download proof (PDF)</button>
+            <div class="muted small">The proof shows a full page (10 tickets) with sample codes.</div></div>
+          <div class="seo-card prt-sum" id="prtSum"></div>
+        </aside>
+      </div>`}</div>`;
+    wire();
+  };
+  const preview = () => {
+    const el = document.getElementById('prtPrev'); if (!el) return;
+    const ev = evOf();
+    let ls = lines();
+    if (!ls.length && ev && ev.tiers[0]) ls = [{ tierName: ev.tiers[0].name, price: ev.tiers[0].price, qty: 2, seatLabel: '', seatStart: 1 }];
+    el.innerHTML = ev ? printSampleTickets(ls).map((t) => printTicketHtml(t, ev, f.design)).join('') : '';
+  };
+  const summary = () => {
+    const el = document.getElementById('prtSum'); if (!el) return;
+    const n = total(), q = printQuote(n, f.fulfil.method, s);
+    const short = n < s.minQty;
+    el.innerHTML = `<h3 class="pf-h" style="margin-top:0">Your price</h3>
+      <div class="prt-sumrow"><span>${n} tickets × ${money(q.each)}</span><b>${money(q.tickets)}</b></div>
+      ${q.setup ? `<div class="prt-sumrow"><span>Setup</span><b>${money(q.setup)}</b></div>` : ''}
+      ${f.fulfil.method === 'delivery' ? `<div class="prt-sumrow"><span>Delivery</span><b>${money(q.delivery)}</b></div>` : ''}
+      <div class="prt-sumrow prt-total"><span>Total</span><b>${money(q.total)}</b></div>
+      ${(() => { const nx = s.rates.find((r) => r.from > n); return nx && n >= s.minQty ? `<div class="muted small">Order ${nx.from - n} more for ${money(nx.each)} each.</div>` : ''; })()}
+      ${short ? `<div class="small prt-short">Add ${s.minQty - n} more — the smallest order is ${s.minQty} tickets.</div>` : ''}
+      <button type="button" class="btn btn-primary" id="prtSend" ${short ? 'disabled' : ''}>${woo ? '💳 Continue to payment' : '📨 Send request'}</button>
+      <div class="muted small">${woo ? 'You pay securely on the next page. We start printing once it is paid.' : 'We will contact you to take payment. We start printing once it is paid.'}</div>`;
+    document.getElementById('prtSend').onclick = send;
+  };
+  const payload = () => ({ eventId: f.eventId, lines: lines().map(({ tierId, qty, seatLabel, seatStart }) => ({ tierId, qty, seatLabel, seatStart })), design: f.design, fulfil: f.fulfil });
+  const send = async () => {
+    const err = document.getElementById('prtErr'); err.hidden = true;
+    const b = document.getElementById('prtSend'); b.disabled = true;
+    try {
+      const r = await api('/api/organizer/print', { method: 'POST', body: payload() });
+      if (woo) { const p = await api('/api/organizer/print/' + encodeURIComponent(r.order.id) + '/pay', { method: 'POST' }); location.href = p.url; return; }
+      toast(`✓ Request ${r.order.ref} sent. We'll be in touch about payment.`);
+      d = await api('/api/organizer/print');
+      f.qty = {}; f.num = {};
+      draw(); window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (e) { err.textContent = e.message; err.hidden = false; err.scrollIntoView({ block: 'center' }); b.disabled = false; }
+  };
+  const wire = () => {
+    document.getElementById('prtPage').onclick = async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.pay) { b.disabled = true; try { location.href = (await api('/api/organizer/print/' + encodeURIComponent(b.dataset.pay) + '/pay', { method: 'POST' })).url; } catch (er) { toast(er.message, true); b.disabled = false; } return; }
+      if (b.dataset.oproof) { const o = d.orders.find((x) => x.id === b.dataset.oproof); b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: { eventId: o.eventId, lines: o.lines, design: o.design } }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
+      if (b.dataset.ocancel) { if (!confirm('Cancel this printed tickets request?')) return; try { await api('/api/organizer/print/' + encodeURIComponent(b.dataset.ocancel) + '/cancel', { method: 'POST' }); d = await api('/api/organizer/print'); draw(); toast('Request cancelled'); } catch (er) { toast(er.message, true); } return; }
+      if (b.id === 'prtProof') { b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: payload() }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
+      if (b.id === 'prtNoBg') { f.design.bgImage = ''; draw(); }
+    };
+    const form = document.getElementById('prtForm'); if (!form) return;
+    form.oninput = (e) => {
+      const t = e.target;
+      if (t.dataset.qty) { f.qty[t.dataset.qty] = Math.max(0, Math.floor(Number(t.value) || 0)); summary(); preview(); qtyNote(); return; }
+      if (t.dataset.numlabel) { (f.num[t.dataset.numlabel] ||= {}).label = t.value; preview(); return; }
+      if (t.dataset.numstart) { (f.num[t.dataset.numstart] ||= {}).start = t.value; preview(); return; }
+      if (t.dataset.d) { f.design[t.dataset.d] = t.dataset.d === 'bgShade' ? Number(t.value) : t.value; if (t.dataset.d === 'bgShade') document.getElementById('prtShadeV').textContent = t.value + '%'; preview(); return; }
+      if (t.dataset.f) { f.fulfil[t.dataset.f] = t.value; }
+    };
+    form.onchange = async (e) => {
+      const t = e.target;
+      if (t.name === 'eventId') { f.eventId = t.value; f.qty = {}; f.num = {}; draw(); return; }
+      if (t.dataset.numon) { const n = (f.num[t.dataset.numon] ||= { label: '', start: 1 }); n.on = t.checked; if (t.checked && !n.label) { const ev = evOf(); const tier = ev && ev.tiers.find((x) => x.id === t.dataset.numon); n.label = tier && /table/i.test(tier.name) ? 'Table' : 'Seat'; } draw(); return; }
+      if (t.dataset.show) { f.design.show[t.dataset.show] = t.checked; preview(); return; }
+      if (t.name === 'method') { f.fulfil.method = t.value; draw(); return; }
+      if (t.id === 'prtBg') {
+        const file = t.files[0]; if (!file) return;
+        if (file.size > 20 * 1024 * 1024) return toast('That picture is too big (20 MB max)', true);
+        try {
+          toast('Uploading graphic…');
+          const raw = await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read the picture')); r.readAsDataURL(file); });
+          f.design.bgImage = (await api('/api/upload', { method: 'POST', body: { dataUrl: await toJpeg(raw) } })).url;
+          draw(); toast('✓ Graphic added');
+        } catch (er) { toast(er.message, true); }
+      }
+    };
+    preview(); summary(); qtyNote();
+  };
+  const qtyNote = () => { const el = document.getElementById('prtQtyNote'); if (el) el.textContent = total() ? `${total()} tickets in total.` : `Type how many you need. The smallest order is ${s.minQty} tickets in total.`; };
+  draw();
+}
+
+// Admin Panel → Printed Tickets: requests, the print file, and prices
+async function adminPrint(body, params) {
+  let d = await api('/api/admin/print');
+  let tab = params && params.get('tab') === 'prices' ? 'prices' : 'orders', filter = 'open';
+  const NEXT = { awaiting_payment: ['paid', '✓ Mark paid'], paid: ['printing', '🖨️ Printing'], printing: ['ready', '📦 Ready'], ready: ['delivered', '✅ Delivered'] };
+  const isOpen = (o) => !['delivered', 'cancelled'].includes(o.status);
+  let s = JSON.parse(JSON.stringify(d.settings));
+  const draw = () => {
+    const list = d.orders.filter((o) => filter === 'all' || (filter === 'open' ? isOpen(o) : o.status === filter));
+    body.innerHTML = `
+      <div class="section-head"><div><h2>🖨️ Printed Tickets</h2><p class="muted">Organizers order paper tickets here. When a request is paid, its tickets are created (each with its own QR code) and you can download the print file: 10 tickets per Letter page, ready to print and cut.</p></div></div>
+      <nav class="ck-tabs" role="tablist"><button type="button" class="${tab === 'orders' ? 'on' : ''}" data-tab="orders">📋 Requests</button><button type="button" class="${tab === 'prices' ? 'on' : ''}" data-tab="prices">💲 Prices & delivery</button></nav>
+      ${tab === 'orders' ? `
+        <div class="prt-filters">${[['open', 'Open', d.orders.filter(isOpen).length], ['awaiting_payment', 'Awaiting payment'], ['paid', 'Paid'], ['printing', 'Printing'], ['ready', 'Ready'], ['delivered', 'Delivered'], ['cancelled', 'Cancelled'], ['all', 'All', d.orders.length]].map(([k, l, n]) => `<button type="button" class="chip${filter === k ? ' active' : ''}" data-filter="${k}">${l} <b>${n ?? d.counts[k] ?? 0}</b></button>`).join('')}</div>
+        ${list.length ? list.map((o) => `<div class="prt-ord prt-adm">
+          <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}</div>
+            <div class="muted small">${esc(o.orgName)} · ${esc(o.orgEmail)} · requested ${esc(fmtShort(o.createdAt))}${o.paidAt ? ' · paid ' + esc(fmtShort(o.paidAt)) : ''}</div>
+            <div class="small"><b>${o.price.qty} tickets</b>: ${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
+            <div class="small">${o.price.qty} × ${money(o.price.each)} = ${money(o.price.tickets)}${o.price.setup ? ` + setup ${money(o.price.setup)}` : ''}${o.price.delivery ? ` + delivery ${money(o.price.delivery)}` : ''} = <b>${money(o.price.total)}</b></div>
+            <div class="small">${o.fulfil.method === 'delivery' ? `🚚 Deliver to <b>${esc(o.fulfil.address)}</b>` : '🏪 Pickup'} · ${esc(o.fulfil.name)} · <a href="tel:${esc(o.fulfil.phone)}">${esc(o.fulfil.phone)}</a>${o.fulfil.note ? `<br>📝 ${esc(o.fulfil.note)}` : ''}</div>
+            <div class="prt-swatches" title="Ticket colours">${['mainColor', 'textColor', 'accent', 'stubColor', 'stubText'].map((k) => `<i style="background:${esc(o.design[k])}"></i>`).join('')}${o.design.bgImage ? ' <span class="small muted">+ background graphic</span>' : ''}</div>
+            <div class="prt-note"><textarea rows="1" maxlength="1000" placeholder="Private note (only admins see it)" data-note="${esc(o.id)}">${esc(o.adminNote)}</textarea></div>
+          </div>
+          <div class="actions prt-acts">
+            ${o.issued ? `<button type="button" class="btn btn-primary btn-sm" data-pdf="${esc(o.id)}">⬇ Print file (PDF)</button>` : ''}
+            <button type="button" class="btn btn-ghost btn-sm" data-proof="${esc(o.id)}">Proof</button>
+            ${NEXT[o.status] ? `<button type="button" class="btn btn-green btn-sm" data-st="${esc(o.id)}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ''}
+            ${o.status !== 'cancelled' && o.status !== 'delivered' ? `<button type="button" class="btn btn-danger btn-sm" data-st="${esc(o.id)}" data-to="cancelled">Cancel</button>` : ''}
+          </div></div>`).join('') : '<div class="empty"><p class="muted">No requests here.</p></div>'}` : `
+        <div class="seo-card"><div class="pf-rows">
+          <label class="pf-row"><span class="pf-sw"><input type="checkbox" data-s="enabled" ${s.enabled ? 'checked' : ''} /><i></i></span><span><strong>Organizers can order printed tickets</strong><span class="small muted">Switch off to stop new requests (open requests stay).</span></span></label>
+        </div></div>
+        <h3 class="pf-h">💲 Price per ticket</h3>
+        <div class="seo-card">
+          <p class="muted small" style="margin-top:0">The price per ticket drops as the order grows, so 100 tickets never cost double 50. Each step applies from that number of tickets up.</p>
+          <div class="prt-rate-rows">${s.rates.map((r, i) => `<div class="prt-rate-row"><label>From <input type="number" min="1" step="1" data-rate="${i}" data-k="from" value="${r.from}" /> tickets</label><label>$ <input type="number" min="0" step="0.01" data-rate="${i}" data-k="each" value="${r.each}" /> each</label>${s.rates.length > 1 ? `<button type="button" class="gl-del" data-delrate="${i}" aria-label="Remove step">✕</button>` : ''}</div>`).join('')}</div>
+          <button type="button" class="btn btn-ghost btn-sm" id="prtAddRate">+ Add a price step</button>
+          <div class="prt-examples" id="prtEx"></div>
+          <div class="row prt-row3">
+            <div class="field"><label>Smallest order</label><input type="number" min="1" data-s="minQty" value="${s.minQty}" /></div>
+            <div class="field"><label>Biggest order</label><input type="number" min="1" data-s="maxQty" value="${s.maxQty}" /></div>
+            <div class="field"><label>Setup fee ($, per order)</label><input type="number" min="0" step="0.01" data-s="setupFee" value="${s.setupFee}" /></div>
+          </div>
+        </div>
+        <h3 class="pf-h">📦 Pickup & delivery</h3>
+        <div class="seo-card">
+          <div class="pf-rows"><label class="pf-row"><span class="pf-sw"><input type="checkbox" data-s="pickup" ${s.pickup ? 'checked' : ''} /><i></i></span><span><strong>Pickup (free)</strong></span></label></div>
+          <div class="field"><label>Where they pick up</label><input data-s="pickupPlace" maxlength="200" value="${esc(s.pickupPlace)}" /></div>
+          <div class="pf-rows"><label class="pf-row"><span class="pf-sw"><input type="checkbox" data-s="delivery" ${s.delivery ? 'checked' : ''} /><i></i></span><span><strong>Delivery</strong></span></label></div>
+          <div class="row prt-row2"><div class="field"><label>Delivery fee ($)</label><input type="number" min="0" step="0.01" data-s="deliveryFee" value="${s.deliveryFee}" /></div><div class="field"><label>Delivery note</label><input data-s="deliveryNote" maxlength="200" value="${esc(s.deliveryNote)}" placeholder="e.g. New Providence only" /></div></div>
+          <div class="field"><label>Printing time (shown to organizers)</label><input data-s="turnaround" maxlength="120" value="${esc(s.turnaround)}" /></div>
+        </div>
+        <div class="actions"><button type="button" class="btn btn-primary" id="prtSave">Save prices</button></div>`}`;
+    if (tab === 'prices') examples();
+  };
+  const examples = () => {
+    const el = document.getElementById('prtEx'); if (!el) return;
+    const rates = s.rates.map((r) => ({ from: Number(r.from) || 0, each: Number(r.each) || 0 })).sort((a, b) => a.from - b.from);
+    el.innerHTML = 'Examples: ' + [50, 100, 150, 250, 500].map((n) => `<span><b>${n}</b> = ${money(r2(n * printEach(n, rates)) + (Number(s.setupFee) || 0))}</span>`).join('');
+  };
+  body.oninput = (e) => {
+    const t = e.target;
+    if (t.dataset.rate != null) { s.rates[Number(t.dataset.rate)][t.dataset.k] = t.value; examples(); }
+    else if (t.dataset.s && t.type !== 'checkbox') { s[t.dataset.s] = t.value; if (t.dataset.s === 'setupFee') examples(); }
+  };
+  body.onchange = async (e) => {
+    const t = e.target;
+    if (t.dataset.s && t.type === 'checkbox') s[t.dataset.s] = t.checked;
+    if (t.dataset.note) { try { await api('/api/admin/print/' + encodeURIComponent(t.dataset.note), { method: 'PUT', body: { adminNote: t.value } }); toast('Note saved'); } catch (er) { toast(er.message, true); } }
+  };
+  body.onclick = async (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.tab) { tab = b.dataset.tab; draw(); return; }
+    if (b.dataset.filter) { filter = b.dataset.filter; draw(); return; }
+    if (b.id === 'prtAddRate') { const last = s.rates[s.rates.length - 1] || { from: 0, each: 1 }; s.rates.push({ from: Number(last.from) + 50, each: Math.max(0, r2(Number(last.each) - 0.05)) }); draw(); return; }
+    if (b.dataset.delrate != null) { s.rates.splice(Number(b.dataset.delrate), 1); draw(); return; }
+    if (b.id === 'prtSave') {
+      b.disabled = true;
+      try { d.settings = (await api('/api/admin/print/settings', { method: 'PUT', body: { ...s, rates: s.rates.map((r) => ({ from: Number(r.from), each: Number(r.each) })), minQty: Number(s.minQty), maxQty: Number(s.maxQty), setupFee: Number(s.setupFee), deliveryFee: Number(s.deliveryFee) } })).settings; s = JSON.parse(JSON.stringify(d.settings)); toast('✓ Prices saved'); draw(); }
+      catch (er) { toast(er.message, true); b.disabled = false; }
+      return;
+    }
+    if (b.dataset.pdf || b.dataset.proof) { const id = b.dataset.pdf || b.dataset.proof; const l = b.innerHTML; b.disabled = true; b.innerHTML = '⏳ Making PDF…'; try { await downloadPdf('/api/admin/print/' + encodeURIComponent(id) + (b.dataset.pdf ? '/pdf' : '/proof')); } catch (er) { toast(er.message, true); } b.disabled = false; b.innerHTML = l; return; }
+    if (b.dataset.st) {
+      const to = b.dataset.to, o = d.orders.find((x) => x.id === b.dataset.st);
+      if (to === 'cancelled' && !confirm(`Cancel ${o.ref}?${o.issued ? ' Its printed tickets will stop working at the door.' : ''}`)) return;
+      if (to === 'paid' && !confirm(`Mark ${o.ref} as paid (${money(o.price.total)})? Its ${o.price.qty} tickets will be created.`)) return;
+      b.disabled = true;
+      try { await api('/api/admin/print/' + encodeURIComponent(o.id), { method: 'PUT', body: { status: to } }); d = await api('/api/admin/print'); toast(`${o.ref}: ${PRINT_STATUS[to][0]}`); draw(); }
+      catch (er) { toast(er.message, true); b.disabled = false; }
+    }
+  };
+  draw();
+}
+
 // ---------- Staff Badges (organizers): printable ID badges with a QR code that scans once ----------
 const BADGE_STYLES = [['classic', 'Classic'], ['bold', 'Bold'], ['night', 'Night'], ['minimal', 'Minimal']];
 const BADGE_ROLES = ['Security', 'Door', 'Bar', 'Promoter', 'Crew', 'Manager', 'VIP Host', 'Medic', 'Photographer', 'DJ'];
@@ -6870,7 +7216,7 @@ async function pageScan(eventId) {
     const soon = live.filter((e) => new Date(e.endsAt || e.startsAt).getTime() > now - 6 * 3600000).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
     const past = live.filter((e) => !soon.includes(e)).sort((a, b) => b.startsAt.localeCompare(a.startsAt)).slice(0, 10);
     const card = (e) => `<a class="scan-pick${e.id === last ? ' last' : ''}" href="#/scan/${esc(e.id)}">
-        <div><strong>${esc(e.title)}</strong><div class="muted small">${esc(fmtShort(e.startsAt))}${e.venue ? ' · ' + esc(e.venue) : ''}</div>${e.status === 'draft' ? '<span class="badge draft">draft</span>' : ''}</div>
+        <div><strong>${esc(e.title)}</strong><div class="muted small">${esc(fmtShort(e.startsAt))}${e.venue ? ' · ' + esc(e.venue) : ''}</div>${e.status === 'draft' ? '<span class="badge draft">draft</span>' : e.status === 'private' ? '<span class="badge private">private</span>' : ''}</div>
         <div class="scan-pick-num"><b>${e.stats.checkedIn}</b><span>/ ${e.stats.sold} in</span></div></a>`;
     $app.innerHTML = `
       <div class="scan-app">

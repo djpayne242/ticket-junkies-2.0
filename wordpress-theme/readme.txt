@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.69 =
+* Version number matches the TicketJunkies plugin 2.0.69 (Printed Tickets, private events). No theme changes.
+
 = 2.0.68 =
 * Version number matches the TicketJunkies plugin 2.0.68 (Ticket Designs, event flyer on tickets, Staff Badges). No theme changes.
 

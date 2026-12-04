@@ -88,7 +88,7 @@ class TJ_Permalinks {
     if (!get_query_var(self::QV)) return;
     $ev = self::current();
     if (!$ev) { status_header(404); return; }
-    if ($ev['status'] === 'draft') return; // drafts: the app shows them to their organizer only, no preview tags
+    if (in_array($ev['status'], array('draft', 'private'), true)) return; // drafts and private events: the app shows them to their organizer only, no preview tags
     add_filter('pre_get_document_title', function () use ($ev) { return class_exists('TJ_Seo') ? TJ_Seo::event_title($ev) : $ev['title'] . ' | ' . get_bloginfo('name'); }, 99);
     add_filter('jetpack_enable_open_graph', '__return_false');
     add_filter('wpseo_opengraph_url', function () use ($ev) { return self::url($ev); });

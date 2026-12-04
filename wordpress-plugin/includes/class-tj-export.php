@@ -923,6 +923,116 @@ final class TJ_Export {
 		return self::assemble($objs, $catalog, $info);
 	}
 
+// ============================================================ PRINTED TICKETS SHEET (Letter, 2 columns x 5 rows)
+	// $tickets: [{ code, no, tierName, price, seat }]  $design: see TJ_Print::design()  $bg: jpeg_info() or null  $meta: { proof, ref, total }
+	public static function print_sheet_pdf(array $tickets, array $ev, array $design, $bg = null, array $meta = array()): string {
+		$W = 612; $H = 792; $MX = 24; $MY = 28; $GX = 12; $GY = 8; $COLS = 2; $ROWS = 5; $STUB = 84;
+		$TW = ($W - 2 * $MX - ($COLS - 1) * $GX) / $COLS; $TH = ($H - 2 * $MY - ($ROWS - 1) * $GY) / $ROWS; $MW = $TW - $STUB;
+		$img = is_array($bg) && !empty($bg['data']) && $bg['width'] > 0 && $bg['height'] > 0 && in_array($bg['comps'], array(1, 3, 4), true) ? $bg : null;
+		$hex = function ($v, $d) { return preg_match('/^#?[0-9a-f]{6}$/i', (string) $v) ? strtoupper(ltrim((string) $v, '#')) : $d; };
+		$show = isset($design['show']) && is_array($design['show']) ? $design['show'] : array();
+		$on = function ($k) use ($show) { return !isset($show[$k]) || $show[$k] !== false; };
+		$C = array('main' => $hex(self::g($design, 'mainColor'), '1B1F2A'), 'text' => $hex(self::g($design, 'textColor'), 'FFFFFF'), 'accent' => $hex(self::g($design, 'accent'), 'EB742A'), 'stub' => $hex(self::g($design, 'stubColor'), 'FFFFFF'), 'stubText' => $hex(self::g($design, 'stubText'), '1B1F2A'));
+		$shade = max(0, min(80, (float) self::g($design, 'bgShade', 0))) / 100;
+		$f2 = function ($n) { return number_format((float) $n, 2, '.', ''); };
+		$fit = function ($s, $maxW, $size, $bold) {
+			$b = self::win_ansi((string) $s);
+			if (self::text_w($b, $size, $bold) <= $maxW) return $b;
+			$t = $b;
+			while (strlen($t) > 1 && self::text_w($t . '...', $size, $bold) > $maxW) $t = substr($t, 0, -1);
+			return rtrim($t) . '...';
+		};
+		$parts = array(); foreach (array('venue', 'address', 'city') as $k) if (!empty($ev[$k])) $parts[] = (string) $ev[$k];
+		$where = implode(', ', $parts);
+		$ts = !empty($ev['startsAt']) ? strtotime((string) $ev['startsAt']) : 0;
+		$whenText = $ts ? (function_exists('wp_date') ? wp_date('D, M j, Y, g:i A', $ts) : gmdate('D, M j, Y, g:i A', $ts)) : '';
+		$per = $COLS * $ROWS;
+		$pages = array();
+		$np = max(1, (int) ceil(count($tickets) / $per));
+		$promoter = (string) self::g($design, 'promoter', ''); $extra = (string) self::g($design, 'extra', '');
+		for ($p = 0; $p < $np; $p++) {
+			$ops = array();
+			$txt = function ($x, $y, $buf, $size, $bold, $color, $font = null) use (&$ops, $f2) { $ops[] = 'BT /' . ($font ? $font : ($bold ? 'F2' : 'F1')) . ' ' . $size . ' Tf ' . self::rgb($color) . ' rg ' . $f2($x) . ' ' . $f2($y) . ' Td ' . self::pdf_str($buf) . ' Tj ET'; };
+			$rect = function ($x, $y, $w, $h, $color) use (&$ops, $f2) { $ops[] = self::rgb($color) . ' rg ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($w) . ' ' . $f2($h) . ' re f'; };
+			$circle = function ($cx, $cy, $r, $color) use (&$ops, $f2) { $k = $r * 0.5523; $ops[] = self::rgb($color) . ' rg ' . $f2($cx + $r) . ' ' . $f2($cy) . ' m ' . $f2($cx + $r) . ' ' . $f2($cy + $k) . ' ' . $f2($cx + $k) . ' ' . $f2($cy + $r) . ' ' . $f2($cx) . ' ' . $f2($cy + $r) . ' c ' . $f2($cx - $k) . ' ' . $f2($cy + $r) . ' ' . $f2($cx - $r) . ' ' . $f2($cy + $k) . ' ' . $f2($cx - $r) . ' ' . $f2($cy) . ' c ' . $f2($cx - $r) . ' ' . $f2($cy - $k) . ' ' . $f2($cx - $k) . ' ' . $f2($cy - $r) . ' ' . $f2($cx) . ' ' . $f2($cy - $r) . ' c ' . $f2($cx + $k) . ' ' . $f2($cy - $r) . ' ' . $f2($cx + $r) . ' ' . $f2($cy - $k) . ' ' . $f2($cx + $r) . ' ' . $f2($cy) . ' c f'; };
+			$slice = array_slice($tickets, $p * $per, $per);
+			foreach ($slice as $i => $t) {
+				$col = $i % $COLS; $row = (int) floor($i / $COLS);
+				$x = $MX + $col * ($TW + $GX); $y = $H - $MY - ($row + 1) * $TH - $row * $GY;
+				$rect($x, $y, $MW, $TH, $C['main']);
+				if ($img) {
+					$s = max($MW / $img['width'], $TH / $img['height']);
+					$w = $img['width'] * $s; $h = $img['height'] * $s;
+					$ops[] = 'q ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($MW) . ' ' . $f2($TH) . ' re W n ' . $f2($w) . ' 0 0 ' . $f2($h) . ' ' . $f2($x + ($MW - $w) / 2) . ' ' . $f2($y + ($TH - $h) / 2) . ' cm /Im1 Do Q';
+					if ($shade > 0) $ops[] = 'q /GS1 gs 0 0 0 rg ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($MW) . ' ' . $f2($TH) . ' re f Q';
+				}
+				$px = $x + 11; $pw = $MW - 22; $ty = $y + $TH - 17;
+				if ($on('promoter') && $promoter !== '') { $txt($px, $ty, $fit(self::upper($promoter), $pw, 6.8, true), 6.8, true, $C['accent']); $ty -= 15; } else $ty -= 3;
+				if ($on('event')) {
+					foreach (self::wrap(!empty($ev['title']) ? (string) $ev['title'] : 'Event', $pw, 12.5, true, 2) as $l) { $txt($px, $ty, $l, 12.5, true, $C['text']); $ty -= 14; }
+					$ty -= 1;
+				}
+				if ($on('when') && $whenText !== '') { $txt($px, $ty, $fit($whenText, $pw, 7.4, false), 7.4, false, $C['text']); $ty -= 10; }
+				if ($on('where') && $where !== '') { $txt($px, $ty, $fit($where, $pw, 7, false), 7, false, $C['text']); $ty -= 10; }
+				if ($on('extra') && $extra !== '') { $txt($px, $ty, $fit($extra, $pw, 6.8, false), 6.8, false, $C['text']); $ty -= 10; }
+				$by = $y + 11;
+				$priceB = $on('price') ? self::win_ansi((float) $t['price'] > 0 ? '$' . number_format((float) $t['price'], 2, '.', '') : 'FREE') : null;
+				$priceW = $priceB !== null ? self::text_w($priceB, 11, true) : 0;
+				if ($priceB !== null) $txt($x + $MW - 11 - $priceW, $by, $priceB, 11, true, $C['accent']);
+				$leftW = $pw - ($priceB !== null ? $priceW + 8 : 0);
+				$bits = array();
+				if ($on('tier') && (string) $t['tierName'] !== '') $bits[] = self::upper((string) $t['tierName']);
+				if ($on('seat') && !empty($t['seat'])) $bits[] = (string) $t['seat'];
+				if ($bits) $txt($px, $by, $fit(implode("  \u{00b7}  ", $bits), $leftW, 8, true), 8, true, $C['text']);
+				// stub
+				$sx = $x + $MW;
+				$rect($sx, $y, $STUB, $TH, $C['stub']);
+				$ac = self::win_ansi('ADMIT ONE');
+				$txt($sx + ($STUB - self::text_w($ac, 6.5, true)) / 2, $y + $TH - 14, $ac, 6.5, true, $C['stubText']);
+				$m = TJ_QR::matrix((string) $t['code']); $n = count($m); $qs = 58; $mod = $qs / ($n + 4);
+				$qx = $sx + ($STUB - $qs) / 2; $qy = $y + $TH - 22 - $qs;
+				$rect($qx, $qy, $qs, $qs, 'FFFFFF');
+				$dots = array();
+				foreach ($m as $ri => $r) foreach ($r as $ci => $dark) if ($dark) $dots[] = $f2($qx + ($ci + 2) * $mod) . ' ' . $f2($qy + $qs - ($ri + 3) * $mod) . ' ' . $f2($mod + 0.04) . ' ' . $f2($mod + 0.04) . ' re';
+				$ops[] = self::rgb('000000') . ' rg ' . implode(' ', $dots) . ' f';
+				$cb = self::win_ansi((string) $t['code']);
+				$txt($sx + ($STUB - strlen($cb) * 4.5) / 2, $qy - 10, $cb, 7.5, true, $C['stubText'], 'F3');
+				$nb = self::win_ansi('No. ' . str_pad((string) $t['no'], 4, '0', STR_PAD_LEFT));
+				$txt($sx + ($STUB - self::text_w($nb, 7, true)) / 2, $qy - 20, $nb, 7, true, $C['stubText']);
+				if (!empty($t['seat'])) { $sb = $fit((string) $t['seat'], $STUB - 10, 6.5, false); $txt($sx + ($STUB - self::text_w($sb, 6.5, false)) / 2, $qy - 29, $sb, 6.5, false, $C['stubText']); }
+				$ops[] = self::rgb('9AA3B2') . ' RG 0.8 w [2.2 2.2] 0 d ' . $f2($sx) . ' ' . $f2($y + 5) . ' m ' . $f2($sx) . ' ' . $f2($y + $TH - 5) . ' l S [] 0 d';
+				$circle($sx, $y + $TH, 4.2, 'FFFFFF'); $circle($sx, $y, 4.2, 'FFFFFF');
+				$ops[] = self::rgb('C9CED8') . ' RG 0.4 w ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($TW) . ' ' . $f2($TH) . ' re S';
+				if (!empty($meta['proof'])) {
+					$pb = self::win_ansi('PROOF');
+					$ops[] = 'q 1 0 0 1 ' . $f2($sx + $STUB / 2) . ' ' . $f2($qy + $qs / 2) . ' cm 0.8 0.5 -0.5 0.8 0 0 cm BT /F2 15 Tf 0.86 0.15 0.15 rg ' . $f2(-self::text_w($pb, 15, true) / 2) . ' -5 Td ' . self::pdf_str($pb) . ' Tj ET Q';
+				}
+			}
+			$first = $p * $per + 1; $last = $p * $per + count($slice);
+			$foot = (!empty($meta['proof']) ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets') . "  \u{00b7}  " . (string) self::g($ev, 'title', '') . "  \u{00b7}  tickets " . $first . '-' . $last . ' of ' . (int) (isset($meta['total']) ? $meta['total'] : count($tickets)) . (!empty($meta['ref']) ? "  \u{00b7}  " . $meta['ref'] : '');
+			$txt($MX, 12, $fit($foot, $W - 2 * $MX, 7, false), 7, false, '6B7280');
+			$pages[] = implode("\n", $ops);
+		}
+		$objs = array();
+		$add = function ($s) use (&$objs) { $objs[] = $s; return count($objs); };
+		$catalog = $add(null); $pages_obj = $add(null);
+		$f1 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>');
+		$fb = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
+		$f3 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
+		$gs = $add('<< /Type /ExtGState /ca ' . number_format($shade, 2, '.', '') . ' >>');
+		$info = $add('<< /Title ' . self::pdf_str(self::win_ansi('Printed tickets - ' . (string) self::g($ev, 'title', ''))) . ' /Producer (TicketJunkies.com) >>');
+		$im = $img ? $add(array('stream' => $img['data'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $img['width'] . ' /Height ' . $img['height'] . ' /ColorSpace /' . ($img['comps'] === 1 ? 'DeviceGray' : ($img['comps'] === 4 ? 'DeviceCMYK' : 'DeviceRGB')) . ($img['comps'] === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : '') . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($img['data']) . ' >>')) : 0;
+		$kids = array();
+		foreach ($pages as $content) {
+			$d = gzcompress($content);
+			$cs = $add(array('stream' => $d, 'dict' => '<< /Length ' . strlen($d) . ' /Filter /FlateDecode >>'));
+			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $fb . ' 0 R /F3 ' . $f3 . ' 0 R >> /ExtGState << /GS1 ' . $gs . ' 0 R >>' . ($im ? ' /XObject << /Im1 ' . $im . ' 0 R >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
+		}
+		$objs[$catalog - 1] = '<< /Type /Catalog /Pages ' . $pages_obj . ' 0 R >>';
+		$objs[$pages_obj - 1] = '<< /Type /Pages /Kids [' . implode(' ', array_map(function ($k) { return $k . ' 0 R'; }, $kids)) . '] /Count ' . count($kids) . ' >>';
+		return self::assemble($objs, $catalog, $info);
+	}
+
 	private static function latin1_to_utf8(string $s): string {
 		$o = '';
 		$n = strlen($s);
