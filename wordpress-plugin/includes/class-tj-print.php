@@ -153,7 +153,12 @@ class TJ_Print {
         if (!is_numeric($st) || (float) $st != (int) $st || (int) $st < 0 || (int) $st > 99999) self::fail(400, 'The first number must be a whole number');
         $start = (int) $st;
       }
-      $lines[] = array('tierId' => $tier['id'], 'tierName' => $tier['name'], 'price' => TJ_Rest::n((float) $tier['price']), 'qty' => $qty, 'seatLabel' => $label, 'seatStart' => $start);
+      $price = (float) $tier['price'];
+      if (isset($it['price']) && $it['price'] !== '' && $it['price'] !== null) {
+        if (!is_numeric($it['price']) || (float) $it['price'] < 0 || (float) $it['price'] > 100000) self::fail(400, 'Enter a price of 0 or more for "' . $tier['name'] . '"');
+        $price = round((float) $it['price'], 2);
+      }
+      $lines[] = array('tierId' => $tier['id'], 'tierName' => $tier['name'], 'price' => TJ_Rest::n($price), 'qty' => $qty, 'seatLabel' => $label, 'seatStart' => $start);
     }
     $total = 0; foreach ($lines as $l) $total += $l['qty'];
     if (!$total) self::fail(400, 'Choose how many tickets you need');
@@ -222,7 +227,7 @@ class TJ_Print {
             do { $code = 'TJ-' . strtoupper(bin2hex(random_bytes(4))); } while (isset($used[$code]));
             $used[$code] = 1;
             $seat = $l['seatLabel'] !== '' ? $l['seatLabel'] . ' ' . ($l['seatStart'] + $i) : '';
-            $tickets[] = array('code' => $code, 'tierId' => $t['id'], 'tierName' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'checkedIn' => false, 'printNo' => $no, 'seat' => $seat, 'holderName' => 'Printed ticket #' . $no . ($seat !== '' ? ' · ' . $seat : ''));
+            $tickets[] = array('code' => $code, 'tierId' => $t['id'], 'tierName' => $t['name'], 'price' => TJ_Rest::n((float) (isset($l['price']) ? $l['price'] : $t['price'])), 'checkedIn' => false, 'printNo' => $no, 'seat' => $seat, 'holderName' => 'Printed ticket #' . $no . ($seat !== '' ? ' · ' . $seat : ''));
             $no++;
           }
           $items[] = array('tierId' => $t['id'], 'tierName' => $t['name'], 'price' => 0, 'qty' => $l['qty']);
@@ -274,7 +279,7 @@ class TJ_Print {
   }
   private static function lines_html($lines) {
     $out = array();
-    foreach ($lines as $l) $out[] = $l['qty'] . ' × ' . TJ_Notify::h($l['tierName']) . ($l['seatLabel'] !== '' ? ' (' . TJ_Notify::h($l['seatLabel']) . ' ' . $l['seatStart'] . '–' . ($l['seatStart'] + $l['qty'] - 1) . ')' : '');
+    foreach ($lines as $l) $out[] = $l['qty'] . ' × ' . TJ_Notify::h($l['tierName']) . ' (' . ((float) $l['price'] > 0 ? TJ_Notify::money($l['price']) : 'Free') . ' on the ticket)' . ($l['seatLabel'] !== '' ? ' (' . TJ_Notify::h($l['seatLabel']) . ' ' . $l['seatStart'] . '–' . ($l['seatStart'] + $l['qty'] - 1) . ')' : '');
     return implode('<br>', $out);
   }
   private static function status_mail($po) {

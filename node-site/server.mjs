@@ -2046,7 +2046,13 @@ function printLines(ev, list, s) {
     const seatLabel = str(it.seatLabel, { name: 'Numbering label', max: 20 });
     const start = seatLabel ? Number(it.seatStart || 1) : 1;
     if (seatLabel && (!Number.isInteger(start) || start < 0 || start > 99999)) fail(400, 'The first number must be a whole number');
-    lines.push({ tierId: tier.id, tierName: tier.name, price: tier.price, qty, seatLabel, seatStart: start });
+    let price = tier.price;
+    if (it.price !== undefined && it.price !== null && it.price !== '') {
+      const p = Number(it.price);
+      if (!Number.isFinite(p) || p < 0 || p > 100000) fail(400, `Enter a price of 0 or more for "${tier.name}"`);
+      price = round2(p);
+    }
+    lines.push({ tierId: tier.id, tierName: tier.name, price, qty, seatLabel, seatStart: start });
   }
   const total = lines.reduce((a, l) => a + l.qty, 0);
   if (!total) fail(400, 'Choose how many tickets you need');
@@ -2096,7 +2102,7 @@ function printIssue(po, by) {
     t.sold += l.qty; t.printed = (t.printed || 0) + l.qty;
     for (let i = 0; i < l.qty; i++) {
       const seat = l.seatLabel ? `${l.seatLabel} ${l.seatStart + i}` : '';
-      tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: t.price, checkedIn: false, printNo: no, seat, holderName: `Printed ticket #${no}${seat ? ' · ' + seat : ''}` });
+      tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: l.price ?? t.price, checkedIn: false, printNo: no, seat, holderName: `Printed ticket #${no}${seat ? ' · ' + seat : ''}` });
       no++;
     }
   }
@@ -2119,7 +2125,7 @@ function printStatusMail(po) {
   if (!msg) return;
   mail(org.email, `Printed tickets ${printRef(po)}: ${PRINT_LABEL[po.status]}`, {
     tag: 'organizer.printStatus', heading: ready ? 'Your printed tickets are ready 🎟️' : `Printed tickets: ${PRINT_LABEL[po.status]}`, preheader: msg,
-    body: `<p>${h(msg)}</p>${detailTable([...evRows(ev), ['Request', h(printRef(po))], ['Tickets', po.lines.map((l) => `${l.qty} × ${h(l.tierName)}`).join('<br>')], ['Total', `<strong>${money(po.price.total)}</strong>`]])}`,
+    body: `<p>${h(msg)}</p>${detailTable([...evRows(ev), ['Request', h(printRef(po))], ['Tickets', po.lines.map((l) => `${l.qty} × ${h(l.tierName)} (${Number(l.price) > 0 ? money(l.price) : 'Free'} on the ticket)`).join('<br>')], ['Total', `<strong>${money(po.price.total)}</strong>`]])}`,
     cta: { label: 'See your request', url: `${site()}/#/print` },
   });
 }

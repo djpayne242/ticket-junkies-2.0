@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.71 — Set the price printed on tickets
+
+### 💲 Price on the ticket (Printed Tickets → New request → 2. How many of each ticket)
+- Every ticket type now has a **Price on the ticket** box. Type the price you want printed (for example $40 on paper while the online price stays $45). Leave it empty to use the online price, or type **0** to print **FREE**.
+- The live preview, the proof and the print file all use that price, and the printed tickets keep it on the attendee list.
+- Your requests list, the Admin Panel and the emails show the price for each ticket type (for example "30 × General Admission @ $40.00").
+- Online ticket prices don't change.
+
 ## What's new in 2.0.70 — More colours, ticket number and logo on printed tickets
 
 ### 🎨 More colours (Printed Tickets → New request → 3. Design)

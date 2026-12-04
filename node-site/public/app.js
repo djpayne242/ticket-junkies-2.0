@@ -6511,12 +6511,12 @@ async function pagePrint(params) {
     fulfil: { method: s.pickup ? 'pickup' : 'delivery', name: me.name || '', phone: me.phone || '', address: '', note: '' },
   };
   const evOf = () => d.events.find((e) => e.id === f.eventId);
-  const lines = () => { const ev = evOf(); if (!ev) return []; return ev.tiers.filter((t) => (f.qty[t.id] || 0) > 0).map((t) => { const n = f.num[t.id] || {}; return { tierId: t.id, tierName: t.name, price: t.price, qty: f.qty[t.id], seatLabel: n.on ? (n.label || '').trim() : '', seatStart: n.on ? Number(n.start) || 1 : 1 }; }); };
+  const lines = () => { const ev = evOf(); if (!ev) return []; return ev.tiers.filter((t) => (f.qty[t.id] || 0) > 0).map((t) => { const n = f.num[t.id] || {}; const pv = (f.price || {})[t.id]; return { tierId: t.id, tierName: t.name, price: pv !== undefined && pv !== '' && Number(pv) >= 0 ? Math.round(Number(pv) * 100) / 100 : t.price, qty: f.qty[t.id], seatLabel: n.on ? (n.label || '').trim() : '', seatStart: n.on ? Number(n.start) || 1 : 1 }; }); };
   const total = () => lines().reduce((a, l) => a + l.qty, 0);
   const orderCard = (o) => `<div class="prt-ord">
       <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}</div>
         <div class="muted small">${o.price.qty} tickets · <b>${money(o.price.total)}</b> · ${o.fulfil.method === 'delivery' ? 'Delivery' : 'Pickup'} · requested ${esc(fmtShort(o.createdAt))}</div>
-        <div class="small">${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
+        <div class="small">${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)} @ ${Number(l.price) > 0 ? money(l.price) : 'Free'}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
         ${o.status === 'awaiting_payment' && !woo ? '<div class="small prt-wait">TicketJunkies will contact you to take payment. Printing starts once it is paid.</div>' : ''}</div>
       <div class="actions">${o.status === 'awaiting_payment' && woo ? `<button type="button" class="btn btn-primary btn-sm" data-pay="${esc(o.id)}">💳 Pay ${money(o.price.total)}</button>` : ''}
         <button type="button" class="btn btn-ghost btn-sm" data-oproof="${esc(o.id)}">⬇ Proof (PDF)</button>
@@ -6546,6 +6546,7 @@ async function pagePrint(params) {
             ${ev ? `<div class="prt-tiers">${ev.tiers.map((t) => { const n = f.num[t.id] || {}; return `<div class="prt-tier">
                 <div class="prt-tier-row"><div><strong>${esc(t.name)}</strong><div class="muted small">${t.price > 0 ? money(t.price) : 'Free'} · ${t.left} left</div></div>
                   <input type="number" min="0" max="${t.left}" step="1" inputmode="numeric" data-qty="${esc(t.id)}" value="${f.qty[t.id] || ''}" placeholder="0" aria-label="How many ${esc(t.name)}" /></div>
+                <div class="prt-price-row"><label for="prtp-${esc(t.id)}">Price on the ticket</label><span class="prt-money">$<input id="prtp-${esc(t.id)}" type="number" min="0" step="0.01" inputmode="decimal" data-price="${esc(t.id)}" value="${esc((f.price || {})[t.id] ?? '')}" placeholder="${Number(t.price).toFixed(2)}" /></span><span class="muted small">Online price ${t.price > 0 ? money(t.price) : 'Free'}. Type 0 to print FREE.</span></div>
                 <label class="prt-num"><input type="checkbox" data-numon="${esc(t.id)}" ${n.on ? 'checked' : ''} /> Number them (tables or seats)</label>
                 ${n.on ? `<div class="prt-num-row"><input data-numlabel="${esc(t.id)}" maxlength="20" value="${esc(n.label || '')}" placeholder="Table, Seat, Booth…" /><span class="muted small">starting at</span><input type="number" min="0" step="1" data-numstart="${esc(t.id)}" value="${esc(n.start || 1)}" /></div>` : ''}
               </div>`; }).join('')}</div>${ev.tiers.length ? '' : '<p class="muted">This event has no ticket types yet.</p>'}` : ''}
@@ -6618,7 +6619,7 @@ async function pagePrint(params) {
       if (woo) { const p = await api('/api/organizer/print/' + encodeURIComponent(r.order.id) + '/pay', { method: 'POST' }); location.href = p.url; return; }
       toast(`✓ Request ${r.order.ref} sent. We'll be in touch about payment.`);
       d = await api('/api/organizer/print');
-      f.qty = {}; f.num = {};
+      f.qty = {}; f.num = {}; f.price = {};
       draw(); window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (e) { err.textContent = e.message; err.hidden = false; err.scrollIntoView({ block: 'center' }); b.disabled = false; }
   };
@@ -6639,6 +6640,7 @@ async function pagePrint(params) {
     form.oninput = (e) => {
       const t = e.target;
       if (t.dataset.qty) { f.qty[t.dataset.qty] = Math.max(0, Math.floor(Number(t.value) || 0)); summary(); preview(); qtyNote(); return; }
+      if (t.dataset.price) { (f.price ||= {})[t.dataset.price] = t.value; preview(); return; }
       if (t.dataset.numlabel) { (f.num[t.dataset.numlabel] ||= {}).label = t.value; preview(); return; }
       if (t.dataset.numstart) { (f.num[t.dataset.numstart] ||= {}).start = t.value; preview(); return; }
       if (t.dataset.d) { f.design[t.dataset.d] = t.dataset.d === 'bgShade' ? Number(t.value) : t.value; if (t.dataset.d === 'bgShade') document.getElementById('prtShadeV').textContent = t.value + '%'; preview(); return; }
@@ -6646,7 +6648,7 @@ async function pagePrint(params) {
     };
     form.onchange = async (e) => {
       const t = e.target;
-      if (t.name === 'eventId') { f.eventId = t.value; f.qty = {}; f.num = {}; draw(); return; }
+      if (t.name === 'eventId') { f.eventId = t.value; f.qty = {}; f.num = {}; f.price = {}; draw(); return; }
       if (t.dataset.numon) { const n = (f.num[t.dataset.numon] ||= { label: '', start: 1 }); n.on = t.checked; if (t.checked && !n.label) { const ev = evOf(); const tier = ev && ev.tiers.find((x) => x.id === t.dataset.numon); n.label = tier && /table/i.test(tier.name) ? 'Table' : 'Seat'; } draw(); return; }
       if (t.dataset.show) { f.design.show[t.dataset.show] = t.checked; preview(); return; }
       if (t.type === 'color' && t.dataset.d) { const box = document.getElementById('prtColorBox'); if (box) box.innerHTML = printColorsHtml(f.design, f.slot || 'mainColor'); return; }
@@ -6685,7 +6687,7 @@ async function adminPrint(body, params) {
         ${list.length ? list.map((o) => `<div class="prt-ord prt-adm">
           <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}</div>
             <div class="muted small">${esc(o.orgName)} · ${esc(o.orgEmail)} · requested ${esc(fmtShort(o.createdAt))}${o.paidAt ? ' · paid ' + esc(fmtShort(o.paidAt)) : ''}</div>
-            <div class="small"><b>${o.price.qty} tickets</b>: ${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
+            <div class="small"><b>${o.price.qty} tickets</b>: ${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)} @ ${Number(l.price) > 0 ? money(l.price) : 'Free'}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
             <div class="small">${o.price.qty} × ${money(o.price.each)} = ${money(o.price.tickets)}${o.price.setup ? ` + setup ${money(o.price.setup)}` : ''}${o.price.delivery ? ` + delivery ${money(o.price.delivery)}` : ''} = <b>${money(o.price.total)}</b></div>
             <div class="small">${o.fulfil.method === 'delivery' ? `🚚 Deliver to <b>${esc(o.fulfil.address)}</b>` : '🏪 Pickup'} · ${esc(o.fulfil.name)} · <a href="tel:${esc(o.fulfil.phone)}">${esc(o.fulfil.phone)}</a>${o.fulfil.note ? `<br>📝 ${esc(o.fulfil.note)}` : ''}</div>
             <div class="prt-swatches" title="Ticket colours">${['mainColor', 'textColor', 'accent', 'stubColor', 'stubText'].map((k) => `<i style="background:${esc(o.design[k])}"></i>`).join('')}${o.design.bgImage ? ' <span class="small muted">+ background graphic</span>' : ''}</div>

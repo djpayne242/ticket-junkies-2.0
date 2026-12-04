@@ -2485,6 +2485,10 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 .prt-tier { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; }
 .prt-tier-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
 .prt-tier-row input { width: 110px; text-align: right; font-weight: 700; }
+.prt-price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 8px; }
+.prt-price-row label { font-size: .88rem; font-weight: 600; margin: 0; }
+.prt-money { display: inline-flex; align-items: center; gap: 4px; font-weight: 700; }
+.prt-money input { width: 110px; text-align: right; font-weight: 700; }
 .prt-num { display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; font-size: .88rem; cursor: pointer; }
 .prt-num-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; flex-wrap: wrap; }
 .prt-num-row input { width: 160px; }
