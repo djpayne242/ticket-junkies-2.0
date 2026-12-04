@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.77 — Payouts page layout
+
+### 💸 Payouts page matches the other organizer pages
+- **Request a payout** (organizer → Payouts) now uses the same layout as **Coupon codes**, **Email your guests** and the other organizer pages: a **← My Events** link, a title with an icon and a short intro, then full-width cards with centered headings.
+- **New payout request** card: the form, with first and last name side by side and a centered **Send payout request** button.
+- **Your payout requests** card: your past requests and their status, or a short note when there aren't any yet.
+- Works the same on phones. Nothing changed in how payout requests are sent or reviewed.
+
 ## What's new in 2.0.76 — Assign organizer button
 
 ### 👥 Assign organizer, right from the events list

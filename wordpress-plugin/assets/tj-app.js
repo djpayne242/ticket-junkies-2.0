@@ -4163,21 +4163,25 @@ async function pagePayouts(sent) {
   const cfg = formCfg('payout');
   const parts = String(me.name || '').trim().split(/\s+/);
   const first = parts.shift() || '';
-  $app.innerHTML = `<div class="form-page"><div class="form-card">
-    <a href="#/dashboard" class="small">← Organizer Dashboard</a>
-    <h1 class="display" style="font-size:2rem">${esc(cfg.title)}</h1>
-    ${cfg.intro ? `<p class="muted">${esc(cfg.intro)}</p>` : ''}
+  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← My Events</a><h1>💸 ${esc(cfg.title)}</h1>${cfg.intro ? `<div class="muted">${esc(cfg.intro)}</div>` : ''}</div></div>
+  <div class="settings-page po-page">
+    <div class="form-card">
+    <h3>💸 New payout request</h3>
+    <p class="muted small">Ask for a payout of your ticket sales. Your government ID is private: only TicketJunkies admins can see it.</p>
     ${sent ? '<div class="notice">✅ Thanks! Your payout request was sent. We\'ll review it and get back to you.</div>' : ''}
     ${errBox('poErr')}
     <form id="poForm">
       ${formFieldsHtml(cfg, { values: { firstName: first, lastName: parts.join(' '), email: me.email || '' } })}
-      <button class="btn btn-primary btn-block" id="poBtn">${esc(cfg.button)}</button>
+      <button class="btn btn-primary" id="poBtn">${esc(cfg.button)}</button>
     </form>
-    ${payouts.length ? `<h3 style="margin-top:28px">Your payout requests</h3>
-    <div class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
+    </div>
+    <div class="form-card">
+    <h3>📄 Your payout requests</h3>
+    ${payouts.length ? `<div class="table-wrap"><table><thead><tr><th>Date</th><th>Amount</th><th>Status</th></tr></thead><tbody>
       ${payouts.map((p) => `<tr><td class="small">${esc(fmtShort(p.createdAt))}</td><td><strong>${money(p.amount)}</strong>${p.description ? `<div class="muted small">${esc(p.description)}</div>` : ''}</td><td><span class="badge ${PO_BADGE[p.status] || 'draft'}">${esc(PO_LABEL[p.status] || p.status)}</span></td></tr>`).join('')}
-    </tbody></table></div>` : ''}
-  </div></div>`;
+    </tbody></table></div>` : '<p class="muted">No payout requests yet. Send one above and we\'ll review it.</p>'}
+    </div>
+  </div>`;
   document.getElementById('poForm').onsubmit = async (e) => {
     e.preventDefault();
     const { body, extra, missing } = readFormFields(e.target, cfg);
