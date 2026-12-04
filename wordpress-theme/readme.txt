@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.73 =
+* Version number matches the TicketJunkies plugin 2.0.73 (admin free batches of printed tickets). No theme changes.
+
 = 2.0.72 =
 * Version number matches the TicketJunkies plugin 2.0.72 (printed tickets no longer cut off long text). No theme changes.
 

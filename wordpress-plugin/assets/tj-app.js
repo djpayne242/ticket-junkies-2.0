@@ -6588,10 +6588,11 @@ function printIntro(s, why) {
 async function pagePrint(params) {
   if (!me) return printIntro(null, 'To order printed tickets, create a free <b>organizer account</b> and add your event. If you only sell on paper, make the event <b>Private</b> so it isn\'t listed online.');
   if (me.role !== 'organizer' && me.role !== 'admin') return printIntro(null, 'Printed tickets are for <b>organizer accounts</b>. Your account is an attendee account. Contact TicketJunkies to switch it to an organizer account, or log out and create one.');
+  const free = params.get('free') === '1' && me.role === 'admin'; // admin free batch
   loading();
-  let d = await api('/api/organizer/print');
+  let d = await api(free ? '/api/admin/print/free' : '/api/organizer/print');
   const s = d.settings;
-  if (!s.enabled) return printIntro(null, 'Printed tickets are not available right now. Please check back soon.');
+  if (!s.enabled && !free) return printIntro(null, 'Printed tickets are not available right now. Please check back soon.');
   const woo = d.payment === 'woocommerce';
   const f = {
     eventId: params.get('event') && d.events.some((e) => e.id === params.get('event')) ? params.get('event') : (d.events[0] || {}).id || '',
@@ -6615,19 +6616,19 @@ async function pagePrint(params) {
     const ev = evOf();
     const D = f.design;
     $app.innerHTML = `<div id="prtPage">
-      <div class="section-head"><div><h1>🖨️ Printed Tickets</h1><div class="muted">Order real paper tickets for your event. We print them with your design, 10 to a page, and every ticket has its own QR code that scans once at the door.</div></div></div>
-      <div class="prt-top">
+      ${free ? `<div class="section-head"><div><h1>🎁 Free batch</h1><div class="muted">Admin only. Make printed tickets for any event at no charge: no payment and no smallest order. The tickets are created right away (each with its own QR code that scans once) and the print file downloads. The batch is listed under <a href="#/admin/print">Admin Panel → Printed Tickets</a>.</div></div></div>` : `<div class="section-head"><div><h1>🖨️ Printed Tickets</h1><div class="muted">Order real paper tickets for your event. We print them with your design, 10 to a page, and every ticket has its own QR code that scans once at the door.</div></div></div>`}
+      ${free ? '' : `<div class="prt-top">
         <div class="seo-card prt-pricebox"><h3 class="pf-h" style="margin-top:0">💲 Prices</h3><ul class="prt-rates">${printRatesText(s)}</ul>
           <div class="muted small">Smallest order ${s.minQty} tickets${s.setupFee ? ` · setup ${money(s.setupFee)}` : ''}${s.delivery ? ` · delivery ${money(s.deliveryFee)}${s.deliveryNote ? ' (' + esc(s.deliveryNote) + ')' : ''}` : ''}${s.turnaround ? ` · ready in ${esc(s.turnaround)}` : ''}</div></div>
         ${d.orders.length ? `<div class="prt-orders"><h3 class="pf-h" style="margin-top:0">Your requests</h3>${d.orders.map(orderCard).join('')}</div>` : ''}
-      </div>
-      <h2 class="prt-h2">➕ New request</h2>
+      </div>`}
+      <h2 class="prt-h2">${free ? '🎁 New free batch' : '➕ New request'}</h2>
       ${!d.events.length ? '<div class="empty"><p class="muted">You have no upcoming events. <a href="#/create">Create an event</a> first. If you only sell on paper, set its status to <b>Private</b>.</p></div>' : `
       <div class="prt-make">
         <form class="prt-form" id="prtForm" novalidate autocomplete="off">
           <div class="seo-card">
             <h3 class="pf-h" style="margin-top:0">1. Event</h3>
-            <div class="field"><select name="eventId">${d.events.map((e) => `<option value="${esc(e.id)}" ${e.id === f.eventId ? 'selected' : ''}>${esc(e.title)} — ${esc(fmtShort(e.startsAt))}${e.status === 'private' ? ' (private)' : e.status === 'draft' ? ' (draft)' : ''}</option>`).join('')}</select></div>
+            <div class="field"><select name="eventId">${d.events.map((e) => `<option value="${esc(e.id)}" ${e.id === f.eventId ? 'selected' : ''}>${esc(e.title)} — ${esc(fmtShort(e.startsAt))}${e.orgName ? ' · ' + esc(e.orgName) : ''}${e.status === 'private' ? ' (private)' : e.status === 'draft' ? ' (draft)' : ''}</option>`).join('')}</select></div>
             <p class="muted small" style="margin:0">${ev && ev.status === 'private' ? '🔒 This event is <b>private</b>: it isn\'t listed online, so it is sold on paper only.' : `Selling only on paper? Set the event's status to <b>Private</b> in <a href="#/edit/${esc(f.eventId)}">Edit event</a> so it isn't listed online.`}</p>
           </div>
           <div class="seo-card">
@@ -6653,7 +6654,7 @@ async function pagePrint(params) {
             </div>
             <div class="field"><label>Show on the ticket</label><div class="prt-show">${PRINT_FIELDS_UI.map(([k, l]) => `<label class="chip-check"><input type="checkbox" data-show="${k}" ${D.show[k] !== false ? 'checked' : ''} /> ${l}</label>`).join('')}</div></div>
           </div>
-          <div class="seo-card">
+          ${free ? '' : `<div class="seo-card">
             <h3 class="pf-h" style="margin-top:0">4. Pickup or delivery</h3>
             <div class="prt-method">
               ${s.pickup ? `<label class="prt-opt"><input type="radio" name="method" value="pickup" ${f.fulfil.method === 'pickup' ? 'checked' : ''} /><span><strong>Pickup — free</strong><span class="muted small">${esc(s.pickupPlace)}</span></span></label>` : ''}
@@ -6665,7 +6666,7 @@ async function pagePrint(params) {
             </div>
             ${f.fulfil.method === 'delivery' ? `<div class="field"><label>Delivery address *</label><textarea data-f="address" rows="2" maxlength="300">${esc(f.fulfil.address)}</textarea></div>` : ''}
             <div class="field"><label>Note for us <span class="muted small">— optional</span></label><textarea data-f="note" rows="2" maxlength="500">${esc(f.fulfil.note)}</textarea></div>
-          </div>
+          </div>`}
           <div class="error" id="prtErr" hidden></div>
         </form>
         <aside class="prt-side">
@@ -6688,6 +6689,15 @@ async function pagePrint(params) {
   const summary = () => {
     const el = document.getElementById('prtSum'); if (!el) return;
     const n = total(), q = printQuote(n, f.fulfil.method, s);
+    if (free) {
+      el.innerHTML = `<h3 class="pf-h" style="margin-top:0">Free batch</h3>
+        <div class="prt-sumrow"><span>${n} tickets</span><b>Free</b></div>
+        <div class="prt-sumrow prt-total"><span>Total</span><b>${money(0)}</b></div>
+        <button type="button" class="btn btn-primary" id="prtSend" ${n ? '' : 'disabled'}>🎁 Create & download print file</button>
+        <div class="muted small">The tickets are created right away and count against each ticket type's quantity. No emails are sent.</div>`;
+      document.getElementById('prtSend').onclick = send;
+      return;
+    }
     const short = n < s.minQty;
     el.innerHTML = `<h3 class="pf-h" style="margin-top:0">Your price</h3>
       <div class="prt-sumrow"><span>${n} tickets × ${money(q.each)}</span><b>${money(q.tickets)}</b></div>
@@ -6700,11 +6710,19 @@ async function pagePrint(params) {
       <div class="muted small">${woo ? 'You pay securely on the next page. We start printing once it is paid.' : 'We will contact you to take payment. We start printing once it is paid.'}</div>`;
     document.getElementById('prtSend').onclick = send;
   };
-  const payload = () => ({ eventId: f.eventId, lines: lines().map(({ tierId, qty, seatLabel, seatStart }) => ({ tierId, qty, seatLabel, seatStart })), design: f.design, fulfil: f.fulfil });
+  const payload = () => ({ eventId: f.eventId, lines: lines().map(({ tierId, qty, seatLabel, seatStart, price }) => ({ tierId, qty, seatLabel, seatStart, price })), design: f.design, fulfil: f.fulfil });
   const send = async () => {
     const err = document.getElementById('prtErr'); err.hidden = true;
     const b = document.getElementById('prtSend'); b.disabled = true;
     try {
+      if (free) {
+        const r = await api('/api/admin/print/free', { method: 'POST', body: { eventId: f.eventId, lines: payload().lines, design: f.design } });
+        toast(`✓ Free batch ${r.order.ref} created (${r.order.price.qty} tickets). Downloading the print file…`);
+        b.textContent = '⏳ Making PDF…';
+        try { await downloadPdf('/api/admin/print/' + encodeURIComponent(r.order.id) + '/pdf'); } catch (er) { toast(er.message, true); }
+        location.hash = '#/admin/print';
+        return;
+      }
       const r = await api('/api/organizer/print', { method: 'POST', body: payload() });
       if (woo) { const p = await api('/api/organizer/print/' + encodeURIComponent(r.order.id) + '/pay', { method: 'POST' }); location.href = p.url; return; }
       toast(`✓ Request ${r.order.ref} sent. We'll be in touch about payment.`);
@@ -6771,14 +6789,15 @@ async function adminPrint(body, params) {
     const list = d.orders.filter((o) => filter === 'all' || (filter === 'open' ? isOpen(o) : o.status === filter));
     body.innerHTML = `
       <div class="section-head"><div><h2>🖨️ Printed Tickets</h2><p class="muted">Organizers order paper tickets here. When a request is paid, its tickets are created (each with its own QR code) and you can download the print file: 10 tickets per Letter page, ready to print and cut.</p></div></div>
+      <div class="prt-freebar"><a class="btn btn-primary btn-sm" href="#/print?free=1">🎁 Free batch</a><span class="muted small">Make printed tickets for any event at no charge and download the print file.</span></div>
       <nav class="ck-tabs" role="tablist"><button type="button" class="${tab === 'orders' ? 'on' : ''}" data-tab="orders">📋 Requests</button><button type="button" class="${tab === 'prices' ? 'on' : ''}" data-tab="prices">💲 Prices & delivery</button></nav>
       ${tab === 'orders' ? `
         <div class="prt-filters">${[['open', 'Open', d.orders.filter(isOpen).length], ['awaiting_payment', 'Awaiting payment'], ['paid', 'Paid'], ['printing', 'Printing'], ['ready', 'Ready'], ['delivered', 'Delivered'], ['cancelled', 'Cancelled'], ['all', 'All', d.orders.length]].map(([k, l, n]) => `<button type="button" class="chip${filter === k ? ' active' : ''}" data-filter="${k}">${l} <b>${n ?? d.counts[k] ?? 0}</b></button>`).join('')}</div>
         ${list.length ? list.map((o) => `<div class="prt-ord prt-adm">
-          <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}</div>
+          <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}${o.free ? ' <span class="badge prt-free">🎁 Free batch</span>' : ''}</div>
             <div class="muted small">${esc(o.orgName)} · ${esc(o.orgEmail)} · requested ${esc(fmtShort(o.createdAt))}${o.paidAt ? ' · paid ' + esc(fmtShort(o.paidAt)) : ''}</div>
             <div class="small"><b>${o.price.qty} tickets</b>: ${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)} @ ${Number(l.price) > 0 ? money(l.price) : 'Free'}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
-            <div class="small">${o.price.qty} × ${money(o.price.each)} = ${money(o.price.tickets)}${o.price.setup ? ` + setup ${money(o.price.setup)}` : ''}${o.price.delivery ? ` + delivery ${money(o.price.delivery)}` : ''} = <b>${money(o.price.total)}</b></div>
+            ${o.free ? '<div class="small">🎁 <b>Free</b>, no charge</div>' : `<div class="small">${o.price.qty} × ${money(o.price.each)} = ${money(o.price.tickets)}${o.price.setup ? ` + setup ${money(o.price.setup)}` : ''}${o.price.delivery ? ` + delivery ${money(o.price.delivery)}` : ''} = <b>${money(o.price.total)}</b></div>`}
             <div class="small">${o.fulfil.method === 'delivery' ? `🚚 Deliver to <b>${esc(o.fulfil.address)}</b>` : '🏪 Pickup'} · ${esc(o.fulfil.name)} · <a href="tel:${esc(o.fulfil.phone)}">${esc(o.fulfil.phone)}</a>${o.fulfil.note ? `<br>📝 ${esc(o.fulfil.note)}` : ''}</div>
             <div class="prt-swatches" title="Ticket colours">${['mainColor', 'textColor', 'accent', 'stubColor', 'stubText'].map((k) => `<i style="background:${esc(o.design[k])}"></i>`).join('')}${o.design.bgImage ? ' <span class="small muted">+ background graphic</span>' : ''}</div>
             <div class="prt-note"><textarea rows="1" maxlength="1000" placeholder="Private note (only admins see it)" data-note="${esc(o.id)}">${esc(o.adminNote)}</textarea></div>

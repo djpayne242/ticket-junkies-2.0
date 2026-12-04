@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.73 — Free batches of printed tickets (admin)
+
+### 🎁 Free batch (Admin Panel → Printed Tickets)
+- A new **🎁 Free batch** button lets admins make printed tickets for **any event, from any organizer, at no charge**.
+- It opens the same form organizers use: choose the event, how many of each ticket type, the price printed on each ticket, numbering (tables or seats) and the full design (graphic, colour themes, colours, promotion name, what shows on the ticket), with the live preview and proof.
+- There's no payment and no smallest order. Click **Create & download print file**: the tickets are created right away (each with its own QR code that scans once at the door) and the print file downloads.
+- The batch is listed under **Requests** with a **🎁 Free batch** label, so you can download the print file again, move it along (Printing → Ready → Delivered) or cancel it (cancelling puts the tickets back on sale).
+- Free tickets count against each ticket type's quantity. Organizers don't see free batches in their requests and get no emails about them.
+
+### 🛠️ Fix
+- The **Price on the ticket** an organizer types is now sent with their printed tickets request (before, it only changed the preview).
+
 ## What's new in 2.0.72 — Printed tickets: no more cut-off text
 
 ### 🎟️ Long text fits on printed tickets

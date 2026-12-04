@@ -2086,7 +2086,7 @@ function printOut(po, admin = false) {
   const ev = db.events.find((e) => e.id === po.eventId);
   const org = db.users.find((u) => u.id === po.orgId);
   return { id: po.id, ref: printRef(po), eventId: po.eventId, eventTitle: ev ? ev.title : '(deleted event)', eventStartsAt: ev ? ev.startsAt : null, status: po.status, lines: po.lines, design: po.design, fulfil: po.fulfil,
-    price: po.price, createdAt: po.createdAt, paidAt: po.paidAt || null, issued: !!po.orderId, statusLog: po.statusLog || [], payUrl: '',
+    price: po.price, createdAt: po.createdAt, paidAt: po.paidAt || null, issued: !!po.orderId, free: !!po.free, statusLog: po.statusLog || [], payUrl: '',
     ...(admin ? { orgName: org ? org.organization || org.name : '', orgEmail: org ? org.email : '', adminNote: po.adminNote || '' } : {}) };
 }
 /** Payment received: create the real tickets (once). */
@@ -2115,6 +2115,7 @@ function printIssue(po, by) {
 }
 const PRINT_LABEL = { awaiting_payment: 'Awaiting payment', paid: 'Paid', printing: 'Printing', ready: 'Ready', delivered: 'Delivered', cancelled: 'Cancelled' };
 function printStatusMail(po) {
+  if (po.free) return; // free batches are made by an admin: no emails to the organizer
   const org = db.users.find((u) => u.id === po.orgId);
   const ev = db.events.find((e) => e.id === po.eventId);
   if (!org || !ev) return;
@@ -2160,7 +2161,7 @@ route('GET', '/api/organizer/print', ({ req }) => {
   const s = printSettings();
   return {
     settings: printPublicSettings(s), org: user.organization || user.name,
-    orders: (db.printOrders ||= []).filter((p) => p.orgId === user.id).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => printOut(p)),
+    orders: (db.printOrders ||= []).filter((p) => p.orgId === user.id && !p.free).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => printOut(p)),
     events: printEvents(user).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, address: e.address, city: e.city, status: e.status,
       tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })) })),
     payment: 'invoice',
@@ -2241,6 +2242,33 @@ route('PUT', '/api/admin/print/settings', ({ req, body }) => {
   db.settings.printTickets = cur;
   saveDb();
   return { settings: printSettings() };
+});
+// Free batch (admin): printed tickets for any event at no charge. The tickets are created at once; no payment, no smallest order.
+route('GET', '/api/admin/print/free', ({ req }) => {
+  requireAdmin(req);
+  const s = printSettings();
+  const events = db.events.filter((e) => e.status !== 'cancelled' && new Date(e.endsAt).getTime() > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((e) => {
+    const o = db.users.find((u) => u.id === e.organizerId);
+    return { id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, address: e.address, city: e.city, status: e.status, orgName: e.organizerName || (o ? o.organization || o.name : ''),
+      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })) };
+  });
+  return { settings: { ...printPublicSettings(s), enabled: true }, org: '', orders: [], events, payment: 'free' };
+});
+route('POST', '/api/admin/print/free', ({ req, body }) => {
+  const admin = requireAdmin(req);
+  const ev = db.events.find((e) => e.id === String(body.eventId || '')) || fail(404, 'Event not found');
+  if (ev.status === 'cancelled') fail(400, 'This event is cancelled');
+  const lines = printLines(ev, body.lines, { ...printSettings(), minQty: 1, maxQty: 100000 });
+  const design = printDesign(body.design);
+  const qty = lines.reduce((a, l) => a + l.qty, 0);
+  const now = new Date().toISOString();
+  const po = { id: newId('prt'), orgId: ev.organizerId, eventId: ev.id, status: 'awaiting_payment', free: true, lines, design,
+    fulfil: { method: 'pickup', name: admin.name, phone: '', address: '', note: 'Free batch made in the Admin Panel' },
+    price: { qty, each: 0, tickets: 0, setup: 0, delivery: 0, total: 0 }, orderId: null, paidAt: null, adminNote: '', createdAt: now, statusLog: [{ status: 'awaiting_payment', at: now, by: admin.name }] };
+  printSetStatus(po, 'paid', admin.name); // creates the tickets
+  (db.printOrders ||= []).push(po);
+  saveDb();
+  return { order: printOut(po, true) };
 });
 route('PUT', '/api/admin/print/:id', ({ req, params, body }) => {
   const admin = requireAdmin(req);

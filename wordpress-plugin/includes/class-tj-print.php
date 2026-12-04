@@ -193,7 +193,7 @@ class TJ_Print {
     $ev = TJ_Store::get_event($po['eventId']);
     $r = array('id' => $po['id'], 'ref' => self::ref($po), 'eventId' => $po['eventId'], 'eventTitle' => $ev ? $ev['title'] : '(deleted event)', 'eventStartsAt' => $ev ? $ev['startsAt'] : null,
       'status' => $po['status'], 'lines' => $po['lines'], 'design' => $po['design'], 'fulfil' => $po['fulfil'], 'price' => $po['price'], 'createdAt' => $po['createdAt'],
-      'paidAt' => !empty($po['paidAt']) ? $po['paidAt'] : null, 'issued' => !empty($po['orderId']), 'statusLog' => isset($po['statusLog']) ? $po['statusLog'] : array(), 'payUrl' => '');
+      'paidAt' => !empty($po['paidAt']) ? $po['paidAt'] : null, 'issued' => !empty($po['orderId']), 'free' => !empty($po['free']), 'statusLog' => isset($po['statusLog']) ? $po['statusLog'] : array(), 'payUrl' => '');
     if ($admin) {
       $org = TJ_Store::user_by_id((int) $po['orgId']);
       $r['orgName'] = $org ? ($org['organization'] ? $org['organization'] : $org['name']) : '';
@@ -283,6 +283,7 @@ class TJ_Print {
     return implode('<br>', $out);
   }
   private static function status_mail($po) {
+    if (!empty($po['free'])) return; // free batches are made by an admin: no emails to the organizer
     $org = TJ_Store::user_by_id((int) $po['orgId']);
     $ev = TJ_Store::get_event($po['eventId']);
     if (!$org || !$ev) return;
@@ -330,6 +331,8 @@ class TJ_Print {
     $r('/organizer/print/(?P<id>prt_[0-9a-f]+)/cancel', 'POST', 'r_cancel');
     $r('/organizer/print/(?P<id>prt_[0-9a-f]+)/pay', 'POST', 'r_pay');
     $r('/admin/print', 'GET', 'r_admin');
+    $r('/admin/print/free', 'GET', 'r_free_setup');
+    $r('/admin/print/free', 'POST', 'r_free');
     $r('/admin/print/settings', 'PUT', 'r_settings');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)', 'PUT', 'r_update');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/pdf', 'GET', 'r_pdf');
@@ -339,7 +342,7 @@ class TJ_Print {
     $u = self::organizer();
     $s = self::settings();
     $mine = array();
-    foreach (self::load() as $po) if ((int) $po['orgId'] === (int) $u['id']) $mine[] = $po;
+    foreach (self::load() as $po) if ((int) $po['orgId'] === (int) $u['id'] && empty($po['free'])) $mine[] = $po;
     usort($mine, function ($a, $b) { return strcmp($b['createdAt'], $a['createdAt']); });
     $evs = array();
     foreach (TJ_Store::events() as $e) {
@@ -443,6 +446,43 @@ class TJ_Print {
     }
     if (method_exists('TJ_Woo', 'ensure_checkout_page')) TJ_Woo::ensure_checkout_page();
     return array('url' => wc_get_checkout_url());
+  }
+  /** Free batch (admin): every upcoming event, from every organizer. */
+  public static function r_free_setup() {
+    self::admin();
+    $ps = self::public_settings(self::settings()); $ps['enabled'] = true;
+    $evs = array();
+    foreach (TJ_Store::events() as $e) {
+      if ($e['status'] === 'cancelled' || self::ends_ts($e) < time()) continue;
+      $tiers = array();
+      foreach ($e['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'left' => self::left($t));
+      $org = TJ_Store::user_by_id((int) $e['organizerId']);
+      $evs[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'address' => isset($e['address']) ? $e['address'] : '', 'city' => $e['city'], 'status' => $e['status'],
+        'orgName' => !empty($e['organizerName']) ? $e['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : ''), 'tiers' => $tiers);
+    }
+    usort($evs, function ($a, $b) { return strcmp($a['startsAt'], $b['startsAt']); });
+    return array('settings' => $ps, 'org' => '', 'orders' => array(), 'events' => $evs, 'payment' => 'free');
+  }
+  /** Free batch (admin): printed tickets at no charge, created at once (no payment, no smallest order). */
+  public static function r_free($b) {
+    $a = self::admin();
+    $ev = TJ_Store::get_event(isset($b['eventId']) ? (string) $b['eventId'] : '');
+    if (!$ev) self::fail(404, 'Event not found');
+    if ($ev['status'] === 'cancelled') self::fail(400, 'This event is cancelled');
+    $lines = self::lines($ev, isset($b['lines']) ? $b['lines'] : null, array_merge(self::settings(), array('minQty' => 1, 'maxQty' => 100000)));
+    $design = self::design(isset($b['design']) ? $b['design'] : array());
+    $qty = 0; foreach ($lines as $l) $qty += $l['qty'];
+    $now = TJ_Store::now_iso();
+    $po = array('id' => 'prt_' . bin2hex(random_bytes(8)), 'orgId' => (int) $ev['organizerId'], 'eventId' => $ev['id'], 'status' => 'awaiting_payment', 'free' => true, 'lines' => $lines, 'design' => $design,
+      'fulfil' => array('method' => 'pickup', 'name' => $a['name'], 'phone' => '', 'address' => '', 'note' => 'Free batch made in the Admin Panel'),
+      'price' => array('qty' => $qty, 'each' => 0, 'tickets' => 0, 'setup' => 0, 'delivery' => 0, 'total' => 0), 'orderId' => null, 'paidAt' => null, 'adminNote' => '', 'createdAt' => $now,
+      'statusLog' => array(array('status' => 'awaiting_payment', 'at' => $now, 'by' => $a['name'])));
+    $lock = TJ_Store::lock('print');
+    try {
+      self::set_status($po, 'paid', $a['name']); // creates the tickets
+      $list = self::load(); $list[] = $po; self::save($list);
+    } finally { TJ_Store::unlock($lock); }
+    return array('order' => self::out($po, true));
   }
   public static function r_admin() {
     self::admin();
