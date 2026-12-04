@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.70 =
+* Version number matches the TicketJunkies plugin 2.0.70 (more printed ticket colours, ticket number and logo on printed tickets). No theme changes.
+
 = 2.0.69 =
 * Version number matches the TicketJunkies plugin 2.0.69 (Printed Tickets, private events). No theme changes.
 

@@ -6481,7 +6481,31 @@ async function adminTicketDesign(body) {
 // ---------- Printed Tickets (organizers order physical tickets; TicketJunkies prints them) ----------
 const PRINT_STATUS = { awaiting_payment: ['Awaiting payment', 'draft'], paid: ['Paid', 'published'], printing: ['Printing', 'published'], ready: ['Ready', 'published'], delivered: ['Delivered', 'published'], cancelled: ['Cancelled', 'cancelled'] };
 const printBadge = (st) => `<span class="badge ${(PRINT_STATUS[st] || [])[1] || 'draft'}">${esc((PRINT_STATUS[st] || [st])[0])}</span>`;
-const PRINT_FIELDS_UI = [['promoter', 'Promotion name'], ['event', 'Event name'], ['when', 'Date & time'], ['where', 'Location'], ['tier', 'Ticket type'], ['seat', 'Table / seat number'], ['price', 'Price'], ['extra', 'Extra line']];
+const PRINT_FIELDS_UI = [['promoter', 'Promotion name'], ['event', 'Event name'], ['when', 'Date & time'], ['where', 'Location'], ['tier', 'Ticket type'], ['seat', 'Table / seat number'], ['price', 'Price'], ['number', 'Ticket number'], ['logo', 'TicketJunkies logo'], ['extra', 'Extra line']];
+const PRINT_LOGO_URL = typeof TJ !== 'undefined' && TJ && TJ.assets ? TJ.assets + 'img/logo.png' : '/logo.png';
+const PRINT_COLOR_SLOTS = [['mainColor', 'Ticket colour'], ['textColor', 'Text'], ['accent', 'Highlight'], ['stubColor', 'Stub colour'], ['stubText', 'Stub text']];
+const PRINT_PALETTE = ['#000000', '#1b1f2a', '#374151', '#6b7280', '#d1d5db', '#ffffff', '#fff7e6', '#f5e6c8', '#7f1d1d', '#dc2626', '#f43f5e', '#ec4899', '#db2777', '#a21caf', '#7c3aed', '#4c1d95', '#1e3a8a', '#2563eb', '#0ea5e9', '#00a3b4', '#0d9488', '#14532d', '#16a34a', '#84cc16', '#39ff14', '#facc15', '#ffd100', '#d4af37', '#f59e0b', '#eb742a', '#ea580c', '#78350f'];
+const PRINT_THEMES = [
+  ['Night', '#1b1f2a', '#ffffff', '#eb742a', '#ffffff', '#1b1f2a'],
+  ['Gold VIP', '#0b0b0b', '#f5e6c8', '#d4af37', '#d4af37', '#0b0b0b'],
+  ['Junkanoo', '#00a3b4', '#ffffff', '#ffd100', '#ffd100', '#0b0b0b'],
+  ['Royal', '#1e3a8a', '#ffffff', '#facc15', '#ffffff', '#1e3a8a'],
+  ['Red Carpet', '#7f1d1d', '#ffffff', '#facc15', '#ffffff', '#7f1d1d'],
+  ['Party Pink', '#db2777', '#ffffff', '#fde047', '#ffffff', '#831843'],
+  ['Purple', '#4c1d95', '#ffffff', '#f472b6', '#ffffff', '#4c1d95'],
+  ['Neon', '#0b0b0f', '#ffffff', '#39ff14', '#39ff14', '#0b0b0f'],
+  ['Island Green', '#14532d', '#ffffff', '#facc15', '#ffffff', '#14532d'],
+  ['Sunset', '#ea580c', '#ffffff', '#fde047', '#fff7e6', '#7c2d12'],
+  ['Ocean', '#0e7490', '#ffffff', '#fde68a', '#ffffff', '#0e7490'],
+  ['Clean White', '#ffffff', '#111827', '#eb742a', '#f3f4f6', '#111827'],
+];
+function printColorsHtml(D, slot) {
+  return `<div class="field"><label>Colour themes <span class="muted small">— one click sets every colour</span></label>
+    <div class="prt-themes">${PRINT_THEMES.map(([n, m, , a, s], i) => `<button type="button" class="prt-theme" data-theme="${i}" title="${esc(n)}"><i style="background:${m}"><b style="background:${a}"></b></i><i style="background:${s}"></i><span>${esc(n)}</span></button>`).join('')}</div></div>
+    <div class="field"><label>Colours <span class="muted small">— tap a part of the ticket, then pick its colour</span></label>
+    <div class="prt-colors">${PRINT_COLOR_SLOTS.map(([k, l]) => `<button type="button" class="prt-color${k === slot ? ' on' : ''}" data-slot="${k}"><i style="background:${esc(D[k])}"></i><span>${l}</span></button>`).join('')}</div>
+    <div class="prt-palette">${PRINT_PALETTE.map((c) => `<button type="button" data-pc="${c}" class="${String(D[slot]).toLowerCase() === c ? 'on' : ''}" style="background:${c}" title="${c}" aria-label="${c}"></button>`).join('')}<label class="prt-custom" title="Any colour">🎨 Any colour<input type="color" data-d="${slot}" value="${esc(D[slot])}" /></label></div></div>`;
+}
 const printEach = (qty, rates) => { let each = rates[0] ? rates[0].each : 0; for (const r of rates) if (qty >= r.from) each = r.each; return each; };
 const r2 = (n) => Math.round(n * 100) / 100;
 function printQuote(qty, method, s) {
@@ -6518,7 +6542,7 @@ function printTicketHtml(t, ev, d) {
       ${show('when') ? `<div class="ptk-line">${esc(fmtPrintWhen(ev.startsAt))}</div>` : ''}
       ${show('where') && where ? `<div class="ptk-line">${esc(where)}</div>` : ''}
       ${show('extra') && d.extra ? `<div class="ptk-line">${esc(d.extra)}</div>` : ''}
-      <div class="ptk-bottom"><span>${bottom.map(esc).join(' · ')}</span>${show('price') ? `<b>${Number(t.price) > 0 ? money(t.price) : 'FREE'}</b>` : ''}</div>
+      <div class="ptk-foot"><div class="ptk-bottom"><span>${bottom.map(esc).join(' · ')}</span>${show('price') ? `<b>${Number(t.price) > 0 ? money(t.price) : 'FREE'}</b>` : ''}</div>${show('number') ? `<div class="ptk-num">TICKET NO. ${String(t.no).padStart(4, '0')}</div>` : ''}${show('logo') ? `<img class="ptk-logo" src="${PRINT_LOGO_URL}" alt="TicketJunkies" />` : ''}</div>
     </div>
     <div class="ptk-stub"><div class="ptk-admit">ADMIT ONE</div><img class="ptk-qr" src="${TJ.rest}qr/${esc(t.code)}.svg" alt="" /><div class="ptk-code">${esc(t.code)}</div><div class="ptk-no">No. ${String(t.no).padStart(4, '0')}</div>${t.seat ? `<div class="ptk-seat">${esc(t.seat)}</div>` : ''}</div>
   </div>`;
@@ -6609,9 +6633,7 @@ async function pagePrint(params) {
             <div class="field"><label>Background graphic <span class="muted small">— on the left part only</span></label>
               <div class="bdg-photo"><label class="btn btn-ghost btn-sm">🖼️ ${D.bgImage ? 'Change graphic' : 'Upload graphic'}<input type="file" accept="image/png,image/jpeg,image/webp" id="prtBg" hidden /></label>${D.bgImage ? '<button type="button" class="btn btn-ghost btn-sm" id="prtNoBg">Remove</button>' : ''}<span class="muted small">A wide picture works best (about 2 × 1).</span></div></div>
             ${D.bgImage ? `<div class="field"><label>Darken the graphic so text is easy to read: <b id="prtShadeV">${D.bgShade}%</b></label><input type="range" min="0" max="80" step="5" data-d="bgShade" value="${D.bgShade}" /></div>` : ''}
-            <div class="prt-colors">
-              ${[['mainColor', 'Ticket colour'], ['textColor', 'Text'], ['accent', 'Highlight'], ['stubColor', 'Stub colour'], ['stubText', 'Stub text']].map(([k, l]) => `<label class="prt-color"><input type="color" data-d="${k}" value="${esc(D[k])}" /><span>${l}</span></label>`).join('')}
-            </div>
+            <div id="prtColorBox">${printColorsHtml(D, f.slot || 'mainColor')}</div>
             <div class="row prt-row2">
               <div class="field"><label>Promotion name</label><input data-d="promoter" maxlength="60" value="${esc(D.promoter)}" placeholder="e.g. Dj Payne Events presents" /></div>
               <div class="field"><label>Extra line <span class="muted small">— optional</span></label><input data-d="extra" maxlength="80" value="${esc(D.extra)}" placeholder="e.g. Doors 8 PM · No re-entry" /></div>
@@ -6685,6 +6707,10 @@ async function pagePrint(params) {
       if (b.dataset.ocancel) { if (!confirm('Cancel this printed tickets request?')) return; try { await api('/api/organizer/print/' + encodeURIComponent(b.dataset.ocancel) + '/cancel', { method: 'POST' }); d = await api('/api/organizer/print'); draw(); toast('Request cancelled'); } catch (er) { toast(er.message, true); } return; }
       if (b.id === 'prtProof') { b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: payload() }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
       if (b.id === 'prtNoBg') { f.design.bgImage = ''; draw(); }
+      const paint = () => { const box = document.getElementById('prtColorBox'); if (box) box.innerHTML = printColorsHtml(f.design, f.slot || 'mainColor'); preview(); };
+      if (b.dataset.theme) { const t = PRINT_THEMES[Number(b.dataset.theme)]; if (t) PRINT_COLOR_SLOTS.forEach(([k], i) => { f.design[k] = t[i + 1]; }); paint(); return; }
+      if (b.dataset.slot) { f.slot = b.dataset.slot; paint(); return; }
+      if (b.dataset.pc) { f.design[f.slot || 'mainColor'] = b.dataset.pc; paint(); return; }
     };
     const form = document.getElementById('prtForm'); if (!form) return;
     form.oninput = (e) => {
@@ -6700,6 +6726,7 @@ async function pagePrint(params) {
       if (t.name === 'eventId') { f.eventId = t.value; f.qty = {}; f.num = {}; draw(); return; }
       if (t.dataset.numon) { const n = (f.num[t.dataset.numon] ||= { label: '', start: 1 }); n.on = t.checked; if (t.checked && !n.label) { const ev = evOf(); const tier = ev && ev.tiers.find((x) => x.id === t.dataset.numon); n.label = tier && /table/i.test(tier.name) ? 'Table' : 'Seat'; } draw(); return; }
       if (t.dataset.show) { f.design.show[t.dataset.show] = t.checked; preview(); return; }
+      if (t.type === 'color' && t.dataset.d) { const box = document.getElementById('prtColorBox'); if (box) box.innerHTML = printColorsHtml(f.design, f.slot || 'mainColor'); return; }
       if (t.name === 'method') { f.fulfil.method = t.value; draw(); return; }
       if (t.id === 'prtBg') {
         const file = t.files[0]; if (!file) return;

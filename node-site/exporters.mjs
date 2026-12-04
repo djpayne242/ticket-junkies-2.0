@@ -3,6 +3,7 @@
 //   { title, subtitle, meta: [[label, value]...], sections: [{ title, columns: [{ label, width, type }], rows: [[...]], totals? }] }
 // Column types: 'text' | 'money' | 'int' | 'date'
 import zlib from 'node:zlib';
+import fs from 'node:fs';
 
 // ---------------------------------------------------------------- ZIP (for xlsx / docx)
 const CRC = (() => {
@@ -540,7 +541,16 @@ export function ticketsPdf(order, ev, qrMatrix, { site = '', design = 'classic',
 // design:  { mainColor, textColor, accent, stubColor, stubText, bgShade (0-80), promoter, extra, show: { promoter, event, when, where, tier, seat, price, extra } }
 // bg: jpegInfo() of the background graphic (left section only) or null.  meta: { proof, ref, total }
 export const PRINT_SHEET = { W: 612, H: 792, MX: 24, MY: 28, GX: 12, GY: 8, COLS: 2, ROWS: 5, STUB: 84 };
+let PRINT_LOGO;
+function printLogo() {
+  if (PRINT_LOGO === undefined) {
+    try { const j = JSON.parse(fs.readFileSync(new URL('./print-logo.json', import.meta.url), 'utf8')); PRINT_LOGO = { w: j.w, h: j.h, rgb: Buffer.from(j.rgb, 'base64'), alpha: Buffer.from(j.alpha, 'base64') }; }
+    catch { PRINT_LOGO = null; }
+  }
+  return PRINT_LOGO;
+}
 export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {}) {
+  const logo = printLogo();
   const { W, H, MX, MY, GX, GY, COLS, ROWS, STUB } = PRINT_SHEET;
   const TW = (W - 2 * MX - (COLS - 1) * GX) / COLS, TH = (H - 2 * MY - (ROWS - 1) * GY) / ROWS, MW = TW - STUB;
   const img = bg && bg.data && bg.width > 0 && bg.height > 0 && [1, 3, 4].includes(bg.comps) ? bg : null;
@@ -588,8 +598,12 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
       if (on('when') && whenText) { txt(px, ty, fit(whenText, pw, 7.4, false), 7.4, false, C.text); ty -= 10; }
       if (on('where') && where) { txt(px, ty, fit(where, pw, 7, false), 7, false, C.text); ty -= 10; }
       if (on('extra') && D.extra) { txt(px, ty, fit(D.extra, pw, 6.8, false), 6.8, false, C.text); ty -= 10; }
-      // bottom row: ticket type + seat/table on the left, price on the right
-      const by = y + 11;
+      // bottom-right: TicketJunkies logo, ticket number above it, then ticket type + price above that
+      let by = y + 11;
+      { let yb = y + 6;
+        if (logo && on('logo')) { const lh = 9, lw = lh * logo.w / logo.h; ops.push(`q ${f2(lw)} 0 0 ${f2(lh)} ${f2(x + MW - 11 - lw)} ${f2(yb)} cm /Im2 Do Q`); yb += lh + 4; }
+        if (on('number')) { const nb = winAnsi('TICKET NO. ' + String(t.no).padStart(4, '0')); txt(x + MW - 11 - textW(nb, 7, true), yb + 1, nb, 7, true, C.text); yb += 12; }
+        by = Math.max(by, yb + 1); }
       const priceB = on('price') ? winAnsi(money(t.price)) : null;
       const priceW = priceB ? textW(priceB, 11, true) : 0;
       if (priceB) txt(x + MW - 11 - priceW, by, priceB, 11, true, C.accent);
@@ -633,11 +647,13 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
   const f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
   const gs = add(`<< /Type /ExtGState /ca ${shade.toFixed(2)} >>`);
   const info = add(`<< /Title ${pdfStr(winAnsi('Printed tickets - ' + (ev.title || '')))} /Producer (TicketJunkies.com) >>`);
+  const lg = logo ? add({ stream: logo.alpha, dict: `<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${logo.alpha.length} >>` }) : 0;
+  const lgi = logo ? add({ stream: logo.rgb, dict: `<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ${lg} 0 R /Length ${logo.rgb.length} >>` }) : 0;
   const im = img ? add({ stream: img.data, dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.comps === 1 ? 'DeviceGray' : img.comps === 4 ? 'DeviceCMYK' : 'DeviceRGB'}${img.comps === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : ''} /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.data.length} >>` }) : 0;
   const kids = pages.map((content) => {
     const d = zlib.deflateSync(Buffer.from(content, 'latin1'));
     const cs = add({ stream: d, dict: `<< /Length ${d.length} /Filter /FlateDecode >>` });
-    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R >> /ExtGState << /GS1 ${gs} 0 R >>${im ? ` /XObject << /Im1 ${im} 0 R >>` : ''} >> /Contents ${cs} 0 R >>`);
+    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R >> /ExtGState << /GS1 ${gs} 0 R >>${im || lgi ? ` /XObject <<${im ? ` /Im1 ${im} 0 R` : ''}${lgi ? ` /Im2 ${lgi} 0 R` : ''} >>` : ''} >> /Contents ${cs} 0 R >>`);
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;

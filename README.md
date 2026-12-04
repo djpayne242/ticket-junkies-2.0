@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.70 — More colours, ticket number and logo on printed tickets
+
+### 🎨 More colours (Printed Tickets → New request → 3. Design)
+- **Colour themes:** 12 ready-made looks (Night, Gold VIP, Junkanoo, Royal, Red Carpet, Party Pink, Purple, Neon, Island Green, Sunset, Ocean, Clean White). One click sets every colour.
+- **Colours:** tap a part of the ticket (ticket, text, highlight, stub, stub text), then pick one of 32 colours, or **🎨 Any colour** for an exact shade.
+
+### 🎟️ Ticket number and TicketJunkies logo
+- The ticket type and price moved up. Under them, on the right, each ticket now shows **TICKET NO. 0001**, with the **TicketJunkies logo** under that.
+- Both are on the live preview, the proof and the print file, and can be switched off under **Show on the ticket**.
+
 ## What's new in 2.0.69 — Printed Tickets and private events
 
 ### 🖨️ Printed Tickets (organizers)

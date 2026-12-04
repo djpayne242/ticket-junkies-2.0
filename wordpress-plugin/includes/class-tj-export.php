@@ -925,7 +925,18 @@ final class TJ_Export {
 
 // ============================================================ PRINTED TICKETS SHEET (Letter, 2 columns x 5 rows)
 	// $tickets: [{ code, no, tierName, price, seat }]  $design: see TJ_Print::design()  $bg: jpeg_info() or null  $meta: { proof, ref, total }
+	private static $print_logo = false;
+	private static function print_logo() {
+		if (self::$print_logo === false) {
+			self::$print_logo = null;
+			$j = @file_get_contents(__DIR__ . '/print-logo.json');
+			$d = $j ? json_decode($j, true) : null;
+			if (is_array($d) && !empty($d['w'])) self::$print_logo = array('w' => (int) $d['w'], 'h' => (int) $d['h'], 'rgb' => base64_decode($d['rgb']), 'alpha' => base64_decode($d['alpha']));
+		}
+		return self::$print_logo;
+	}
 	public static function print_sheet_pdf(array $tickets, array $ev, array $design, $bg = null, array $meta = array()): string {
+		$logo = self::print_logo();
 		$W = 612; $H = 792; $MX = 24; $MY = 28; $GX = 12; $GY = 8; $COLS = 2; $ROWS = 5; $STUB = 84;
 		$TW = ($W - 2 * $MX - ($COLS - 1) * $GX) / $COLS; $TH = ($H - 2 * $MY - ($ROWS - 1) * $GY) / $ROWS; $MW = $TW - $STUB;
 		$img = is_array($bg) && !empty($bg['data']) && $bg['width'] > 0 && $bg['height'] > 0 && in_array($bg['comps'], array(1, 3, 4), true) ? $bg : null;
@@ -976,6 +987,10 @@ final class TJ_Export {
 				if ($on('where') && $where !== '') { $txt($px, $ty, $fit($where, $pw, 7, false), 7, false, $C['text']); $ty -= 10; }
 				if ($on('extra') && $extra !== '') { $txt($px, $ty, $fit($extra, $pw, 6.8, false), 6.8, false, $C['text']); $ty -= 10; }
 				$by = $y + 11;
+				$yb = $y + 6;
+				if ($logo && $on('logo')) { $lh = 9; $lw = $lh * $logo['w'] / $logo['h']; $ops[] = 'q ' . $f2($lw) . ' 0 0 ' . $f2($lh) . ' ' . $f2($x + $MW - 11 - $lw) . ' ' . $f2($yb) . ' cm /Im2 Do Q'; $yb += $lh + 4; }
+				if ($on('number')) { $nb = self::win_ansi('TICKET NO. ' . str_pad((string) $t['no'], 4, '0', STR_PAD_LEFT)); $txt($x + $MW - 11 - self::text_w($nb, 7, true), $yb + 1, $nb, 7, true, $C['text']); $yb += 12; }
+				$by = max($by, $yb + 1);
 				$priceB = $on('price') ? self::win_ansi((float) $t['price'] > 0 ? '$' . number_format((float) $t['price'], 2, '.', '') : 'FREE') : null;
 				$priceW = $priceB !== null ? self::text_w($priceB, 11, true) : 0;
 				if ($priceB !== null) $txt($x + $MW - 11 - $priceW, $by, $priceB, 11, true, $C['accent']);
@@ -1021,12 +1036,14 @@ final class TJ_Export {
 		$f3 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
 		$gs = $add('<< /Type /ExtGState /ca ' . number_format($shade, 2, '.', '') . ' >>');
 		$info = $add('<< /Title ' . self::pdf_str(self::win_ansi('Printed tickets - ' . (string) self::g($ev, 'title', ''))) . ' /Producer (TicketJunkies.com) >>');
+		$lg = $logo ? $add(array('stream' => $logo['alpha'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $logo['w'] . ' /Height ' . $logo['h'] . ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($logo['alpha']) . ' >>')) : 0;
+		$lgi = $logo ? $add(array('stream' => $logo['rgb'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $logo['w'] . ' /Height ' . $logo['h'] . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ' . $lg . ' 0 R /Length ' . strlen($logo['rgb']) . ' >>')) : 0;
 		$im = $img ? $add(array('stream' => $img['data'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $img['width'] . ' /Height ' . $img['height'] . ' /ColorSpace /' . ($img['comps'] === 1 ? 'DeviceGray' : ($img['comps'] === 4 ? 'DeviceCMYK' : 'DeviceRGB')) . ($img['comps'] === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : '') . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($img['data']) . ' >>')) : 0;
 		$kids = array();
 		foreach ($pages as $content) {
 			$d = gzcompress($content);
 			$cs = $add(array('stream' => $d, 'dict' => '<< /Length ' . strlen($d) . ' /Filter /FlateDecode >>'));
-			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $fb . ' 0 R /F3 ' . $f3 . ' 0 R >> /ExtGState << /GS1 ' . $gs . ' 0 R >>' . ($im ? ' /XObject << /Im1 ' . $im . ' 0 R >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
+			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $fb . ' 0 R /F3 ' . $f3 . ' 0 R >> /ExtGState << /GS1 ' . $gs . ' 0 R >>' . ($im || $lgi ? ' /XObject <<' . ($im ? ' /Im1 ' . $im . ' 0 R' : '') . ($lgi ? ' /Im2 ' . $lgi . ' 0 R' : '') . ' >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
 		}
 		$objs[$catalog - 1] = '<< /Type /Catalog /Pages ' . $pages_obj . ' 0 R >>';
 		$objs[$pages_obj - 1] = '<< /Type /Pages /Kids [' . implode(' ', array_map(function ($k) { return $k . ' 0 R'; }, $kids)) . '] /Count ' . count($kids) . ' >>';

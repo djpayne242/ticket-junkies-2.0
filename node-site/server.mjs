@@ -1989,7 +1989,7 @@ route('POST', '/api/organizer/badges/scan', ({ req, body }) => {
 // db.settings.printTickets: price per ticket by quantity, pickup/delivery.  db.printOrders: one per request.
 // Each paid request issues real tickets (one order, printed: true) so every printed QR code works once in the Ticket Scanner.
 const PRINT_STATUSES = ['awaiting_payment', 'paid', 'printing', 'ready', 'delivered', 'cancelled'];
-const PRINT_FIELDS = ['promoter', 'event', 'when', 'where', 'tier', 'seat', 'price', 'extra'];
+const PRINT_FIELDS = ['promoter', 'event', 'when', 'where', 'tier', 'seat', 'price', 'number', 'logo', 'extra'];
 const PRINT_DEFAULTS = {
   enabled: true, minQty: 50, maxQty: 5000,
   rates: [{ from: 50, each: 0.8 }, { from: 100, each: 0.7 }, { from: 150, each: 0.6 }, { from: 250, each: 0.5 }],

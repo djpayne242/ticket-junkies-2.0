@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) exit;
 
 class TJ_Print {
   const STATUSES = array('awaiting_payment', 'paid', 'printing', 'ready', 'delivered', 'cancelled');
-  const FIELDS = array('promoter', 'event', 'when', 'where', 'tier', 'seat', 'price', 'extra');
+  const FIELDS = array('promoter', 'event', 'when', 'where', 'tier', 'seat', 'price', 'number', 'logo', 'extra');
   const LABEL = array('awaiting_payment' => 'Awaiting payment', 'paid' => 'Paid', 'printing' => 'Printing', 'ready' => 'Ready', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled');
   private static $adding = false;
 
