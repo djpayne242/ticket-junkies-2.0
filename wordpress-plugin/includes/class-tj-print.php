@@ -114,6 +114,49 @@ class TJ_Print {
     if (!is_file($file)) return null;
     return TJ_Export::jpeg_info((string) file_get_contents($file));
   }
+  /** Designer layers: text, photo (an uploaded JPEG), box, TicketJunkies logo. Positions/sizes in points on the 192 x 140.8 ticket area. */
+  private static function items($list) {
+    if ($list === null) return array();
+    if (!is_array($list)) self::fail(400, 'The design layers are not valid');
+    if (count($list) > 60) self::fail(400, 'A ticket design can have up to 60 layers');
+    $num = function ($v, $lo, $hi, $def) { return is_numeric($v) ? max($lo, min($hi, round((float) $v, 1))) : $def; };
+    $color = function ($v, $def) { return is_string($v) && preg_match('/^#[0-9a-f]{6}$/i', $v) ? strtolower($v) : $def; };
+    $cut = function ($s, $n) { return function_exists('mb_substr') ? mb_substr($s, 0, $n) : substr($s, 0, $n); };
+    $g = function ($o, $k, $def = null) { return array_key_exists($k, $o) ? $o[$k] : $def; };
+    $out = array(); $ids = array();
+    foreach (array_values($list) as $i => $o) {
+      $o = is_array($o) ? $o : array();
+      $type = (string) $g($o, 'type', '');
+      if (!in_array($type, array('text', 'image', 'box', 'logo'), true)) self::fail(400, 'Unknown layer type in the design');
+      $id = substr(preg_replace('/[^\w-]/', '', (string) (is_scalar($g($o, 'id')) ? $g($o, 'id') : '')), 0, 24); if ($id === '') $id = 'l' . $i;
+      if (isset($ids[$id])) $id .= '_' . $i;
+      $ids[$id] = 1;
+      $it = array('id' => $id, 'type' => $type, 'name' => $cut((string) (is_scalar($g($o, 'name')) ? $g($o, 'name') : ''), 40),
+        'x' => $num($g($o, 'x'), -400, 600, 0), 'y' => $num($g($o, 'y'), -400, 600, 0), 'w' => $num($g($o, 'w'), 1, 800, 40), 'h' => $num($g($o, 'h'), 1, 800, 20),
+        'hidden' => !empty($o['hidden']), 'locked' => !empty($o['locked']));
+      if ($type === 'text') {
+        $tx = is_scalar($g($o, 'text')) ? (string) $g($o, 'text') : '';
+        $tx = preg_replace('/[\x00-\x09\x0B-\x1F]/', '', str_replace(array("\r\n", "\r"), "\n", $tx));
+        $it += array('text' => $cut($tx, 500), 'size' => $num($g($o, 'size'), 3, 96, 10), 'bold' => !empty($o['bold']), 'italic' => !empty($o['italic']), 'caps' => !empty($o['caps']),
+          'color' => $color($g($o, 'color'), '#ffffff'), 'align' => in_array($g($o, 'align'), array('left', 'center', 'right'), true) ? $o['align'] : 'left');
+      } elseif ($type === 'box') {
+        $it += array('color' => $color($g($o, 'color'), '#000000'), 'opacity' => $num($g($o, 'opacity'), 0, 100, 100));
+      } elseif ($type === 'image') {
+        $src = trim(is_string($g($o, 'src')) ? $o['src'] : '');
+        if (!self::upload_jpeg($src)) self::fail(400, 'Upload the photo again (JPG or PNG)');
+        $it += array('src' => $src, 'fit' => $g($o, 'fit') === 'contain' ? 'contain' : 'cover');
+      }
+      $out[] = $it;
+    }
+    return $out;
+  }
+  /** The photos used by a Designer layout, read once for the PDF. */
+  private static function images($d) {
+    $out = array();
+    if (!is_array($d) || !isset($d['mode']) || $d['mode'] !== 'custom' || empty($d['items']) || !is_array($d['items'])) return $out;
+    foreach ($d['items'] as $it) if (is_array($it) && isset($it['type'], $it['src']) && $it['type'] === 'image' && empty($it['hidden']) && !isset($out[$it['src']])) { $j = self::upload_jpeg($it['src']); if ($j) $out[$it['src']] = $j; }
+    return $out;
+  }
   public static function design($b) {
     $d = is_array($b) ? $b : array();
     $bg = isset($d['bgImage']) && is_string($d['bgImage']) ? trim($d['bgImage']) : '';
@@ -126,7 +169,8 @@ class TJ_Print {
     $in = isset($d['show']) && is_array($d['show']) ? $d['show'] : array();
     $show = array(); foreach (self::FIELDS as $k) $show[$k] = !isset($in[$k]) || $in[$k] !== false;
     $shade = isset($d['bgShade']) && is_numeric($d['bgShade']) ? max(0, min(80, (int) round((float) $d['bgShade']))) : 45;
-    return array('bgImage' => $bg, 'bgShade' => $shade,
+    return array('mode' => (isset($d['mode']) && $d['mode'] === 'custom') ? 'custom' : 'simple', 'items' => self::items(isset($d['items']) ? $d['items'] : null),
+      'bgImage' => $bg, 'bgShade' => $shade,
       'mainColor' => $color('mainColor', '#1b1f2a', 'Ticket colour'), 'textColor' => $color('textColor', '#ffffff', 'Text colour'), 'accent' => $color('accent', '#eb742a', 'Highlight colour'),
       'stubColor' => $color('stubColor', '#ffffff', 'Stub colour'), 'stubText' => $color('stubText', '#1b1f2a', 'Stub text colour'),
       'promoter' => self::str(isset($d['promoter']) ? $d['promoter'] : '', 'Promotion name', 60), 'extra' => self::str(isset($d['extra']) ? $d['extra'] : '', 'Extra line', 80), 'show' => $show);
@@ -193,7 +237,7 @@ class TJ_Print {
     $ev = TJ_Store::get_event($po['eventId']);
     $r = array('id' => $po['id'], 'ref' => self::ref($po), 'eventId' => $po['eventId'], 'eventTitle' => $ev ? $ev['title'] : '(deleted event)', 'eventStartsAt' => $ev ? $ev['startsAt'] : null,
       'status' => $po['status'], 'lines' => $po['lines'], 'design' => $po['design'], 'fulfil' => $po['fulfil'], 'price' => $po['price'], 'createdAt' => $po['createdAt'],
-      'paidAt' => !empty($po['paidAt']) ? $po['paidAt'] : null, 'issued' => !empty($po['orderId']), 'free' => !empty($po['free']), 'statusLog' => isset($po['statusLog']) ? $po['statusLog'] : array(), 'payUrl' => '');
+      'paidAt' => !empty($po['paidAt']) ? $po['paidAt'] : null, 'issued' => !empty($po['orderId']), 'free' => !empty($po['free']), 'waived' => !empty($po['waived']), 'statusLog' => isset($po['statusLog']) ? $po['statusLog'] : array(), 'payUrl' => '');
     if ($admin) {
       $org = TJ_Store::user_by_id((int) $po['orgId']);
       $r['orgName'] = $org ? ($org['organization'] ? $org['organization'] : $org['name']) : '';
@@ -288,7 +332,7 @@ class TJ_Print {
     $ev = TJ_Store::get_event($po['eventId']);
     if (!$org || !$ev) return;
     $s = self::settings();
-    $msgs = array('paid' => 'We received your payment. Your tickets are now in line for printing.', 'printing' => 'Your tickets are being printed.',
+    $msgs = array('paid' => !empty($po['waived']) ? 'Your printed tickets request was approved. Your tickets are now in line for printing.' : 'We received your payment. Your tickets are now in line for printing.', 'printing' => 'Your tickets are being printed.',
       'ready' => $po['fulfil']['method'] === 'delivery' ? 'Your printed tickets are ready and on their way to you.' : 'Your printed tickets are ready for pickup: ' . $s['pickupPlace'],
       'delivered' => 'Your printed tickets were delivered. Have a great event!', 'cancelled' => 'Your printed tickets request was cancelled. Reply to this email if you have questions.');
     if (!isset($msgs[$po['status']])) return;
@@ -336,6 +380,8 @@ class TJ_Print {
     $r('/admin/print/settings', 'PUT', 'r_settings');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)', 'PUT', 'r_update');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/pdf', 'GET', 'r_pdf');
+    $r('/admin/print/(?P<id>prt_[0-9a-f]+)/pages/(?P<from>\d{1,5})-(?P<to>\d{1,5})', 'GET', 'r_pages');
+    $r('/admin/print/(?P<id>prt_[0-9a-f]+)/waive', 'POST', 'r_waive');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/proof', 'GET', 'r_admin_proof');
   }
   public static function r_list($b, $p) {
@@ -364,7 +410,7 @@ class TJ_Print {
       foreach ($ev['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) { $lines[] = array('tierId' => $t['id'], 'tierName' => $t['name'], 'price' => $t['price'], 'qty' => 10, 'seatLabel' => '', 'seatStart' => 1); break; }
     }
     $sample = self::sample($lines);
-    self::send_pdf(TJ_Export::print_sheet_pdf($sample, $ev, $design, self::upload_jpeg($design['bgImage']), array('proof' => true, 'total' => count($sample))), self::file_name($ev, 'PROOF'));
+    self::send_pdf(TJ_Export::print_sheet_pdf($sample, $ev, $design, self::upload_jpeg($design['bgImage']), array('images' => self::images($design), 'proof' => true, 'total' => count($sample))), self::file_name($ev, 'PROOF'));
   }
   public static function r_create($b) {
     $u = self::organizer();
@@ -546,7 +592,37 @@ class TJ_Print {
     if (!$ev) self::fail(404, 'The event was deleted');
     $tickets = self::tickets_of($po);
     if (!$tickets) self::fail(409, 'Mark the request as paid first. The tickets are created when it is paid.');
-    self::send_pdf(TJ_Export::print_sheet_pdf($tickets, $ev, $po['design'], self::upload_jpeg($po['design']['bgImage']), array('ref' => self::ref($po), 'total' => count($tickets))), self::file_name($ev, self::ref($po)));
+    self::send_pdf(TJ_Export::print_sheet_pdf($tickets, $ev, $po['design'], self::upload_jpeg($po['design']['bgImage']), array('images' => self::images($po['design']), 'ref' => self::ref($po), 'total' => count($tickets))), self::file_name($ev, self::ref($po)));
+  }
+  /** Part of the print file: pages A to B (10 tickets per page), for printing a big order in batches. */
+  public static function r_pages($b, $p) {
+    self::admin();
+    $i = self::find($p['id'], $list);
+    if ($i < 0) self::fail(404, 'Request not found');
+    $po = $list[$i];
+    $ev = TJ_Store::get_event($po['eventId']);
+    if (!$ev) self::fail(404, 'The event was deleted');
+    $all = self::tickets_of($po);
+    if (!$all) self::fail(409, 'Mark the request as paid first. The tickets are created when it is paid.');
+    $pages = (int) ceil(count($all) / 10); $a = max(1, (int) $p['from']); $z = min($pages, (int) $p['to']);
+    if ($a > $z) self::fail(400, 'This print file has ' . $pages . ' pages');
+    $tickets = array_slice($all, ($a - 1) * 10, ($z - $a + 1) * 10);
+    self::send_pdf(TJ_Export::print_sheet_pdf($tickets, $ev, $po['design'], self::upload_jpeg($po['design']['bgImage']), array('images' => self::images($po['design']), 'ref' => self::ref($po), 'total' => count($all), 'offset' => ($a - 1) * 10)), self::file_name($ev, self::ref($po) . '-pages-' . $a . '-' . $z));
+  }
+  /** Admin: create the tickets without payment (the request is marked "Payment waived"). */
+  public static function r_waive($b, $p) {
+    $a = self::admin();
+    $lock = TJ_Store::lock('print');
+    try {
+      $i = self::find($p['id'], $list);
+      if ($i < 0) self::fail(404, 'Request not found');
+      if ($list[$i]['status'] !== 'awaiting_payment') self::fail(409, 'This request is already ' . strtolower(self::LABEL[$list[$i]['status']]));
+      self::set_status($list[$i], 'paid', $a['name'] . ' (payment waived)');
+      $list[$i]['waived'] = true;
+      self::save($list);
+    } finally { TJ_Store::unlock($lock); }
+    self::status_mail($list[$i]);
+    return array('order' => self::out($list[$i], true));
   }
   public static function r_admin_proof($b, $p) {
     self::admin();
@@ -556,7 +632,7 @@ class TJ_Print {
     $ev = TJ_Store::get_event($po['eventId']);
     if (!$ev) self::fail(404, 'The event was deleted');
     $sample = self::sample($po['lines']);
-    self::send_pdf(TJ_Export::print_sheet_pdf($sample, $ev, $po['design'], self::upload_jpeg($po['design']['bgImage']), array('proof' => true, 'total' => count($sample))), self::file_name($ev, 'PROOF'));
+    self::send_pdf(TJ_Export::print_sheet_pdf($sample, $ev, $po['design'], self::upload_jpeg($po['design']['bgImage']), array('images' => self::images($po['design']), 'proof' => true, 'total' => count($sample))), self::file_name($ev, 'PROOF'));
   }
 
   // ------------------------------------------------------------------ WooCommerce

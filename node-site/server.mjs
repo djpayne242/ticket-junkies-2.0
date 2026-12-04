@@ -2016,6 +2016,29 @@ function uploadJpeg(url) {
   if (!m) return null;
   try { return jpegInfo(fs.readFileSync(path.join(UPLOADS, m[1]))); } catch { return null; }
 }
+// Designer layers: text, photo (an uploaded JPEG), box, TicketJunkies logo. Positions/sizes in points on the 192 x 140.8 ticket area.
+const PRINT_LAYER_TYPES = ['text', 'image', 'box', 'logo'];
+function printItems(list) {
+  if (list == null) return [];
+  if (!Array.isArray(list)) fail(400, 'The design layers are not valid');
+  if (list.length > 60) fail(400, 'A ticket design can have up to 60 layers');
+  const num = (v, lo, hi, def) => { const n = Number(v); return Number.isFinite(n) ? Math.max(lo, Math.min(hi, Math.round(n * 10) / 10)) : def; };
+  const color = (v, def) => (hexOk(v) ? String(v).toLowerCase() : def);
+  const ids = new Set();
+  return list.map((o, i) => {
+    o = o && typeof o === 'object' ? o : {};
+    if (!PRINT_LAYER_TYPES.includes(o.type)) fail(400, 'Unknown layer type in the design');
+    let id = String(o.id || '').replace(/[^\w-]/g, '').slice(0, 24) || 'l' + i;
+    if (ids.has(id)) id += '_' + i;
+    ids.add(id);
+    const it = { id, type: o.type, name: String(o.name || '').slice(0, 40), x: num(o.x, -400, 600, 0), y: num(o.y, -400, 600, 0), w: num(o.w, 1, 800, 40), h: num(o.h, 1, 800, 20), hidden: !!o.hidden, locked: !!o.locked };
+    if (o.type === 'text') Object.assign(it, { text: String(o.text == null ? '' : o.text).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0009\u000b-\u001f]/g, '').slice(0, 500), size: num(o.size, 3, 96, 10), bold: !!o.bold, italic: !!o.italic, caps: !!o.caps, color: color(o.color, '#ffffff'), align: ['left', 'center', 'right'].includes(o.align) ? o.align : 'left' });
+    else if (o.type === 'box') Object.assign(it, { color: color(o.color, '#000000'), opacity: num(o.opacity, 0, 100, 100) });
+    else if (o.type === 'image') { const src = String(o.src || '').trim(); if (!uploadJpeg(src)) fail(400, 'Upload the photo again (JPG or PNG)'); Object.assign(it, { src, fit: o.fit === 'contain' ? 'contain' : 'cover' }); }
+    return it;
+  });
+}
+const printImages = (design) => { const out = {}; for (const it of (design && design.mode === 'custom' && design.items) || []) if (it.type === 'image' && !it.hidden && !out[it.src]) { const j = uploadJpeg(it.src); if (j) out[it.src] = j; } return out; };
 function printDesign(b) {
   const d = b && typeof b === 'object' ? b : {};
   const bgImage = String(d.bgImage || '').trim();
@@ -2025,6 +2048,7 @@ function printDesign(b) {
   const show = {}; for (const k of PRINT_FIELDS) show[k] = showIn[k] !== false;
   const shade = Number(d.bgShade);
   return {
+    mode: d.mode === 'custom' ? 'custom' : 'simple', items: printItems(d.items),
     bgImage, bgShade: Number.isFinite(shade) ? Math.max(0, Math.min(80, Math.round(shade))) : 45,
     mainColor: color(d.mainColor, '#1b1f2a', 'Ticket colour'), textColor: color(d.textColor, '#ffffff', 'Text colour'), accent: color(d.accent, '#eb742a', 'Highlight colour'),
     stubColor: color(d.stubColor, '#ffffff', 'Stub colour'), stubText: color(d.stubText, '#1b1f2a', 'Stub text colour'),
@@ -2086,7 +2110,7 @@ function printOut(po, admin = false) {
   const ev = db.events.find((e) => e.id === po.eventId);
   const org = db.users.find((u) => u.id === po.orgId);
   return { id: po.id, ref: printRef(po), eventId: po.eventId, eventTitle: ev ? ev.title : '(deleted event)', eventStartsAt: ev ? ev.startsAt : null, status: po.status, lines: po.lines, design: po.design, fulfil: po.fulfil,
-    price: po.price, createdAt: po.createdAt, paidAt: po.paidAt || null, issued: !!po.orderId, free: !!po.free, statusLog: po.statusLog || [], payUrl: '',
+    price: po.price, createdAt: po.createdAt, paidAt: po.paidAt || null, issued: !!po.orderId, free: !!po.free, waived: !!po.waived, statusLog: po.statusLog || [], payUrl: '',
     ...(admin ? { orgName: org ? org.organization || org.name : '', orgEmail: org ? org.email : '', adminNote: po.adminNote || '' } : {}) };
 }
 /** Payment received: create the real tickets (once). */
@@ -2120,7 +2144,7 @@ function printStatusMail(po) {
   const ev = db.events.find((e) => e.id === po.eventId);
   if (!org || !ev) return;
   const ready = po.status === 'ready';
-  const msg = { paid: 'We received your payment. Your tickets are now in line for printing.', printing: 'Your tickets are being printed.',
+  const msg = { paid: po.waived ? 'Your printed tickets request was approved. Your tickets are now in line for printing.' : 'We received your payment. Your tickets are now in line for printing.', printing: 'Your tickets are being printed.',
     ready: po.fulfil.method === 'delivery' ? 'Your printed tickets are ready and on their way to you.' : `Your printed tickets are ready for pickup: ${printSettings().pickupPlace}`,
     delivered: 'Your printed tickets were delivered. Have a great event!', cancelled: 'Your printed tickets request was cancelled. Reply to this email if you have questions.' }[po.status];
   if (!msg) return;
@@ -2176,7 +2200,7 @@ route('POST', '/api/organizer/print/proof', ({ req, res, body }) => {
   try { lines = printLines(ev, body.lines, { ...printSettings(), minQty: 1, maxQty: 1e9 }); }
   catch { const t = ev.tiers.find((x) => !x.deleted && !x.cancelled); lines = t ? [{ tierId: t.id, tierName: t.name, price: t.price, qty: 10, seatLabel: '', seatStart: 1 }] : []; }
   const sample = printSample(lines);
-  return printPdfSend(res, printSheetPdf(sample, ev, design, qrMatrix, uploadJpeg(design.bgImage), { proof: true, total: sample.length }), printFileName(ev, 'PROOF'));
+  return printPdfSend(res, printSheetPdf(sample, ev, design, qrMatrix, uploadJpeg(design.bgImage), { images: printImages(design), proof: true, total: sample.length }), printFileName(ev, 'PROOF'));
 });
 route('POST', '/api/organizer/print', ({ req, body }) => {
   const user = requireOrganizer(req);
@@ -2279,6 +2303,30 @@ route('PUT', '/api/admin/print/:id', ({ req, params, body }) => {
   if (changed) printStatusMail(po);
   return { order: printOut(po, true) };
 });
+// Part of the print file: pages A to B (10 tickets per page), for printing a big order in batches
+route('GET', '/api/admin/print/:id/pages/:range', ({ req, res, params }) => {
+  requireAdmin(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
+  const ev = db.events.find((e) => e.id === po.eventId) || fail(404, 'The event was deleted');
+  const all = printTicketsOf(po);
+  if (!all.length) fail(409, 'Mark the request as paid first. The tickets are created when it is paid.');
+  const m = /^(\d{1,5})-(\d{1,5})$/.exec(params.range) || fail(400, 'Choose the pages, like 1-10');
+  const pagesN = Math.ceil(all.length / 10), a = Math.max(1, Number(m[1])), b = Math.min(pagesN, Number(m[2]));
+  if (a > b) fail(400, `This print file has ${pagesN} pages`);
+  const tickets = all.slice((a - 1) * 10, b * 10);
+  return printPdfSend(res, printSheetPdf(tickets, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { images: printImages(po.design), ref: printRef(po), total: all.length, offset: (a - 1) * 10 }), printFileName(ev, `${printRef(po)}-pages-${a}-${b}`));
+});
+// Admin: create the tickets without payment (the request is marked "Payment waived"), then download them
+route('POST', '/api/admin/print/:id/waive', ({ req, params }) => {
+  const admin = requireAdmin(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
+  if (po.status !== 'awaiting_payment') fail(409, `This request is already ${(PRINT_LABEL[po.status] || po.status).toLowerCase()}`);
+  printSetStatus(po, 'paid', `${admin.name} (payment waived)`);
+  po.waived = true;
+  saveDb();
+  printStatusMail(po);
+  return { order: printOut(po, true) };
+});
 // The print-ready file: every ticket with its own QR code, 10 per Letter page (admin only, after payment)
 route('GET', '/api/admin/print/:id/pdf', ({ req, res, params }) => {
   requireAdmin(req);
@@ -2286,14 +2334,14 @@ route('GET', '/api/admin/print/:id/pdf', ({ req, res, params }) => {
   const ev = db.events.find((e) => e.id === po.eventId) || fail(404, 'The event was deleted');
   const tickets = printTicketsOf(po);
   if (!tickets.length) fail(409, 'Mark the request as paid first. The tickets are created when it is paid.');
-  return printPdfSend(res, printSheetPdf(tickets, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { ref: printRef(po), total: tickets.length }), printFileName(ev, printRef(po)));
+  return printPdfSend(res, printSheetPdf(tickets, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { images: printImages(po.design), ref: printRef(po), total: tickets.length }), printFileName(ev, printRef(po)));
 });
 route('GET', '/api/admin/print/:id/proof', ({ req, res, params }) => {
   requireAdmin(req);
   const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
   const ev = db.events.find((e) => e.id === po.eventId) || fail(404, 'The event was deleted');
   const sample = printSample(po.lines);
-  return printPdfSend(res, printSheetPdf(sample, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { proof: true, total: sample.length }), printFileName(ev, 'PROOF'));
+  return printPdfSend(res, printSheetPdf(sample, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { images: printImages(po.design), proof: true, total: sample.length }), printFileName(ev, 'PROOF'));
 });
 
 route('POST', '/api/upload', ({ req, body }) => {

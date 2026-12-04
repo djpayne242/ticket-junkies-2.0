@@ -6541,20 +6541,307 @@ function printFitTickets(root) {
     }
   });
 }
-function printTicketHtml(t, ev, d) {
+// ---------------------------------------------------------------- Ticket Designer (printed tickets)
+// Layers (text, photo, box, TicketJunkies logo) you can add, move, resize, restyle, hide, lock and reorder on the left part of the ticket.
+// Sizes are in points (1/72 inch), the same numbers the print file uses, so the PDF matches what you see.
+const TJD = { W: 276, MW: 192, H: 140.8 };
+const TJD_FIELDS = [['{event}', 'Event name'], ['{date}', 'Date'], ['{time}', 'Time'], ['{when}', 'Date & time'], ['{venue}', 'Venue'], ['{where}', 'Full location'], ['{city}', 'City'], ['{tier}', 'Ticket type'], ['{price}', 'Price'], ['{seat}', 'Table / seat'], ['{number}', 'Ticket number']];
+const TJD_PALETTE = ['#ffffff', '#000000', '#1b1f2a', '#6b7280', '#eb742a', '#facc15', '#d4af37', '#dc2626', '#db2777', '#7c3aed', '#2563eb', '#0ea5e9', '#00a3b4', '#16a34a', '#39ff14', '#f5e6c8'];
+const tjdU = (n) => `calc(${Number(n) || 0} * 100cqw / ${TJD.W})`;
+function tjdFill(s, ev, t) {
+  const d = ev && ev.startsAt ? new Date(ev.startsAt) : null;
+  const map = {
+    event: (ev && ev.title) || '', when: fmtPrintWhen(ev && ev.startsAt),
+    date: d ? d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '',
+    time: d ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '',
+    venue: (ev && ev.venue) || '', address: (ev && ev.address) || '', city: (ev && ev.city) || '', where: ev ? [ev.venue, ev.address, ev.city].filter(Boolean).join(', ') : '',
+    tier: t.tierName || '', price: Number(t.price) > 0 ? '$' + Number(t.price).toFixed(2) : 'FREE', seat: t.seat || '', number: String(t.no || 1).padStart(4, '0'),
+  };
+  return String(s == null ? '' : s).replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));
+}
+function tjdItemHtml(it, ev, t, edit) {
+  let style = `left:${tjdU(it.x)};top:${tjdU(it.y)};width:${tjdU(it.w)};height:${tjdU(it.h)}`, inner = '';
+  if (it.type === 'text') {
+    style += `;color:${it.color};font-size:${tjdU(it.size)};font-weight:${it.bold ? 700 : 400};font-style:${it.italic ? 'italic' : 'normal'};text-align:${it.align || 'left'}`;
+    const s = tjdFill(it.text, ev, t);
+    inner = esc(it.caps ? s.toUpperCase() : s);
+  } else if (it.type === 'box') style += `;background:${it.color};opacity:${(it.opacity == null ? 100 : it.opacity) / 100}`;
+  else if (it.type === 'image') inner = `<img src="${esc(it.src)}" alt="" draggable="false" style="object-fit:${it.fit === 'contain' ? 'contain' : 'cover'}" />`;
+  else if (it.type === 'logo') inner = `<img src="${PRINT_LOGO_URL}" alt="TicketJunkies" draggable="false" style="object-fit:contain" />`;
+  return `<div class="tjd-it tjd-${it.type}${edit && it.locked ? ' tjd-locked' : ''}" style="${style}"${edit ? ` data-li="${esc(it.id)}"` : ''}>${inner}</div>`;
+}
+const tjdId = () => 'l' + Math.random().toString(36).slice(2, 9);
+/** The Simple layout turned into layers, so the Designer starts from a finished ticket. */
+function tjdStarter(d) {
+  const tx = (o) => ({ id: tjdId(), type: 'text', name: '', hidden: false, locked: false, bold: false, italic: false, caps: false, align: 'left', color: d.textColor || '#ffffff', size: 8, ...o });
+  const out = [];
+  if (d.promoter) out.push(tx({ name: 'Promotion name', text: d.promoter, caps: true, x: 11, y: 9, w: 170, h: 10, size: 6.8, bold: true, color: d.accent || '#eb742a' }));
+  out.push(tx({ name: 'Event name', text: '{event}', x: 11, y: 21, w: 170, h: 31, size: 12.5, bold: true }));
+  out.push(tx({ name: 'Date & time', text: '{when}', x: 11, y: 54, w: 170, h: 10, size: 7.4 }));
+  out.push(tx({ name: 'Location', text: '{where}', x: 11, y: 65, w: 170, h: 18, size: 7 }));
+  if (d.extra) out.push(tx({ name: 'Extra line', text: d.extra, x: 11, y: 84, w: 170, h: 10, size: 6.8 }));
+  out.push(tx({ name: 'Ticket type', text: '{tier}', caps: true, x: 11, y: 104, w: 105, h: 11, size: 8, bold: true }));
+  out.push(tx({ name: 'Table / seat', text: '{seat}', x: 11, y: 116, w: 105, h: 10, size: 7 }));
+  out.push(tx({ name: 'Price', text: '{price}', x: 101, y: 100, w: 80, h: 15, size: 11, bold: true, align: 'right', color: d.accent || '#eb742a' }));
+  out.push(tx({ name: 'Ticket number', text: 'TICKET NO. {number}', x: 81, y: 115, w: 100, h: 9, size: 7, bold: true, align: 'right' }));
+  out.push({ id: tjdId(), type: 'logo', name: 'TicketJunkies logo', hidden: false, locked: false, x: 127, y: 126, w: 54, h: 9 });
+  return out;
+}
+function tjdLabel(it) {
+  if (it.name) return it.name;
+  if (it.type === 'text') return (String(it.text || '').replace(/\s+/g, ' ').trim() || 'Text').slice(0, 26);
+  return { image: 'Photo', box: 'Box', logo: 'TicketJunkies logo' }[it.type] || it.type;
+}
+function tjdApply(it, mode, dx, dy, s, keep) {
+  const r = (n) => Math.round(n * 2) / 2;
+  let { x, y, w, h } = s;
+  if (mode === 'move') {
+    x = s.x + dx; y = s.y + dy;
+    for (const v of [0, TJD.MW - w, (TJD.MW - w) / 2]) if (Math.abs(x - v) < 2.5) { x = v; break; }
+    for (const v of [0, TJD.H - h, (TJD.H - h) / 2]) if (Math.abs(y - v) < 2.5) { y = v; break; }
+  } else {
+    if (mode.includes('e')) w = s.w + dx;
+    if (mode.includes('w')) { w = s.w - dx; x = s.x + dx; }
+    if (mode.includes('s')) h = s.h + dy;
+    if (mode.includes('n')) { h = s.h - dy; y = s.y + dy; }
+    if (keep && s.h > 0) { h = w * (s.h / s.w); if (mode.includes('n')) y = s.y + s.h - h; }
+    if (w < 2) { if (mode.includes('w')) x -= 2 - w; w = 2; }
+    if (h < 2) { if (mode.includes('n')) y -= 2 - h; h = 2; }
+  }
+  Object.assign(it, { x: r(x), y: r(y), w: r(w), h: r(h) });
+}
+/**
+ * Mounts the Designer in `host`. `d` is the design (its `items` array is edited in place).
+ * ctx: { ev(): event, ticket(): sample ticket, onChange(), store: {} kept between redraws (selection + undo history) }
+ */
+function tjDesigner(host, d, ctx) {
+  const st = ctx.store;
+  const items = () => (d.items ||= []);
+  const cur = () => items().find((x) => x.id === st.sel) || null;
+  const snap = () => JSON.stringify(items());
+  if (!st.hist || st.hist[st.hi] !== snap()) { st.hist = [snap()]; st.hi = 0; }
+  const commit = () => { const s = snap(); if (s === st.hist[st.hi]) return; st.hist = st.hist.slice(0, st.hi + 1); st.hist.push(s); if (st.hist.length > 80) st.hist.shift(); st.hi = st.hist.length - 1; };
+  const restore = (i) => { if (i < 0 || i >= st.hist.length) return; st.hi = i; d.items = JSON.parse(st.hist[i]); if (!cur()) st.sel = null; paint(); ctx.onChange(); };
+  const changed = () => { commit(); paint(); ctx.onChange(); };
+  host.innerHTML = `<div class="tjd">
+    <div class="tjd-tools">
+      <button type="button" class="btn btn-ghost btn-sm" data-tjd-add="text">＋ Text</button>
+      <label class="btn btn-ghost btn-sm">＋ Photo<input type="file" accept="image/png,image/jpeg,image/webp" data-tjd-photo hidden /></label>
+      <button type="button" class="btn btn-ghost btn-sm" data-tjd-add="box">＋ Box</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-tjd-add="logo">＋ Logo</button>
+      <select class="tjd-field" data-tjd-field aria-label="Insert a field"><option value="">＋ Insert field…</option>${TJD_FIELDS.map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join('')}</select>
+      <span class="tjd-gap"></span>
+      <button type="button" class="btn btn-ghost btn-sm" data-tjd="undo" title="Undo (Ctrl+Z)">↶ Undo</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-tjd="redo" title="Redo (Ctrl+Y)">↷ Redo</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-tjd="reset" title="Replace the design with the standard layout">Start over</button>
+    </div>
+    <div class="tjd-body">
+      <div class="tjd-left">
+        <div class="tjd-frame" tabindex="0" aria-label="Ticket design. Drag layers to move them; drag the corners to resize."></div>
+        <div class="muted small tjd-help">Drag to move · drag a corner to resize (Shift keeps the shape) · arrow keys nudge (Shift = 5) · Delete removes · Ctrl+Z undo · Ctrl+D duplicate. Fields like <code>{event}</code> fill in for each ticket. The stub with the QR code stays fixed so every ticket scans.</div>
+      </div>
+      <div class="tjd-side"><div class="tjd-props"></div><div class="tjd-layers"></div></div>
+    </div>
+  </div>`;
+  const frame = host.querySelector('.tjd-frame'), props = host.querySelector('.tjd-props'), layers = host.querySelector('.tjd-layers');
+  const paintSel = () => {
+    const over = frame.querySelector('.tjd-over'); if (!over) return;
+    const it = cur();
+    over.innerHTML = it && !it.hidden ? `<div class="tjd-sel${it.locked ? ' locked' : ''}" style="left:${tjdU(it.x)};top:${tjdU(it.y)};width:${tjdU(it.w)};height:${tjdU(it.h)}">${it.locked ? '' : ['nw', 'ne', 'sw', 'se'].map((h) => `<i data-h="${h}"></i>`).join('')}</div>` : '';
+  };
+  const paintStage = () => {
+    const ev = ctx.ev(); if (!ev) { frame.innerHTML = ''; return; }
+    frame.innerHTML = printTicketHtml(ctx.ticket(), ev, { ...d, mode: 'custom' }, { edit: true }) + '<div class="tjd-over"></div>';
+    paintSel();
+  };
+  const paintLive = (it) => {
+    const el = frame.querySelector(`[data-li="${CSS.escape(it.id)}"]`);
+    if (el) Object.assign(el.style, { left: tjdU(it.x), top: tjdU(it.y), width: tjdU(it.w), height: tjdU(it.h) });
+    paintSel();
+  };
+  const num = (it, k, label, step = 0.5) => `<label class="tjd-num"><span>${label}</span><input type="number" step="${step}" data-p="${k}" value="${it[k]}" /></label>`;
+  const swatches = (it) => `<div class="tjd-pal">${TJD_PALETTE.map((c) => `<button type="button" data-tjc="${c}" class="${String(it.color).toLowerCase() === c ? 'on' : ''}" style="background:${c}" title="${c}" aria-label="${c}"></button>`).join('')}<input type="color" data-p="color" value="${esc(it.color || '#ffffff')}" title="Any colour" /></div>`;
+  const paintProps = () => {
+    const it = cur();
+    if (!it) { props.innerHTML = `<div class="tjd-empty muted small">Click a layer on the ticket or in the list to edit it. Add text, photos, boxes or the logo with the buttons above.</div>`; return; }
+    props.innerHTML = `<div class="tjd-ph"><strong>${esc({ text: '🔤 Text', image: '🖼️ Photo', box: '▭ Box', logo: '🎟️ Logo' }[it.type])}</strong>${it.locked ? '<span class="muted small">🔒 Locked</span>' : ''}</div>
+      ${it.type === 'text' ? `<textarea data-p="text" rows="3" maxlength="500" placeholder="Type here. Use fields like {event} or {price}.">${esc(it.text)}</textarea>
+        <div class="tjd-row">${num(it, 'size', 'Size', 0.5)}
+          <span class="tjd-tgs"><button type="button" class="tjd-tg${it.bold ? ' on' : ''}" data-tg="bold" title="Bold"><b>B</b></button><button type="button" class="tjd-tg${it.italic ? ' on' : ''}" data-tg="italic" title="Italic"><i>I</i></button><button type="button" class="tjd-tg${it.caps ? ' on' : ''}" data-tg="caps" title="CAPITALS">AA</button></span>
+          <span class="tjd-tgs">${[['left', '⟸'], ['center', '≡'], ['right', '⟹']].map(([a, l]) => `<button type="button" class="tjd-tg${(it.align || 'left') === a ? ' on' : ''}" data-al="${a}" title="Align ${a}">${l}</button>`).join('')}</span></div>
+        <div class="tjd-lbl">Colour</div>${swatches(it)}` : ''}
+      ${it.type === 'box' ? `<div class="tjd-lbl">Colour</div>${swatches(it)}<label class="tjd-num tjd-wide"><span>See-through</span><input type="range" min="0" max="100" step="5" data-p="opacity" value="${it.opacity == null ? 100 : it.opacity}" /><b>${it.opacity == null ? 100 : it.opacity}%</b></label>` : ''}
+      ${it.type === 'image' ? `<div class="tjd-row"><label class="btn btn-ghost btn-sm">Replace photo<input type="file" accept="image/png,image/jpeg,image/webp" data-tjd-replace hidden /></label>
+        <label class="tjd-num"><span>Fit</span><select data-p="fit"><option value="cover"${it.fit !== 'contain' ? ' selected' : ''}>Fill the box</option><option value="contain"${it.fit === 'contain' ? ' selected' : ''}>Show whole photo</option></select></label></div>` : ''}
+      <div class="tjd-lbl">Position & size <span class="muted small">(points, ticket area is ${TJD.MW} × ${TJD.H})</span></div>
+      <div class="tjd-row">${num(it, 'x', 'X')}${num(it, 'y', 'Y')}${num(it, 'w', 'W')}${num(it, 'h', 'H')}</div>
+      <div class="tjd-acts">
+        <button type="button" data-act="hcenter" title="Centre left to right">⇔ Centre</button><button type="button" data-act="vcenter" title="Centre top to bottom">⇕ Middle</button>
+        <button type="button" data-act="front" title="Bring to front">⤒ Front</button><button type="button" data-act="forward" title="Bring forward">↑ Forward</button><button type="button" data-act="backward" title="Send backward">↓ Back</button><button type="button" data-act="back" title="Send to back">⤓ Bottom</button>
+        <button type="button" data-act="dup" title="Duplicate (Ctrl+D)">⧉ Duplicate</button><button type="button" data-act="del" class="tjd-del" title="Delete">🗑 Delete</button>
+      </div>`;
+  };
+  const paintLayers = () => {
+    const list = items().slice().reverse();
+    layers.innerHTML = `<div class="tjd-lh"><strong>Layers</strong><span class="muted small">top first · drag to reorder</span></div>
+      ${list.length ? list.map((it) => `<div class="tjd-layer${it.id === st.sel ? ' on' : ''}${it.hidden ? ' off' : ''}" draggable="true" data-layer="${esc(it.id)}">
+        <span class="tjd-li">${{ text: '🔤', image: '🖼️', box: '▭', logo: '🎟️' }[it.type]}</span><span class="tjd-ln">${esc(tjdLabel(it))}</span>
+        <button type="button" data-vis="${esc(it.id)}" title="${it.hidden ? 'Show' : 'Hide'}">${it.hidden ? '🙈' : '👁️'}</button><button type="button" data-lock="${esc(it.id)}" title="${it.locked ? 'Unlock' : 'Lock'}">${it.locked ? '🔒' : '🔓'}</button>
+        <button type="button" data-up="${esc(it.id)}" title="Move up">▲</button><button type="button" data-down="${esc(it.id)}" title="Move down">▼</button></div>`).join('') : '<div class="muted small">No layers yet.</div>'}`;
+  };
+  const paint = () => { paintStage(); paintProps(); paintLayers(); };
+  const select = (id) => { st.sel = id; paintSel(); paintProps(); paintLayers(); };
+  const move = (id, to) => { const a = items(); const i = a.findIndex((x) => x.id === id); if (i < 0) return; const [it] = a.splice(i, 1); a.splice(Math.max(0, Math.min(a.length, to)), 0, it); };
+  const add = (type, extra = {}) => {
+    const base = { id: tjdId(), type, name: '', hidden: false, locked: false };
+    const it = type === 'text' ? { ...base, text: 'Your text', x: 36, y: 55, w: 120, h: 16, size: 11, bold: true, italic: false, caps: false, align: 'center', color: d.textColor || '#ffffff' }
+      : type === 'box' ? { ...base, x: 0, y: 0, w: TJD.MW, h: 34, color: '#000000', opacity: 50 }
+      : type === 'logo' ? { ...base, x: 127, y: 126, w: 54, h: 9 } : { ...base };
+    Object.assign(it, extra);
+    items().push(it); st.sel = it.id; changed();
+    return it;
+  };
+  const upload = async (file) => {
+    if (!file) return null;
+    if (file.size > 20 * 1024 * 1024) { toast('That picture is too big (20 MB max)', true); return null; }
+    toast('Uploading photo…');
+    const raw = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(new Error('Could not read the picture')); fr.readAsDataURL(file); });
+    const jpg = await toJpeg(raw);
+    const dim = await new Promise((res) => { const im = new Image(); im.onload = () => res([im.naturalWidth || 4, im.naturalHeight || 3]); im.onerror = () => res([4, 3]); im.src = jpg; });
+    const url = (await api('/api/upload', { method: 'POST', body: { dataUrl: jpg } })).url;
+    return { url, dim };
+  };
+  // ---- pointer: select, move, resize
+  frame.addEventListener('pointerdown', (e) => {
+    if (e.button && e.button !== 0) return;
+    const hEl = e.target.closest('[data-h]'), el = e.target.closest('[data-li]');
+    if (!hEl && !el) { if (e.target.closest('.ptk-main')) select(null); return; }
+    const it = hEl ? cur() : items().find((x) => x.id === el.dataset.li);
+    if (!it) return;
+    if (st.sel !== it.id) select(it.id);
+    if (it.locked) return;
+    e.preventDefault(); frame.focus({ preventScroll: true });
+    const k = TJD.W / frame.getBoundingClientRect().width;
+    const s0 = { x: it.x, y: it.y, w: it.w, h: it.h }, px = e.clientX, py = e.clientY, mode = hEl ? hEl.dataset.h : 'move';
+    let moved = false;
+    try { frame.setPointerCapture(e.pointerId); } catch {}
+    const mv = (m) => {
+      const dx = (m.clientX - px) * k, dy = (m.clientY - py) * k;
+      if (!moved && Math.abs(dx) + Math.abs(dy) < 0.8) return;
+      moved = true; tjdApply(it, mode, dx, dy, s0, m.shiftKey || (mode !== 'move' && it.type === 'logo')); paintLive(it);
+    };
+    const up = (u) => {
+      frame.removeEventListener('pointermove', mv); frame.removeEventListener('pointerup', up); frame.removeEventListener('pointercancel', up);
+      try { frame.releasePointerCapture(u.pointerId); } catch {}
+      if (moved) { commit(); paintProps(); ctx.onChange(); }
+    };
+    frame.addEventListener('pointermove', mv); frame.addEventListener('pointerup', up); frame.addEventListener('pointercancel', up);
+  });
+  frame.addEventListener('dblclick', (e) => { if (e.target.closest('[data-li]')) { const ta = props.querySelector('textarea[data-p="text"]'); if (ta) { ta.focus(); ta.select(); } } });
+  // ---- keyboard on the ticket
+  frame.addEventListener('keydown', (e) => {
+    const it = cur(), mod = e.ctrlKey || e.metaKey, key = e.key.toLowerCase();
+    if (mod && key === 'z') { e.preventDefault(); restore(e.shiftKey ? st.hi + 1 : st.hi - 1); return; }
+    if (mod && key === 'y') { e.preventDefault(); restore(st.hi + 1); return; }
+    if (!it) return;
+    if (mod && key === 'd') { e.preventDefault(); act('dup'); return; }
+    if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); act('del'); return; }
+    if (e.key === 'Escape') { select(null); return; }
+    const step = e.shiftKey ? 5 : 1, dir = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
+    if (dir && !it.locked) { e.preventDefault(); it.x += dir[0]; it.y += dir[1]; paintLive(it); clearTimeout(st.nt); st.nt = setTimeout(() => { commit(); paintProps(); ctx.onChange(); }, 350); }
+  });
+  const act = (a) => {
+    const it = cur(); if (!it) return;
+    const arr = items(), i = arr.indexOf(it);
+    if (a === 'hcenter') it.x = Math.round(((TJD.MW - it.w) / 2) * 2) / 2;
+    else if (a === 'vcenter') it.y = Math.round(((TJD.H - it.h) / 2) * 2) / 2;
+    else if (a === 'front') move(it.id, arr.length);
+    else if (a === 'back') move(it.id, 0);
+    else if (a === 'forward') move(it.id, i + 1);
+    else if (a === 'backward') move(it.id, i - 1);
+    else if (a === 'dup') { const c = { ...JSON.parse(JSON.stringify(it)), id: tjdId(), x: it.x + 6, y: it.y + 6, locked: false }; arr.splice(i + 1, 0, c); st.sel = c.id; }
+    else if (a === 'del') { arr.splice(i, 1); st.sel = null; }
+    changed();
+  };
+  // ---- toolbar, properties and layers
+  host.addEventListener('click', async (e) => {
+    const b = e.target.closest('button'); if (!b || !host.contains(b)) return;
+    const it = cur();
+    if (b.dataset.tjdAdd) { add(b.dataset.tjdAdd); return; }
+    if (b.dataset.tjd === 'undo') { restore(st.hi - 1); return; }
+    if (b.dataset.tjd === 'redo') { restore(st.hi + 1); return; }
+    if (b.dataset.tjd === 'reset') { if (!confirm('Replace your design with the standard layout? You can undo this.')) return; d.items = tjdStarter(d); st.sel = null; changed(); return; }
+    if (b.dataset.act) { act(b.dataset.act); return; }
+    if (b.dataset.tg && it) { it[b.dataset.tg] = !it[b.dataset.tg]; changed(); return; }
+    if (b.dataset.al && it) { it.align = b.dataset.al; changed(); return; }
+    if (b.dataset.tjc && it) { it.color = b.dataset.tjc; changed(); return; }
+    const id = b.dataset.vis || b.dataset.lock || b.dataset.up || b.dataset.down;
+    if (id) {
+      const L = items().find((x) => x.id === id); if (!L) return;
+      if (b.dataset.vis) L.hidden = !L.hidden;
+      else if (b.dataset.lock) L.locked = !L.locked;
+      else { const i = items().indexOf(L); move(id, b.dataset.up ? i + 1 : i - 1); }
+      changed(); return;
+    }
+  });
+  layers.addEventListener('click', (e) => { const row = e.target.closest('[data-layer]'); if (row && !e.target.closest('button')) select(row.dataset.layer); });
+  layers.addEventListener('dragstart', (e) => { const row = e.target.closest('[data-layer]'); if (row) { e.dataTransfer.setData('text/plain', row.dataset.layer); e.dataTransfer.effectAllowed = 'move'; } });
+  layers.addEventListener('dragover', (e) => { if (e.target.closest('[data-layer]')) e.preventDefault(); });
+  layers.addEventListener('drop', (e) => {
+    const row = e.target.closest('[data-layer]'); if (!row) return; e.preventDefault();
+    const from = e.dataTransfer.getData('text/plain'), to = row.dataset.layer; if (!from || from === to) return;
+    const a = items(), ti = a.findIndex((x) => x.id === to), fi = a.findIndex((x) => x.id === from); if (ti < 0 || fi < 0) return;
+    const after = e.clientY > row.getBoundingClientRect().top + row.offsetHeight / 2; // lower half = below in the list = further back
+    move(from, (after ? ti : ti + 1) - (fi < ti ? 1 : 0)); changed();
+  });
+  host.addEventListener('input', (e) => {
+    const t = e.target, it = cur(); if (!it || !t.dataset.p) return;
+    const k = t.dataset.p;
+    it[k] = ['x', 'y', 'w', 'h', 'size', 'opacity'].includes(k) ? (t.value === '' ? it[k] : Number(t.value)) : t.value;
+    if (k === 'w' || k === 'h' || k === 'size') it[k] = Math.max(k === 'size' ? 3 : 1, it[k]);
+    if (k === 'opacity') { const o = t.parentElement.querySelector('b'); if (o) o.textContent = it.opacity + '%'; }
+    paintStage(); if (k === 'text') paintLayers(); ctx.onChange();
+  });
+  host.addEventListener('change', async (e) => {
+    const t = e.target;
+    if (t.dataset.p) { commit(); if (t.dataset.p === 'color') paintProps(); return; }
+    if (t.dataset.tjdField !== undefined && t.value) {
+      const f = t.value; t.value = '';
+      const it = cur();
+      if (it && it.type === 'text') { it.text = (it.text ? it.text + ' ' : '') + f; changed(); }
+      else add('text', { text: f, w: 150, x: 21, size: 10, bold: false, align: 'left' });
+      return;
+    }
+    if (t.dataset.tjdPhoto !== undefined || t.dataset.tjdReplace !== undefined) {
+      const file = t.files && t.files[0]; t.value = '';
+      try {
+        const up = await upload(file); if (!up) return;
+        const it = cur();
+        if (t.dataset.tjdReplace !== undefined && it && it.type === 'image') { it.src = up.url; changed(); }
+        else { let w = 90, h = (w * up.dim[1]) / up.dim[0]; if (h > 120) { h = 120; w = (h * up.dim[0]) / up.dim[1]; } const r = (n) => Math.round(n * 2) / 2; add('image', { src: up.url, fit: 'cover', w: r(w), h: r(h), x: r((TJD.MW - w) / 2), y: r((TJD.H - h) / 2) }); }
+        toast('✓ Photo added');
+      } catch (er) { toast(er.message, true); }
+    }
+  });
+  host.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') e.preventDefault(); });
+  paint();
+  return { refresh: () => { paintStage(); } };
+}
+function printTicketHtml(t, ev, d, opts = {}) {
+  const custom = d.mode === 'custom';
   const show = (k) => !d.show || d.show[k] !== false;
   const where = [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
   const sh = (Number(d.bgShade) || 0) / 100;
   const bg = d.bgImage ? `background-image:linear-gradient(rgba(0,0,0,${sh}),rgba(0,0,0,${sh})),url('${esc(d.bgImage)}');` : '';
   const bottom = [show('tier') ? String(t.tierName || '').toUpperCase() : '', show('seat') && t.seat ? t.seat : ''].filter(Boolean);
   return `<div class="ptk" style="--pk-main:${esc(d.mainColor)};--pk-text:${esc(d.textColor)};--pk-accent:${esc(d.accent)};--pk-stub:${esc(d.stubColor)};--pk-stubtext:${esc(d.stubText)}">
-    <div class="ptk-main" style="${bg}">
+    <div class="ptk-main${custom ? ' ptk-free' : ''}" style="${bg}">${custom ? (d.items || []).filter((i) => !i.hidden).map((i) => tjdItemHtml(i, ev, t, opts.edit)).join('') : `
       ${show('promoter') && d.promoter ? `<div class="ptk-promo">${esc(d.promoter)}</div>` : ''}
       ${show('event') ? `<div class="ptk-title">${esc(ev.title)}</div>` : ''}
       ${show('when') ? `<div class="ptk-line">${esc(fmtPrintWhen(ev.startsAt))}</div>` : ''}
       ${show('where') && where ? `<div class="ptk-line">${esc(where)}</div>` : ''}
       ${show('extra') && d.extra ? `<div class="ptk-line">${esc(d.extra)}</div>` : ''}
-      <div class="ptk-foot"><div class="ptk-bottom"><span>${bottom.map(esc).join(' · ')}</span>${show('price') ? `<b>${Number(t.price) > 0 ? money(t.price) : 'FREE'}</b>` : ''}</div>${show('number') ? `<div class="ptk-num">TICKET NO. ${String(t.no).padStart(4, '0')}</div>` : ''}${show('logo') ? `<img class="ptk-logo" src="${PRINT_LOGO_URL}" alt="TicketJunkies" />` : ''}</div>
+      <div class="ptk-foot"><div class="ptk-bottom"><span>${bottom.map(esc).join(' · ')}</span>${show('price') ? `<b>${Number(t.price) > 0 ? money(t.price) : 'FREE'}</b>` : ''}</div>${show('number') ? `<div class="ptk-num">TICKET NO. ${String(t.no).padStart(4, '0')}</div>` : ''}${show('logo') ? `<img class="ptk-logo" src="${PRINT_LOGO_URL}" alt="TicketJunkies" />` : ''}</div>`}
     </div>
     <div class="ptk-stub"><div class="ptk-admit">ADMIT ONE</div><img class="ptk-qr" src="${TJ.rest}qr/${esc(t.code)}.svg" alt="" /><div class="ptk-code">${esc(t.code)}</div><div class="ptk-no">No. ${String(t.no).padStart(4, '0')}</div>${t.seat ? `<div class="ptk-seat">${esc(t.seat)}</div>` : ''}</div>
   </div>`;
@@ -6597,7 +6884,7 @@ async function pagePrint(params) {
   const f = {
     eventId: params.get('event') && d.events.some((e) => e.id === params.get('event')) ? params.get('event') : (d.events[0] || {}).id || '',
     qty: {}, num: {},
-    design: { bgImage: '', bgShade: 45, mainColor: '#1b1f2a', textColor: '#ffffff', accent: '#eb742a', stubColor: '#ffffff', stubText: '#1b1f2a', promoter: d.org || '', extra: '', show: {} },
+    design: { mode: 'simple', items: [], bgImage: '', bgShade: 45, mainColor: '#1b1f2a', textColor: '#ffffff', accent: '#eb742a', stubColor: '#ffffff', stubText: '#1b1f2a', promoter: d.org || '', extra: '', show: {} },
     fulfil: { method: s.pickup ? 'pickup' : 'delivery', name: me.name || '', phone: me.phone || '', address: '', note: '' },
   };
   const evOf = () => d.events.find((e) => e.id === f.eventId);
@@ -6618,7 +6905,7 @@ async function pagePrint(params) {
     $app.innerHTML = `<div id="prtPage">
       ${free ? `<div class="section-head"><div><h1>🎁 Free batch</h1><div class="muted">Admin only. Make printed tickets for any event at no charge: no payment and no smallest order. The tickets are created right away (each with its own QR code that scans once) and the print file downloads. The batch is listed under <a href="#/admin/print">Admin Panel → Printed Tickets</a>.</div></div></div>` : `<div class="section-head"><div><h1>🖨️ Printed Tickets</h1><div class="muted">Order real paper tickets for your event. We print them with your design, 10 to a page, and every ticket has its own QR code that scans once at the door.</div></div></div>`}
       ${free ? '' : `<div class="prt-top">
-        <div class="seo-card prt-pricebox"><h3 class="pf-h" style="margin-top:0">💲 Prices</h3><ul class="prt-rates">${printRatesText(s)}</ul>
+        <div class="seo-card prt-pricebox"><h3 class="pf-h" style="margin-top:0">💲 Prices${me.role === 'admin' ? ' <a class="small" href="#/admin/print?tab=prices">✏️ Edit prices</a>' : ''}</h3><ul class="prt-rates">${printRatesText(s)}</ul>
           <div class="muted small">Smallest order ${s.minQty} tickets${s.setupFee ? ` · setup ${money(s.setupFee)}` : ''}${s.delivery ? ` · delivery ${money(s.deliveryFee)}${s.deliveryNote ? ' (' + esc(s.deliveryNote) + ')' : ''}` : ''}${s.turnaround ? ` · ready in ${esc(s.turnaround)}` : ''}</div></div>
         ${d.orders.length ? `<div class="prt-orders"><h3 class="pf-h" style="margin-top:0">Your requests</h3>${d.orders.map(orderCard).join('')}</div>` : ''}
       </div>`}
@@ -6644,15 +6931,16 @@ async function pagePrint(params) {
           </div>
           <div class="seo-card">
             <h3 class="pf-h" style="margin-top:0">3. Design</h3>
+            <div class="tjd-mode"><button type="button" class="${D.mode !== 'custom' ? 'on' : ''}" data-mode="simple">Simple</button><button type="button" class="${D.mode === 'custom' ? 'on' : ''}" data-mode="custom">🎨 Designer</button><span class="muted small">${D.mode === 'custom' ? 'Move, resize and layer everything on the ticket. The colours and graphic below are the background.' : 'Fill in a few fields, or open the Designer for full control.'}</span></div>
             <div class="field"><label>Background graphic <span class="muted small">— on the left part only</span></label>
               <div class="bdg-photo"><label class="btn btn-ghost btn-sm">🖼️ ${D.bgImage ? 'Change graphic' : 'Upload graphic'}<input type="file" accept="image/png,image/jpeg,image/webp" id="prtBg" hidden /></label>${D.bgImage ? '<button type="button" class="btn btn-ghost btn-sm" id="prtNoBg">Remove</button>' : ''}<span class="muted small">A wide picture works best (about 2 × 1).</span></div></div>
             ${D.bgImage ? `<div class="field"><label>Darken the graphic so text is easy to read: <b id="prtShadeV">${D.bgShade}%</b></label><input type="range" min="0" max="80" step="5" data-d="bgShade" value="${D.bgShade}" /></div>` : ''}
             <div id="prtColorBox">${printColorsHtml(D, f.slot || 'mainColor')}</div>
-            <div class="row prt-row2">
+            ${D.mode === 'custom' ? '<div id="tjdHost"></div>' : `<div class="row prt-row2">
               <div class="field"><label>Promotion name</label><input data-d="promoter" maxlength="60" value="${esc(D.promoter)}" placeholder="e.g. Dj Payne Events presents" /></div>
               <div class="field"><label>Extra line <span class="muted small">— optional</span></label><input data-d="extra" maxlength="80" value="${esc(D.extra)}" placeholder="e.g. Doors 8 PM · No re-entry" /></div>
             </div>
-            <div class="field"><label>Show on the ticket</label><div class="prt-show">${PRINT_FIELDS_UI.map(([k, l]) => `<label class="chip-check"><input type="checkbox" data-show="${k}" ${D.show[k] !== false ? 'checked' : ''} /> ${l}</label>`).join('')}</div></div>
+            <div class="field"><label>Show on the ticket</label><div class="prt-show">${PRINT_FIELDS_UI.map(([k, l]) => `<label class="chip-check"><input type="checkbox" data-show="${k}" ${D.show[k] !== false ? 'checked' : ''} /> ${l}</label>`).join('')}</div></div>`}
           </div>
           ${free ? '' : `<div class="seo-card">
             <h3 class="pf-h" style="margin-top:0">4. Pickup or delivery</h3>
@@ -6677,8 +6965,17 @@ async function pagePrint(params) {
         </aside>
       </div>`}</div>`;
     wire();
+    mountDesigner();
   };
-  const preview = () => {
+  let designer = null;
+  const sampleTicket = () => {
+    const ev = evOf(); let ls = lines();
+    if (!ls.length && ev && ev.tiers[0]) ls = [{ tierName: ev.tiers[0].name, price: ev.tiers[0].price, qty: 1, seatLabel: '', seatStart: 1 }];
+    return printSampleTickets(ls)[0] || { code: 'TJ-005A3F01', no: 1, tierName: 'General Admission', price: 0, seat: '' };
+  };
+  const mountDesigner = () => { const host = document.getElementById('tjdHost'); designer = host ? tjDesigner(host, f.design, { ev: evOf, ticket: sampleTicket, onChange: sidePreview, store: (f.tjd ||= {}) }) : null; };
+  const preview = () => { if (designer) designer.refresh(); sidePreview(); };
+  const sidePreview = () => {
     const el = document.getElementById('prtPrev'); if (!el) return;
     const ev = evOf();
     let ls = lines();
@@ -6738,6 +7035,7 @@ async function pagePrint(params) {
       if (b.dataset.oproof) { const o = d.orders.find((x) => x.id === b.dataset.oproof); b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: { eventId: o.eventId, lines: o.lines, design: o.design } }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
       if (b.dataset.ocancel) { if (!confirm('Cancel this printed tickets request?')) return; try { await api('/api/organizer/print/' + encodeURIComponent(b.dataset.ocancel) + '/cancel', { method: 'POST' }); d = await api('/api/organizer/print'); draw(); toast('Request cancelled'); } catch (er) { toast(er.message, true); } return; }
       if (b.id === 'prtProof') { b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: payload() }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
+      if (b.dataset.mode) { f.design.mode = b.dataset.mode === 'custom' ? 'custom' : 'simple'; if (f.design.mode === 'custom' && !(f.design.items || []).length) f.design.items = tjdStarter(f.design); draw(); return; }
       if (b.id === 'prtNoBg') { f.design.bgImage = ''; draw(); }
       const paint = () => { const box = document.getElementById('prtColorBox'); if (box) box.innerHTML = printColorsHtml(f.design, f.slot || 'mainColor'); preview(); };
       if (b.dataset.theme) { const t = PRINT_THEMES[Number(b.dataset.theme)]; if (t) PRINT_COLOR_SLOTS.forEach(([k], i) => { f.design[k] = t[i + 1]; }); paint(); return; }
@@ -6779,6 +7077,15 @@ async function pagePrint(params) {
 }
 
 // Admin Panel → Printed Tickets: requests, the print file, and prices
+/** Download a big print file in batches: pages 1–10, 11–20, … or any range. */
+function printPagesHtml(o) {
+  const n = Math.ceil((o.price.qty || 0) / 10); if (n < 2) return '';
+  const chunks = []; for (let a = 1; a <= n; a += 10) chunks.push([a, Math.min(n, a + 9)]);
+  return `<details class="prt-pages"><summary>📄 Pages… (${n})</summary><div class="prt-pagebox">
+    ${n > 10 ? chunks.map(([a, b]) => `<button type="button" class="btn btn-ghost btn-sm" data-pr="${esc(o.id)}" data-a="${a}" data-b="${b}">Pages ${a}–${b}</button>`).join('') : ''}
+    <span class="small">Pages</span><input type="number" min="1" max="${n}" value="1" data-pfrom aria-label="First page" /><span class="small">to</span><input type="number" min="1" max="${n}" value="${n}" data-pto aria-label="Last page" />
+    <button type="button" class="btn btn-primary btn-sm" data-prange="${esc(o.id)}">⬇ Download</button></div></details>`;
+}
 async function adminPrint(body, params) {
   let d = await api('/api/admin/print');
   let tab = params && params.get('tab') === 'prices' ? 'prices' : 'orders', filter = 'open';
@@ -6794,7 +7101,7 @@ async function adminPrint(body, params) {
       ${tab === 'orders' ? `
         <div class="prt-filters">${[['open', 'Open', d.orders.filter(isOpen).length], ['awaiting_payment', 'Awaiting payment'], ['paid', 'Paid'], ['printing', 'Printing'], ['ready', 'Ready'], ['delivered', 'Delivered'], ['cancelled', 'Cancelled'], ['all', 'All', d.orders.length]].map(([k, l, n]) => `<button type="button" class="chip${filter === k ? ' active' : ''}" data-filter="${k}">${l} <b>${n ?? d.counts[k] ?? 0}</b></button>`).join('')}</div>
         ${list.length ? list.map((o) => `<div class="prt-ord prt-adm">
-          <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}${o.free ? ' <span class="badge prt-free">🎁 Free batch</span>' : ''}</div>
+          <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}${o.free ? ' <span class="badge prt-free">🎁 Free batch</span>' : ''}${o.waived ? ' <span class="badge prt-free">Payment waived</span>' : ''}${o.design && o.design.mode === 'custom' ? ' <span class="badge">🎨 Designer</span>' : ''}</div>
             <div class="muted small">${esc(o.orgName)} · ${esc(o.orgEmail)} · requested ${esc(fmtShort(o.createdAt))}${o.paidAt ? ' · paid ' + esc(fmtShort(o.paidAt)) : ''}</div>
             <div class="small"><b>${o.price.qty} tickets</b>: ${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)} @ ${Number(l.price) > 0 ? money(l.price) : 'Free'}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
             ${o.free ? '<div class="small">🎁 <b>Free</b>, no charge</div>' : `<div class="small">${o.price.qty} × ${money(o.price.each)} = ${money(o.price.tickets)}${o.price.setup ? ` + setup ${money(o.price.setup)}` : ''}${o.price.delivery ? ` + delivery ${money(o.price.delivery)}` : ''} = <b>${money(o.price.total)}</b></div>`}
@@ -6803,7 +7110,8 @@ async function adminPrint(body, params) {
             <div class="prt-note"><textarea rows="1" maxlength="1000" placeholder="Private note (only admins see it)" data-note="${esc(o.id)}">${esc(o.adminNote)}</textarea></div>
           </div>
           <div class="actions prt-acts">
-            ${o.issued ? `<button type="button" class="btn btn-primary btn-sm" data-pdf="${esc(o.id)}">⬇ Print file (PDF)</button>` : ''}
+            ${o.issued ? `<button type="button" class="btn btn-primary btn-sm" data-pdf="${esc(o.id)}">⬇ Print file (PDF)</button>${printPagesHtml(o)}` : ''}
+            ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-ghost btn-sm" data-waive="${esc(o.id)}">⬇ Download without payment</button>` : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-proof="${esc(o.id)}">Proof</button>
             ${NEXT[o.status] ? `<button type="button" class="btn btn-green btn-sm" data-st="${esc(o.id)}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ''}
             ${o.status !== 'cancelled' && o.status !== 'delivered' ? `<button type="button" class="btn btn-danger btn-sm" data-st="${esc(o.id)}" data-to="cancelled">Cancel</button>` : ''}
@@ -6859,6 +7167,26 @@ async function adminPrint(body, params) {
       b.disabled = true;
       try { d.settings = (await api('/api/admin/print/settings', { method: 'PUT', body: { ...s, rates: s.rates.map((r) => ({ from: Number(r.from), each: Number(r.each) })), minQty: Number(s.minQty), maxQty: Number(s.maxQty), setupFee: Number(s.setupFee), deliveryFee: Number(s.deliveryFee) } })).settings; s = JSON.parse(JSON.stringify(d.settings)); toast('✓ Prices saved'); draw(); }
       catch (er) { toast(er.message, true); b.disabled = false; }
+      return;
+    }
+    if (b.dataset.pr || b.dataset.prange) {
+      const box = b.closest('.prt-pagebox');
+      const a = b.dataset.pr ? Number(b.dataset.a) : Number(box.querySelector('[data-pfrom]').value), z = b.dataset.pr ? Number(b.dataset.b) : Number(box.querySelector('[data-pto]').value);
+      if (!(a >= 1) || !(z >= a)) { toast('Choose a first page and a last page', true); return; }
+      const l = b.innerHTML; b.disabled = true; b.innerHTML = '⏳ Making PDF…';
+      try { await downloadPdf('/api/admin/print/' + encodeURIComponent(b.dataset.pr || b.dataset.prange) + '/pages/' + a + '-' + z); } catch (er) { toast(er.message, true); }
+      b.disabled = false; b.innerHTML = l; return;
+    }
+    if (b.dataset.waive) {
+      const o = d.orders.find((x) => x.id === b.dataset.waive);
+      if (!confirm(`Create the ${o.price.qty} tickets for ${o.ref} and download the print file without payment? The request will be marked "Payment waived".`)) return;
+      b.disabled = true; b.textContent = '⏳ Creating tickets…';
+      try {
+        await api('/api/admin/print/' + encodeURIComponent(o.id) + '/waive', { method: 'POST' });
+        b.textContent = '⏳ Making PDF…';
+        await downloadPdf('/api/admin/print/' + encodeURIComponent(o.id) + '/pdf');
+        d = await api('/api/admin/print'); toast(`✓ ${o.ref}: tickets created and downloaded`); draw();
+      } catch (er) { toast(er.message, true); b.disabled = false; b.textContent = '⬇ Download without payment'; }
       return;
     }
     if (b.dataset.pdf || b.dataset.proof) { const id = b.dataset.pdf || b.dataset.proof; const l = b.innerHTML; b.disabled = true; b.innerHTML = '⏳ Making PDF…'; try { await downloadPdf('/api/admin/print/' + encodeURIComponent(id) + (b.dataset.pdf ? '/pdf' : '/proof')); } catch (er) { toast(er.message, true); } b.disabled = false; b.innerHTML = l; return; }

@@ -957,6 +957,18 @@ final class TJ_Export {
 		$where = implode(', ', $parts);
 		$ts = !empty($ev['startsAt']) ? strtotime((string) $ev['startsAt']) : 0;
 		$whenText = $ts ? (function_exists('wp_date') ? wp_date('D, M j, Y, g:i A', $ts) : gmdate('D, M j, Y, g:i A', $ts)) : '';
+		// Designer layers (design.mode === 'custom'): drawn bottom to top, clipped to the left part of each ticket
+		$custom = self::g($design, 'mode') === 'custom' && is_array(self::g($design, 'items'));
+		$items = array(); if ($custom) foreach ($design['items'] as $it) if (is_array($it) && empty($it['hidden']) && isset($it['type'])) $items[] = $it;
+		$imgs = array(); $imN = 3; $mimgs = isset($meta['images']) && is_array($meta['images']) ? $meta['images'] : array();
+		foreach ($items as $it) if ($it['type'] === 'image' && isset($it['src']) && !isset($imgs[$it['src']])) { $j = isset($mimgs[$it['src']]) ? $mimgs[$it['src']] : null; if (is_array($j) && !empty($j['data']) && $j['width'] > 0 && $j['height'] > 0 && in_array($j['comps'], array(1, 3, 4), true)) $imgs[$it['src']] = array('name' => 'Im' . $imN++, 'w' => $j['width'], 'h' => $j['height'], 'info' => $j); }
+		$alphas = array(); foreach ($items as $it) if ($it['type'] === 'box') { $al = (int) round((float) (isset($it['opacity']) ? $it['opacity'] : 100)); if ($al > 0 && $al < 100) $alphas[$al] = true; } $alphas = array_keys($alphas);
+		$fillText = function ($s, $t) use ($ev, $ts, $whenText, $where) {
+			$map = array('event' => (string) self::g($ev, 'title', ''), 'when' => $whenText, 'where' => $where, 'venue' => (string) self::g($ev, 'venue', ''), 'address' => (string) self::g($ev, 'address', ''), 'city' => (string) self::g($ev, 'city', ''),
+				'date' => $ts ? (function_exists('wp_date') ? wp_date('D, M j, Y', $ts) : gmdate('D, M j, Y', $ts)) : '', 'time' => $ts ? (function_exists('wp_date') ? wp_date('g:i A', $ts) : gmdate('g:i A', $ts)) : '',
+				'tier' => (string) $t['tierName'], 'price' => (float) $t['price'] > 0 ? '$' . number_format((float) $t['price'], 2, '.', '') : 'FREE', 'seat' => (string) (isset($t['seat']) ? $t['seat'] : ''), 'number' => str_pad((string) $t['no'], 4, '0', STR_PAD_LEFT));
+			return preg_replace_callback('/\{(\w+)\}/', function ($m) use ($map) { return array_key_exists($m[1], $map) ? $map[$m[1]] : $m[0]; }, (string) $s);
+		};
 		$per = $COLS * $ROWS;
 		$pages = array();
 		$np = max(1, (int) ceil(count($tickets) / $per));
@@ -977,6 +989,41 @@ final class TJ_Export {
 					$ops[] = 'q ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($MW) . ' ' . $f2($TH) . ' re W n ' . $f2($w) . ' 0 0 ' . $f2($h) . ' ' . $f2($x + ($MW - $w) / 2) . ' ' . $f2($y + ($TH - $h) / 2) . ' cm /Im1 Do Q';
 					if ($shade > 0) $ops[] = 'q /GS1 gs 0 0 0 rg ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($MW) . ' ' . $f2($TH) . ' re f Q';
 				}
+				if ($custom) {
+					$ops[] = 'q ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($MW) . ' ' . $f2($TH) . ' re W n';
+					foreach ($items as $it) {
+						$iw = (float) (isset($it['w']) ? $it['w'] : 0); $ih = (float) (isset($it['h']) ? $it['h'] : 0);
+						$bx = $x + (float) (isset($it['x']) ? $it['x'] : 0); $top = $y + $TH - (float) (isset($it['y']) ? $it['y'] : 0); $by0 = $top - $ih;
+						if ($it['type'] === 'box') {
+							$al = (int) round((float) (isset($it['opacity']) ? $it['opacity'] : 100)); if ($al <= 0) continue;
+							if ($al < 100) $ops[] = 'q /GA' . $al . ' gs';
+							$rect($bx, $by0, $iw, $ih, $hex(isset($it['color']) ? $it['color'] : '', '000000'));
+							if ($al < 100) $ops[] = 'Q';
+						} elseif ($it['type'] === 'image' || $it['type'] === 'logo') {
+							$imx = $it['type'] === 'logo' ? ($logo ? array('name' => 'Im2', 'w' => $logo['w'], 'h' => $logo['h']) : null) : (isset($it['src'], $imgs[$it['src']]) ? $imgs[$it['src']] : null);
+							if (!$imx || $iw <= 0 || $ih <= 0) continue;
+							$sc = ($it['type'] === 'logo' || (isset($it['fit']) && $it['fit'] === 'contain')) ? min($iw / $imx['w'], $ih / $imx['h']) : max($iw / $imx['w'], $ih / $imx['h']);
+							$dw = $imx['w'] * $sc; $dh = $imx['h'] * $sc;
+							$ops[] = 'q ' . $f2($bx) . ' ' . $f2($by0) . ' ' . $f2($iw) . ' ' . $f2($ih) . ' re W n ' . $f2($dw) . ' 0 0 ' . $f2($dh) . ' ' . $f2($bx + ($iw - $dw) / 2) . ' ' . $f2($by0 + ($ih - $dh) / 2) . ' cm /' . $imx['name'] . ' Do Q';
+						} elseif ($it['type'] === 'text') {
+							$str = $fillText(isset($it['text']) ? $it['text'] : '', $t); if (!empty($it['caps'])) $str = self::upper($str);
+							$size = (float) (isset($it['size']) ? $it['size'] : 10); if ($size <= 0) $size = 10;
+							$bold = !empty($it['bold']); $font = $bold ? (!empty($it['italic']) ? 'F5' : 'F2') : (!empty($it['italic']) ? 'F4' : 'F1');
+							$lines = array();
+							foreach (explode("\n", $str) as $para) { $p2 = trim(preg_replace('/\s+/u', ' ', $para)); if ($p2 === '') $lines[] = ''; else foreach (self::wrap($p2, $iw, $size, $bold, 400) as $ln) $lines[] = $ln; }
+							$ops[] = 'q ' . $f2($bx) . ' ' . $f2($by0) . ' ' . $f2($iw) . ' ' . $f2($ih) . ' re W n';
+							$algn = isset($it['align']) ? $it['align'] : 'left';
+							foreach ($lines as $k => $ln) {
+								if ($ln === '') continue;
+								$lw = self::text_w($ln, $size, $bold);
+								$lx = $algn === 'center' ? $bx + ($iw - $lw) / 2 : ($algn === 'right' ? $bx + $iw - $lw : $bx);
+								$txt($lx, $top - $size * 0.947 - $k * $size * 1.2, $ln, round($size, 2), $bold, $hex(isset($it['color']) ? $it['color'] : '', 'FFFFFF'), $font);
+							}
+							$ops[] = 'Q';
+						}
+					}
+					$ops[] = 'Q';
+				} else {
 				$px = $x + 11; $pw = $MW - 22;
 				$by = $y + 11;
 				$yb = $y + 6;
@@ -1006,6 +1053,7 @@ final class TJ_Export {
 				if ($on('tier') && (string) $t['tierName'] !== '') $bits[] = self::upper((string) $t['tierName']);
 				if ($on('seat') && !empty($t['seat'])) $bits[] = (string) $t['seat'];
 				if ($bits) $txt($px, $by, $fit(implode("  \u{00b7}  ", $bits), $leftW, 8, true), 8, true, $C['text']);
+				}
 				// stub
 				$sx = $x + $MW;
 				$rect($sx, $y, $STUB, $TH, $C['stub']);
@@ -1030,7 +1078,8 @@ final class TJ_Export {
 					$ops[] = 'q 1 0 0 1 ' . $f2($sx + $STUB / 2) . ' ' . $f2($qy + $qs / 2) . ' cm 0.8 0.5 -0.5 0.8 0 0 cm BT /F2 15 Tf 0.86 0.15 0.15 rg ' . $f2(-self::text_w($pb, 15, true) / 2) . ' -5 Td ' . self::pdf_str($pb) . ' Tj ET Q';
 				}
 			}
-			$first = $p * $per + 1; $last = $p * $per + count($slice);
+			$off = (int) (isset($meta['offset']) ? $meta['offset'] : 0);
+			$first = $off + $p * $per + 1; $last = $off + $p * $per + count($slice);
 			$foot = (!empty($meta['proof']) ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets') . "  \u{00b7}  " . (string) self::g($ev, 'title', '') . "  \u{00b7}  tickets " . $first . '-' . $last . ' of ' . (int) (isset($meta['total']) ? $meta['total'] : count($tickets)) . (!empty($meta['ref']) ? "  \u{00b7}  " . $meta['ref'] : '');
 			$txt($MX, 12, $fit($foot, $W - 2 * $MX, 7, false), 7, false, '6B7280');
 			$pages[] = implode("\n", $ops);
@@ -1042,6 +1091,11 @@ final class TJ_Export {
 		$fb = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
 		$f3 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
 		$gs = $add('<< /Type /ExtGState /ca ' . number_format($shade, 2, '.', '') . ' >>');
+		$f4 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
+		$f5 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>');
+		$gas = ''; foreach ($alphas as $al) $gas .= ' /GA' . $al . ' ' . $add('<< /Type /ExtGState /ca ' . number_format($al / 100, 2, '.', '') . ' >>') . ' 0 R';
+		$ims = '';
+		foreach ($imgs as $imx) { $j = $imx['info']; $ims .= ' /' . $imx['name'] . ' ' . $add(array('stream' => $j['data'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $j['width'] . ' /Height ' . $j['height'] . ' /ColorSpace /' . ($j['comps'] === 1 ? 'DeviceGray' : ($j['comps'] === 4 ? 'DeviceCMYK' : 'DeviceRGB')) . ($j['comps'] === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : '') . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($j['data']) . ' >>')) . ' 0 R'; }
 		$info = $add('<< /Title ' . self::pdf_str(self::win_ansi('Printed tickets - ' . (string) self::g($ev, 'title', ''))) . ' /Producer (TicketJunkies.com) >>');
 		$lg = $logo ? $add(array('stream' => $logo['alpha'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $logo['w'] . ' /Height ' . $logo['h'] . ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($logo['alpha']) . ' >>')) : 0;
 		$lgi = $logo ? $add(array('stream' => $logo['rgb'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $logo['w'] . ' /Height ' . $logo['h'] . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ' . $lg . ' 0 R /Length ' . strlen($logo['rgb']) . ' >>')) : 0;
@@ -1050,7 +1104,7 @@ final class TJ_Export {
 		foreach ($pages as $content) {
 			$d = gzcompress($content);
 			$cs = $add(array('stream' => $d, 'dict' => '<< /Length ' . strlen($d) . ' /Filter /FlateDecode >>'));
-			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $fb . ' 0 R /F3 ' . $f3 . ' 0 R >> /ExtGState << /GS1 ' . $gs . ' 0 R >>' . ($im || $lgi ? ' /XObject <<' . ($im ? ' /Im1 ' . $im . ' 0 R' : '') . ($lgi ? ' /Im2 ' . $lgi . ' 0 R' : '') . ' >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
+			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $fb . ' 0 R /F3 ' . $f3 . ' 0 R /F4 ' . $f4 . ' 0 R /F5 ' . $f5 . ' 0 R >> /ExtGState << /GS1 ' . $gs . ' 0 R' . $gas . ' >>' . ($im || $lgi || $ims !== '' ? ' /XObject <<' . ($im ? ' /Im1 ' . $im . ' 0 R' : '') . ($lgi ? ' /Im2 ' . $lgi . ' 0 R' : '') . $ims . ' >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
 		}
 		$objs[$catalog - 1] = '<< /Type /Catalog /Pages ' . $pages_obj . ' 0 R >>';
 		$objs[$pages_obj - 1] = '<< /Type /Pages /Kids [' . implode(' ', array_map(function ($k) { return $k . ' 0 R'; }, $kids)) . '] /Count ' . count($kids) . ' >>';

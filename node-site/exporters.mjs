@@ -567,6 +567,20 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
   const fit = (s, maxW, size, bold) => { let b = winAnsi(String(s || '')); if (textW(b, size, bold) <= maxW) return b; let t = b.toString('latin1'); while (t.length > 1 && textW(Buffer.from(t + '...', 'latin1'), size, bold) > maxW) t = t.slice(0, -1); return Buffer.from(t.trimEnd() + '...', 'latin1'); };
   const where = [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
   const whenText = fmtWhen(ev.startsAt);
+  // Designer layers (design.mode === 'custom'): drawn bottom to top, clipped to the left part of each ticket
+  const custom = D.mode === 'custom' && Array.isArray(D.items);
+  const items = custom ? D.items.filter((it) => it && !it.hidden) : [];
+  const imgs = new Map(); let imN = 3;
+  for (const it of items) if (it.type === 'image' && !imgs.has(it.src)) { const j = meta.images && meta.images[it.src]; if (j && j.data && j.width > 0 && j.height > 0 && [1, 3, 4].includes(j.comps)) imgs.set(it.src, { name: 'Im' + imN++, w: j.width, h: j.height, info: j }); }
+  const alphas = [...new Set(items.filter((it) => it.type === 'box').map((it) => Math.round(Number(it.opacity == null ? 100 : it.opacity))).filter((a) => a > 0 && a < 100))];
+  const evDate = ev.startsAt ? new Date(ev.startsAt) : null;
+  const fillText = (s, t) => {
+    const map = { event: ev.title || '', when: whenText, where, venue: ev.venue || '', address: ev.address || '', city: ev.city || '',
+      date: evDate ? evDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' }) : '',
+      time: evDate ? evDate.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : '',
+      tier: t.tierName || '', price: money(t.price), seat: t.seat || '', number: String(t.no).padStart(4, '0') };
+    return String(s == null ? '' : s).replace(/\{(\w+)\}/g, (m, k) => (k in map ? map[k] : m));
+  };
   const perPage = COLS * ROWS;
   const pages = [];
   for (let p = 0; p < Math.max(1, Math.ceil(tickets.length / perPage)); p++) {
@@ -586,6 +600,38 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
         ops.push(`q ${f2(x)} ${f2(y)} ${f2(MW)} ${f2(TH)} re W n ${f2(w)} 0 0 ${f2(h)} ${f2(x + (MW - w) / 2)} ${f2(y + (TH - h) / 2)} cm /Im1 Do Q`);
         if (shade > 0) ops.push(`q /GS1 gs 0 0 0 rg ${f2(x)} ${f2(y)} ${f2(MW)} ${f2(TH)} re f Q`);
       }
+      if (custom) {
+        ops.push(`q ${f2(x)} ${f2(y)} ${f2(MW)} ${f2(TH)} re W n`);
+        for (const it of items) {
+          const iw = Number(it.w) || 0, ih = Number(it.h) || 0, bx = x + (Number(it.x) || 0), top = y + TH - (Number(it.y) || 0), by0 = top - ih;
+          if (it.type === 'box') {
+            const a = Math.round(Number(it.opacity == null ? 100 : it.opacity)); if (a <= 0) continue;
+            if (a < 100) ops.push(`q /GA${a} gs`);
+            rect(bx, by0, iw, ih, hex(it.color, '000000'));
+            if (a < 100) ops.push('Q');
+          } else if (it.type === 'image' || it.type === 'logo') {
+            const im = it.type === 'logo' ? (logo ? { name: 'Im2', w: logo.w, h: logo.h } : null) : imgs.get(it.src);
+            if (!im) continue;
+            const s = it.type === 'logo' || it.fit === 'contain' ? Math.min(iw / im.w, ih / im.h) : Math.max(iw / im.w, ih / im.h);
+            const w = im.w * s, h = im.h * s;
+            ops.push(`q ${f2(bx)} ${f2(by0)} ${f2(iw)} ${f2(ih)} re W n ${f2(w)} 0 0 ${f2(h)} ${f2(bx + (iw - w) / 2)} ${f2(by0 + (ih - h) / 2)} cm /${im.name} Do Q`);
+          } else if (it.type === 'text') {
+            let s = fillText(it.text, t); if (it.caps) s = s.toUpperCase();
+            const size = Number(it.size) || 10, bold = !!it.bold, font = bold ? (it.italic ? 'F5' : 'F2') : (it.italic ? 'F4' : 'F1');
+            const lines = [];
+            for (const para of s.split('\n')) { const p2 = para.replace(/\s+/g, ' ').trim(); if (!p2) lines.push(null); else lines.push(...wrap(p2, iw, size, bold, 400)); }
+            ops.push(`q ${f2(bx)} ${f2(by0)} ${f2(iw)} ${f2(ih)} re W n`);
+            lines.forEach((l, k) => {
+              if (!l || !l.length) return;
+              const lw = textW(l, size, bold);
+              const lx = it.align === 'center' ? bx + (iw - lw) / 2 : it.align === 'right' ? bx + iw - lw : bx;
+              txt(lx, top - size * 0.947 - k * size * 1.2, l, +size.toFixed(2), bold, hex(it.color, 'FFFFFF'), font);
+            });
+            ops.push('Q');
+          }
+        }
+        ops.push('Q');
+      } else {
       // ---- left: the ticket details
       const px = x + 11, pw = MW - 22;
       // bottom-right: TicketJunkies logo, ticket number above it, then ticket type + price above that
@@ -615,6 +661,7 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
       const leftW = pw - (priceB ? priceW + 8 : 0);
       const bits = [on('tier') ? String(t.tierName || '').toUpperCase() : '', on('seat') && t.seat ? t.seat : ''].filter(Boolean);
       if (bits.length) txt(px, by, fit(bits.join('  \u00b7  '), leftW, 8, true), 8, true, C.text);
+      }
       // ---- right: stub
       const sx = x + MW;
       rect(sx, y, STUB, TH, C.stub);
@@ -640,7 +687,8 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
         ops.push(`q 1 0 0 1 ${f2(sx + STUB / 2)} ${f2(qy + qs / 2)} cm 0.8 0.5 -0.5 0.8 0 0 cm BT /F2 15 Tf 0.86 0.15 0.15 rg ${f2(-textW(pb, 15, true) / 2)} -5 Td ${pdfStr(pb)} Tj ET Q`);
       }
     });
-    const first = p * perPage + 1, last = p * perPage + slice.length;
+    const off = Number(meta.offset) || 0;
+    const first = off + p * perPage + 1, last = off + p * perPage + slice.length;
     const foot = winAnsi(`${meta.proof ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets'}  \u00b7  ${ev.title || ''}  \u00b7  tickets ${first}-${last} of ${meta.total || tickets.length}${meta.ref ? '  \u00b7  ' + meta.ref : ''}`);
     txt(MX, 12, fit(foot.toString('latin1'), W - 2 * MX, 7, false), 7, false, '6B7280');
     pages.push(ops.join('\n'));
@@ -651,6 +699,10 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
   const f2b = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
   const f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
   const gs = add(`<< /Type /ExtGState /ca ${shade.toFixed(2)} >>`);
+  const f4 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique /Encoding /WinAnsiEncoding >>');
+  const f5 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>');
+  const gas = alphas.map((a) => ` /GA${a} ${add(`<< /Type /ExtGState /ca ${(a / 100).toFixed(2)} >>`)} 0 R`).join('');
+  const ims = [...imgs.values()].map((m) => { const j = m.info; return ` /${m.name} ${add({ stream: j.data, dict: `<< /Type /XObject /Subtype /Image /Width ${j.width} /Height ${j.height} /ColorSpace /${j.comps === 1 ? 'DeviceGray' : j.comps === 4 ? 'DeviceCMYK' : 'DeviceRGB'}${j.comps === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : ''} /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.data.length} >>` })} 0 R`; }).join('');
   const info = add(`<< /Title ${pdfStr(winAnsi('Printed tickets - ' + (ev.title || '')))} /Producer (TicketJunkies.com) >>`);
   const lg = logo ? add({ stream: logo.alpha, dict: `<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${logo.alpha.length} >>` }) : 0;
   const lgi = logo ? add({ stream: logo.rgb, dict: `<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ${lg} 0 R /Length ${logo.rgb.length} >>` }) : 0;
@@ -658,7 +710,7 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
   const kids = pages.map((content) => {
     const d = zlib.deflateSync(Buffer.from(content, 'latin1'));
     const cs = add({ stream: d, dict: `<< /Length ${d.length} /Filter /FlateDecode >>` });
-    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R >> /ExtGState << /GS1 ${gs} 0 R >>${im || lgi ? ` /XObject <<${im ? ` /Im1 ${im} 0 R` : ''}${lgi ? ` /Im2 ${lgi} 0 R` : ''} >>` : ''} >> /Contents ${cs} 0 R >>`);
+    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R /F4 ${f4} 0 R /F5 ${f5} 0 R >> /ExtGState << /GS1 ${gs} 0 R${gas} >>${im || lgi || ims ? ` /XObject <<${im ? ` /Im1 ${im} 0 R` : ''}${lgi ? ` /Im2 ${lgi} 0 R` : ''}${ims} >>` : ''} >> /Contents ${cs} 0 R >>`);
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;

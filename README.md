@@ -22,6 +22,28 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.74 — Ticket Designer, layers, print by pages
+
+### 🎨 Ticket Designer with layers (Printed Tickets → 3. Design → 🎨 Designer)
+- A new **🎨 Designer** button next to **Simple** gives you full control of the ticket. Drag anything to move it, and drag a corner handle to resize it (hold Shift to keep the shape).
+- **+ Text**, **+ Photo** (upload any JPG or PNG), **+ Box** (any colour, see-through slider) and **+ Logo**. **Insert field…** adds details that fill in for each ticket: event, date, time, venue, location, ticket type, price, seat/table and ticket number.
+- For each layer, choose the size, bold, italic, ALL CAPS, alignment and colour, or type exact X / Y / W / H. Buttons: **Centre**, **Middle**, **Front**, **Forward**, **Back**, **Bottom**, **Duplicate** and **Delete**.
+- **Layers** panel: drag to reorder or use ▲ ▼, 👁 hides a layer and 🔒 locks it. **Undo**, **Redo** and **Start over**; arrow keys nudge (Shift = 5 points); Ctrl+Z / Ctrl+D also work.
+- The Designer starts from the standard layout, so every item is already a layer you can move. The colours and graphic from Simple mode stay as the background.
+- **The print file matches the design.** The live preview, proof and print file all use the same positions (in points on the real ticket). The stub with the QR code stays fixed so every ticket still scans.
+- Works in organizer requests and in the admin **🎁 Free batch**. Requests made with it show a **🎨 Designer** label.
+
+### 📄 Print file in batches of pages (admin)
+- Paid requests with more than one page get a **📄 Pages…** menu next to **⬇ Print file (PDF)**. Download any range (for example pages 2 to 3), or use the quick buttons (pages 1–10, 11–20 …) on big orders.
+- Each part keeps the real ticket numbers, and the footer says which tickets it holds (for example "tickets 11-20 of 75").
+
+### ⬇ Download without payment (admin)
+- Requests still **Awaiting payment** have a new **⬇ Download without payment** button. It creates the tickets (each with its own QR code), marks the request **Payment waived**, and downloads the print file in one click.
+- The organizer gets the usual "approved, now in line for printing" email, without "we received your payment". Cancelling still puts the tickets back on sale.
+
+### 💲 Price steps
+- Under **Admin Panel → Printed Tickets → Prices & delivery → Price per ticket**, set any number of steps with any **From** count and any price. Use **+ Add a price step** or ✕ to remove one. Admins now also see an **✏️ Edit prices** link on the Printed Tickets page.
+
 ## What's new in 2.0.73 — Free batches of printed tickets (admin)
 
 ### 🎁 Free batch (Admin Panel → Printed Tickets)
