@@ -7016,6 +7016,7 @@ async function pagePrint(params) {
       <div class="prt-ord-main"><div><strong>${esc(o.ref)}</strong> · ${esc(o.eventTitle)} ${printBadge(o.status)}</div>
         <div class="muted small">${o.price.qty} tickets · <b>${money(o.price.total)}</b> · ${o.fulfil.method === 'delivery' ? 'Delivery' : 'Pickup'} · requested ${esc(fmtShort(o.createdAt))}</div>
         <div class="small">${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)} @ ${Number(l.price) > 0 ? money(l.price) : 'Free'}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
+        ${o.issued ? printNumbersLine(o) : ''}
         ${o.status === 'awaiting_payment' && !woo ? '<div class="small prt-wait">TicketJunkies will contact you to take payment. Printing starts once it is paid.</div>' : ''}</div>
       <div class="actions">${o.status === 'awaiting_payment' && woo ? `<button type="button" class="btn btn-primary btn-sm" data-pay="${esc(o.id)}">💳 Pay ${money(o.price.total)}</button>` : ''}
         ${printBypassBtn(o)}
@@ -7137,7 +7138,10 @@ async function pagePrint(params) {
     const b = document.getElementById('prtSend'); b.disabled = true;
     try {
       if (free) {
-        const r = await api('/api/admin/print/free', { method: 'POST', body: { eventId: f.eventId, lines: payload().lines, design: f.design } });
+        const ev0 = evOf();
+        const numbering = await askNumbering({ ref: 'Free batch', eventTitle: ev0 ? ev0.title : '', price: { qty: total() } }, ev0 && ev0.printed);
+        if (!numbering) { b.disabled = false; return; }
+        const r = await api('/api/admin/print/free', { method: 'POST', body: { eventId: f.eventId, lines: payload().lines, design: f.design, numbering } });
         toast(`✓ Free batch ${r.order.ref} created (${r.order.price.qty} tickets). Downloading the print file…`);
         b.textContent = '⏳ Making PDF…';
         try { await downloadPdf('/api/admin/print/' + encodeURIComponent(r.order.id) + '/pdf'); } catch (er) { toast(er.message, true); }
@@ -7201,6 +7205,59 @@ async function pagePrint(params) {
   draw();
 }
 
+// Ticket numbers across batches: when an event already has printed tickets, the admin chooses whether a new batch
+// continues the numbering (No. 0051 …) or starts over at No. 0001. QR codes are always new and never repeat.
+const n4 = (x) => String(x).padStart(4, '0');
+/** "Ticket No. 0051–0150 · continues from earlier batches" line for a request card ('' before the tickets exist). */
+function printNumbersLine(o) {
+  const n = o.numbering || {};
+  if (o.issued && n.first) return `<div class="small prt-nums">🔢 Ticket No. <b>${n4(n.first)}–${n4(n.last)}</b>${n.mode === 'restart' && n.prevCount ? ' · numbering started over' : n.prevCount ? ' · continues from earlier batches' : ''}</div>`;
+  if (!o.issued && n.prevCount && o.status !== 'cancelled') return `<div class="small prt-nums">🔢 This event already has <b>${n.prevCount}</b> printed ticket${n.prevCount === 1 ? '' : 's'} (up to No. ${n4(n.prevLast)}). You will be asked how to number this batch.</div>`;
+  return '';
+}
+/**
+ * The pop-up. o: { ref, eventTitle, price: { qty } }, prev: { prevCount, prevBatches, prevLast }.
+ * Resolves 'continue' or 'restart' (straight away with 'continue' when the event has no earlier printed tickets), or null when closed.
+ */
+function askNumbering(o, prev, note = '') {
+  if (!prev || !prev.prevCount) return Promise.resolve('continue');
+  const qty = o.price.qty, last = prev.prevLast, b = prev.prevBatches;
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.id = 'numModal'; wrap.className = 'modal-backdrop tj-root';
+    wrap.innerHTML = `<div class="modal num-pop" role="dialog" aria-modal="true" aria-label="Ticket numbers">
+      <div class="modal-head"><h3>🔢 Ticket numbers${o.ref ? ' · ' + esc(o.ref) : ''}</h3><button class="modal-x" aria-label="Close">×</button></div>
+      <p style="margin:0 0 12px"><b>${esc(o.eventTitle || 'This event')}</b> already has <b>${prev.prevCount}</b> printed ticket${prev.prevCount === 1 ? '' : 's'} from ${b} earlier batch${b === 1 ? '' : 'es'}, numbered up to <b>No. ${n4(last)}</b>. How should the <b>${qty}</b> new ticket${qty === 1 ? '' : 's'} be numbered?</p>
+      <div class="num-choices">
+        <button type="button" class="num-choice num-continue" data-num="continue"><strong>➡️ Continue the numbering</strong><span class="num-range">No. ${n4(last + 1)} – ${n4(last + qty)}</span><small>Recommended: every ticket for this event keeps its own number, so they are easy to keep track of.</small></button>
+        <button type="button" class="num-choice num-restart" data-num="restart"><strong>🔁 Start over at No. 0001</strong><span class="num-range">No. 0001 – ${n4(qty)}</span><small>The numbers repeat the earlier batch${b === 1 ? '' : 'es'}.</small></button>
+      </div>
+      <p class="muted small num-qr">🔒 Either way, every ticket gets its own brand-new QR code. QR codes never repeat, so each ticket still scans only once at the door.</p>
+      ${note ? `<p class="muted small" style="margin:6px 0 0">${note}</p>` : ''}
+      <div class="actions" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn btn-ghost" data-x>Cancel</button></div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const done = (v) => { wrap.remove(); document.removeEventListener('keydown', key); resolve(v); };
+    const key = (e) => { if (e.key === 'Escape') done(null); };
+    document.addEventListener('keydown', key);
+    wrap.onclick = (e) => { const c = e.target.closest('[data-num]'); if (c) return done(c.dataset.num); if (e.target === wrap || e.target.closest('.modal-x,[data-x]')) done(null); };
+    wrap.querySelector('.num-continue').focus();
+  });
+}
+/** Tickets created automatically (e.g. paid online) without anyone choosing: ask once, before the first download. */
+const printNumAsk = (o) => !!(o.issued && o.numbering && o.numbering.mode && !o.numbering.set && o.status === 'paid' && o.numbering.prevCount > 0);
+/** Asks (if needed) and saves the numbering of tickets that already exist. false = the admin closed the pop-up. */
+async function printNumFix(o) {
+  if (!printNumAsk(o)) return true;
+  const n = o.numbering;
+  // the earlier batches are what came before this request, so the pop-up shows those numbers
+  const mode = await askNumbering(o, n);
+  if (!mode) return false;
+  const r = await api('/api/admin/print/' + encodeURIComponent(o.id) + '/numbering', { method: 'POST', body: { numbering: mode } });
+  Object.assign(o, r.order);
+  toast(`${o.ref}: ticket No. ${n4(o.numbering.first)}–${n4(o.numbering.last)}`);
+  return true;
+}
 // Admin only: the green "Bypass pay & download" button on every printed tickets request.
 // Not paid yet: the tickets are created without payment (marked "Payment waived") and the print file downloads.
 // Already created (paid, waived or free): the print file downloads straight away.
@@ -7213,15 +7270,22 @@ function printBypassBtn(o) {
 /** Runs the green button. Returns true when the request changed (the list should be reloaded). */
 async function printBypass(b, o) {
   const label = b.innerHTML;
-  if (!o.issued && !confirm(`Create the ${o.price.qty} tickets for ${o.ref} and download the print file without payment? The request will be marked "Payment waived".`)) return false;
+  const prev = o.numbering || {};
+  let numbering = null, renumbered = false;
+  if (!o.issued) {
+    if (prev.prevCount) { numbering = await askNumbering(o, prev, 'No payment is taken: the request will be marked "Payment waived" and the print file downloads.'); if (!numbering) return false; }
+    else if (!confirm(`Create the ${o.price.qty} tickets for ${o.ref} and download the print file without payment? The request will be marked "Payment waived".`)) return false;
+  } else if (printNumAsk(o)) {
+    try { if (!(await printNumFix(o))) return false; renumbered = true; } catch (er) { toast(er.message, true); return false; }
+  }
   b.disabled = true;
   try {
-    if (!o.issued) { b.textContent = '⏳ Creating tickets…'; await api('/api/admin/print/' + encodeURIComponent(o.id) + '/waive', { method: 'POST' }); }
+    if (!o.issued) { b.textContent = '⏳ Creating tickets…'; await api('/api/admin/print/' + encodeURIComponent(o.id) + '/waive', { method: 'POST', body: numbering ? { numbering } : {} }); }
     b.textContent = '⏳ Making PDF…';
     await downloadPdf('/api/admin/print/' + encodeURIComponent(o.id) + '/pdf');
     toast(o.issued ? `✓ ${o.ref}: print file downloaded` : `✓ ${o.ref}: payment bypassed, tickets created and downloaded`);
-    return !o.issued;
-  } catch (er) { toast(er.message, true); return false; }
+    return !o.issued || renumbered;
+  } catch (er) { toast(er.message, true); return renumbered; }
   finally { b.disabled = false; b.innerHTML = label; }
 }
 // Admin Panel → Printed Tickets: requests, the print file, and prices
@@ -7253,6 +7317,7 @@ async function adminPrint(body, params) {
             <div class="muted small">${esc(o.orgName)} · ${esc(o.orgEmail)} · requested ${esc(fmtShort(o.createdAt))}${o.paidAt ? ' · paid ' + esc(fmtShort(o.paidAt)) : ''}</div>
             <div class="small"><b>${o.price.qty} tickets</b>: ${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)} @ ${Number(l.price) > 0 ? money(l.price) : 'Free'}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
             ${o.free ? '<div class="small">🎁 <b>Free</b>, no charge</div>' : `<div class="small">${o.price.qty} × ${money(o.price.each)} = ${money(o.price.tickets)}${o.price.setup ? ` + setup ${money(o.price.setup)}` : ''}${o.price.delivery ? ` + delivery ${money(o.price.delivery)}` : ''} = <b>${money(o.price.total)}</b></div>`}
+            ${printNumbersLine(o)}
             <div class="small">${o.fulfil.method === 'delivery' ? `🚚 Deliver to <b>${esc(o.fulfil.address)}</b>` : '🏪 Pickup'} · ${esc(o.fulfil.name)} · <a href="tel:${esc(o.fulfil.phone)}">${esc(o.fulfil.phone)}</a>${o.fulfil.note ? `<br>📝 ${esc(o.fulfil.note)}` : ''}</div>
             <div class="prt-swatches" title="Ticket colours">${['mainColor', 'textColor', 'accent', 'stubColor', 'stubText'].map((k) => `<i style="background:${esc(o.design[k])}"></i>`).join('')}${o.design.bgImage ? ' <span class="small muted">+ background graphic</span>' : ''}</div>
             <div class="prt-note"><textarea rows="1" maxlength="1000" placeholder="Private note (only admins see it)" data-note="${esc(o.id)}">${esc(o.adminNote)}</textarea></div>
@@ -7320,6 +7385,8 @@ async function adminPrint(body, params) {
       const box = b.closest('.prt-pagebox');
       const a = b.dataset.pr ? Number(b.dataset.a) : Number(box.querySelector('[data-pfrom]').value), z = b.dataset.pr ? Number(b.dataset.b) : Number(box.querySelector('[data-pto]').value);
       if (!(a >= 1) || !(z >= a)) { toast('Choose a first page and a last page', true); return; }
+      const po = d.orders.find((x) => x.id === (b.dataset.pr || b.dataset.prange));
+      if (po && printNumAsk(po)) { try { if (!(await printNumFix(po))) return; } catch (er) { toast(er.message, true); return; } }
       const l = b.innerHTML; b.disabled = true; b.innerHTML = '⏳ Making PDF…';
       try { await downloadPdf('/api/admin/print/' + encodeURIComponent(b.dataset.pr || b.dataset.prange) + '/pages/' + a + '-' + z); } catch (er) { toast(er.message, true); }
       b.disabled = false; b.innerHTML = l; return;
@@ -7333,9 +7400,11 @@ async function adminPrint(body, params) {
     if (b.dataset.st) {
       const to = b.dataset.to, o = d.orders.find((x) => x.id === b.dataset.st);
       if (to === 'cancelled' && !confirm(`Cancel ${o.ref}?${o.issued ? ' Its printed tickets will stop working at the door.' : ''}`)) return;
-      if (to === 'paid' && !confirm(`Mark ${o.ref} as paid (${money(o.price.total)})? Its ${o.price.qty} tickets will be created.`)) return;
+      let numbering = null;
+      if (to === 'paid' && !o.issued && o.numbering && o.numbering.prevCount) { numbering = await askNumbering(o, o.numbering, `Marks ${esc(o.ref)} as paid (${money(o.price.total)}) and creates its tickets.`); if (!numbering) return; }
+      else if (to === 'paid' && !confirm(`Mark ${o.ref} as paid (${money(o.price.total)})? Its ${o.price.qty} tickets will be created.`)) return;
       b.disabled = true;
-      try { await api('/api/admin/print/' + encodeURIComponent(o.id), { method: 'PUT', body: { status: to } }); d = await api('/api/admin/print'); toast(`${o.ref}: ${PRINT_STATUS[to][0]}`); draw(); }
+      try { await api('/api/admin/print/' + encodeURIComponent(o.id), { method: 'PUT', body: numbering ? { status: to, numbering } : { status: to } }); d = await api('/api/admin/print'); toast(`${o.ref}: ${PRINT_STATUS[to][0]}`); draw(); }
       catch (er) { toast(er.message, true); b.disabled = false; }
     }
   };

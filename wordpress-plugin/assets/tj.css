@@ -2923,6 +2923,19 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 /* v2.0.91: green "Bypass pay & download" on printed tickets requests */
 .tj-root .prt-bypass { font-weight: 800; }
 
+/* v2.0.92: ticket numbers pop-up for printed tickets */
+.tj-root .num-pop { max-width: 520px; }
+.tj-root .num-choices { display: grid; gap: 10px; }
+.tj-root .num-choice { display: grid; gap: 3px; text-align: left; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; font: inherit; transition: border-color .12s, background .12s; }
+.tj-root .num-choice:hover, .tj-root .num-choice:focus-visible { border-color: var(--blue); outline: none; }
+.tj-root .num-choice.num-continue { border-color: #84d65f; background: rgba(132, 214, 95, .12); }
+.tj-root .num-choice.num-continue:hover, .tj-root .num-choice.num-continue:focus-visible { border-color: #5fb63a; background: rgba(132, 214, 95, .2); }
+.tj-root .num-choice strong { font-size: 1.02rem; }
+.tj-root .num-choice .num-range { font-weight: 800; font-variant-numeric: tabular-nums; color: var(--orange-d, #c95b17); }
+.tj-root .num-choice small { color: var(--muted); }
+.tj-root .num-qr { margin: 12px 0 0; }
+.tj-root .prt-nums b { font-variant-numeric: tabular-nums; }
+
 
 /* =========================================================
    WordPress / Elementor integration

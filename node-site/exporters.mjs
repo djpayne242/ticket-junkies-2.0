@@ -588,8 +588,7 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
     const txt = (x, y, buf, size, bold, color, font) => ops.push(`BT /${font || (bold ? 'F2' : 'F1')} ${size} Tf ${rgb(color)} rg ${f2(x)} ${f2(y)} Td ${pdfStr(buf)} Tj ET`);
     const rect = (x, y, w, h, color) => ops.push(`${rgb(color)} rg ${f2(x)} ${f2(y)} ${f2(w)} ${f2(h)} re f`);
     const circle = (cx, cy, r, color) => { const k = r * 0.5523; ops.push(`${rgb(color)} rg ${f2(cx + r)} ${f2(cy)} m ${f2(cx + r)} ${f2(cy + k)} ${f2(cx + k)} ${f2(cy + r)} ${f2(cx)} ${f2(cy + r)} c ${f2(cx - k)} ${f2(cy + r)} ${f2(cx - r)} ${f2(cy + k)} ${f2(cx - r)} ${f2(cy)} c ${f2(cx - r)} ${f2(cy - k)} ${f2(cx - k)} ${f2(cy - r)} ${f2(cx)} ${f2(cy - r)} c ${f2(cx + k)} ${f2(cy - r)} ${f2(cx + r)} ${f2(cy - k)} ${f2(cx + r)} ${f2(cy)} c f`); };
-    // crop marks: black lines just outside every ticket corner, lined up with its edges, so each ticket can be cut out exactly.
-    // Page edges get long marks in the margin; between tickets the marks fill the gap (which is cut away).
+    // (v2.0.92: replaced by full cut lines across the page, drawn after the tickets. Kept for reference.)
     const cutMarks = (x, y, col, row, i, n) => {
       const k = []; const L = (a, b, c, d) => k.push(`${f2(a)} ${f2(b)} m ${f2(c)} ${f2(d)} l`);
       const lo = col === 0 ? [x - 3, 4] : [x - 1, x - GX / 2], ro = col === COLS - 1 ? [x + TW + 3, W - 4] : i + 1 >= n ? [x + TW + 3, x + TW + 21] : [x + TW + 1, x + TW + GX / 2];
@@ -691,16 +690,25 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
       // ---- tear line + notches, cut guide
       ops.push(`${rgb('9AA3B2')} RG 0.8 w [2.2 2.2] 0 d ${f2(sx)} ${f2(y + 5)} m ${f2(sx)} ${f2(y + TH - 5)} l S [] 0 d`);
       circle(sx, y + TH, 4.2, 'FFFFFF'); circle(sx, y, 4.2, 'FFFFFF');
-      ops.push(`${rgb('C9CED8')} RG 0.4 w ${f2(x)} ${f2(y)} ${f2(TW)} ${f2(TH)} re S`);
-      cutMarks(x, y, col, row, i, slice.length);
+      // black border on the ticket (the cut lines below run along it)
+      ops.push(`q 0 0 0 RG 0.9 w [] 0 d ${f2(x)} ${f2(y)} ${f2(TW)} ${f2(TH)} re S Q`);
       if (meta.proof) {
         const pb = winAnsi('PROOF');
         ops.push(`q 1 0 0 1 ${f2(sx + STUB / 2)} ${f2(qy + qs / 2)} cm 0.8 0.5 -0.5 0.8 0 0 cm BT /F2 15 Tf 0.86 0.15 0.15 rg ${f2(-textW(pb, 15, true) / 2)} -5 Td ${pdfStr(pb)} Tj ET Q`);
       }
     });
+    // cut lines: solid black, from one edge of the page to the other, along the top and bottom of every row and the sides of every column
+    if (slice.length) {
+      const rows = Math.ceil(slice.length / COLS), cols = Math.min(COLS, slice.length), k = [];
+      for (let r = 0; r < rows; r++) { const yb = H - MY - (r + 1) * TH - r * GY; for (const yy of [yb, yb + TH]) k.push(`4 ${f2(yy)} m ${f2(W - 4)} ${f2(yy)} l`); }
+      for (let c = 0; c < cols; c++) { const xl = MX + c * (TW + GX); for (const xx of [xl, xl + TW]) k.push(`${f2(xx)} 16 m ${f2(xx)} ${f2(H - 4)} l`); }
+      ops.push(`q 0 0 0 RG 0.9 w [] 0 d ${k.join(' ')} S Q`);
+    }
     const off = Number(meta.offset) || 0;
     const first = off + p * perPage + 1, last = off + p * perPage + slice.length;
-    const foot = winAnsi(`Cut on the black crop marks  \u00b7  ${meta.proof ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets'}  \u00b7  ${ev.title || ''}  \u00b7  tickets ${first}-${last} of ${meta.total || tickets.length}${meta.ref ? '  \u00b7  ' + meta.ref : ''}`);
+    const n4 = (x) => String(x).padStart(4, '0');
+    const nos = slice.length && slice[0].no && slice[slice.length - 1].no ? `ticket no. ${n4(slice[0].no)}-${n4(slice[slice.length - 1].no)}  \u00b7  ${meta.total || tickets.length} in this batch` : `tickets ${first}-${last} of ${meta.total || tickets.length}`;
+    const foot = winAnsi(`Cut along the black lines  \u00b7  ${meta.proof ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets'}  \u00b7  ${ev.title || ''}  \u00b7  ${nos}${meta.ref ? '  \u00b7  ' + meta.ref : ''}`);
     txt(MX, 5, fit(foot.toString('latin1'), W - 2 * MX, 7, false), 7, false, '6B7280');
     pages.push(ops.join('\n'));
   }

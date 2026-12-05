@@ -233,11 +233,47 @@ class TJ_Print {
     if ($o) foreach ($o['tickets'] as $t) $out[] = array('code' => $t['code'], 'no' => isset($t['printNo']) ? $t['printNo'] : 0, 'tierName' => $t['tierName'], 'price' => $t['price'], 'seat' => isset($t['seat']) ? $t['seat'] : '');
     return $out;
   }
+  // Ticket numbers across batches: an event's printed tickets continue the numbering (No. 51, 52 …) or start again at No. 1.
+  // QR codes are always new and never repeat, whichever is chosen.
+  /** Earlier printed batches of the same event (tickets created before this request's; cancelled ones don't count). */
+  public static function batches_before($po, $list = null) {
+    $batches = 0; $count = 0; $last = 0;
+    if ($list === null) $list = self::load();
+    $mine = !empty($po['orderId']) ? (int) (isset($po['issuedSeq']) ? $po['issuedSeq'] : 0) : null;
+    foreach ($list as $p) {
+      if ($p['id'] === (isset($po['id']) ? $po['id'] : '') || $p['eventId'] !== $po['eventId'] || empty($p['orderId'])) continue;
+      if ($mine !== null && (int) (isset($p['issuedSeq']) ? $p['issuedSeq'] : 0) >= $mine) continue;
+      $o = TJ_Store::get_order($p['orderId']);
+      if (!$o || $o['status'] === 'refunded') continue;
+      $batches++; $count += count($o['tickets']);
+      foreach ($o['tickets'] as $t) if ((int) (isset($t['printNo']) ? $t['printNo'] : 0) > $last) $last = (int) $t['printNo'];
+    }
+    return array('batches' => $batches, 'count' => $count, 'last' => $last);
+  }
+  /** Numbers the tickets: 'continue' after the earlier batches, or 'restart' at 1. */
+  private static function number_tickets(array &$tickets, $po, $mode, $list = null) {
+    $no = $mode === 'restart' ? 1 : self::batches_before($po, $list)['last'] + 1;
+    foreach ($tickets as &$t) {
+      $t['printNo'] = $no;
+      if (preg_match('/^Printed ticket #\d+/', (string) (isset($t['holderName']) ? $t['holderName'] : ''))) $t['holderName'] = 'Printed ticket #' . $no . (!empty($t['seat']) ? ' · ' . $t['seat'] : '');
+      $no++;
+    }
+    unset($t);
+  }
+  private static function num_mode($v) { return $v === 'restart' || $v === 'continue' ? $v : null; }
+  private static function numbering_out($po) {
+    $prev = self::batches_before($po);
+    $o = !empty($po['orderId']) ? TJ_Store::get_order($po['orderId']) : null;
+    $t = $o ? $o['tickets'] : array();
+    return array('prevBatches' => $prev['batches'], 'prevCount' => $prev['count'], 'prevLast' => $prev['last'],
+      'first' => $t ? (int) $t[0]['printNo'] : null, 'last' => $t ? (int) $t[count($t) - 1]['printNo'] : null,
+      'mode' => !empty($po['numbering']) ? $po['numbering'] : null, 'set' => !empty($po['numberingSet']));
+  }
   private static function out($po, $admin = false) {
     $ev = TJ_Store::get_event($po['eventId']);
     $r = array('id' => $po['id'], 'ref' => self::ref($po), 'eventId' => $po['eventId'], 'eventTitle' => $ev ? $ev['title'] : '(deleted event)', 'eventStartsAt' => $ev ? $ev['startsAt'] : null,
       'status' => $po['status'], 'lines' => $po['lines'], 'design' => $po['design'], 'fulfil' => $po['fulfil'], 'price' => $po['price'], 'createdAt' => $po['createdAt'],
-      'paidAt' => !empty($po['paidAt']) ? $po['paidAt'] : null, 'issued' => !empty($po['orderId']), 'free' => !empty($po['free']), 'waived' => !empty($po['waived']), 'statusLog' => isset($po['statusLog']) ? $po['statusLog'] : array(), 'payUrl' => '');
+      'paidAt' => !empty($po['paidAt']) ? $po['paidAt'] : null, 'issued' => !empty($po['orderId']), 'free' => !empty($po['free']), 'waived' => !empty($po['waived']), 'statusLog' => isset($po['statusLog']) ? $po['statusLog'] : array(), 'payUrl' => '', 'numbering' => self::numbering_out($po));
     if ($admin) {
       $org = TJ_Store::user_by_id((int) $po['orgId']);
       $r['orgName'] = $org ? ($org['organization'] ? $org['organization'] : $org['name']) : '';
@@ -248,7 +284,7 @@ class TJ_Print {
     return $r;
   }
   /** Payment received: create the real tickets (once). */
-  private static function issue(&$po, $by) {
+  private static function issue(&$po, $by, $numbering = null) {
     if (!empty($po['orderId'])) return;
     $lock = TJ_Store::lock('event_' . $po['eventId']);
     try {
@@ -277,22 +313,29 @@ class TJ_Print {
           $items[] = array('tierId' => $t['id'], 'tierName' => $t['name'], 'price' => 0, 'qty' => $l['qty']);
         }
       }
+      $mode = self::num_mode($numbering);
+      self::number_tickets($tickets, $po, $mode ? $mode : 'continue');
       $order = array('id' => TJ_Store::new_id('ord'), 'userId' => null, 'eventId' => $ev['id'], 'printed' => true, 'printOrderId' => $po['id'], 'comp' => false, 'issuedBy' => $by ? $by : 'TicketJunkies',
         'items' => $items, 'tickets' => $tickets, 'buyerName' => 'Printed tickets (' . self::ref($po) . ')', 'buyerEmail' => '', 'buyerPhone' => '', 'subtotal' => 0, 'fees' => 0, 'total' => 0,
         'cardLast4' => '', 'cardBrand' => '', 'cardHolder' => '', 'cardFingerprint' => '', 'status' => 'paid', 'key' => bin2hex(random_bytes(12)), 'createdAt' => TJ_Store::now_iso());
       TJ_Store::save_event($ev);
       TJ_Store::save_order($order);
       $po['orderId'] = $order['id'];
+      $seq = (int) get_option('tj_print_seq', 0) + 1;
+      update_option('tj_print_seq', $seq, false);
+      $po['issuedSeq'] = $seq;
+      $po['numbering'] = $mode ? $mode : 'continue';
+      $po['numberingSet'] = (bool) $mode;
     } finally {
       TJ_Store::unlock($lock);
     }
   }
-  private static function set_status(&$po, $status, $by) {
+  private static function set_status(&$po, $status, $by, $numbering = null) {
     if (!in_array($status, self::STATUSES, true)) self::fail(400, 'Choose a status');
     if ($status === $po['status']) return false;
     if ($po['status'] === 'cancelled') self::fail(409, 'This request was cancelled. Ask the organizer to send a new one.');
     if ($status === 'awaiting_payment' && !empty($po['orderId'])) self::fail(409, 'The tickets for this request were already created, so it can\'t go back to Awaiting payment');
-    if ($status !== 'cancelled' && $status !== 'awaiting_payment') { self::issue($po, $by); if (empty($po['paidAt'])) $po['paidAt'] = TJ_Store::now_iso(); }
+    if ($status !== 'cancelled' && $status !== 'awaiting_payment') { self::issue($po, $by, $numbering); if (empty($po['paidAt'])) $po['paidAt'] = TJ_Store::now_iso(); }
     if ($status === 'cancelled' && !empty($po['orderId'])) {
       $o = TJ_Store::get_order($po['orderId']);
       if ($o) foreach ($o['tickets'] as $t) if (!empty($t['checkedIn'])) self::fail(409, 'Some of these tickets were already scanned at the door, so the request can\'t be cancelled');
@@ -382,6 +425,7 @@ class TJ_Print {
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/pdf', 'GET', 'r_pdf');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/pages/(?P<from>\d{1,5})-(?P<to>\d{1,5})', 'GET', 'r_pages');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/waive', 'POST', 'r_waive');
+    $r('/admin/print/(?P<id>prt_[0-9a-f]+)/numbering', 'POST', 'r_numbering');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/proof', 'GET', 'r_admin_proof');
   }
   public static function r_list($b, $p) {
@@ -498,12 +542,15 @@ class TJ_Print {
     self::admin();
     $ps = self::public_settings(self::settings()); $ps['enabled'] = true;
     $evs = array();
+    $all = self::load();
     foreach (TJ_Store::events() as $e) {
       if ($e['status'] === 'cancelled' || self::ends_ts($e) < time()) continue;
       $tiers = array();
       foreach ($e['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'left' => self::left($t));
       $org = TJ_Store::user_by_id((int) $e['organizerId']);
+      $pr = self::batches_before(array('id' => '', 'eventId' => $e['id']), $all);
       $evs[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'address' => isset($e['address']) ? $e['address'] : '', 'city' => $e['city'], 'status' => $e['status'],
+        'printed' => array('prevBatches' => $pr['batches'], 'prevCount' => $pr['count'], 'prevLast' => $pr['last']),
         'orgName' => !empty($e['organizerName']) ? $e['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : ''), 'tiers' => $tiers);
     }
     usort($evs, function ($a, $b) { return strcmp($a['startsAt'], $b['startsAt']); });
@@ -525,7 +572,7 @@ class TJ_Print {
       'statusLog' => array(array('status' => 'awaiting_payment', 'at' => $now, 'by' => $a['name'])));
     $lock = TJ_Store::lock('print');
     try {
-      self::set_status($po, 'paid', $a['name']); // creates the tickets
+      self::set_status($po, 'paid', $a['name'], isset($b['numbering']) ? $b['numbering'] : null); // creates the tickets
       $list = self::load(); $list[] = $po; self::save($list);
     } finally { TJ_Store::unlock($lock); }
     return array('order' => self::out($po, true));
@@ -577,7 +624,7 @@ class TJ_Print {
       $i = self::find($p['id'], $list);
       if ($i < 0) self::fail(404, 'Request not found');
       if (array_key_exists('adminNote', $b)) $list[$i]['adminNote'] = self::str($b['adminNote'], 'Note', 1000);
-      if (array_key_exists('status', $b)) $changed = self::set_status($list[$i], (string) $b['status'], $a['name']);
+      if (array_key_exists('status', $b)) $changed = self::set_status($list[$i], (string) $b['status'], $a['name'], isset($b['numbering']) ? $b['numbering'] : null);
       self::save($list);
     } finally { TJ_Store::unlock($lock); }
     if ($changed) self::status_mail($list[$i]);
@@ -609,6 +656,27 @@ class TJ_Print {
     $tickets = array_slice($all, ($a - 1) * 10, ($z - $a + 1) * 10);
     self::send_pdf(TJ_Export::print_sheet_pdf($tickets, $ev, $po['design'], self::upload_jpeg($po['design']['bgImage']), array('images' => self::images($po['design']), 'ref' => self::ref($po), 'total' => count($all), 'offset' => ($a - 1) * 10)), self::file_name($ev, self::ref($po) . '-pages-' . $a . '-' . $z));
   }
+  /** Admin: number this request's tickets after the earlier batches ('continue') or from 1 ('restart'). Only before printing starts. */
+  public static function r_numbering($b, $p) {
+    self::admin();
+    $mode = self::num_mode(isset($b['numbering']) ? $b['numbering'] : null);
+    if (!$mode) self::fail(400, 'Choose to continue the numbering or start over');
+    $lock = TJ_Store::lock('print');
+    try {
+      $i = self::find($p['id'], $list);
+      if ($i < 0) self::fail(404, 'Request not found');
+      if (empty($list[$i]['orderId'])) self::fail(409, 'The tickets for this request are not created yet');
+      if ($list[$i]['status'] !== 'paid') self::fail(409, 'This request is already ' . strtolower(self::LABEL[$list[$i]['status']]) . ', so its ticket numbers can\'t change');
+      $o = TJ_Store::get_order($list[$i]['orderId']);
+      if (!$o) self::fail(409, 'The tickets for this request were not found');
+      self::number_tickets($o['tickets'], $list[$i], $mode, $list);
+      TJ_Store::save_order($o);
+      $list[$i]['numbering'] = $mode;
+      $list[$i]['numberingSet'] = true;
+      self::save($list);
+    } finally { TJ_Store::unlock($lock); }
+    return array('order' => self::out($list[$i], true));
+  }
   /** Admin: create the tickets without payment (the request is marked "Payment waived"). */
   public static function r_waive($b, $p) {
     $a = self::admin();
@@ -617,7 +685,7 @@ class TJ_Print {
       $i = self::find($p['id'], $list);
       if ($i < 0) self::fail(404, 'Request not found');
       if ($list[$i]['status'] !== 'awaiting_payment') self::fail(409, 'This request is already ' . strtolower(self::LABEL[$list[$i]['status']]));
-      self::set_status($list[$i], 'paid', $a['name'] . ' (payment waived)');
+      self::set_status($list[$i], 'paid', $a['name'] . ' (payment waived)', isset($b['numbering']) ? $b['numbering'] : null);
       $list[$i]['waived'] = true;
       self::save($list);
     } finally { TJ_Store::unlock($lock); }

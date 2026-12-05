@@ -2147,15 +2147,49 @@ function printSample(lines) {
   for (const l of lines) for (let i = 0; i < l.qty && out.length < 10; i++) out.push({ code: 'TJ-' + (0x5A3F00 + no).toString(16).toUpperCase().padStart(8, '0'), no: no++, tierName: l.tierName, price: l.price, seat: l.seatLabel ? `${l.seatLabel} ${l.seatStart + i}` : '' });
   return out;
 }
+// Ticket numbers across batches: the printed tickets of one event can continue the numbering (No. 51, 52 …) or start
+// again at No. 1. QR codes are always new and never repeat, whichever is chosen.
+/** Earlier printed batches of the same event (tickets created before this request's; cancelled ones don't count). */
+function printBatchesBefore(po) {
+  let batches = 0, count = 0, last = 0;
+  for (const p of db.printOrders || []) {
+    if (p.id === po.id || p.eventId !== po.eventId || !p.orderId) continue;
+    if (po.orderId && (p.issuedSeq || 0) >= (po.issuedSeq || 0)) continue;
+    const o = db.orders.find((x) => x.id === p.orderId);
+    if (!o || o.status === 'refunded') continue;
+    batches++; count += o.tickets.length;
+    for (const t of o.tickets) if ((t.printNo || 0) > last) last = t.printNo;
+  }
+  return { batches, count, last };
+}
+/** Numbers this request's tickets: 'continue' after the earlier batches, or 'restart' at 1. */
+function printNumber(po, mode) {
+  const o = po.orderId && db.orders.find((x) => x.id === po.orderId);
+  if (!o) return;
+  let no = mode === 'restart' ? 1 : printBatchesBefore(po).last + 1;
+  for (const t of o.tickets) {
+    t.printNo = no;
+    if (/^Printed ticket #\d+/.test(t.holderName || '')) t.holderName = `Printed ticket #${no}${t.seat ? ' · ' + t.seat : ''}`;
+    no++;
+  }
+  po.numbering = mode === 'restart' ? 'restart' : 'continue';
+}
+function printNumberingOut(po) {
+  const prev = printBatchesBefore(po);
+  const o = po.orderId && db.orders.find((x) => x.id === po.orderId);
+  const t = o ? o.tickets : [];
+  return { prevBatches: prev.batches, prevCount: prev.count, prevLast: prev.last, first: t.length ? t[0].printNo : null, last: t.length ? t[t.length - 1].printNo : null, mode: po.numbering || null, set: !!po.numberingSet };
+}
+const printNumMode = (v) => (v === 'restart' || v === 'continue' ? v : null);
 function printOut(po, admin = false) {
   const ev = db.events.find((e) => e.id === po.eventId);
   const org = db.users.find((u) => u.id === po.orgId);
   return { id: po.id, ref: printRef(po), eventId: po.eventId, eventTitle: ev ? ev.title : '(deleted event)', eventStartsAt: ev ? ev.startsAt : null, status: po.status, lines: po.lines, design: po.design, fulfil: po.fulfil,
-    price: po.price, createdAt: po.createdAt, paidAt: po.paidAt || null, issued: !!po.orderId, free: !!po.free, waived: !!po.waived, statusLog: po.statusLog || [], payUrl: '',
+    price: po.price, createdAt: po.createdAt, paidAt: po.paidAt || null, issued: !!po.orderId, free: !!po.free, waived: !!po.waived, statusLog: po.statusLog || [], payUrl: '', numbering: printNumberingOut(po),
     ...(admin ? { orgName: org ? org.organization || org.name : '', orgEmail: org ? org.email : '', adminNote: po.adminNote || '' } : {}) };
 }
-/** Payment received: create the real tickets (once). */
-function printIssue(po, by) {
+/** Payment received: create the real tickets (once). numbering: 'continue' | 'restart' | null (not asked: continue) */
+function printIssue(po, by, numbering) {
   if (po.orderId) return;
   const ev = db.events.find((e) => e.id === po.eventId) || fail(409, 'The event for this request was deleted');
   for (const l of po.lines) { const t = ev.tiers.find((x) => x.id === l.tierId); if (!t) fail(409, `Ticket type "${l.tierName}" no longer exists`); if (l.qty > tierLeft(t)) fail(409, `Only ${tierLeft(t)} "${t.name}" tickets are left. Raise its quantity first.`); }
@@ -2177,6 +2211,9 @@ function printIssue(po, by) {
     cardLast4: '', cardBrand: '', cardHolder: '', cardFingerprint: '', status: 'paid', key: crypto.randomBytes(12).toString('hex'), createdAt: new Date().toISOString() };
   db.orders.push(order);
   po.orderId = order.id;
+  po.issuedSeq = db.printSeq = (db.printSeq || 0) + 1;
+  printNumber(po, printNumMode(numbering) || 'continue');
+  po.numberingSet = !!printNumMode(numbering);
 }
 const PRINT_LABEL = { awaiting_payment: 'Awaiting payment', paid: 'Paid', printing: 'Printing', ready: 'Ready', delivered: 'Delivered', cancelled: 'Cancelled' };
 function printStatusMail(po) {
@@ -2195,12 +2232,12 @@ function printStatusMail(po) {
     cta: { label: 'See your request', url: `${site()}/#/print` },
   });
 }
-function printSetStatus(po, status, by) {
+function printSetStatus(po, status, by, numbering) {
   if (!PRINT_STATUSES.includes(status)) fail(400, 'Choose a status');
   if (status === po.status) return false;
   if (po.status === 'cancelled') fail(409, 'This request was cancelled. Ask the organizer to send a new one.');
   if (status === 'awaiting_payment' && po.orderId) fail(409, 'The tickets for this request were already created, so it can\'t go back to Awaiting payment');
-  if (status !== 'cancelled' && status !== 'awaiting_payment') { printIssue(po, by); if (!po.paidAt) po.paidAt = new Date().toISOString(); }
+  if (status !== 'cancelled' && status !== 'awaiting_payment') { printIssue(po, by, numbering); if (!po.paidAt) po.paidAt = new Date().toISOString(); }
   if (status === 'cancelled' && po.orderId) {
     const o = db.orders.find((x) => x.id === po.orderId);
     if (o && o.tickets.some((t) => t.checkedIn)) fail(409, 'Some of these tickets were already scanned at the door, so the request can\'t be cancelled');
@@ -2314,7 +2351,9 @@ route('GET', '/api/admin/print/free', ({ req }) => {
   const s = printSettings();
   const events = db.events.filter((e) => e.status !== 'cancelled' && new Date(e.endsAt).getTime() > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt)).map((e) => {
     const o = db.users.find((u) => u.id === e.organizerId);
+    const pr = printBatchesBefore({ id: '', eventId: e.id });
     return { id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, address: e.address, city: e.city, status: e.status, orgName: e.organizerName || (o ? o.organization || o.name : ''),
+      printed: { prevBatches: pr.batches, prevCount: pr.count, prevLast: pr.last },
       tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })) };
   });
   return { settings: { ...printPublicSettings(s), enabled: true }, org: '', orders: [], events, payment: 'free' };
@@ -2330,7 +2369,7 @@ route('POST', '/api/admin/print/free', ({ req, body }) => {
   const po = { id: newId('prt'), orgId: ev.organizerId, eventId: ev.id, status: 'awaiting_payment', free: true, lines, design,
     fulfil: { method: 'pickup', name: admin.name, phone: '', address: '', note: 'Free batch made in the Admin Panel' },
     price: { qty, each: 0, tickets: 0, setup: 0, delivery: 0, total: 0 }, orderId: null, paidAt: null, adminNote: '', createdAt: now, statusLog: [{ status: 'awaiting_payment', at: now, by: admin.name }] };
-  printSetStatus(po, 'paid', admin.name); // creates the tickets
+  printSetStatus(po, 'paid', admin.name, body.numbering); // creates the tickets
   (db.printOrders ||= []).push(po);
   saveDb();
   return { order: printOut(po, true) };
@@ -2339,7 +2378,7 @@ route('PUT', '/api/admin/print/:id', ({ req, params, body }) => {
   const admin = requireAdmin(req);
   const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
   if ('adminNote' in body) po.adminNote = str(body.adminNote, { name: 'Note', max: 1000 });
-  const changed = 'status' in body ? printSetStatus(po, String(body.status), admin.name) : false;
+  const changed = 'status' in body ? printSetStatus(po, String(body.status), admin.name, body.numbering) : false;
   saveDb();
   if (changed) printStatusMail(po);
   return { order: printOut(po, true) };
@@ -2358,14 +2397,26 @@ route('GET', '/api/admin/print/:id/pages/:range', ({ req, res, params }) => {
   return printPdfSend(res, printSheetPdf(tickets, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { images: printImages(po.design), ref: printRef(po), total: all.length, offset: (a - 1) * 10 }), printFileName(ev, `${printRef(po)}-pages-${a}-${b}`));
 });
 // Admin: create the tickets without payment (the request is marked "Payment waived"), then download them
-route('POST', '/api/admin/print/:id/waive', ({ req, params }) => {
+route('POST', '/api/admin/print/:id/waive', ({ req, params, body }) => {
   const admin = requireAdmin(req);
   const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
   if (po.status !== 'awaiting_payment') fail(409, `This request is already ${(PRINT_LABEL[po.status] || po.status).toLowerCase()}`);
-  printSetStatus(po, 'paid', `${admin.name} (payment waived)`);
+  printSetStatus(po, 'paid', `${admin.name} (payment waived)`, body && body.numbering);
   po.waived = true;
   saveDb();
   printStatusMail(po);
+  return { order: printOut(po, true) };
+});
+// Admin: number this request's tickets after the earlier batches ('continue') or from 1 ('restart'). Only before printing starts.
+route('POST', '/api/admin/print/:id/numbering', ({ req, params, body }) => {
+  requireAdmin(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
+  if (!po.orderId) fail(409, 'The tickets for this request are not created yet');
+  if (po.status !== 'paid') fail(409, `This request is already ${(PRINT_LABEL[po.status] || po.status).toLowerCase()}, so its ticket numbers can't change`);
+  const mode = printNumMode(body && body.numbering) || fail(400, 'Choose to continue the numbering or start over');
+  printNumber(po, mode);
+  po.numberingSet = true;
+  saveDb();
   return { order: printOut(po, true) };
 });
 // The print-ready file: every ticket with its own QR code, 10 per Letter page (admin only, after payment)

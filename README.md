@@ -22,6 +22,23 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.92 — Printed ticket numbers & cut lines
+
+**Printed tickets: continue the ticket numbers or start over**
+
+- When an event already has printed tickets and a new batch is created, a **Ticket numbers** pop-up asks the admin how to number it:
+  - **Continue the numbering** (recommended): e.g. 50 tickets were printed as No. 0001–0050, so the next 100 become No. 0051–0150.
+  - **Start over at No. 0001**: the new batch is numbered from 0001 again.
+- The pop-up shows up on **Mark paid**, the green **⬇ Bypass pay & download** button, and **Free batch → Create & download print file**. **Cancel** changes nothing.
+- Tickets created automatically (paid online through WooCommerce) continue the numbering by default. The first time the admin downloads them, the pop-up asks once, so they can still choose **Start over**.
+- Ticket numbers are locked once a request moves to **Printing**.
+- Every ticket always gets its own brand-new QR code. QR codes never repeat, even when the numbering starts over, so each ticket still scans only once at the door.
+- Request cards show the ticket numbers, e.g. "🔢 Ticket No. 0051–0150 · continues from earlier batches". The print file footer shows the real ticket numbers on each page.
+
+**Print file: stronger cut lines**
+
+- Solid black cut lines now run from one edge of the page to the other along every row and column, and every ticket has a black border. The old small corner marks and the faint grey outline are gone.
+
 ## What's new in 2.0.91 — Bypass pay & green HOME
 
 ### 🖨️ Printed Tickets: green "Bypass pay & download" for admins

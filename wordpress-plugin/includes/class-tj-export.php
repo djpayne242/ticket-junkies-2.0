@@ -979,7 +979,7 @@ final class TJ_Export {
 			$rect = function ($x, $y, $w, $h, $color) use (&$ops, $f2) { $ops[] = self::rgb($color) . ' rg ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($w) . ' ' . $f2($h) . ' re f'; };
 			$circle = function ($cx, $cy, $r, $color) use (&$ops, $f2) { $k = $r * 0.5523; $ops[] = self::rgb($color) . ' rg ' . $f2($cx + $r) . ' ' . $f2($cy) . ' m ' . $f2($cx + $r) . ' ' . $f2($cy + $k) . ' ' . $f2($cx + $k) . ' ' . $f2($cy + $r) . ' ' . $f2($cx) . ' ' . $f2($cy + $r) . ' c ' . $f2($cx - $k) . ' ' . $f2($cy + $r) . ' ' . $f2($cx - $r) . ' ' . $f2($cy + $k) . ' ' . $f2($cx - $r) . ' ' . $f2($cy) . ' c ' . $f2($cx - $r) . ' ' . $f2($cy - $k) . ' ' . $f2($cx - $k) . ' ' . $f2($cy - $r) . ' ' . $f2($cx) . ' ' . $f2($cy - $r) . ' c ' . $f2($cx + $k) . ' ' . $f2($cy - $r) . ' ' . $f2($cx + $r) . ' ' . $f2($cy - $k) . ' ' . $f2($cx + $r) . ' ' . $f2($cy) . ' c f'; };
 			$slice = array_slice($tickets, $p * $per, $per);
-			// crop marks: black lines just outside every ticket corner, lined up with its edges, so each ticket can be cut out exactly.
+			// (v2.0.92: replaced by full cut lines across the page, drawn after the tickets. Kept for reference.)
 			$cut_marks = function ($x, $y, $col, $row, $i, $n) use (&$ops, $f2, $W, $H, $GX, $GY, $TW, $TH, $COLS, $ROWS) {
 				$k = array();
 				$L = function ($a, $b, $c, $d) use (&$k, $f2) { $k[] = $f2($a) . ' ' . $f2($b) . ' m ' . $f2($c) . ' ' . $f2($d) . ' l'; };
@@ -1082,16 +1082,26 @@ final class TJ_Export {
 				if (!empty($t['seat'])) { $sb = $fit((string) $t['seat'], $STUB - 10, 6.5, false); $txt($sx + ($STUB - self::text_w($sb, 6.5, false)) / 2, $qy - 29, $sb, 6.5, false, $C['stubText']); }
 				$ops[] = self::rgb('9AA3B2') . ' RG 0.8 w [2.2 2.2] 0 d ' . $f2($sx) . ' ' . $f2($y + 5) . ' m ' . $f2($sx) . ' ' . $f2($y + $TH - 5) . ' l S [] 0 d';
 				$circle($sx, $y + $TH, 4.2, 'FFFFFF'); $circle($sx, $y, 4.2, 'FFFFFF');
-				$ops[] = self::rgb('C9CED8') . ' RG 0.4 w ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($TW) . ' ' . $f2($TH) . ' re S';
-				$cut_marks($x, $y, $col, $row, $i, count($slice));
+				// black border on the ticket (the cut lines below run along it)
+				$ops[] = 'q 0 0 0 RG 0.9 w [] 0 d ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($TW) . ' ' . $f2($TH) . ' re S Q';
 				if (!empty($meta['proof'])) {
 					$pb = self::win_ansi('PROOF');
 					$ops[] = 'q 1 0 0 1 ' . $f2($sx + $STUB / 2) . ' ' . $f2($qy + $qs / 2) . ' cm 0.8 0.5 -0.5 0.8 0 0 cm BT /F2 15 Tf 0.86 0.15 0.15 rg ' . $f2(-self::text_w($pb, 15, true) / 2) . ' -5 Td ' . self::pdf_str($pb) . ' Tj ET Q';
 				}
 			}
+			// cut lines: solid black, from one edge of the page to the other, along the top and bottom of every row and the sides of every column
+			if ($slice) {
+				$rows = (int) ceil(count($slice) / $COLS); $cols = min($COLS, count($slice)); $k = array();
+				for ($r = 0; $r < $rows; $r++) { $yb = $H - $MY - ($r + 1) * $TH - $r * $GY; foreach (array($yb, $yb + $TH) as $yy) $k[] = '4 ' . $f2($yy) . ' m ' . $f2($W - 4) . ' ' . $f2($yy) . ' l'; }
+				for ($c = 0; $c < $cols; $c++) { $xl = $MX + $c * ($TW + $GX); foreach (array($xl, $xl + $TW) as $xx) $k[] = $f2($xx) . ' 16 m ' . $f2($xx) . ' ' . $f2($H - 4) . ' l'; }
+				$ops[] = 'q 0 0 0 RG 0.9 w [] 0 d ' . implode(' ', $k) . ' S Q';
+			}
 			$off = (int) (isset($meta['offset']) ? $meta['offset'] : 0);
 			$first = $off + $p * $per + 1; $last = $off + $p * $per + count($slice);
-			$foot = "Cut on the black crop marks  \u{00b7}  " . (!empty($meta['proof']) ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets') . "  \u{00b7}  " . (string) self::g($ev, 'title', '') . "  \u{00b7}  tickets " . $first . '-' . $last . ' of ' . (int) (isset($meta['total']) ? $meta['total'] : count($tickets)) . (!empty($meta['ref']) ? "  \u{00b7}  " . $meta['ref'] : '');
+			$tot = (int) (isset($meta['total']) ? $meta['total'] : count($tickets));
+			$n1 = $slice ? (int) (isset($slice[0]['no']) ? $slice[0]['no'] : 0) : 0; $n2 = $slice ? (int) (isset($slice[count($slice) - 1]['no']) ? $slice[count($slice) - 1]['no'] : 0) : 0;
+			$nos = $n1 && $n2 ? 'ticket no. ' . str_pad((string) $n1, 4, '0', STR_PAD_LEFT) . '-' . str_pad((string) $n2, 4, '0', STR_PAD_LEFT) . "  \u{00b7}  " . $tot . ' in this batch' : 'tickets ' . $first . '-' . $last . ' of ' . $tot;
+			$foot = "Cut along the black lines  \u{00b7}  " . (!empty($meta['proof']) ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets') . "  \u{00b7}  " . (string) self::g($ev, 'title', '') . "  \u{00b7}  " . $nos . (!empty($meta['ref']) ? "  \u{00b7}  " . $meta['ref'] : '');
 			$txt($MX, 5, $fit($foot, $W - 2 * $MX, 7, false), 7, false, '6B7280');
 			$pages[] = implode("\n", $ops);
 		}
