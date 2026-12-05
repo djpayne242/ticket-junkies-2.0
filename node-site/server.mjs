@@ -925,6 +925,20 @@ function cardInfo(num, holder) {
   };
 }
 
+// DEMO PAYMENT: checks the card's format only (online checkout and the POS card checkout). Replace with Stripe/PayPal before going live.
+function demoCardCheck(p) {
+  const num = String(p.cardNumber || '').replace(/\D/g, '');
+  if (num.length < 13 || num.length > 19 || !luhnOk(num)) fail(400, 'Enter a valid card number');
+  const exp = String(p.expiry || '').trim();
+  if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(exp)) fail(400, 'Expiry must be MM/YY');
+  const [mm, yy] = exp.split('/').map(Number);
+  const now = new Date();
+  if (2000 + yy < now.getFullYear() || (2000 + yy === now.getFullYear() && mm < now.getMonth() + 1)) fail(400, 'This card has expired');
+  if (!/^\d{3,4}$/.test(String(p.cvc || '').trim())) fail(400, 'Enter a valid CVC');
+  const cardHolder = str(p.cardHolder, { name: 'Name on card', max: 80, required: true });
+  return cardInfo(num, cardHolder);
+}
+
 // ---------- Google reCAPTCHA ----------
 function captchaPublic() {
   const c = db.settings.captcha;
@@ -1515,16 +1529,7 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
   let card = { cardLast4: '', cardBrand: '', cardHolder: '', cardFingerprint: '' };
   if (total > 0) {
     const p = body.payment || {};
-    const num = String(p.cardNumber || '').replace(/\D/g, '');
-    if (num.length < 13 || num.length > 19 || !luhnOk(num)) fail(400, 'Enter a valid card number');
-    const exp = String(p.expiry || '').trim();
-    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(exp)) fail(400, 'Expiry must be MM/YY');
-    const [mm, yy] = exp.split('/').map(Number);
-    const now = new Date();
-    if (2000 + yy < now.getFullYear() || (2000 + yy === now.getFullYear() && mm < now.getMonth() + 1)) fail(400, 'This card has expired');
-    if (!/^\d{3,4}$/.test(String(p.cvc || '').trim())) fail(400, 'Enter a valid CVC');
-    const cardHolder = str(p.cardHolder, { name: 'Name on card', max: 80, required: true });
-    card = cardInfo(num, cardHolder);
+    card = demoCardCheck(p);
   }
 
   if (dry) return null;
@@ -3341,6 +3346,12 @@ route('POST', '/api/pos/sales', ({ req, body }) => {
   const nonCash = posR2(pays.filter((p) => p.method !== 'cash').reduce((a, p) => a + p.amount, 0));
   if (paid + 0.001 < total) fail(400, `${money(total - paid)} still to pay`);
   if (nonCash > total + 0.001) fail(400, 'Card and other payments can\'t be more than the total');
+  // Card → Complete sale → card checkout: the card is checked before the sale is made
+  let card = null;
+  if (body.cardCheckout) {
+    if (pays.length !== 1 || pays[0].method !== 'card' || Math.abs(pays[0].amount - total) > 0.009) fail(400, 'The card payment must be the whole total. Please try again.');
+    card = demoCardCheck(body.card || {});
+  }
   const change = posR2(paid - total);
   const cust = body.customer || {};
   const customer = { name: str(cust.name, { name: 'Customer name', max: 80 }), email: str(cust.email, { name: 'Email', max: 120 }).toLowerCase(), phone: str(cust.phone, { name: 'Phone', max: 30 }) };
@@ -3348,6 +3359,7 @@ route('POST', '/api/pos/sales', ({ req, body }) => {
   const sale = { id: newId('pos'), ownerId: posOwnerKey(u), cashierId: u.id, cashierName: u.name, lines, subtotal, discount: { type: d.type === 'percent' ? 'percent' : 'fixed', value: posR2(dv), amount: discAmt },
     tax: { name: S.taxName, rate: S.taxRate, amount: taxAmt }, total, payments: pays.map((p) => ({ ...p, amount: p.method === 'cash' ? posR2(p.amount - change) : p.amount })), cashTendered: posR2(pays.filter((p) => p.method === 'cash').reduce((a, p) => a + p.amount, 0)), change,
     customer, note: str(body.note, { name: 'Note', max: 300 }), orderIds: [], tickets: [], status: 'completed', createdAt: new Date().toISOString() };
+  if (card) sale.card = { brand: card.cardBrand, last4: card.cardLast4, holder: card.cardHolder };
   // issue tickets: one order per event
   const used = new Set(db.orders.flatMap((o) => o.tickets.map((t) => t.code)));
   const code = () => { let c; do c = 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(); while (used.has(c)); used.add(c); return c; };
@@ -3367,7 +3379,7 @@ route('POST', '/api/pos/sales', ({ req, body }) => {
     const sum = posR2(items.reduce((a, i) => a + i.price * i.qty, 0));
     const order = { id: newId('ord'), userId: null, eventId: ev.id, pos: true, posSaleId: sale.id, comp: false, issuedBy: u.name, items, tickets,
       buyerName: customer.name || 'POS sale ' + posRef(sale), buyerEmail: customer.email, buyerPhone: customer.phone, subtotal: sum, fees: 0, total: sum,
-      cardLast4: '', cardBrand: '', cardHolder: '', cardFingerprint: '', paymentMethod: sale.payments.map((p) => p.method).join('+') || 'cash', status: 'paid', key: crypto.randomBytes(12).toString('hex'), createdAt: sale.createdAt };
+      ...(card || { cardLast4: '', cardBrand: '', cardHolder: '', cardFingerprint: '' }), paymentMethod: sale.payments.map((p) => p.method).join('+') || 'cash', status: 'paid', key: crypto.randomBytes(12).toString('hex'), createdAt: sale.createdAt };
     db.orders.push(order);
     sale.orderIds.push(order.id);
     for (const t of tickets) sale.tickets.push({ code: t.code, eventId: ev.id, eventTitle: ev.title, startsAt: ev.startsAt, venue: [ev.venue, ev.city].filter(Boolean).join(', '), tierName: t.tierName, price: t.price });

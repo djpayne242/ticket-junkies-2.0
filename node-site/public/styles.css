@@ -2871,3 +2871,19 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 @media (max-width: 1000px) { .nav-dd { flex-direction: column; align-items: stretch; } .nav-dd-btn { display: none; } .nav-dd-menu { display: flex; position: static; box-shadow: none; border: 0; padding: 0 0 0 14px; min-width: 0; background: none; } }
 /* Ticket Generator without the ticket pictures */
 .tg.tg-noart { grid-template-columns: 1fr; }
+
+/* POS card checkout (Card → Complete sale) */
+.pos-ck-modal { max-width: 460px; }
+.pos-ck .pos-due { margin-bottom: 12px; }
+.pos-ck .notice { margin-bottom: 12px; }
+.pos-ck-brand { float: right; font-weight: 700; color: var(--blue); font-size: .85rem; }
+.pos-ck #pcNum { letter-spacing: 1px; font-size: 1.08rem; }
+.pos-ck-safe { margin: 4px 0 0; }
+/* header links: more room between them on computers */
+@media (min-width: 1001px) {
+  .nav { gap: 14px; }
+  .topbar.nav-tight .nav { gap: 8px; }
+  .topbar.nav-tight .nav > a:not(.btn), .topbar.nav-tight .nav > button.link { padding-left: 6px; padding-right: 6px; }
+  .topbar.nav-tighter .nav { gap: 3px; }
+  .topbar.nav-2row .nav { gap: 6px 16px; }
+}

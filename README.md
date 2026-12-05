@@ -22,6 +22,19 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.86 — POS card checkout, more space between header links
+
+### 💳 POS card checkout
+- In the **POS**, choose **💳 Card** and press **Complete sale**. A card checkout screen opens where you type the customer's credit or debit card details, then process the payment. Cash and Split / Other work as before.
+- **WordPress:** the card is charged through your WooCommerce payment method, the same payment company as online checkout. The POS sends you to the store's secure **Pay for order** page for the sale total. When the payment is approved, it comes straight back to the POS with **Print receipt** and **Print tickets** ready. The tickets are issued and the stock goes down only once the card is paid.
+- Each POS card sale shows in **WooCommerce → Orders** (marked completed), with a note linking it to the POS sale number. WooCommerce doesn't send its own receipt email for these; the POS prints the receipt and emails the tickets as before.
+- **Card declined?** Back on the POS you'll see **The card was declined**, with **Back to card checkout** (try another card) or **Cancel**, which puts the cart back so you can take another payment.
+- **Stand-alone site:** the card form opens right in the POS (name on card, card number, expiry, CVC). The number and expiry are formatted as you type, and the card type is shown. It uses the same demo payment as the online checkout, so no real charge is made.
+- Receipts show the card type (and the last 4 digits on the stand-alone site).
+
+### 🧭 More space between the header links
+- On computers, the header menu links have more room between them. On smaller laptop windows they still tighten up and then wrap onto a second row, so they always stay across the top.
+
 ## What's new in 2.0.85 — No cookie button left behind
 
 ### 🍪 No cookie button left behind

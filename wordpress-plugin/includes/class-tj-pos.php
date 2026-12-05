@@ -2,7 +2,7 @@
 /**
  * TicketJunkies POS (point of sale) for organizers and admins.
  * Sell event tickets and physical products in person. Tickets sold here are real tickets (one order per event, pos: true)
- * with QR codes that work once in the Ticket Scanner. Payments are taken in person (cash, card on your own terminal, other)
+ * with QR codes that work once in the Ticket Scanner. Payments: cash, card (Card → Complete sale opens the WooCommerce card checkout, see r_card), split, other,
  * and recorded with the sale. Each organizer has their own products, settings and sales; admins see every sale.
  * Stored in options: tj_pos_products, tj_pos_sales, tj_pos_settings (per owner).
  */
@@ -11,7 +11,7 @@ if (!defined('ABSPATH')) exit;
 class TJ_Pos {
   private static $METHODS = array('cash', 'card', 'other');
 
-  public static function init() { add_action('rest_api_init', array(__CLASS__, 'routes')); }
+  public static function init() { add_action('rest_api_init', array(__CLASS__, 'routes')); self::woo_hooks(); }
 
   // ------------------------------------------------------------------ helpers
   private static function fail($s, $m) { TJ_Rest::fail($s, $m); }
@@ -112,6 +112,9 @@ class TJ_Pos {
     $r('/pos/sales', 'POST', 'r_sale');
     $r('/pos/sales', 'GET', 'r_sales');
     $r('/pos/sales/(?P<id>pos_[0-9a-f]+)/refund', 'POST', 'r_refund');
+    $r('/pos/card', 'POST', 'r_card');
+    $r('/pos/card/(?P<id>\d+)', 'GET', 'r_card_get');
+    $r('/pos/card/(?P<id>\d+)/cancel', 'POST', 'r_card_cancel');
   }
   public static function r_get($b, $p, $req) {
     $u = self::organizer();
@@ -189,8 +192,9 @@ class TJ_Pos {
     } finally { TJ_Store::unlock($lock); }
     return array('product' => $p);
   }
-  public static function r_sale($b) {
-    $u = self::organizer();
+  public static function r_sale($b) { $b = is_array($b) ? $b : array(); unset($b['__dry']); return self::make_sale($b, self::organizer()); }
+  /** Makes a POS sale for $u. $b['__dry']: only check the cart and return the total. $card: card details from the WooCommerce card checkout. */
+  public static function make_sale($b, $u, $card = null) {
     $S = self::settings($u);
     $raw = isset($b['lines']) && is_array($b['lines']) ? array_slice($b['lines'], 0, 200) : array();
     if (!$raw) self::fail(400, 'The cart is empty');
@@ -251,6 +255,12 @@ class TJ_Pos {
       $ratio = $subtotal > 0 ? ($subtotal - $disc) / $subtotal : 0;
       $tax = self::r2($taxableSum * $ratio * $S['taxRate'] / 100);
       $total = self::r2($subtotal - $disc + $tax);
+      if (!empty($b['__dry'])) {
+        $c = isset($b['customer']) && is_array($b['customer']) ? $b['customer'] : array();
+        $customer = array('name' => self::str(isset($c['name']) ? $c['name'] : '', 'Customer name', 80), 'email' => strtolower(self::str(isset($c['email']) ? $c['email'] : '', 'Email', 120)), 'phone' => self::str(isset($c['phone']) ? $c['phone'] : '', 'Phone', 30));
+        if ($customer['email'] !== '' && !is_email($customer['email'])) self::fail(400, 'Enter a valid email address or leave it empty');
+        return array('total' => $total, 'lines' => $lines, 'customer' => $customer);
+      }
       $pays = array();
       foreach (array_slice(isset($b['payments']) && is_array($b['payments']) ? $b['payments'] : array(), 0, 4) as $pm) {
         if (!is_array($pm)) continue;
@@ -274,6 +284,7 @@ class TJ_Pos {
         'discount' => array('type' => $dtype, 'value' => self::r2($dv), 'amount' => $disc), 'tax' => array('name' => $S['taxName'], 'rate' => $S['taxRate'], 'amount' => $tax), 'total' => $total,
         'payments' => $pays, 'cashTendered' => self::r2($cashIn), 'change' => $change, 'customer' => $customer, 'note' => self::str(isset($b['note']) ? $b['note'] : '', 'Note', 300),
         'orderIds' => array(), 'tickets' => array(), 'status' => 'completed', 'createdAt' => TJ_Store::now_iso());
+      if ($card) $sale['card'] = $card;
       // issue tickets: one order per event
       $made = array();
       if ($evNeed) {
@@ -298,7 +309,7 @@ class TJ_Pos {
           $sum = self::r2($sum);
           $order = array('id' => TJ_Store::new_id('ord'), 'userId' => null, 'eventId' => $eid, 'pos' => true, 'posSaleId' => $sale['id'], 'comp' => false, 'issuedBy' => $u['name'], 'items' => $items, 'tickets' => $tickets,
             'buyerName' => $customer['name'] !== '' ? $customer['name'] : 'POS sale ' . self::ref($sale), 'buyerEmail' => $customer['email'], 'buyerPhone' => $customer['phone'], 'subtotal' => $sum, 'fees' => 0, 'total' => $sum,
-            'cardLast4' => '', 'cardBrand' => '', 'cardHolder' => '', 'cardFingerprint' => '', 'paymentMethod' => $methods ? implode('+', $methods) : 'cash', 'status' => 'paid', 'key' => bin2hex(random_bytes(12)), 'createdAt' => $sale['createdAt']);
+            'cardLast4' => $card ? (string) $card['last4'] : '', 'cardBrand' => $card ? (string) $card['brand'] : '', 'cardHolder' => $card ? (string) $card['holder'] : '', 'cardFingerprint' => '', 'paymentMethod' => $methods ? implode('+', $methods) : 'cash', 'status' => 'paid', 'key' => bin2hex(random_bytes(12)), 'createdAt' => $sale['createdAt']);
           TJ_Store::save_event($ev);
           TJ_Store::save_order($order);
           $sale['orderIds'][] = $order['id'];
@@ -317,6 +328,129 @@ class TJ_Pos {
       foreach ($made as $m) { try { TJ_Notify::order_placed($m[0], $m[1], array('buyerOnly' => true, 'sms' => false)); } catch (Throwable $e) { error_log('[tj pos] email ' . $e->getMessage()); } }
     }
     return array('sale' => self::sale_out($sale), 'settings' => $S);
+  }
+  // ------------------------------------------------------------------ card checkout (WooCommerce)
+  // Card → Complete sale: the sale is checked, then saved as a WooCommerce order (created_via "tj-pos") for the cashier.
+  // The cashier types the customer's card on the store's secure "Pay for order" page (the store's own payment company).
+  // When WooCommerce marks the order paid, the POS sale is made (tickets issued, stock taken) and linked to the order.
+  public static function woo_hooks() {
+    add_action('woocommerce_payment_complete', array(__CLASS__, 'woo_paid'), 20);
+    add_action('woocommerce_order_status_processing', array(__CLASS__, 'woo_paid'), 20);
+    add_action('woocommerce_order_status_completed', array(__CLASS__, 'woo_paid'), 20);
+    add_action('woocommerce_thankyou', array(__CLASS__, 'woo_thanks'), 99);
+    // the POS prints its own receipt and emails the tickets, so WooCommerce's customer emails are skipped for POS orders
+    foreach (array('customer_processing_order', 'customer_completed_order', 'customer_on_hold_order') as $em) {
+      add_filter('woocommerce_email_enabled_' . $em, function ($on, $order = null) { return ($order && is_a($order, 'WC_Order') && self::is_pos_order($order)) ? false : $on; }, 10, 2);
+    }
+  }
+  public static function is_pos_order($order) { return $order && $order->get_meta('_tj_pos_req') !== ''; }
+  private static function card_order($id, $u) {
+    if (!function_exists('wc_get_order')) self::fail(404, 'Card payment not found');
+    $order = wc_get_order((int) $id);
+    if (!$order || !self::is_pos_order($order)) self::fail(404, 'Card payment not found');
+    if ($u['role'] !== 'admin' && (int) $order->get_meta('_tj_pos_user') !== (int) $u['id']) self::fail(404, 'Card payment not found');
+    return $order;
+  }
+  private static function card_state($order) {
+    $sid = (string) $order->get_meta('_tj_pos_sale');
+    $out = array('id' => $order->get_id(), 'total' => self::r2($order->get_total()), 'payUrl' => $order->get_checkout_payment_url());
+    if ($sid !== '') {
+      foreach (self::sales() as $s) if ($s['id'] === $sid) { $u = TJ_Store::user_by_id((int) $order->get_meta('_tj_pos_user')); return $out + array('status' => 'paid', 'sale' => self::sale_out($s), 'settings' => self::settings($u ? $u : array('id' => 0, 'role' => 'organizer'))); }
+    }
+    if ($order->get_meta('_tj_pos_err') !== '') return $out + array('status' => 'failed', 'error' => (string) $order->get_meta('_tj_pos_err'));
+    if ($order->has_status(array('cancelled', 'refunded'))) return $out + array('status' => 'cancelled');
+    // a declined card leaves the order "failed": WooCommerce lets you try again with another card
+    return $out + array('status' => 'pending', 'declined' => $order->has_status('failed'));
+  }
+  public static function r_card($b) {
+    $u = self::organizer();
+    if (!class_exists('WooCommerce') || !function_exists('wc_create_order')) self::fail(409, 'Card payments need WooCommerce');
+    $gw = WC()->payment_gateways() ? WC()->payment_gateways()->get_available_payment_gateways() : array();
+    if (!$gw) self::fail(409, 'Card payments are not set up yet. Add a payment method in WooCommerce → Settings → Payments.');
+    $b['__dry'] = true;
+    $chk = self::make_sale($b, $u);
+    $total = $chk['total'];
+    if ($total <= 0) self::fail(400, 'Nothing to charge. Use Cash for a free sale.');
+    $c = $chk['customer'];
+    $name = $c['name'] !== '' ? $c['name'] : $u['name'];
+    $parts = preg_split('/\s+/', trim($name), 2);
+    $order = wc_create_order(array('customer_id' => (int) $u['id'], 'created_via' => 'tj-pos'));
+    if (is_wp_error($order)) self::fail(500, 'Could not start the card payment');
+    $n = 0; foreach ($chk['lines'] as $l) $n += $l['qty'];
+    $fee = new WC_Order_Item_Fee();
+    $fee->set_name('TicketJunkies POS sale (' . $n . ' item' . ($n === 1 ? '' : 's') . ')');
+    $fee->set_amount($total); $fee->set_total($total); $fee->set_tax_status('none');
+    $order->add_item($fee);
+    $order->set_billing_first_name($parts[0]); $order->set_billing_last_name(isset($parts[1]) ? $parts[1] : '');
+    $order->set_billing_email($c['email'] !== '' ? $c['email'] : (string) $u['email']);
+    if ($c['phone'] !== '') $order->set_billing_phone($c['phone']);
+    $order->calculate_totals(false);
+    $keep = array('lines' => isset($b['lines']) ? $b['lines'] : array(), 'discount' => isset($b['discount']) ? $b['discount'] : array(), 'customer' => isset($b['customer']) ? $b['customer'] : array(),
+      'emailTickets' => !isset($b['emailTickets']) || $b['emailTickets'] !== false, 'note' => isset($b['note']) ? (string) $b['note'] : '');
+    $order->update_meta_data('_tj_pos_req', wp_json_encode($keep));
+    $order->update_meta_data('_tj_pos_user', (int) $u['id']);
+    $order->add_order_note('TicketJunkies POS card sale started by ' . $u['name'] . ' (' . self::money($total) . ').');
+    $order->save();
+    return array('id' => $order->get_id(), 'total' => self::r2($order->get_total()), 'payUrl' => $order->get_checkout_payment_url());
+  }
+  public static function r_card_get($b, $params) {
+    $u = self::organizer();
+    $order = self::card_order($params['id'], $u);
+    if ($order->get_meta('_tj_pos_sale') === '' && ($order->is_paid() || $order->has_status(array('processing', 'completed')))) { self::woo_paid($order->get_id()); $order = wc_get_order($order->get_id()); }
+    return self::card_state($order);
+  }
+  public static function r_card_cancel($b, $params) {
+    $u = self::organizer();
+    $order = self::card_order($params['id'], $u);
+    if ($order->get_meta('_tj_pos_sale') !== '' || $order->is_paid()) { if ($order->get_meta('_tj_pos_sale') === '') self::woo_paid($order->get_id()); return self::card_state(wc_get_order($order->get_id())); }
+    if (!$order->has_status('cancelled')) $order->update_status('cancelled', 'Cancelled at the TicketJunkies POS.');
+    return array('id' => $order->get_id(), 'status' => 'cancelled');
+  }
+  /** WooCommerce says the POS card order is paid → make the POS sale (once). */
+  public static function woo_paid($order_id) {
+    if (!function_exists('wc_get_order')) return;
+    $order = wc_get_order($order_id);
+    if (!$order || !self::is_pos_order($order)) return;
+    if (!$order->is_paid() && !$order->has_status(array('processing', 'completed'))) return;
+    if ($order->get_meta('_tj_pos_sale') !== '' || $order->get_meta('_tj_pos_err') !== '') return;
+    $lock = TJ_Store::lock('woo_pos_' . $order->get_id());
+    $finish = false;
+    try {
+      $order = wc_get_order($order_id);
+      if ($order->get_meta('_tj_pos_sale') !== '' || $order->get_meta('_tj_pos_err') !== '') return;
+      $u = TJ_Store::user_by_id((int) $order->get_meta('_tj_pos_user'));
+      $b = json_decode((string) $order->get_meta('_tj_pos_req'), true);
+      if (!$u || !is_array($b)) { $order->update_meta_data('_tj_pos_err', 'the cashier account was not found'); $order->save(); return; }
+      $total = self::r2($order->get_total());
+      $b['payments'] = array(array('method' => 'card', 'amount' => $total));
+      $b['allowNegative'] = true;
+      $card = array('brand' => wp_strip_all_tags((string) $order->get_payment_method_title()), 'last4' => '', 'holder' => trim($order->get_billing_first_name() . ' ' . $order->get_billing_last_name()),
+        'wcOrderId' => (int) $order->get_id(), 'transactionId' => (string) $order->get_transaction_id());
+      try {
+        $r = self::make_sale($b, $u, $card);
+        $order->update_meta_data('_tj_pos_sale', $r['sale']['id']);
+        $order->add_order_note('TicketJunkies POS sale ' . $r['sale']['ref'] . ' completed' . (count($r['sale']['tickets']) ? ' (' . count($r['sale']['tickets']) . ' tickets issued)' : '') . '.');
+        if (abs($r['sale']['total'] - $total) > 0.009) $order->add_order_note('Note: the POS total is now ' . self::money($r['sale']['total']) . ' (prices changed while the card was being charged).');
+        $finish = true;
+      } catch (TJ_Fail $e) {
+        $order->update_meta_data('_tj_pos_err', $e->getMessage());
+        $order->add_order_note('TicketJunkies POS: the card was paid but the sale could not be finished: ' . $e->getMessage() . '. Please refund the customer.');
+      }
+      $order->save();
+    } finally {
+      TJ_Store::unlock($lock);
+    }
+    // nothing to ship: mark it completed
+    if ($finish && $order->has_status('processing')) $order->update_status('completed', 'TicketJunkies POS sale (handed over in person).');
+  }
+  /** Thank-you page of a POS card order: straight back to the POS, which shows the receipt and tickets. */
+  public static function woo_thanks($order_id) {
+    $order = function_exists('wc_get_order') ? wc_get_order($order_id) : null;
+    if (!$order || !self::is_pos_order($order)) return;
+    self::woo_paid($order_id);
+    $to = tj_route_url('#/pos?paid=' . (int) $order->get_id());
+    echo '<div class="woocommerce-info tj-pos-back" style="margin:18px 0">✅ Card payment done. Going back to the POS for the receipt and tickets… <a href="' . esc_url($to) . '"><strong>Back to the POS</strong></a></div>';
+    echo '<script>setTimeout(function(){location.href=' . wp_json_encode($to) . ';},1500);</script>';
   }
   public static function r_sales($b, $p, $req) {
     $u = self::organizer();

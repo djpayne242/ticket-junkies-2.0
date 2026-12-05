@@ -2867,6 +2867,22 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 /* Ticket Generator without the ticket pictures */
 .tj-root .tg.tg-noart { grid-template-columns: 1fr; }
 
+/* POS card checkout (Card → Complete sale) */
+.tj-root .pos-ck-modal { max-width: 460px; }
+.tj-root .pos-ck .pos-due { margin-bottom: 12px; }
+.tj-root .pos-ck .notice { margin-bottom: 12px; }
+.tj-root .pos-ck-brand { float: right; font-weight: 700; color: var(--blue); font-size: .85rem; }
+.tj-root .pos-ck #pcNum { letter-spacing: 1px; font-size: 1.08rem; }
+.tj-root .pos-ck-safe { margin: 4px 0 0; }
+/* header links: more room between them on computers */
+@media (min-width: 1001px) {
+  .tj-root .nav { gap: 14px; }
+  .tj-root .topbar.nav-tight .nav { gap: 8px; }
+  .tj-root .topbar.nav-tight .nav > a:not(.btn), .tj-root .topbar.nav-tight .nav > button.link { padding-left: 6px; padding-right: 6px; }
+  .tj-root .topbar.nav-tighter .nav { gap: 3px; }
+  .tj-root .topbar.nav-2row .nav { gap: 6px 16px; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration

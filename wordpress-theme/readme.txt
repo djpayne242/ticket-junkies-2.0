@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.86 =
+* Version number matches the TicketJunkies plugin 2.0.86 (POS card checkout; more space between the header links). No theme changes.
+
 = 2.0.85 =
 * Version number matches the TicketJunkies plugin 2.0.85 (cookie notice: no 🍪 button left at the bottom after Accept or Decline). No theme changes.
 

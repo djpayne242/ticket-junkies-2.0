@@ -512,12 +512,13 @@ document.getElementById('menuBtn').onclick = () => $nav.classList.toggle('open')
 function fitNav() {
   const bar = $nav.closest('.topbar'), inner = $nav.closest('.topbar-inner');
   if (!bar || !inner) return;
-  bar.classList.remove('compact', 'nav-tight', 'nav-2row');
+  bar.classList.remove('compact', 'nav-tight', 'nav-tighter', 'nav-2row');
   if (window.innerWidth <= 1000) return;
   $nav.classList.remove('open');
   const over = () => inner.scrollWidth > inner.clientWidth + 1;
   if (over()) bar.classList.add('nav-tight');
-  if (over()) bar.classList.add('nav-2row');
+  if (over()) bar.classList.add('nav-tighter');
+  if (over()) { bar.classList.remove('nav-tighter'); bar.classList.add('nav-2row'); }
 }
 let fitNavT = null;
 window.addEventListener('resize', () => { clearTimeout(fitNavT); fitNavT = setTimeout(fitNav, 120); });
@@ -7412,7 +7413,12 @@ async function pagePos(params) {
     <nav class="pos-tabs" aria-label="POS sections">${tabs.map(([k, l]) => `<a href="#/pos?tab=${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
     <div id="posBody"></div></div>`;
   const body = document.getElementById('posBody');
-  if (tab === 'sell') posSell(body);
+  if (tab === 'sell') {
+    posSell(body);
+    const paid = params.get('paid');
+    if (paid) history.replaceState(null, '', location.pathname + location.search + '#/pos');
+    posCardResume(body, paid);
+  }
   else if (tab === 'sales') await posSales(body);
   else if (tab === 'products') posProducts(body);
   else posSettingsPage(body);
@@ -7612,7 +7618,7 @@ function posPayModal(kind, body) {
       <div class="field"><label for="ppCash">Cash received</label><input id="ppCash" type="number" min="0" step="0.01" inputmode="decimal" value="${T.total.toFixed(2)}" /></div>
       <div class="pos-quick">${quick.map((v) => `<button type="button" class="chip" data-v="${v}">${v === T.total ? 'Exact' : money(v)}</button>`).join('')}</div>
       <div class="pos-change" id="ppChange"></div>`
-    : kind === 'card' ? `<div class="pos-due">Total <b>${money(T.total)}</b></div><p class="muted">Run <b>${money(T.total)}</b> on your card terminal. When it is approved, press <b>Complete sale</b>.</p>`
+    : kind === 'card' ? `<div class="pos-due">Total <b>${money(T.total)}</b></div><p class="muted">Press <b>Complete sale</b> to open the card checkout and enter the customer's credit or debit card details.</p>`
     : `<div class="pos-due">Total <b>${money(T.total)}</b></div>
       <div class="pos-split">${['cash', 'card', 'other'].map((m) => `<div class="field"><label>${posMethodLabel(m, S)}</label><input type="number" min="0" step="0.01" inputmode="decimal" data-m="${m}" placeholder="0.00" /></div>`).join('')}</div>
       <div class="pos-change" id="ppChange"></div>`;
@@ -7634,6 +7640,8 @@ function posPayModal(kind, body) {
   upd();
   const first = wrap.querySelector('input'); if (first) { first.focus(); first.select && first.select(); } else wrap.querySelector('#ppGo').focus();
   wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); wrap.querySelector('#ppGo').click(); } });
+  // Card: Complete sale opens the card checkout screen
+  if (kind === 'card') { wrap.querySelector('#ppGo').onclick = () => { close(); posCardCheckout(body, T); }; return; }
   wrap.querySelector('#ppGo').onclick = async () => {
     const btn = wrap.querySelector('#ppGo'); btn.disabled = true; btn.textContent = 'Saving…';
     try {
@@ -7646,6 +7654,108 @@ function posPayModal(kind, body) {
       posSell(body);
       posDoneModal(r.sale, r.settings);
     } catch (err) { const e = wrap.querySelector('#ppErr'); e.textContent = err.message; e.classList.remove('hidden'); btn.disabled = false; btn.textContent = '✅ Complete sale'; }
+  };
+}
+// ---------------- Card checkout (Card → Complete sale) ----------------
+// WordPress: the sale becomes a WooCommerce order and the cashier types the customer's card on the store's secure
+// payment page (the same payment company as online checkout). When it is paid the POS finishes the sale.
+// Stand-alone site: a card form right in the POS (demo payments, no real charge).
+const POS_CARD_KEY = () => 'tj_pos_card_' + (me ? me.id : '');
+const posSaleBody = () => ({
+  lines: POS.cart.map((l) => (l.kind === 'ticket' ? { kind: 'ticket', eventId: l.eventId, tierId: l.tierId, qty: l.qty } : l.kind === 'product' ? { kind: 'product', productId: l.productId, qty: l.qty } : { kind: 'custom', name: l.name, price: l.price, taxable: l.taxable, qty: l.qty })),
+  discount: { type: POS.discount.type, value: Number(POS.discount.value) || 0 }, customer: POS.customer, emailTickets: POS.emailTickets, allowNegative: true,
+});
+const posCardBrand = (n) => (/^4/.test(n) ? 'Visa' : /^(5[1-5]|2[2-7])/.test(n) ? 'Mastercard' : /^3[47]/.test(n) ? 'Amex' : /^(6011|65|64[4-9])/.test(n) ? 'Discover' : /^35/.test(n) ? 'JCB' : '');
+async function posFinished(body, r) {
+  posReset();
+  POS.data = await api('/api/pos').catch(() => POS.data);
+  if (body && document.body.contains(body)) posSell(body);
+  posDoneModal(r.sale, r.settings);
+}
+function posCardCheckout(body, T) {
+  const prov = payProvider();
+  if (prov === 'none') return toast('Card payments are not set up yet. Add a payment method in WooCommerce → Settings → Payments.', true);
+  if (prov === 'woocommerce') {
+    const { wrap } = posModal('💳 Card checkout', `<div class="pos-due">Amount to charge <b>${money(T.total)}</b></div>
+      <p class="muted" id="pcMsg">Opening the secure card checkout…</p><div class="error hidden" id="pcErr"></div>
+      <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Back</button></div>`);
+    (async () => {
+      try {
+        const r = await api('/api/pos/card', { method: 'POST', body: posSaleBody() });
+        try { localStorage.setItem(POS_CARD_KEY(), JSON.stringify({ id: r.id, at: Date.now(), total: r.total, cart: POS.cart, discount: POS.discount, customer: POS.customer, emailTickets: POS.emailTickets })); } catch {}
+        location.href = r.payUrl;
+      } catch (err) { wrap.querySelector('#pcMsg').remove(); const e = wrap.querySelector('#pcErr'); e.textContent = err.message; e.classList.remove('hidden'); }
+    })();
+    return;
+  }
+  const { wrap, close } = posModal('💳 Card checkout', `<div class="pos-ck">
+      <div class="pos-due">Amount to charge <b>${money(T.total)}</b></div>
+      ${prov === 'demo' ? '<div class="notice small">Demo mode — no real charge. Use a test card, e.g. 4242 4242 4242 4242.</div>' : ''}
+      <div class="field"><label for="pcName">Name on card</label><input id="pcName" maxlength="80" autocomplete="off" value="${esc(POS.customer.name || '')}" /></div>
+      <div class="field"><label for="pcNum">Card number <span class="pos-ck-brand" id="pcBrand"></span></label><input id="pcNum" inputmode="numeric" maxlength="23" autocomplete="off" placeholder="1234 5678 9012 3456" /></div>
+      <div class="row"><div class="field"><label for="pcExp">Expiry</label><input id="pcExp" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="MM/YY" /></div>
+      <div class="field"><label for="pcCvc">CVC</label><input id="pcCvc" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="123" /></div></div>
+      <p class="small muted pos-ck-safe">🔒 Credit or debit card. Only the card type and last 4 digits are kept with the sale.</p>
+    </div><div class="error hidden" id="pcErr"></div>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Back</button><button type="button" class="btn btn-primary" id="pcGo">🔒 Process payment · ${money(T.total)}</button></div>`);
+  wrap.querySelector('.modal').classList.add('pos-ck-modal');
+  const $ = (s) => wrap.querySelector(s);
+  wrap.querySelectorAll('.pos-ck input').forEach((i) => i.addEventListener('input', () => $('#pcErr').classList.add('hidden')));
+  $('#pcNum').oninput = (e) => { const d = e.target.value.replace(/\D/g, '').slice(0, 19); e.target.value = d.replace(/(.{4})/g, '$1 ').trim(); $('#pcBrand').textContent = posCardBrand(d); };
+  $('#pcExp').oninput = (e) => { let d = e.target.value.replace(/\D/g, '').slice(0, 4); if (d.length > 2) d = d.slice(0, 2) + '/' + d.slice(2); e.target.value = d; };
+  $('#pcCvc').oninput = (e) => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4); };
+  (POS.customer.name ? $('#pcNum') : $('#pcName')).focus();
+  wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('#pcGo').click(); } });
+  $('#pcGo').onclick = async () => {
+    const btn = $('#pcGo'), err = $('#pcErr');
+    const show = (m) => { err.textContent = m; err.classList.remove('hidden'); btn.disabled = false; btn.textContent = '🔒 Process payment · ' + money(T.total); };
+    if (!$('#pcName').value.trim()) return show('Enter the name on the card');
+    if ($('#pcNum').value.replace(/\D/g, '').length < 13) return show('Enter the card number');
+    if (!/^\d\d\/\d\d$/.test($('#pcExp').value)) return show('Enter the expiry as MM/YY');
+    if (!/^\d{3,4}$/.test($('#pcCvc').value)) return show('Enter the CVC (3 or 4 digits on the card)');
+    err.classList.add('hidden'); btn.disabled = true; btn.textContent = 'Processing…';
+    try {
+      const r = await api('/api/pos/sales', { method: 'POST', body: { ...posSaleBody(), payments: [{ method: 'card', amount: T.total }], cardCheckout: true,
+        card: { cardHolder: $('#pcName').value.trim(), cardNumber: $('#pcNum').value, expiry: $('#pcExp').value, cvc: $('#pcCvc').value } } });
+      close();
+      await posFinished(body, r);
+    } catch (e) { show(e.message); }
+  };
+}
+// Back from the WooCommerce card checkout (or the POS was opened while a card payment was still waiting)
+async function posCardResume(body, fromPay) {
+  let p = null; try { p = JSON.parse(localStorage.getItem(POS_CARD_KEY()) || 'null'); } catch {}
+  const id = Number(fromPay) || (p && p.id);
+  if (!id || document.querySelector('.pos-card-wait')) return;
+  const forget = () => { try { localStorage.removeItem(POS_CARD_KEY()); } catch {} };
+  const { wrap, close } = posModal('💳 Card payment', '<div id="pcrBox"><p class="muted">Checking the card payment…</p></div>');
+  wrap.classList.add('pos-card-wait');
+  const box = wrap.querySelector('#pcrBox');
+  let r = null;
+  for (let i = 0; i < (fromPay ? 20 : 1); i++) {
+    try { r = await api('/api/pos/card/' + id); } catch (e) { box.innerHTML = `<div class="error">${esc(e.message)}</div>`; if (/not found/i.test(e.message)) forget(); return; }
+    if (r.status !== 'pending') break;
+    if (fromPay) await new Promise((res) => setTimeout(res, 3000));
+  }
+  if (!document.body.contains(wrap)) return;
+  if (r.status === 'paid') { forget(); close(); await posFinished(body, r); return; }
+  const restore = () => { if (p && Array.isArray(p.cart)) { POS.cart = p.cart; POS.discount = p.discount || POS.discount; POS.customer = p.customer || POS.customer; POS.emailTickets = p.emailTickets !== false; } forget(); close(); if (document.body.contains(body)) posSell(body); };
+  if (r.status === 'failed') {
+    forget();
+    box.innerHTML = `<div class="error">The card was charged (${money(r.total)}) but the sale could not be finished: ${esc(r.error || 'unknown problem')}.</div>
+      <p class="small">Refund the customer in <b>WooCommerce → Orders → #${r.id}</b>, then sell again.</p>
+      <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-primary" data-x>OK</button></div>`;
+    return;
+  }
+  if (r.status === 'cancelled') { restore(); toast('The card payment was cancelled. The cart is back so you can try again.'); return; }
+  box.innerHTML = `<div class="pos-due">Card payment <b>${money(r.total)}</b></div>
+    <p class="muted">${r.declined ? '❌ <b>The card was declined.</b> Try another card, or cancel and take another payment.' : 'This card payment has not gone through yet.'}</p>
+    <div class="pos-done-btns"><a class="btn btn-primary" href="${esc(r.payUrl)}">💳 Back to card checkout</a><button type="button" class="btn btn-ghost" id="pcrAgain">↻ Check again</button></div>
+    <p style="margin:12px 0 0"><button type="button" class="link" id="pcrCancel">Cancel this card payment and go back to the cart</button></p>`;
+  box.querySelector('#pcrAgain').onclick = () => { close(); posCardResume(body, id); };
+  box.querySelector('#pcrCancel').onclick = async () => {
+    try { const c = await api('/api/pos/card/' + id + '/cancel', { method: 'POST', body: {} }); if (c.status === 'paid') { forget(); close(); await posFinished(body, c); return; } } catch (e) { return toast(e.message, true); }
+    restore();
   };
 }
 function posDoneModal(s, S) {
@@ -7686,7 +7796,7 @@ function posReceiptHtml(s, S) {
     ${s.status === 'refunded' ? '<div class="c b big">*** REFUNDED ***</div>' : ''}
     <hr><table>${s.lines.map((l) => row(`${l.qty} × ${l.kind === 'ticket' ? 'Ticket: ' : ''}${esc(l.name)}${l.eventTitle ? `<br><span class="sm">${esc(l.eventTitle)}</span>` : ''}${l.qty > 1 ? `<br><span class="sm">@ ${money(l.price)}</span>` : ''}`, money(l.total))).join('')}</table><hr>
     <table>${row('Subtotal', money(s.subtotal))}${s.discount.amount ? row(`Discount${s.discount.type === 'percent' ? ' ' + s.discount.value + '%' : ''}`, '−' + money(s.discount.amount)) : ''}${s.tax.amount ? row(`${esc(s.tax.name)} ${s.tax.rate}%`, money(s.tax.amount)) : ''}${row('TOTAL', money(s.total), 'b big')}</table><hr>
-    <table>${s.payments.map((p) => row(p.method === 'cash' ? 'Cash' : p.method === 'card' ? esc(S.cardLabel) : esc(S.otherLabel), money(p.method === 'cash' ? s.cashTendered : p.amount))).join('')}${s.change ? row('Change', money(s.change), 'b') : ''}</table>
+    <table>${s.payments.map((p) => row(p.method === 'cash' ? 'Cash' : p.method === 'card' ? esc(S.cardLabel) + (s.card && s.card.last4 ? ` (${esc(s.card.brand)} •••• ${esc(s.card.last4)})` : s.card && s.card.brand ? ` (${esc(s.card.brand)})` : '') : esc(S.otherLabel), money(p.method === 'cash' ? s.cashTendered : p.amount))).join('')}${s.change ? row('Change', money(s.change), 'b') : ''}</table>
     ${s.tickets.length ? `<hr><div class="c sm">${s.tickets.length} ticket${s.tickets.length === 1 ? '' : 's'} — each QR code works once at the door</div>` : ''}
     ${s.customer && s.customer.name ? `<div class="c sm">Customer: ${esc(s.customer.name)}</div>` : ''}
     ${S.receiptFooter ? `<hr><div class="c pre sm">${esc(S.receiptFooter)}</div>` : ''}</div>`;
