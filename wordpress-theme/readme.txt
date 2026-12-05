@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.80 =
+* Version number matches the TicketJunkies plugin 2.0.80 (Ticket Generator section on the home page). No theme changes.
+
 = 2.0.79 =
 * Version number matches the TicketJunkies plugin 2.0.79 (Expired Events show the full flyer). No theme changes.
 

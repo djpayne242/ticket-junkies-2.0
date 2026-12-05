@@ -22,6 +22,21 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.80 — Ticket Generator
+
+### 🎟️ Ticket Generator on the home page
+- A new **Ticket Generator** section sits right under **Upcoming Events**. It tells every visitor, whether promoter, attendee or just browsing, that they can order **real, physical printed tickets designed their way**:
+  - 🎨 **Designed your way**: your flyer, colours and logo, or the drag-and-drop Designer
+  - 🔳 **A unique QR code on every ticket**
+  - 🛡️ **Security protected**: each code scans once, so copies and fakes get caught at the door
+  - 📱 **Scan with the TicketJunkies Ticket Scanner** from any phone
+- It shows two sample TicketJunkies tickets ("Really Great Concert" and "Music Fest") and an **🖨️ Order printed tickets** button.
+- **How the button works:**
+  - **Visitors who aren't logged in** see the 3 steps (create a free organizer account → add your event → design and order) with **Create a free organizer account** and **Log in**.
+  - After signing up, they go straight to **Create event**. After saving the event, they come straight back to order printed tickets for it, with that event already picked.
+  - **Organizers with no upcoming events** get a **Create an event** link that brings them back the same way. Logging in from the printed tickets page now returns there too.
+- The title, text and button wording can be changed, hidden or moved in **Admin → Settings → Page sections** (also in the Elementor page-sections widget on WordPress).
+
 ## What's new in 2.0.79 — Full flyers in Expired Events
 
 ### ⏮️ Expired Events show the full flyer

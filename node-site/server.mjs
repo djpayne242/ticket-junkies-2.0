@@ -3778,7 +3778,7 @@ route('GET', '/api/venues/:id', ({ req, params }) => {
 
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'ticketgen', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');

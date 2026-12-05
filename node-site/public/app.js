@@ -1097,6 +1097,7 @@ async function pageHome(params) {
     calendar: (s) => calendarHtml({ title: s.title }),
     events: (s) => `<div class="section-head ev-head"><h2>${searchActive(sv) ? 'Search results' : esc(s.title)}</h2><div class="ev-head-r"><span class="muted small" id="count"></span>${evStyleHtml()}</div></div>
     <div class="grid ev-view-${evStyle()}" id="grid"><div class="loading">Loading events…</div></div>`,
+    ticketgen: (s) => `<div class="tg-wrap">${ticketGenHtml(s)}</div>`,
     slider: () => '<div id="homeSlider" class="fs-wrap"></div>',
     past: () => '<div id="homePast" class="pe-wrap"></div>',
     venues: () => '<div id="homeVenues" class="vn-wrap"></div>',
@@ -2013,7 +2014,7 @@ function pageLogin(params) {
       me = user; toast(`Welcome back, ${user.name.split(' ')[0]}!`);
       // Admins → Admin Panel, organizers → Organizer Dashboard, attendees → My Ticket Dashboard.
       // Only a purchase in progress (checkout, cart, an order or ticket link) returns to where the person was.
-      go(next && /^#\/(checkout|cart|order|t)\//.test(next + '/') ? next : homeFor(user));
+      go(next && /^#\/(checkout|cart|order|t|print|create)[/?]/.test(next + '/') ? next : homeFor(user));
     } catch (err) { showErr('loginErr', err.message); }
   };
 }
@@ -2930,7 +2931,9 @@ async function pageEventForm(id) {
     try {
       const { event, created, assignedTo } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
       toast(assignedTo ? `Changes saved. The event now shows on ${assignedTo.name}'s My Events.` : ev ? 'Changes saved' : (created > 1 ? `${created} shows created${event.status === 'published' ? ' and live! 🎉' : ' as drafts'}` : (event.status === 'published' ? 'Your event is live! 🎉' : 'Draft saved')));
-      go('#/event/' + event.id);
+      // came from "Order printed tickets": go straight on to ordering them for the new event
+      const then = new URLSearchParams((location.hash.split('?')[1]) || '').get('then');
+      go(!ev && then === 'print' ? '#/print?event=' + encodeURIComponent(event.id) : '#/event/' + event.id);
     } catch (err) { showErr('evErr', err.message); btn.disabled = false; }
   };
 }
@@ -5263,6 +5266,29 @@ function sliderWidgetCfg(o = {}) {
 const SLIDER_SHORTCODE = '[tj_flyer_slider]';
 
 // ---------- Expired events (home page, under the flyer slider) ----------
+// Ticket Generator (home page, under Upcoming Events): order real printed tickets with unique QR codes
+const tgImg = (n) => (typeof TJ !== 'undefined' && TJ.assets ? TJ.assets + 'img/' : '/') + 'ticketgen/ticket-' + n + '.jpg';
+function ticketGenHtml(s) {
+  s = s || pageSection('home', 'ticketgen');
+  const pts = [['🎨', 'Designed your way', 'Your flyer, colours and logo, or build it from scratch with the drag-and-drop Designer.'],
+    ['🔳', 'A unique QR code on every ticket', 'No two tickets are the same, so every one can be checked.'],
+    ['🛡️', 'Security protected', 'Each code scans once. Copies and fakes get caught at the door.'],
+    ['📱', 'Scan with the TicketJunkies scanner', 'Check guests in from any phone with the free Ticket Scanner.']];
+  return `<section class="tg" aria-labelledby="tgTitle">
+    <div class="tg-copy">
+      <span class="tg-kicker">Real tickets · Your design · Zero fakes</span>
+      <h2 id="tgTitle">${esc(s.title)}</h2>
+      <p class="tg-lead">${esc(s.text)}</p>
+      <ul class="tg-pts">${pts.map(([i, t, d]) => `<li><span class="tg-ico" aria-hidden="true">${i}</span><div><strong>${t}</strong><span>${d}</span></div></li>`).join('')}</ul>
+      <div class="tg-cta"><a class="btn btn-primary tg-btn" href="#/print">${esc(s.button)}</a><span class="tg-note">Free to set up. You'll add your event first, then design and order your tickets.</span></div>
+    </div>
+    <div class="tg-art" aria-hidden="true">
+      <img class="tg-t tg-t1" src="${esc(tgImg(1))}" alt="" loading="lazy" decoding="async" width="1400" height="452" />
+      <img class="tg-t tg-t2" src="${esc(tgImg(2))}" alt="" loading="lazy" decoding="async" width="1400" height="452" />
+      <span class="tg-badge">🔳 Unique QR on every ticket</span>
+    </div>
+  </section>`;
+}
 // Upcoming Events style switch (home page): Grid · Large · List, remembered in this browser
 const EV_STYLES = [['grid', 'Grid', '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>'],
   ['large', 'Large', '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="11" rx="1.8"/><rect x="3" y="16.5" width="18" height="4.5" rx="1.5"/></svg>'],
@@ -5609,6 +5635,7 @@ const PAGE_SECTIONS = {
     { k: 'map', label: '🗺️ Events map', title: '🗺️ Live Events on the Map' },
     { k: 'calendar', label: '📅 Calendar', title: '📅 Calendar of Events' },
     { k: 'events', label: '🎟️ Upcoming events', title: 'Upcoming Events' },
+    { k: 'ticketgen', label: '🖨️ Ticket Generator', title: '🎟️ Ticket Generator', text: "Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.", button: '🖨️ Order printed tickets' },
     { k: 'slider', label: '🎞️ Flyer slider', note: 'Its title and look are set in the Flyer slider card.' },
     { k: 'past', label: '⏮️ Expired events', title: '⏮️ Expired Events' },
     { k: 'venues', label: '🏛️ Venues', title: '📍 Venues' },
@@ -6862,7 +6889,8 @@ function printIntro(s, why) {
       <p class="muted">Sell tickets on paper too. TicketJunkies prints real tickets with your design, and every ticket has its own QR code that works once at the door with the Ticket Scanner.</p>
       ${s ? `<ul class="prt-rates">${printRatesText(s)}</ul>` : ''}
       <div class="notice">${why}</div>
-      <div class="actions" style="justify-content:center">${me ? '' : '<a class="btn btn-primary" href="#/register?role=organizer">Create an organizer account</a><a class="btn btn-ghost" href="#/login?next=%23%2Fprint">Log in</a>'}</div>
+      <ol class="prt-steps"><li><b>Create your free organizer account</b></li><li><b>Add your event</b> (make it <i>Private</i> if you only sell on paper)</li><li><b>Design and order</b> your printed tickets</li></ol>
+      <div class="actions" style="justify-content:center">${me ? '' : '<a class="btn btn-primary" href="#/register?role=organizer&next=%23%2Fcreate%3Fthen%3Dprint">Create a free organizer account</a><a class="btn btn-ghost" href="#/login?next=%23%2Fprint">Log in</a>'}</div>
     </div>`;
 }
 async function pagePrint(params) {
@@ -6903,7 +6931,7 @@ async function pagePrint(params) {
         ${d.orders.length ? `<div class="prt-orders"><h3 class="pf-h" style="margin-top:0">Your requests</h3>${d.orders.map(orderCard).join('')}</div>` : ''}
       </div>`}
       <h2 class="prt-h2">${free ? '🎁 New free batch' : '➕ New request'}</h2>
-      ${!d.events.length ? '<div class="empty"><p class="muted">You have no upcoming events. <a href="#/create">Create an event</a> first. If you only sell on paper, set its status to <b>Private</b>.</p></div>' : `
+      ${!d.events.length ? '<div class="empty"><p class="muted">You have no upcoming events. <a href="#/create?then=print">Create an event</a> first, then you come straight back here to order its tickets. If you only sell on paper, set its status to <b>Private</b>.</p></div>' : `
       <div class="prt-make">
         <form class="prt-form" id="prtForm" novalidate autocomplete="off">
           <div class="seo-card">

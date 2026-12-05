@@ -73,7 +73,7 @@ trait TJ_Sections_Controls {
   public static function tj_section_defs() {
     return [
       'home' => ['bar' => ['🕒 Clock & weather bar'], 'hero' => ['🔎 Big search box', 'Get your ticket fix.', 'Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.'],
-        'chips' => ['🏷️ Category buttons'], 'map' => ['🗺️ Events map', '🗺️ Live Events on the Map'], 'calendar' => ['📅 Calendar', '📅 Calendar of Events'], 'events' => ['🎟️ Upcoming events', 'Upcoming Events'],
+        'chips' => ['🏷️ Category buttons'], 'map' => ['🗺️ Events map', '🗺️ Live Events on the Map'], 'calendar' => ['📅 Calendar', '📅 Calendar of Events'], 'events' => ['🎟️ Upcoming events', 'Upcoming Events'], 'ticketgen' => ['🖨️ Ticket Generator', '🎟️ Ticket Generator', 'Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.'],
         'slider' => ['🎞️ Flyer slider'], 'past' => ['⏮️ Expired events', '⏮️ Expired Events'], 'venues' => ['🏛️ Venues', '📍 Venues'], 'cities' => ['🏙️ Popular cities', '🏙️ Popular Cities'], 'promo' => ['📣 "Sell tickets here" band', 'Throw events? Sell tickets here.', 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', "Start selling — it's free"]],
       'event' => ['weather' => ['🌤️ Weather forecast'], 'about' => ['📝 About this event', 'About This Event'], 'organizers' => ['🎤 Organizers', 'Organizers'], 'venue' => ['📍 Venue map', '📍 Venue & Directions'], 'slider' => ['🎞️ Flyer slider (always at the bottom)'], 'similar' => ['🔁 Similar events (always last)', 'Similar Events']],
     ];
@@ -88,8 +88,8 @@ trait TJ_Sections_Controls {
     $rep->add_control('k', ['label' => 'Section', 'type' => Controls_Manager::SELECT, 'options' => $opts, 'default' => array_key_first($opts)]);
     $rep->add_control('on', ['label' => 'Show', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
     $rep->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'description' => 'Empty = the original title. Not used by sections without a title.']);
-    $rep->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'default' => '', 'rows' => 2, 'condition' => ['k' => ['hero', 'promo']]]);
-    $rep->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '', 'condition' => ['k' => 'promo']]);
+    $rep->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'default' => '', 'rows' => 2, 'condition' => ['k' => ['hero', 'promo', 'ticketgen']]]);
+    $rep->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '', 'condition' => ['k' => ['promo', 'ticketgen']]]);
     $rows = []; foreach ($defs as $k => $d) $rows[] = ['k' => $k, 'on' => 'yes', 'title' => '', 'text' => '', 'button' => ''];
     $this->add_control('sections', ['label' => 'Sections (drag to change the order)', 'type' => Controls_Manager::REPEATER, 'fields' => $rep->get_controls(), 'default' => $rows,
       'title_field' => '{{{ ({' . implode(',', array_map(function ($k, $d) { return wp_json_encode($k) . ':' . wp_json_encode($d[0]); }, array_keys($defs), $defs)) . '})[k] || k }}}{{{ on === "yes" ? "" : " (hidden)" }}}',
