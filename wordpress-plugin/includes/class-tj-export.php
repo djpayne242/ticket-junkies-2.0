@@ -979,6 +979,16 @@ final class TJ_Export {
 			$rect = function ($x, $y, $w, $h, $color) use (&$ops, $f2) { $ops[] = self::rgb($color) . ' rg ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($w) . ' ' . $f2($h) . ' re f'; };
 			$circle = function ($cx, $cy, $r, $color) use (&$ops, $f2) { $k = $r * 0.5523; $ops[] = self::rgb($color) . ' rg ' . $f2($cx + $r) . ' ' . $f2($cy) . ' m ' . $f2($cx + $r) . ' ' . $f2($cy + $k) . ' ' . $f2($cx + $k) . ' ' . $f2($cy + $r) . ' ' . $f2($cx) . ' ' . $f2($cy + $r) . ' c ' . $f2($cx - $k) . ' ' . $f2($cy + $r) . ' ' . $f2($cx - $r) . ' ' . $f2($cy + $k) . ' ' . $f2($cx - $r) . ' ' . $f2($cy) . ' c ' . $f2($cx - $r) . ' ' . $f2($cy - $k) . ' ' . $f2($cx - $k) . ' ' . $f2($cy - $r) . ' ' . $f2($cx) . ' ' . $f2($cy - $r) . ' c ' . $f2($cx + $k) . ' ' . $f2($cy - $r) . ' ' . $f2($cx + $r) . ' ' . $f2($cy - $k) . ' ' . $f2($cx + $r) . ' ' . $f2($cy) . ' c f'; };
 			$slice = array_slice($tickets, $p * $per, $per);
+			// crop marks: black lines just outside every ticket corner, lined up with its edges, so each ticket can be cut out exactly.
+			$cut_marks = function ($x, $y, $col, $row, $i, $n) use (&$ops, $f2, $W, $H, $GX, $GY, $TW, $TH, $COLS, $ROWS) {
+				$k = array();
+				$L = function ($a, $b, $c, $d) use (&$k, $f2) { $k[] = $f2($a) . ' ' . $f2($b) . ' m ' . $f2($c) . ' ' . $f2($d) . ' l'; };
+				$lo = $col === 0 ? array($x - 3, 4) : array($x - 1, $x - $GX / 2); $ro = $col === $COLS - 1 ? array($x + $TW + 3, $W - 4) : ($i + 1 >= $n ? array($x + $TW + 3, $x + $TW + 21) : array($x + $TW + 1, $x + $TW + $GX / 2));
+				$to = $row === 0 ? array($y + $TH + 3, $H - 4) : array($y + $TH + 1, $y + $TH + $GY / 2); $bo = $row === $ROWS - 1 ? array($y - 3, 16) : ($i + $COLS >= $n ? array($y - 3, max(16, $y - 21)) : array($y - 1, $y - $GY / 2));
+				foreach (array($y, $y + $TH) as $yy) { $L($lo[0], $yy, $lo[1], $yy); $L($ro[0], $yy, $ro[1], $yy); }
+				foreach (array($x, $x + $TW) as $xx) { $L($xx, $to[0], $xx, $to[1]); $L($xx, $bo[0], $xx, $bo[1]); }
+				$ops[] = 'q 0 0 0 RG 0.5 w [] 0 d ' . implode(' ', $k) . ' S Q';
+			};
 			foreach ($slice as $i => $t) {
 				$col = $i % $COLS; $row = (int) floor($i / $COLS);
 				$x = $MX + $col * ($TW + $GX); $y = $H - $MY - ($row + 1) * $TH - $row * $GY;
@@ -1073,6 +1083,7 @@ final class TJ_Export {
 				$ops[] = self::rgb('9AA3B2') . ' RG 0.8 w [2.2 2.2] 0 d ' . $f2($sx) . ' ' . $f2($y + 5) . ' m ' . $f2($sx) . ' ' . $f2($y + $TH - 5) . ' l S [] 0 d';
 				$circle($sx, $y + $TH, 4.2, 'FFFFFF'); $circle($sx, $y, 4.2, 'FFFFFF');
 				$ops[] = self::rgb('C9CED8') . ' RG 0.4 w ' . $f2($x) . ' ' . $f2($y) . ' ' . $f2($TW) . ' ' . $f2($TH) . ' re S';
+				$cut_marks($x, $y, $col, $row, $i, count($slice));
 				if (!empty($meta['proof'])) {
 					$pb = self::win_ansi('PROOF');
 					$ops[] = 'q 1 0 0 1 ' . $f2($sx + $STUB / 2) . ' ' . $f2($qy + $qs / 2) . ' cm 0.8 0.5 -0.5 0.8 0 0 cm BT /F2 15 Tf 0.86 0.15 0.15 rg ' . $f2(-self::text_w($pb, 15, true) / 2) . ' -5 Td ' . self::pdf_str($pb) . ' Tj ET Q';
@@ -1080,8 +1091,8 @@ final class TJ_Export {
 			}
 			$off = (int) (isset($meta['offset']) ? $meta['offset'] : 0);
 			$first = $off + $p * $per + 1; $last = $off + $p * $per + count($slice);
-			$foot = (!empty($meta['proof']) ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets') . "  \u{00b7}  " . (string) self::g($ev, 'title', '') . "  \u{00b7}  tickets " . $first . '-' . $last . ' of ' . (int) (isset($meta['total']) ? $meta['total'] : count($tickets)) . (!empty($meta['ref']) ? "  \u{00b7}  " . $meta['ref'] : '');
-			$txt($MX, 12, $fit($foot, $W - 2 * $MX, 7, false), 7, false, '6B7280');
+			$foot = "Cut on the black crop marks  \u{00b7}  " . (!empty($meta['proof']) ? 'PROOF - sample codes, not valid for entry' : 'TicketJunkies.com printed tickets') . "  \u{00b7}  " . (string) self::g($ev, 'title', '') . "  \u{00b7}  tickets " . $first . '-' . $last . ' of ' . (int) (isset($meta['total']) ? $meta['total'] : count($tickets)) . (!empty($meta['ref']) ? "  \u{00b7}  " . $meta['ref'] : '');
+			$txt($MX, 5, $fit($foot, $W - 2 * $MX, 7, false), 7, false, '6B7280');
 			$pages[] = implode("\n", $ops);
 		}
 		$objs = array();

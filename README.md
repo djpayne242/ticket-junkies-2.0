@@ -22,6 +22,25 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.81 — Crop marks on printed tickets
+
+### ✂️ Crop marks on every printed-ticket PDF
+- Every printed-ticket PDF now has **black crop marks** at the corners of every ticket. This includes the print file, the **📄 Pages…** downloads, free batches and the proofs.
+- Each mark lines up exactly with a ticket edge. Line up your ruler or cutter on two marks and cut, and every ticket comes out clean and the same size.
+- On the outside of the page the marks are long, in the margin. Between tickets they fill the small gap, which gets cut away.
+- A part-filled last page gets full marks too.
+- The dotted line between the ticket and its stub is still the **tear line**, not a cut line.
+- The footer of each page now says **"Cut on the black crop marks"**.
+
+### 🖨️ Printed Tickets page matches the rest of the site
+- **Printed Tickets** (`#/print`) now uses the same page style as **Payouts**, **Settings** and the other organizer pages:
+  - a **← My Events** back link (**← Admin · Printed Tickets** for admins)
+  - the same large rounded cards with shadow, bigger section headings and roomier spacing
+  - the **Live preview** sits in a matching card instead of the light striped box
+  - **Prices** fills the full width when you have no requests yet, with the price steps side by side
+- Logged-out visitors see the same page header and one full-width **How it works** card.
+- Works in light and dark mode and on phones. Nothing about ordering changed.
+
 ## What's new in 2.0.80 — Ticket Generator
 
 ### 🎟️ Ticket Generator on the home page

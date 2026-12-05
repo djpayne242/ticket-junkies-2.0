@@ -2539,7 +2539,27 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 .badge.private { background: #ede9fe; color: #5b21b6; }
 :root[data-theme="dark"] .badge.private { background: #2e1f52; color: #c4b5fd; }
 .dash-scan.dash-print { margin-top: -6px; background: linear-gradient(120deg, #0f766e, #115e59); }
-.prt-intro { max-width: 640px; margin: 40px auto; text-align: center; }
+.prt-intro { margin: 0 0 30px; text-align: center; background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: clamp(22px, 4vw, 44px); }
+.prt-intro h2 { margin: 0 0 10px; font-size: 1.25rem; }
+.prt-intro > .muted, .prt-intro .notice { max-width: 900px; margin-left: auto; margin-right: auto; }
+.prt-intro .prt-steps { width: max-content; max-width: 100%; margin: 16px auto; text-align: left; }
+/* Printed Tickets page: same cards, spacing and headings as the other organizer pages (Payouts, Settings) */
+.prt-page .seo-card, .prt-page .prt-orders, .prt-page .prt-prevbox { border: 0; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); padding: clamp(18px, 2.4vw, 30px); }
+.prt-page .pf-h { font-size: 1.25rem; margin-bottom: 14px; }
+.prt-page .prt-top { grid-template-columns: minmax(260px, 360px) minmax(0, 1fr); gap: 20px; margin: 4px 0 8px; }
+.prt-page .prt-form .seo-card { margin-bottom: 20px; }
+.prt-page .prt-make { gap: 22px; }
+.prt-page .prt-side { gap: 20px; }
+.prt-page .prt-h2 { margin: 30px 0 14px; font-size: 1.5rem; }
+.prt-page .prt-ord { background: transparent; }
+.prt-page .prt-ord:last-child { margin-bottom: 0; }
+.prt-page .prt-prevbox > .muted:first-child { font-weight: 700; font-size: 1rem; color: var(--ink); }
+.prt-page .prt-prevbox .muted { color: var(--muted); }
+.prt-page #prtPrev { padding: 12px; border-radius: 14px; background: rgba(127, 127, 127, .14); }
+.prt-page .prt-tier { border-radius: 14px; }
+.prt-page .prt-top-solo { grid-template-columns: minmax(0, 1fr); }
+.prt-page .prt-top-solo .prt-rates { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+@media (max-width: 980px) { .prt-page .prt-top { grid-template-columns: minmax(0, 1fr); } }
 .prt-intro .big { font-size: 3rem; }
 .prt-intro .notice { text-align: left; }
 .prt-rates { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 6px; }

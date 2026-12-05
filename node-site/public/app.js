@@ -6883,9 +6883,9 @@ function toJpeg(dataUrl) {
 }
 function printIntro(s, why) {
   $app.innerHTML = `
+    <div class="section-head"><div><a href="#/" class="small">← Home</a><h1>🖨️ Printed Tickets</h1><div class="muted">Real paper tickets for your event, designed your way, each with its own QR code.</div></div></div>
     <div class="prt-intro">
-      <div class="big">🖨️</div>
-      <h1>Printed tickets for your event</h1>
+      <h2>How it works</h2>
       <p class="muted">Sell tickets on paper too. TicketJunkies prints real tickets with your design, and every ticket has its own QR code that works once at the door with the Ticket Scanner.</p>
       ${s ? `<ul class="prt-rates">${printRatesText(s)}</ul>` : ''}
       <div class="notice">${why}</div>
@@ -6923,9 +6923,10 @@ async function pagePrint(params) {
   const draw = () => {
     const ev = evOf();
     const D = f.design;
-    $app.innerHTML = `<div id="prtPage">
-      ${free ? `<div class="section-head"><div><h1>🎁 Free batch</h1><div class="muted">Admin only. Make printed tickets for any event at no charge: no payment and no smallest order. The tickets are created right away (each with its own QR code that scans once) and the print file downloads. The batch is listed under <a href="#/admin/print">Admin Panel → Printed Tickets</a>.</div></div></div>` : `<div class="section-head"><div><h1>🖨️ Printed Tickets</h1><div class="muted">Order real paper tickets for your event. We print them with your design, 10 to a page, and every ticket has its own QR code that scans once at the door.</div></div></div>`}
-      ${free ? '' : `<div class="prt-top">
+    const back = me.role === 'admin' ? '<a href="#/admin/print" class="small">← Admin · Printed Tickets</a>' : '<a href="#/dashboard" class="small">← My Events</a>';
+    $app.innerHTML = `<div id="prtPage" class="prt-page">
+      ${free ? `<div class="section-head"><div>${back}<h1>🎁 Free batch</h1><div class="muted">Admin only. Make printed tickets for any event at no charge: no payment and no smallest order. The tickets are created right away (each with its own QR code that scans once) and the print file downloads. The batch is listed under <a href="#/admin/print">Admin Panel → Printed Tickets</a>.</div></div></div>` : `<div class="section-head"><div>${back}<h1>🖨️ Printed Tickets</h1><div class="muted">Order real paper tickets for your event. We print them with your design, 10 to a page, and every ticket has its own QR code that scans once at the door.</div></div></div>`}
+      ${free ? '' : `<div class="prt-top${d.orders.length ? '' : ' prt-top-solo'}">
         <div class="seo-card prt-pricebox"><h3 class="pf-h" style="margin-top:0">💲 Prices${me.role === 'admin' ? ' <a class="small" href="#/admin/print?tab=prices">✏️ Edit prices</a>' : ''}</h3><ul class="prt-rates">${printRatesText(s)}</ul>
           <div class="muted small">Smallest order ${s.minQty} tickets${s.setupFee ? ` · setup ${money(s.setupFee)}` : ''}${s.delivery ? ` · delivery ${money(s.deliveryFee)}${s.deliveryNote ? ' (' + esc(s.deliveryNote) + ')' : ''}` : ''}${s.turnaround ? ` · ready in ${esc(s.turnaround)}` : ''}</div></div>
         ${d.orders.length ? `<div class="prt-orders"><h3 class="pf-h" style="margin-top:0">Your requests</h3>${d.orders.map(orderCard).join('')}</div>` : ''}
