@@ -2096,7 +2096,7 @@ function printDesign(b) {
     promoter: str(d.promoter, { name: 'Promotion name', max: 60 }), extra: str(d.extra, { name: 'Extra line', max: 80 }), show,
   };
 }
-const printEvents = (user) => db.events.filter((e) => e.organizerId === user.id && e.status !== 'cancelled' && new Date(e.endsAt).getTime() > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
+const printEvents = (user) => db.events.filter((e) => (e.organizerId === user.id || user.role === 'admin') && e.status !== 'cancelled' && new Date(e.endsAt).getTime() > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 const tierLeft = (t) => Math.max(0, t.quantity - t.sold);
 function printLines(ev, list, s) {
   if (!Array.isArray(list)) fail(400, 'Choose how many tickets you need');
@@ -2265,7 +2265,9 @@ route('GET', '/api/organizer/print', ({ req }) => {
     settings: printPublicSettings(s), org: user.organization || user.name,
     orders: (db.printOrders ||= []).filter((p) => p.orgId === user.id && !p.free).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => printOut(p)),
     events: printEvents(user).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, address: e.address, city: e.city, status: e.status,
-      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })) })),
+      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })),
+      ...(user.role === 'admin' ? { printed: (({ batches, count, last }) => ({ prevBatches: batches, prevCount: count, prevLast: last }))(printBatchesBefore({ id: '', eventId: e.id })),
+        orgEmail: (db.users.find((u) => u.id === e.organizerId) || {}).email || '' } : {}) })),
     payment: 'invoice',
   };
 });
@@ -2357,6 +2359,45 @@ route('GET', '/api/admin/print/free', ({ req }) => {
       tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })) };
   });
   return { settings: { ...printPublicSettings(s), enabled: true }, org: '', orders: [], events, payment: 'free' };
+});
+// Admin, Printed Tickets page: create the tickets straight away with payment bypassed (no minimum, no emails), then download / email / print
+route('POST', '/api/admin/print/direct', ({ req, body }) => {
+  const admin = requireAdmin(req);
+  const ev = db.events.find((e) => e.id === String(body.eventId || '')) || fail(404, 'Event not found');
+  if (ev.status === 'cancelled') fail(400, 'This event is cancelled');
+  const s = printSettings();
+  const lines = printLines(ev, body.lines, { ...s, minQty: 1, maxQty: 100000 });
+  const design = printDesign(body.design);
+  const qty = lines.reduce((a, l) => a + l.qty, 0);
+  const now = new Date().toISOString();
+  const po = { id: newId('prt'), orgId: admin.id, eventId: ev.id, status: 'awaiting_payment', lines, design,
+    fulfil: { method: 'pickup', name: admin.name, phone: '', address: '', note: 'Made by an admin on the Printed Tickets page (payment bypassed)' },
+    price: printPrice(qty, 'pickup', s), orderId: null, paidAt: null, adminNote: '', createdAt: now, statusLog: [{ status: 'awaiting_payment', at: now, by: admin.name }] };
+  printSetStatus(po, 'paid', `${admin.name} (payment waived)`, body.numbering); // creates the tickets
+  po.waived = true;
+  (db.printOrders ||= []).push(po);
+  saveDb();
+  return { order: printOut(po, true) };
+});
+// Admin: email the print file (PDF attached) to up to 5 addresses
+route('POST', '/api/admin/print/:id/email', ({ req, params, body }) => {
+  requireAdmin(req);
+  const po = (db.printOrders ||= []).find((p) => p.id === params.id) || fail(404, 'Request not found');
+  const ev = db.events.find((e) => e.id === po.eventId) || fail(404, 'The event was deleted');
+  const to = [...new Set(String((body && body.to) || '').split(/[\s,;]+/).map((x) => x.trim().toLowerCase()).filter(Boolean))];
+  if (!to.length) fail(400, 'Type an email address');
+  if (to.length > 5) fail(400, 'Send to 5 email addresses or fewer');
+  const bad = to.find((x) => !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x)); if (bad) fail(400, `"${bad}" is not an email address`);
+  const tickets = printTicketsOf(po);
+  if (!tickets.length) fail(409, 'The tickets for this request are not created yet');
+  const pdf = printSheetPdf(tickets, ev, po.design, qrMatrix, uploadJpeg(po.design.bgImage), { images: printImages(po.design), ref: printRef(po), total: tickets.length });
+  if (pdf.length > 20 * 1024 * 1024) fail(413, `The print file is too big to email (${(pdf.length / 1048576).toFixed(1)} MB). Download it instead.`);
+  const nums = tickets[0].no && tickets[tickets.length - 1].no ? ` (No. ${String(tickets[0].no).padStart(4, '0')}–${String(tickets[tickets.length - 1].no).padStart(4, '0')})` : '';
+  mail(to, `Printed tickets ${printRef(po)}: ${tickets.length} tickets for ${ev.title}`, {
+    tag: 'print.email', heading: 'Your printed tickets', preheader: `The print file for ${tickets.length} tickets${nums} is attached.`,
+    body: `<p>The print file for <strong>${tickets.length} tickets</strong>${h(nums)} for <strong>${h(ev.title)}</strong> is attached (${h(printFileName(ev, printRef(po)))}).</p><p>Print it on Letter paper at 100% (actual size), 10 tickets per page, and cut along the black lines. Every ticket has its own QR code that scans once at the door.</p>`,
+    attachments: [{ filename: printFileName(ev, printRef(po)), content: pdf }] });
+  return { ok: true, to, size: pdf.length };
 });
 route('POST', '/api/admin/print/free', ({ req, body }) => {
   const admin = requireAdmin(req);

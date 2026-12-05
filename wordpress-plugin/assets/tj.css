@@ -2936,6 +2936,11 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .num-qr { margin: 12px 0 0; }
 .tj-root .prt-nums b { font-variant-numeric: tabular-nums; }
 
+/* v2.0.93: admin-only box under "Your price" on Printed Tickets */
+.tj-root .prt-admin-box { margin-top: 14px; padding: 12px; border: 2px dashed #84d65f; border-radius: 14px; background: rgba(132, 214, 95, .08); display: grid; gap: 8px; }
+.tj-root .prt-admin-h { font-weight: 800; font-size: .85rem; letter-spacing: .02em; }
+.tj-root .prt-admin-box .btn { width: 100%; justify-content: center; }
+
 
 /* =========================================================
    WordPress / Elementor integration

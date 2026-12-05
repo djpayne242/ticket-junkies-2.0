@@ -6636,6 +6636,20 @@ function printQuote(qty, method, s) {
 const printRatesText = (s) => s.rates.map((r, i) => `<li><b>${r.from}${s.rates[i + 1] ? '–' + (s.rates[i + 1].from - 1) : '+'}</b> tickets: <b>${money(r.each)}</b> each</li>`).join('');
 const fmtPrintWhen = (v) => (v ? new Date(v).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
 /** Downloads a PDF from the API (GET, or POST with a body), on both the stand-alone site and WordPress. */
+/** Prints a PDF from the API: loads it in a hidden frame and opens the print window (falls back to a new tab). */
+async function printPdfFile(url) {
+  const wp = typeof TJ !== 'undefined' && typeof tjApi === 'function';
+  const res = await fetch(wp ? tjApi(url) : url, { credentials: 'same-origin', headers: wp ? { 'X-WP-Nonce': TJ.nonce } : {} });
+  if (!res.ok) { const d = await res.json().catch(() => ({})); throw new Error(d.error || d.message || 'Could not make the PDF'); }
+  const href = URL.createObjectURL(await res.blob());
+  const old = document.getElementById('tjPrintFrame'); if (old) old.remove();
+  const fr = Object.assign(document.createElement('iframe'), { id: 'tjPrintFrame', title: 'Print tickets', src: href });
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:1px;height:1px;border:0;opacity:0;pointer-events:none';
+  document.body.appendChild(fr);
+  await new Promise((r) => { fr.onload = r; setTimeout(r, 5000); });
+  try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { window.open(href, '_blank'); }
+  setTimeout(() => URL.revokeObjectURL(href), 300000);
+}
 async function downloadPdf(url, opts = {}) {
   const wp = typeof TJ !== 'undefined' && typeof tjApi === 'function';
   const headers = {};
@@ -7129,8 +7143,42 @@ async function pagePrint(params) {
       ${(() => { const nx = s.rates.find((r) => r.from > n); return nx && n >= s.minQty ? `<div class="muted small">Order ${nx.from - n} more for ${money(nx.each)} each.</div>` : ''; })()}
       ${short ? `<div class="small prt-short">Add ${s.minQty - n} more — the smallest order is ${s.minQty} tickets.</div>` : ''}
       <button type="button" class="btn btn-primary" id="prtSend" ${short ? 'disabled' : ''}>${woo ? '💳 Continue to payment' : '📨 Send request'}</button>
-      <div class="muted small">${woo ? 'You pay securely on the next page. We start printing once it is paid.' : 'We will contact you to take payment. We start printing once it is paid.'}</div>`;
+      <div class="muted small">${woo ? 'You pay securely on the next page. We start printing once it is paid.' : 'We will contact you to take payment. We start printing once it is paid.'}</div>
+      ${me.role === 'admin' ? `<div class="prt-admin-box">
+        <div class="prt-admin-h">🛡️ Admin only · no payment</div>
+        <button type="button" class="btn btn-green prt-bypass prt-direct" data-direct="download" ${n ? '' : 'disabled'}>⬇ Bypass pay & download</button>
+        <button type="button" class="btn btn-ghost prt-direct" data-direct="email" ${n ? '' : 'disabled'}>✉️ Email tickets</button>
+        <button type="button" class="btn btn-ghost prt-direct" data-direct="print" ${n ? '' : 'disabled'}>🖨️ Print tickets</button>
+        <div class="muted small">Creates the ${n || ''} tickets now, marked "Payment waived". No minimum order and no emails to the organizer.</div>
+      </div>` : ''}`;
     document.getElementById('prtSend').onclick = send;
+  };
+  // Admin: create the tickets with payment bypassed, then download, email or print the print file
+  const adminDirect = async (b) => {
+    const kind = b.dataset.direct, n = total(), ev = evOf();
+    if (!n || !ev) { toast('Type how many tickets you need first', true); return; }
+    let to = '';
+    if (kind === 'email') { to = await askPrintEmail(ev.orgEmail || me.email || '', n, ev.title); if (!to) return; }
+    const verb = kind === 'email' ? 'email the print file to ' + to : kind === 'print' ? 'print them' : 'download the print file';
+    let numbering = 'continue';
+    if (ev.printed && ev.printed.prevCount) {
+      numbering = await askNumbering({ ref: '', eventTitle: ev.title, price: { qty: n } }, ev.printed, `No payment is taken: the tickets are created now, marked "Payment waived", and then you ${esc(verb)}.`);
+      if (!numbering) return;
+    } else if (kind !== 'email' && !confirm(`Create ${n} tickets for ${ev.title} without payment and ${verb}? They will be marked "Payment waived".`)) return;
+    const label = b.innerHTML, all = [...document.querySelectorAll('[data-direct]')];
+    all.forEach((x) => { x.disabled = true; });
+    let made = null;
+    try {
+      b.textContent = '⏳ Creating tickets…';
+      made = (await api('/api/admin/print/direct', { method: 'POST', body: { eventId: f.eventId, lines: payload().lines, design: f.design, numbering } })).order;
+      const pdf = '/api/admin/print/' + encodeURIComponent(made.id) + '/pdf';
+      const nums = made.numbering && made.numbering.first ? ` (No. ${n4(made.numbering.first)}–${n4(made.numbering.last)})` : '';
+      if (kind === 'email') { b.textContent = '⏳ Sending email…'; const r = await api('/api/admin/print/' + encodeURIComponent(made.id) + '/email', { method: 'POST', body: { to } }); toast(`✓ ${made.ref}: ${n} tickets${nums} emailed to ${r.to.join(', ')}`); }
+      else if (kind === 'print') { b.textContent = '⏳ Opening print…'; await printPdfFile(pdf); toast(`✓ ${made.ref}: ${n} tickets${nums} ready to print`); }
+      else { b.textContent = '⏳ Making PDF…'; await downloadPdf(pdf); toast(`✓ ${made.ref}: ${n} tickets${nums} created and downloaded`); }
+    } catch (er) { toast(made ? `${made.ref} was created, but: ${er.message} Use its buttons under Your requests.` : er.message, true); }
+    if (made) { d = await api('/api/organizer/print'); f.qty = {}; f.num = {}; f.price = {}; draw(); }
+    else { all.forEach((x) => { x.disabled = false; }); b.innerHTML = label; }
   };
   const payload = () => ({ eventId: f.eventId, lines: lines().map(({ tierId, qty, seatLabel, seatStart, price }) => ({ tierId, qty, seatLabel, seatStart, price })), design: f.design, fulfil: f.fulfil });
   const send = async () => {
@@ -7161,6 +7209,7 @@ async function pagePrint(params) {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.pay) { b.disabled = true; try { location.href = (await api('/api/organizer/print/' + encodeURIComponent(b.dataset.pay) + '/pay', { method: 'POST' })).url; } catch (er) { toast(er.message, true); b.disabled = false; } return; }
       if (b.dataset.bypass) { const o = d.orders.find((x) => x.id === b.dataset.bypass); if (o && await printBypass(b, o)) { d = await api('/api/organizer/print'); draw(); } return; }
+      if (b.dataset.direct && me.role === 'admin') { await adminDirect(b); return; }
       if (b.dataset.oproof) { const o = d.orders.find((x) => x.id === b.dataset.oproof); b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: { eventId: o.eventId, lines: o.lines, design: o.design } }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
       if (b.dataset.ocancel) { if (!confirm('Cancel this printed tickets request?')) return; try { await api('/api/organizer/print/' + encodeURIComponent(b.dataset.ocancel) + '/cancel', { method: 'POST' }); d = await api('/api/organizer/print'); draw(); toast('Request cancelled'); } catch (er) { toast(er.message, true); } return; }
       if (b.id === 'prtProof') { b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: payload() }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
@@ -7242,6 +7291,27 @@ function askNumbering(o, prev, note = '') {
     document.addEventListener('keydown', key);
     wrap.onclick = (e) => { const c = e.target.closest('[data-num]'); if (c) return done(c.dataset.num); if (e.target === wrap || e.target.closest('.modal-x,[data-x]')) done(null); };
     wrap.querySelector('.num-continue').focus();
+  });
+}
+/** Admin: who gets the emailed print file. Resolves the address(es), or '' when closed. */
+function askPrintEmail(def, qty, title) {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.id = 'prtEmailModal'; wrap.className = 'modal-backdrop tj-root';
+    wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Email tickets">
+      <div class="modal-head"><h3>✉️ Email tickets</h3><button class="modal-x" aria-label="Close">×</button></div>
+      <p style="margin:0 0 12px">The print file for <b>${qty}</b> ticket${qty === 1 ? '' : 's'} for <b>${esc(title)}</b> is attached to the email (PDF, 10 tickets per page).</p>
+      <div class="field"><label for="prtEmailTo">Send to</label><input id="prtEmailTo" type="text" inputmode="email" autocomplete="email" value="${esc(def)}" placeholder="name@example.com" /></div>
+      <p class="muted small" style="margin:6px 0 0">Separate up to 5 addresses with commas. The tickets are created now, marked "Payment waived".</p>
+      <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="button" class="btn btn-primary" id="prtEmailGo">✉️ Create & email</button></div>
+    </div>`;
+    document.body.appendChild(wrap);
+    const inp = wrap.querySelector('#prtEmailTo');
+    const done = (v) => { wrap.remove(); resolve(v); };
+    const go = () => { const v = inp.value.trim(); if (!/@/.test(v)) { toast('Type an email address', true); inp.focus(); return; } done(v); };
+    wrap.onclick = (e) => { if (e.target.closest('#prtEmailGo')) return go(); if (e.target === wrap || e.target.closest('.modal-x,[data-x]')) done(''); };
+    wrap.onkeydown = (e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') done(''); };
+    inp.focus(); inp.select();
   });
 }
 /** Tickets created automatically (e.g. paid online) without anyone choosing: ask once, before the first download. */

@@ -22,6 +22,19 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.93 — Admin Bypass, Email & Print on Printed Tickets
+
+**Printed Tickets page: admin-only Bypass pay, Email and Print**
+
+- Under **Your price** on the Printed Tickets page, admins now get an **Admin only · no payment** box with three buttons. Organizers don't see it.
+  - **⬇ Bypass pay & download**: creates the tickets right away (marked "Payment waived") and downloads the print file.
+  - **✉️ Email tickets**: asks who to send to (the event organizer's email is filled in, up to 5 addresses), creates the tickets and emails the print file as a PDF attachment.
+  - **🖨️ Print tickets**: creates the tickets and opens the print window with the print file.
+- No minimum order for admins, and no request emails to the organizer or admins.
+- If the event already has printed tickets, the **Ticket numbers** pop-up asks whether to continue the numbering or start over. QR codes are always new.
+- The new batch shows up under **Your requests** with its ticket numbers, so it can be downloaded again later.
+- Admins can now pick any upcoming event on the Printed Tickets page, not only their own.
+
 ## What's new in 2.0.92 — Printed ticket numbers & cut lines
 
 **Printed tickets: continue the ticket numbers or start over**

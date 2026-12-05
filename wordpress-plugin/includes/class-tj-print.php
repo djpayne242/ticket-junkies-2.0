@@ -420,6 +420,8 @@ class TJ_Print {
     $r('/admin/print', 'GET', 'r_admin');
     $r('/admin/print/free', 'GET', 'r_free_setup');
     $r('/admin/print/free', 'POST', 'r_free');
+    $r('/admin/print/direct', 'POST', 'r_direct');
+    $r('/admin/print/(?P<id>prt_[0-9a-f]+)/email', 'POST', 'r_email');
     $r('/admin/print/settings', 'PUT', 'r_settings');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)', 'PUT', 'r_update');
     $r('/admin/print/(?P<id>prt_[0-9a-f]+)/pdf', 'GET', 'r_pdf');
@@ -436,10 +438,18 @@ class TJ_Print {
     usort($mine, function ($a, $b) { return strcmp($b['createdAt'], $a['createdAt']); });
     $evs = array();
     foreach (TJ_Store::events() as $e) {
-      if ((int) $e['organizerId'] !== (int) $u['id'] || $e['status'] === 'cancelled' || self::ends_ts($e) < time()) continue;
+      if (((int) $e['organizerId'] !== (int) $u['id'] && $u['role'] !== 'admin') || $e['status'] === 'cancelled' || self::ends_ts($e) < time()) continue;
       $tiers = array();
       foreach ($e['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'left' => self::left($t));
-      $evs[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'address' => isset($e['address']) ? $e['address'] : '', 'city' => $e['city'], 'status' => $e['status'], 'tiers' => $tiers);
+      $row = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'address' => isset($e['address']) ? $e['address'] : '', 'city' => $e['city'], 'status' => $e['status'], 'tiers' => $tiers);
+      if ($u['role'] === 'admin') {
+        // admins: tickets printed before (numbering pop-up) and the organizer's email (Email button)
+        $pr = self::batches_before(array('id' => '', 'eventId' => $e['id']));
+        $ou = get_userdata((int) $e['organizerId']);
+        $row['printed'] = array('prevBatches' => $pr['batches'], 'prevCount' => $pr['count'], 'prevLast' => $pr['last']);
+        $row['orgEmail'] = $ou ? $ou->user_email : '';
+      }
+      $evs[] = $row;
     }
     usort($evs, function ($a, $b) { return strcmp($a['startsAt'], $b['startsAt']); });
     return array('settings' => self::public_settings($s), 'org' => $u['organization'] ? $u['organization'] : $u['name'], 'orders' => array_map(array(__CLASS__, 'out'), $mine), 'events' => $evs, 'payment' => self::woo() ? 'woocommerce' : 'invoice');
@@ -557,6 +567,55 @@ class TJ_Print {
     return array('settings' => $ps, 'org' => '', 'orders' => array(), 'events' => $evs, 'payment' => 'free');
   }
   /** Free batch (admin): printed tickets at no charge, created at once (no payment, no smallest order). */
+  /** Admin, Printed Tickets page: create the tickets straight away with payment bypassed (no minimum, no emails), then download / email / print. */
+  public static function r_direct($b) {
+    $a = self::admin();
+    $ev = TJ_Store::get_event(isset($b['eventId']) ? (string) $b['eventId'] : '');
+    if (!$ev) self::fail(404, 'Event not found');
+    if ($ev['status'] === 'cancelled') self::fail(400, 'This event is cancelled');
+    $s = self::settings();
+    $lines = self::lines($ev, isset($b['lines']) ? $b['lines'] : null, array_merge($s, array('minQty' => 1, 'maxQty' => 100000)));
+    $design = self::design(isset($b['design']) ? $b['design'] : array());
+    $qty = 0; foreach ($lines as $l) $qty += $l['qty'];
+    $now = TJ_Store::now_iso();
+    $po = array('id' => 'prt_' . bin2hex(random_bytes(8)), 'orgId' => (int) $a['id'], 'eventId' => $ev['id'], 'status' => 'awaiting_payment', 'lines' => $lines, 'design' => $design,
+      'fulfil' => array('method' => 'pickup', 'name' => $a['name'], 'phone' => '', 'address' => '', 'note' => 'Made by an admin on the Printed Tickets page (payment bypassed)'),
+      'price' => self::price($qty, 'pickup', $s), 'orderId' => null, 'paidAt' => null, 'adminNote' => '', 'createdAt' => $now,
+      'statusLog' => array(array('status' => 'awaiting_payment', 'at' => $now, 'by' => $a['name'])));
+    $lock = TJ_Store::lock('print');
+    try {
+      self::set_status($po, 'paid', $a['name'] . ' (payment waived)', isset($b['numbering']) ? $b['numbering'] : null); // creates the tickets
+      $po['waived'] = true;
+      $list = self::load(); $list[] = $po; self::save($list);
+    } finally { TJ_Store::unlock($lock); }
+    return array('order' => self::out($po, true));
+  }
+  /** Admin: email the print file (PDF attached) to up to 5 addresses. */
+  public static function r_email($b, $p) {
+    self::admin();
+    $i = self::find($p['id'], $list);
+    if ($i < 0) self::fail(404, 'Request not found');
+    $po = $list[$i];
+    $ev = TJ_Store::get_event($po['eventId']);
+    if (!$ev) self::fail(404, 'The event was deleted');
+    $to = array_values(array_unique(array_filter(array_map(function ($x) { return strtolower(trim($x)); }, preg_split('/[\s,;]+/', isset($b['to']) ? (string) $b['to'] : '')))));
+    if (!$to) self::fail(400, 'Type an email address');
+    if (count($to) > 5) self::fail(400, 'Send to 5 email addresses or fewer');
+    foreach ($to as $x) if (!is_email($x)) self::fail(400, '"' . $x . '" is not an email address');
+    $tickets = self::tickets_of($po);
+    if (!$tickets) self::fail(409, 'The tickets for this request are not created yet');
+    $pdf = TJ_Export::print_sheet_pdf($tickets, $ev, $po['design'], self::upload_jpeg($po['design']['bgImage']), array('images' => self::images($po['design']), 'ref' => self::ref($po), 'total' => count($tickets)));
+    if (strlen($pdf) > 20 * 1024 * 1024) self::fail(413, 'The print file is too big to email (' . number_format(strlen($pdf) / 1048576, 1) . ' MB). Download it instead.');
+    $n1 = isset($tickets[0]['no']) ? (int) $tickets[0]['no'] : 0; $n2 = isset($tickets[count($tickets) - 1]['no']) ? (int) $tickets[count($tickets) - 1]['no'] : 0;
+    $nums = $n1 && $n2 ? ' (No. ' . str_pad((string) $n1, 4, '0', STR_PAD_LEFT) . '–' . str_pad((string) $n2, 4, '0', STR_PAD_LEFT) . ')' : '';
+    $file = self::file_name($ev, self::ref($po));
+    $h = array('TJ_Notify', 'h');
+    TJ_Notify::mail($to, 'Printed tickets ' . self::ref($po) . ': ' . count($tickets) . ' tickets for ' . $ev['title'], array(
+      'tag' => 'print.email', 'heading' => 'Your printed tickets', 'preheader' => 'The print file for ' . count($tickets) . ' tickets' . $nums . ' is attached.',
+      'body' => '<p>The print file for <strong>' . count($tickets) . ' tickets</strong>' . call_user_func($h, $nums) . ' for <strong>' . call_user_func($h, $ev['title']) . '</strong> is attached (' . call_user_func($h, $file) . ').</p><p>Print it on Letter paper at 100% (actual size), 10 tickets per page, and cut along the black lines. Every ticket has its own QR code that scans once at the door.</p>',
+      'attachments' => array(array('filename' => $file, 'content' => $pdf))));
+    return array('ok' => true, 'to' => $to, 'size' => strlen($pdf));
+  }
   public static function r_free($b) {
     $a = self::admin();
     $ev = TJ_Store::get_event(isset($b['eventId']) ? (string) $b['eventId'] : '');

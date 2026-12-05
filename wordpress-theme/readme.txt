@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.93 =
+* Version number matches the TicketJunkies plugin 2.0.93 (admin Bypass pay, Email and Print buttons on Printed Tickets). No theme changes.
+
 = 2.0.92 =
 * Version number matches the TicketJunkies plugin 2.0.92 (printed tickets numbering choice and stronger cut lines). No theme changes.
 
