@@ -3180,6 +3180,242 @@ route('PUT', '/api/admin/preloader', ({ req, body }) => {
 });
 
 // ==================== Coupon codes ====================
+// ---------- TicketJunkies POS (point of sale) ----------
+// A web register for organizers and admins: sell event tickets and physical products in person.
+// Tickets sold here are real tickets (one order per event, pos: true) with QR codes that work once in the Ticket Scanner.
+// Products: price, category, SKU / barcode, optional stock tracking with a low-stock warning, taxable or not.
+// Payments are taken in person (cash, card on your own terminal, or other) and recorded with the sale.
+// Each organizer has their own products, settings and sales; admins see every sale.
+const POS_METHODS = ['cash', 'card', 'other'];
+const posR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const posRef = (s) => 'POS-' + s.id.slice(-6).toUpperCase();
+const posOwnerKey = (u) => String(u.id);
+function posSettings(u) {
+  db.posSettings ||= {};
+  const s = db.posSettings[posOwnerKey(u)] || {};
+  return { businessName: s.businessName || u.organization || u.name || 'TicketJunkies', taxName: s.taxName || 'VAT', taxRate: Number(s.taxRate) || 0, taxTickets: !!s.taxTickets,
+    receiptHeader: s.receiptHeader || '', receiptFooter: s.receiptFooter ?? 'Thank you! Powered by TicketJunkies.com', cardLabel: s.cardLabel || 'Card', otherLabel: s.otherLabel || 'Other' };
+}
+const posMineProduct = (p, u) => String(p.ownerId) === posOwnerKey(u);
+const posMineSale = (s, u) => u.role === 'admin' || String(s.ownerId) === posOwnerKey(u);
+function posEvents(u) {
+  const now = Date.now();
+  return db.events.filter((e) => (u.role === 'admin' || e.organizerId === u.id) && e.status !== 'cancelled' && new Date(e.endsAt || e.startsAt).getTime() > now - 12 * 3600e3)
+    .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)).slice(0, 200)
+    .map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue || '', city: e.city || '', status: e.status,
+      tiers: e.tiers.filter((t) => !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: posR2(t.kind === 'free' ? 0 : t.kind === 'donation' ? (t.suggested || t.price || 0) : t.price), left: tierLeft(t) })) }));
+}
+function posProductIn(b, old) {
+  const p = old ? { ...old } : {};
+  p.name = str(b.name, { name: 'Product name', max: 80, required: true });
+  const price = Number(b.price);
+  if (!Number.isFinite(price) || price < 0 || price > 100000) fail(400, 'Enter a price from 0 to 100000');
+  p.price = posR2(price);
+  p.category = str(b.category, { name: 'Category', max: 40 });
+  p.sku = str(b.sku, { name: 'SKU', max: 40 });
+  p.barcode = str(b.barcode, { name: 'Barcode', max: 64 }).replace(/\s+/g, '');
+  p.track = !!b.track;
+  const stock = Math.floor(Number(b.stock));
+  p.stock = p.track ? (Number.isFinite(stock) ? Math.max(-99999, Math.min(999999, stock)) : 0) : 0;
+  const low = Math.floor(Number(b.lowStock));
+  p.lowStock = Number.isFinite(low) && low >= 0 ? Math.min(99999, low) : 5;
+  p.taxable = b.taxable !== false;
+  p.active = b.active !== false;
+  p.color = /^#[0-9a-f]{6}$/i.test(String(b.color || '')) ? String(b.color).toLowerCase() : '#eb742a';
+  return p;
+}
+function posDupCheck(u, p) {
+  for (const o of db.posProducts) {
+    if (o.id === p.id || !posMineProduct(o, u)) continue;
+    if (p.sku && o.sku && o.sku.toLowerCase() === p.sku.toLowerCase()) fail(409, `Another product (${o.name}) already uses the SKU ${p.sku}`);
+    if (p.barcode && o.barcode && o.barcode === p.barcode) fail(409, `Another product (${o.name}) already uses the barcode ${p.barcode}`);
+  }
+}
+const posSaleOut = (s) => ({ ...s, ref: posRef(s) });
+route('GET', '/api/pos', ({ req }) => {
+  const u = requireOrganizer(req);
+  db.posProducts ||= [];
+  const products = db.posProducts.filter((p) => posMineProduct(p, u)).sort((a, b) => (a.category || '').localeCompare(b.category || '') || a.name.localeCompare(b.name));
+  return { settings: posSettings(u), products, events: posEvents(u), isAdmin: u.role === 'admin', cashier: u.name };
+});
+route('PUT', '/api/pos/settings', ({ req, body }) => {
+  const u = requireOrganizer(req);
+  const rate = Number(body.taxRate);
+  if (!Number.isFinite(rate) || rate < 0 || rate > 50) fail(400, 'Tax rate must be between 0 and 50%');
+  db.posSettings ||= {};
+  db.posSettings[posOwnerKey(u)] = { businessName: str(body.businessName, { name: 'Business name', max: 80 }), taxName: str(body.taxName, { name: 'Tax name', max: 20 }) || 'VAT', taxRate: posR2(rate), taxTickets: !!body.taxTickets,
+    receiptHeader: str(body.receiptHeader, { name: 'Receipt header', max: 300 }), receiptFooter: str(body.receiptFooter, { name: 'Receipt footer', max: 300 }),
+    cardLabel: str(body.cardLabel, { name: 'Card label', max: 30 }) || 'Card', otherLabel: str(body.otherLabel, { name: 'Other label', max: 30 }) || 'Other' };
+  saveDb();
+  return { settings: posSettings(u) };
+});
+route('POST', '/api/pos/products', ({ req, body }) => {
+  const u = requireOrganizer(req);
+  db.posProducts ||= [];
+  if (db.posProducts.filter((p) => posMineProduct(p, u)).length >= 2000) fail(400, 'You have reached 2000 products. Delete some old ones first.');
+  const p = posProductIn(body);
+  p.id = newId('pp'); p.ownerId = posOwnerKey(u); p.createdAt = new Date().toISOString(); p.updatedAt = p.createdAt;
+  posDupCheck(u, p);
+  db.posProducts.push(p);
+  saveDb();
+  return { product: p };
+});
+route('PUT', '/api/pos/products/:id', ({ req, body, params }) => {
+  const u = requireOrganizer(req);
+  const i = (db.posProducts || []).findIndex((p) => p.id === params.id && posMineProduct(p, u));
+  if (i < 0) fail(404, 'Product not found');
+  const p = posProductIn(body, db.posProducts[i]);
+  p.updatedAt = new Date().toISOString();
+  posDupCheck(u, p);
+  db.posProducts[i] = p;
+  saveDb();
+  return { product: p };
+});
+route('DELETE', '/api/pos/products/:id', ({ req, params }) => {
+  const u = requireOrganizer(req);
+  const before = (db.posProducts || []).length;
+  db.posProducts = (db.posProducts || []).filter((p) => !(p.id === params.id && posMineProduct(p, u)));
+  if (db.posProducts.length === before) fail(404, 'Product not found');
+  saveDb();
+  return { ok: true };
+});
+route('POST', '/api/pos/products/:id/stock', ({ req, body, params }) => {
+  const u = requireOrganizer(req);
+  const p = (db.posProducts || []).find((x) => x.id === params.id && posMineProduct(x, u)) || fail(404, 'Product not found');
+  const n = Math.floor(Number(body.qty));
+  if (!Number.isFinite(n) || Math.abs(n) > 999999) fail(400, 'Enter a whole number');
+  p.track = true;
+  p.stock = body.mode === 'set' ? n : (Number(p.stock) || 0) + n;
+  p.updatedAt = new Date().toISOString();
+  saveDb();
+  return { product: p };
+});
+route('POST', '/api/pos/sales', ({ req, body }) => {
+  const u = requireOrganizer(req);
+  db.posProducts ||= []; db.posSales ||= [];
+  const S = posSettings(u);
+  const raw = Array.isArray(body.lines) ? body.lines.slice(0, 200) : [];
+  if (!raw.length) fail(400, 'The cart is empty');
+  const lines = [];
+  const evNeed = new Map(); // eventId -> Map(tierId -> qty)
+  const prodNeed = new Map();
+  for (const l of raw) {
+    const qty = Math.floor(Number(l && l.qty));
+    if (!Number.isFinite(qty) || qty < 1 || qty > 500) fail(400, 'Each line needs a quantity from 1 to 500');
+    if (l.kind === 'ticket') {
+      const ev = db.events.find((e) => e.id === String(l.eventId));
+      if (!ev || (u.role !== 'admin' && ev.organizerId !== u.id)) fail(404, 'Event not found');
+      if (ev.status === 'cancelled') fail(409, `"${ev.title}" was cancelled`);
+      const t = ev.tiers.find((x) => x.id === String(l.tierId) && !x.cancelled) || fail(409, `A ticket type for "${ev.title}" no longer exists`);
+      const m = evNeed.get(ev.id) || new Map(); m.set(t.id, (m.get(t.id) || 0) + qty); evNeed.set(ev.id, m);
+      const price = posR2(t.kind === 'free' ? 0 : t.kind === 'donation' ? (t.suggested || t.price || 0) : t.price);
+      lines.push({ kind: 'ticket', eventId: ev.id, eventTitle: ev.title, tierId: t.id, name: t.name, qty, price, taxable: S.taxTickets, total: posR2(price * qty) });
+    } else if (l.kind === 'product') {
+      const p = db.posProducts.find((x) => x.id === String(l.productId) && posMineProduct(x, u)) || fail(404, 'A product in the cart was deleted');
+      if (!p.active) fail(409, `"${p.name}" is switched off`);
+      prodNeed.set(p.id, (prodNeed.get(p.id) || 0) + qty);
+      lines.push({ kind: 'product', productId: p.id, name: p.name, sku: p.sku || '', qty, price: p.price, taxable: !!p.taxable, total: posR2(p.price * qty) });
+    } else if (l.kind === 'custom') {
+      const price = Number(l.price);
+      if (!Number.isFinite(price) || price < 0 || price > 100000) fail(400, 'Enter a price for the custom item');
+      lines.push({ kind: 'custom', name: str(l.name, { name: 'Item name', max: 80 }) || 'Custom item', qty, price: posR2(price), taxable: l.taxable !== false, total: posR2(price * qty) });
+    } else fail(400, 'Unknown item in the cart');
+  }
+  // stock and ticket checks
+  for (const [pid, n] of prodNeed) { const p = db.posProducts.find((x) => x.id === pid); if (p.track && p.stock < n && !body.allowNegative) fail(409, `Only ${Math.max(0, p.stock)} "${p.name}" left in stock`); }
+  for (const [eid, m] of evNeed) { const ev = db.events.find((e) => e.id === eid); for (const [tid, n] of m) { const t = ev.tiers.find((x) => x.id === tid); if (tierLeft(t) < n) fail(409, `Only ${tierLeft(t)} "${t.name}" tickets left for "${ev.title}"`); } }
+  // money: discount on the whole sale, then tax on the taxable part (added on top)
+  const subtotal = posR2(lines.reduce((a, l) => a + l.total, 0));
+  const d = body.discount || {};
+  const dv = Number(d.value) || 0;
+  if (dv < 0) fail(400, 'The discount can\'t be negative');
+  if (d.type === 'percent' && dv > 100) fail(400, 'A discount can\'t be more than 100%');
+  const discAmt = Math.min(subtotal, posR2(d.type === 'percent' ? subtotal * dv / 100 : dv));
+  const taxableBase = lines.filter((l) => l.taxable).reduce((a, l) => a + l.total, 0) * (subtotal > 0 ? (subtotal - discAmt) / subtotal : 0);
+  const taxAmt = posR2(taxableBase * S.taxRate / 100);
+  const total = posR2(subtotal - discAmt + taxAmt);
+  // payments
+  const pays = (Array.isArray(body.payments) ? body.payments : []).slice(0, 4).map((p) => ({ method: String(p && p.method), amount: posR2(p && p.amount) })).filter((p) => p.amount > 0);
+  for (const p of pays) if (!POS_METHODS.includes(p.method)) fail(400, 'Choose cash, card or other');
+  const paid = posR2(pays.reduce((a, p) => a + p.amount, 0));
+  const nonCash = posR2(pays.filter((p) => p.method !== 'cash').reduce((a, p) => a + p.amount, 0));
+  if (paid + 0.001 < total) fail(400, `${money(total - paid)} still to pay`);
+  if (nonCash > total + 0.001) fail(400, 'Card and other payments can\'t be more than the total');
+  const change = posR2(paid - total);
+  const cust = body.customer || {};
+  const customer = { name: str(cust.name, { name: 'Customer name', max: 80 }), email: str(cust.email, { name: 'Email', max: 120 }).toLowerCase(), phone: str(cust.phone, { name: 'Phone', max: 30 }) };
+  if (customer.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email)) fail(400, 'Enter a valid email address or leave it empty');
+  const sale = { id: newId('pos'), ownerId: posOwnerKey(u), cashierId: u.id, cashierName: u.name, lines, subtotal, discount: { type: d.type === 'percent' ? 'percent' : 'fixed', value: posR2(dv), amount: discAmt },
+    tax: { name: S.taxName, rate: S.taxRate, amount: taxAmt }, total, payments: pays.map((p) => ({ ...p, amount: p.method === 'cash' ? posR2(p.amount - change) : p.amount })), cashTendered: posR2(pays.filter((p) => p.method === 'cash').reduce((a, p) => a + p.amount, 0)), change,
+    customer, note: str(body.note, { name: 'Note', max: 300 }), orderIds: [], tickets: [], status: 'completed', createdAt: new Date().toISOString() };
+  // issue tickets: one order per event
+  const used = new Set(db.orders.flatMap((o) => o.tickets.map((t) => t.code)));
+  const code = () => { let c; do c = 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(); while (used.has(c)); used.add(c); return c; };
+  const ratio = subtotal > 0 ? (subtotal - discAmt) / subtotal : 0;
+  const made = [];
+  for (const [eid] of evNeed) {
+    const ev = db.events.find((e) => e.id === eid);
+    const mine = lines.filter((l) => l.kind === 'ticket' && l.eventId === eid);
+    const tickets = []; const items = [];
+    for (const l of mine) {
+      const t = ev.tiers.find((x) => x.id === l.tierId);
+      t.sold += l.qty;
+      const each = posR2(l.price * ratio);
+      for (let i = 0; i < l.qty; i++) tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: each, checkedIn: false, holderName: customer.name || 'Door sale' });
+      items.push({ tierId: t.id, tierName: t.name, price: each, qty: l.qty });
+    }
+    const sum = posR2(items.reduce((a, i) => a + i.price * i.qty, 0));
+    const order = { id: newId('ord'), userId: null, eventId: ev.id, pos: true, posSaleId: sale.id, comp: false, issuedBy: u.name, items, tickets,
+      buyerName: customer.name || 'POS sale ' + posRef(sale), buyerEmail: customer.email, buyerPhone: customer.phone, subtotal: sum, fees: 0, total: sum,
+      cardLast4: '', cardBrand: '', cardHolder: '', cardFingerprint: '', paymentMethod: sale.payments.map((p) => p.method).join('+') || 'cash', status: 'paid', key: crypto.randomBytes(12).toString('hex'), createdAt: sale.createdAt };
+    db.orders.push(order);
+    sale.orderIds.push(order.id);
+    for (const t of tickets) sale.tickets.push({ code: t.code, eventId: ev.id, eventTitle: ev.title, startsAt: ev.startsAt, venue: [ev.venue, ev.city].filter(Boolean).join(', '), tierName: t.tierName, price: t.price });
+    made.push([order, ev]);
+  }
+  for (const [pid, n] of prodNeed) { const p = db.posProducts.find((x) => x.id === pid); if (p.track) { p.stock -= n; p.updatedAt = sale.createdAt; } }
+  db.posSales.push(sale);
+  if (db.posSales.length > 50000) db.posSales.splice(0, db.posSales.length - 50000);
+  saveDb();
+  if (customer.email && body.emailTickets !== false) for (const [o, ev] of made) { try { Notify.orderPlaced(o, ev, { buyerOnly: true, sms: false }); } catch (e) { console.error('[pos] email', e.message); } }
+  return { sale: posSaleOut(sale), settings: S };
+});
+route('GET', '/api/pos/sales', ({ req, query }) => {
+  const u = requireOrganizer(req);
+  const since = Number(query.get('since')) || 0;
+  const until = Number(query.get('until')) || Date.now() + 864e5;
+  const list = (db.posSales || []).filter((s) => posMineSale(s, u)).filter((s) => { const t = new Date(s.createdAt).getTime(); return t >= since && t < until; });
+  const done = list.filter((s) => s.status === 'completed');
+  const byMethod = { cash: 0, card: 0, other: 0 };
+  for (const s of done) for (const p of s.payments) byMethod[p.method] = posR2((byMethod[p.method] || 0) + p.amount);
+  const items = new Map();
+  for (const s of done) for (const l of s.lines) { const k = l.kind + ':' + (l.productId || l.tierId || l.name); const it = items.get(k) || { name: l.kind === 'ticket' ? `🎟️ ${l.name} · ${l.eventTitle}` : l.name, qty: 0, total: 0 }; it.qty += l.qty; it.total = posR2(it.total + l.total); items.set(k, it); }
+  const summary = { sales: done.length, refunded: list.length - done.length, gross: posR2(done.reduce((a, s) => a + s.total, 0)), tax: posR2(done.reduce((a, s) => a + s.tax.amount, 0)),
+    discounts: posR2(done.reduce((a, s) => a + s.discount.amount, 0)), refunds: posR2(list.filter((s) => s.status === 'refunded').reduce((a, s) => a + s.total, 0)), byMethod,
+    tickets: done.reduce((a, s) => a + s.lines.filter((l) => l.kind === 'ticket').reduce((x, l) => x + l.qty, 0), 0),
+    products: done.reduce((a, s) => a + s.lines.filter((l) => l.kind !== 'ticket').reduce((x, l) => x + l.qty, 0), 0),
+    top: [...items.values()].sort((a, b) => b.total - a.total).slice(0, 10) };
+  return { sales: list.slice(-500).reverse().map(posSaleOut), summary, settings: posSettings(u), isAdmin: u.role === 'admin' };
+});
+route('POST', '/api/pos/sales/:id/refund', ({ req, params, body }) => {
+  const u = requireOrganizer(req);
+  const s = (db.posSales || []).find((x) => x.id === params.id && posMineSale(x, u)) || fail(404, 'Sale not found');
+  if (s.status === 'refunded') fail(409, 'This sale was already refunded');
+  const orders = s.orderIds.map((id) => db.orders.find((o) => o.id === id)).filter(Boolean);
+  if (orders.some((o) => o.tickets.some((t) => t.checkedIn))) fail(409, 'Some tickets from this sale were already scanned at the door, so it can\'t be refunded');
+  for (const o of orders) {
+    if (o.status === 'refunded') continue;
+    const ev = db.events.find((e) => e.id === o.eventId);
+    for (const it of o.items) { const t = ev && ev.tiers.find((x) => x.id === it.tierId); if (t) t.sold = Math.max(0, t.sold - it.qty); }
+    o.status = 'refunded'; o.refundedAt = new Date().toISOString();
+  }
+  const restock = body.restock !== false;
+  if (restock) for (const l of s.lines) if (l.kind === 'product') { const p = (db.posProducts || []).find((x) => x.id === l.productId); if (p && p.track) p.stock += l.qty; }
+  s.status = 'refunded'; s.refundedAt = new Date().toISOString(); s.refundedBy = u.name; s.refundNote = str(body.note, { name: 'Note', max: 300 }); s.restocked = restock;
+  saveDb();
+  return { sale: posSaleOut(s) };
+});
+
 // Organizers make coupons for their own events; admins for any event or for every event.
 // One code (pick your own or get a random one) or a batch of random codes, % off or $ off each ticket,
 // optional limit on uses per code and an expiry date. The discount comes off the ticket price; the service fee stays.

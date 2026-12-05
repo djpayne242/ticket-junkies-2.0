@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.82 =
+* Version number matches the TicketJunkies plugin 2.0.82 (TicketJunkies POS: sell tickets and products in person). No theme changes.
+
 = 2.0.81 =
 * Version number matches the TicketJunkies plugin 2.0.81 (crop marks on printed tickets, restyled Printed Tickets page). No theme changes.
 

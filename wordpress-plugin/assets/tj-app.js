@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -524,7 +524,7 @@ function renderNav() {
     html += link('#/register?role=organizer', 'Sell Tickets') + link('#/login', 'Log In') + `<a href="#/register" class="btn btn-primary btn-sm" style="color:#fff">Sign Up</a>`;
   } else {
     if (me.role === 'admin') html += `<a href="#/admin" class="btn btn-blue btn-sm admin-link" style="color:#fff">⚙ Admin Panel</a>`;
-    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link${h.startsWith('#/dashboard') ? ' active' : ''}">My Events</a>` + link('#/scan', '📷 Ticket Scanner') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
+    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link${h.startsWith('#/dashboard') ? ' active' : ''}">My Events</a>` + link('#/scan', '📷 Ticket Scanner') + link('#/pos', '🧾 POS') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
     if (me.role === 'organizer' || me.role === 'admin') { const rh = me.role === 'admin' ? '#/admin/reports' : '#/reports'; html += `<a href="${rh}" class="${h.startsWith(rh) ? 'active' : ''}">📈 Reports</a>`; }
     // My Events sits in a TicketJunkies-green box; My Tickets / My Dashboard sits in a white box
     html += `<a href="#/tickets" class="btn btn-sm tickets-link${h.startsWith('#/tickets') ? ' active' : ''}">${me.role === 'user' ? '🎟️ My Dashboard' : '🎟️ My Tickets'}</a>`;
@@ -682,6 +682,7 @@ async function routePage() {
     if (a === 'scanner-invite') return await pageScannerInvite(params);
     if (a === 'scanners') return needLogin('organizer') || (await pageScanners(params));
     if (a === 'badges') return needLogin('organizer') || (await pageBadges());
+    if (a === 'pos') return needLogin('organizer') || (await pagePos(params));
     if (a === 'print') return await pagePrint(params);
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
@@ -7399,6 +7400,494 @@ function shrinkPhoto(dataUrl) {
     img.onerror = () => resolve(dataUrl);
     img.src = dataUrl;
   });
+}
+// ---------- TicketJunkies POS (organizers and admins) ----------
+// Sell tickets and physical products in person: tap tiles or scan a barcode, take cash / card / split payments,
+// print an 80 mm receipt and the tickets (each with its own QR code that scans once), refund, and see the day's sales.
+const POS = { data: null, cart: [], discount: { type: 'percent', value: '' }, customer: { name: '', email: '', phone: '' }, emailTickets: true, note: '', eventId: '', cat: 'all', q: '', range: 'today', from: '', to: '' };
+const posR2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
+const posHeldKey = () => 'tj_pos_held_' + (me ? me.id : '');
+const posHeld = () => { try { return JSON.parse(localStorage.getItem(posHeldKey()) || '[]'); } catch { return []; } };
+const posSetHeld = (l) => { try { localStorage.setItem(posHeldKey(), JSON.stringify(l.slice(0, 30))); } catch {} };
+const posMethodLabel = (m, S) => (m === 'cash' ? '💵 Cash' : m === 'card' ? '💳 ' + ((S && S.cardLabel) || 'Card') : '🔀 ' + ((S && S.otherLabel) || 'Other'));
+function posTotals() {
+  const S = (POS.data && POS.data.settings) || { taxRate: 0, taxTickets: false };
+  const sub = posR2(POS.cart.reduce((a, l) => a + l.price * l.qty, 0));
+  const dv = Number(POS.discount.value) || 0;
+  const disc = Math.min(sub, posR2(POS.discount.type === 'percent' ? sub * Math.min(100, dv) / 100 : dv));
+  const taxable = POS.cart.filter((l) => (l.kind === 'ticket' ? S.taxTickets : l.taxable)).reduce((a, l) => a + l.price * l.qty, 0) * (sub > 0 ? (sub - disc) / sub : 0);
+  const tax = posR2(taxable * (Number(S.taxRate) || 0) / 100);
+  return { sub, disc, tax, total: posR2(sub - disc + tax), count: POS.cart.reduce((a, l) => a + l.qty, 0) };
+}
+async function pagePos(params) {
+  const tab = ['sell', 'sales', 'products', 'settings'].includes(params.get('tab')) ? params.get('tab') : 'sell';
+  if (!POS.data || tab === 'sell' || tab === 'products') { loading(); POS.data = await api('/api/pos'); }
+  const d = POS.data;
+  if (!POS.eventId || !d.events.some((e) => e.id === POS.eventId)) POS.eventId = (d.events[0] || {}).id || '';
+  const tabs = [['sell', '🛒 Sell'], ['sales', '📊 Sales'], ['products', '📦 Products'], ['settings', '⚙️ Settings']];
+  $app.innerHTML = `<div class="pos-page">
+    <div class="section-head"><div><a href="${me.role === 'admin' ? '#/admin' : '#/dashboard'}" class="small">← ${me.role === 'admin' ? 'Admin Panel' : 'My Events'}</a><h1>🧾 TicketJunkies POS</h1>
+      <div class="muted">Sell tickets and products in person. Every ticket prints with its own QR code that scans once at the door.</div></div></div>
+    <nav class="pos-tabs" aria-label="POS sections">${tabs.map(([k, l]) => `<a href="#/pos?tab=${k}" class="${k === tab ? 'active' : ''}">${l}</a>`).join('')}</nav>
+    <div id="posBody"></div></div>`;
+  const body = document.getElementById('posBody');
+  if (tab === 'sell') posSell(body);
+  else if (tab === 'sales') await posSales(body);
+  else if (tab === 'products') posProducts(body);
+  else posSettingsPage(body);
+}
+// ---------------- Sell (register) ----------------
+function posTiles() {
+  const d = POS.data; const q = POS.q.trim().toLowerCase();
+  const ev = d.events.find((e) => e.id === POS.eventId);
+  const tickets = ev && (POS.cat === 'all' || POS.cat === '__tickets') ? ev.tiers.map((t) => ({ kind: 'ticket', key: `t:${ev.id}:${t.id}`, name: t.name, sub: ev.title, price: t.price, left: t.left, ev, t })) : [];
+  const prods = POS.cat === '__tickets' ? [] : d.products.filter((p) => p.active && (POS.cat === 'all' || (p.category || 'Other') === POS.cat))
+    .map((p) => ({ kind: 'product', key: 'p:' + p.id, name: p.name, sub: p.category || '', price: p.price, p }));
+  return [...tickets, ...prods].filter((x) => !q || (x.name + ' ' + x.sub + ' ' + ((x.p && (x.p.sku + ' ' + x.p.barcode)) || '')).toLowerCase().includes(q));
+}
+function posTileHtml(x) {
+  if (x.kind === 'ticket') {
+    const out = x.left <= 0;
+    return `<button type="button" class="pos-tile pos-tile-t" data-add="${esc(x.key)}" ${out ? 'disabled' : ''}><span class="pos-tile-top">🎟️ Ticket</span><strong>${esc(x.name)}</strong><span class="pos-tile-sub">${esc(x.sub)}</span>
+      <span class="pos-tile-foot"><b>${x.price > 0 ? money(x.price) : 'Free'}</b><span class="pos-badge ${out ? 'out' : x.left <= 10 ? 'low' : ''}">${out ? 'Sold out' : x.left + ' left'}</span></span></button>`;
+  }
+  const p = x.p; const out = p.track && p.stock <= 0; const low = p.track && !out && p.stock <= p.lowStock;
+  return `<button type="button" class="pos-tile" data-add="${esc(x.key)}" style="--tile:${esc(p.color || '#eb742a')}"><span class="pos-tile-top">${esc(p.category || 'Product')}</span><strong>${esc(p.name)}</strong><span class="pos-tile-sub">${esc(p.sku || '')}</span>
+    <span class="pos-tile-foot"><b>${money(p.price)}</b>${p.track ? `<span class="pos-badge ${out ? 'out' : low ? 'low' : ''}">${out ? 'Out of stock' : p.stock + ' in stock'}</span>` : ''}</span></button>`;
+}
+function posAdd(key, qty = 1) {
+  const d = POS.data;
+  let line = POS.cart.find((l) => l.key === key);
+  if (key.startsWith('t:')) {
+    const [, eid, tid] = key.split(':');
+    const ev = d.events.find((e) => e.id === eid); const t = ev && ev.tiers.find((x) => x.id === tid);
+    if (!t) return;
+    const inCart = line ? line.qty : 0;
+    if (inCart + qty > t.left) return toast(`Only ${t.left} "${t.name}" tickets left`, true);
+    if (line) line.qty += qty; else POS.cart.push({ key, kind: 'ticket', eventId: eid, tierId: tid, name: t.name, sub: ev.title, price: t.price, qty });
+  } else if (key.startsWith('p:')) {
+    const p = d.products.find((x) => x.id === key.slice(2));
+    if (!p) return;
+    if (p.track && (line ? line.qty : 0) + qty > p.stock) toast(`Heads up: only ${Math.max(0, p.stock)} "${p.name}" in stock`, true);
+    if (line) line.qty += qty; else POS.cart.push({ key, kind: 'product', productId: p.id, name: p.name, sub: p.sku || '', price: p.price, taxable: p.taxable, qty });
+  }
+  posDrawCart();
+}
+function posSell(body) {
+  const d = POS.data;
+  const cats = [...new Set(d.products.filter((p) => p.active).map((p) => p.category || 'Other'))].sort();
+  const held = posHeld();
+  body.innerHTML = `<div class="pos">
+    <section class="pos-left">
+      <div class="pos-bar">
+        <input id="posSearch" type="search" placeholder="🔎 Search, or scan a barcode / SKU and press Enter" value="${esc(POS.q)}" autocomplete="off" aria-label="Search or scan" />
+        ${d.events.length ? `<select id="posEvent" aria-label="Event for tickets">${d.events.map((e) => `<option value="${esc(e.id)}" ${e.id === POS.eventId ? 'selected' : ''}>🎟️ ${esc(e.title)} · ${esc(fmtShort(e.startsAt))}${e.status !== 'published' ? ' (' + esc(e.status) + ')' : ''}</option>`).join('')}</select>` : ''}
+      </div>
+      <div class="pos-cats">${[['all', 'All'], ...(d.events.length ? [['__tickets', '🎟️ Tickets']] : []), ...cats.map((c) => [c, c])].map(([k, l]) => `<button type="button" class="chip ${POS.cat === k ? 'active' : ''}" data-cat="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+      <div class="pos-grid" id="posGrid"></div>
+      ${!d.events.length && !d.products.length ? `<div class="pos-empty"><p><b>Nothing to sell yet.</b></p><p class="muted">Add products in <a href="#/pos?tab=products">📦 Products</a>, or <a href="#/create">create an event</a> to sell its tickets here.</p></div>` : ''}
+    </section>
+    <aside class="pos-cart" aria-label="Current sale">
+      <div class="pos-cart-head"><h3>Current sale</h3><div class="pos-cart-tools">
+        <button type="button" class="btn btn-ghost btn-sm" id="posHold" title="Put this sale on hold and start another">⏸ Hold</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="posHeldBtn" ${held.length ? '' : 'disabled'}>📂 Held (${held.length})</button>
+        <button type="button" class="btn btn-ghost btn-sm" id="posClear" title="Empty the cart">🗑</button></div></div>
+      <div id="posLines" class="pos-lines"></div>
+      <button type="button" class="link small pos-custom" id="posCustom">➕ Custom item / amount</button>
+      <details class="pos-more" ${POS.customer.name || POS.customer.email ? 'open' : ''}><summary>👤 Customer <span class="muted small">— optional</span></summary>
+        <div class="pos-cust"><input data-c="name" placeholder="Name" maxlength="80" value="${esc(POS.customer.name)}" /><input data-c="email" type="email" placeholder="Email (gets the tickets)" maxlength="120" value="${esc(POS.customer.email)}" /><input data-c="phone" type="tel" placeholder="Phone" maxlength="30" value="${esc(POS.customer.phone)}" /></div>
+        <label class="chip-check"><input type="checkbox" id="posEmailT" ${POS.emailTickets ? 'checked' : ''} /> Email the tickets to the customer</label>
+      </details>
+      <div class="pos-disc"><span>🏷️ Discount</span><div class="seg"><button type="button" data-dt="percent" class="${POS.discount.type === 'percent' ? 'active' : ''}">%</button><button type="button" data-dt="fixed" class="${POS.discount.type === 'fixed' ? 'active' : ''}">$</button></div>
+        <input id="posDisc" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(POS.discount.value)}" placeholder="0" aria-label="Discount" /></div>
+      <div id="posTot" class="pos-tot"></div>
+      <div class="pos-pay">
+        <button type="button" class="btn btn-green pos-paybtn" data-pay="cash">💵 Cash</button>
+        <button type="button" class="btn btn-blue pos-paybtn" data-pay="card">💳 ${esc(d.settings.cardLabel)}</button>
+        <button type="button" class="btn btn-ghost pos-paybtn" data-pay="split">🔀 Split / ${esc(d.settings.otherLabel)}</button>
+      </div>
+      <div class="muted small pos-keys">Shortcuts: <kbd>F2</kbd> search · <kbd>F9</kbd> cash · <kbd>F10</kbd> card</div>
+    </aside>
+  </div>
+  <button type="button" class="pos-jump" id="posJump" hidden></button>`;
+  const grid = document.getElementById('posGrid');
+  const drawGrid = () => { const t = posTiles(); grid.innerHTML = t.length ? t.map(posTileHtml).join('') : (d.events.length || d.products.length ? '<p class="muted">Nothing matches.</p>' : ''); };
+  drawGrid();
+  posDrawCart();
+  const search = document.getElementById('posSearch');
+  search.oninput = () => { POS.q = search.value; drawGrid(); };
+  search.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const v = search.value.trim().toLowerCase(); if (!v) return;
+    const hit = d.products.find((p) => p.active && ((p.barcode && p.barcode.toLowerCase() === v) || (p.sku && p.sku.toLowerCase() === v)));
+    const list = posTiles().filter((x) => x.kind === 'product' || x.left > 0);
+    if (hit) posAdd('p:' + hit.id); else if (list.length === 1) posAdd(list[0].key); else return toast('No product with that barcode or SKU', true);
+    search.value = ''; POS.q = ''; drawGrid(); search.focus();
+  };
+  const evSel = document.getElementById('posEvent');
+  if (evSel) evSel.onchange = () => { POS.eventId = evSel.value; drawGrid(); };
+  body.querySelector('.pos-cats').onclick = (e) => { const b = e.target.closest('[data-cat]'); if (!b) return; POS.cat = b.dataset.cat; body.querySelectorAll('[data-cat]').forEach((x) => x.classList.toggle('active', x === b)); drawGrid(); };
+  grid.onclick = (e) => { const b = e.target.closest('[data-add]'); if (b) posAdd(b.dataset.add); };
+  body.querySelectorAll('[data-c]').forEach((i) => { i.oninput = () => { POS.customer[i.dataset.c] = i.value; }; });
+  document.getElementById('posEmailT').onchange = (e) => { POS.emailTickets = e.target.checked; };
+  body.querySelectorAll('[data-dt]').forEach((b) => { b.onclick = () => { POS.discount.type = b.dataset.dt; body.querySelectorAll('[data-dt]').forEach((x) => x.classList.toggle('active', x === b)); posDrawCart(); }; });
+  document.getElementById('posDisc').oninput = (e) => { POS.discount.value = e.target.value; posDrawTotals(); };
+  document.getElementById('posClear').onclick = () => { if (!POS.cart.length || confirm('Empty this sale?')) { posReset(); posSell(body); } };
+  document.getElementById('posHold').onclick = () => {
+    if (!POS.cart.length) return toast('The cart is empty', true);
+    const l = posHeld(); l.unshift({ at: Date.now(), cart: POS.cart, discount: POS.discount, customer: POS.customer, total: posTotals().total }); posSetHeld(l);
+    posReset(); toast('Sale on hold. Open 📂 Held to bring it back.'); posSell(body);
+  };
+  document.getElementById('posHeldBtn').onclick = () => posHeldModal(body);
+  document.getElementById('posCustom').onclick = () => posCustomModal();
+  body.querySelectorAll('[data-pay]').forEach((b) => { b.onclick = () => posPayModal(b.dataset.pay, body); });
+  POS.body = body;
+  if (!POS.keys) {
+    POS.keys = true;
+    // shortcuts only while the register is on screen and no pop-up is open
+    document.addEventListener('keydown', (e) => {
+      const grid = document.getElementById('posGrid');
+      if (!grid || document.querySelector('.modal-backdrop') || !['F2', 'F9', 'F10'].includes(e.key)) return;
+      e.preventDefault();
+      if (e.key === 'F2') { const s2 = document.getElementById('posSearch'); if (s2) s2.focus(); }
+      else posPayModal(e.key === 'F9' ? 'cash' : 'card', POS.body);
+    });
+  }
+  if (matchMedia('(pointer: fine)').matches) search.focus();
+}
+function posReset() { POS.cart = []; POS.discount = { type: 'percent', value: '' }; POS.customer = { name: '', email: '', phone: '' }; POS.note = ''; POS.emailTickets = true; }
+function posDrawCart() {
+  const box = document.getElementById('posLines'); if (!box) return;
+  box.innerHTML = POS.cart.length ? POS.cart.map((l, i) => `<div class="pos-line">
+      <div class="pos-line-main"><strong>${l.kind === 'ticket' ? '🎟️ ' : ''}${esc(l.name)}</strong><span class="muted small">${esc(l.sub || '')}${l.sub ? ' · ' : ''}${l.price > 0 ? money(l.price) : 'Free'} each</span></div>
+      <div class="pos-qty"><button type="button" data-q="${i}" data-d="-1" aria-label="One less">−</button><input type="number" min="1" max="500" value="${l.qty}" data-qi="${i}" aria-label="Quantity" /><button type="button" data-q="${i}" data-d="1" aria-label="One more">+</button></div>
+      <b class="pos-line-tot">${money(l.price * l.qty)}</b><button type="button" class="pos-x" data-rm="${i}" aria-label="Remove">×</button></div>`).join('')
+    : '<div class="pos-cart-empty muted">Tap a ticket or product to add it, or scan a barcode.</div>';
+  box.onclick = (e) => {
+    const q = e.target.closest('[data-q]'); const rm = e.target.closest('[data-rm]');
+    if (q) { const l = POS.cart[+q.dataset.q]; const d = +q.dataset.d; if (d > 0 && l.kind === 'ticket') { posAdd(l.key, 1); return; } l.qty += d; if (l.qty < 1) POS.cart.splice(+q.dataset.q, 1); posDrawCart(); }
+    if (rm) { POS.cart.splice(+rm.dataset.rm, 1); posDrawCart(); }
+  };
+  box.querySelectorAll('[data-qi]').forEach((i) => { i.onchange = () => { const l = POS.cart[+i.dataset.qi]; const n = Math.max(1, Math.min(500, Math.floor(Number(i.value)) || 1)); if (l.kind === 'ticket') { const ev = POS.data.events.find((e) => e.id === l.eventId); const t = ev && ev.tiers.find((x) => x.id === l.tierId); if (t && n > t.left) { toast(`Only ${t.left} "${t.name}" tickets left`, true); l.qty = t.left; } else l.qty = n; } else l.qty = n; posDrawCart(); }; });
+  posDrawTotals();
+}
+function posDrawTotals() {
+  const box = document.getElementById('posTot'); if (!box) return;
+  const T = posTotals(); const S = POS.data.settings;
+  box.innerHTML = `<div><span>Subtotal (${T.count} item${T.count === 1 ? '' : 's'})</span><span>${money(T.sub)}</span></div>
+    ${T.disc ? `<div class="pos-neg"><span>Discount</span><span>−${money(T.disc)}</span></div>` : ''}
+    ${S.taxRate ? `<div><span>${esc(S.taxName)} ${S.taxRate}%</span><span>${money(T.tax)}</span></div>` : ''}
+    <div class="pos-grand"><span>Total</span><span>${money(T.total)}</span></div>`;
+  document.querySelectorAll('.pos-paybtn').forEach((b) => { b.disabled = !POS.cart.length; });
+  // phones and tablets: the cart sits under the tiles, so a floating bar jumps to it
+  const j = document.getElementById('posJump');
+  if (j) { j.hidden = !POS.cart.length; j.innerHTML = `🛒 ${T.count} item${T.count === 1 ? '' : 's'} · <b>${money(T.total)}</b> &nbsp;— Pay`; j.onclick = () => document.querySelector('.pos-cart').scrollIntoView({ behavior: 'smooth', block: 'start' }); }
+}
+function posModal(label, inner) {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-backdrop tj-root pos-modal';
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(label)}"><div class="modal-head"><h3>${label}</h3><button class="modal-x" aria-label="Close">×</button></div>${inner}</div>`;
+  tjFloat().appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap || e.target.closest('.modal-x,[data-x]')) close(); };
+  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  return { wrap, close };
+}
+function posCustomModal() {
+  const { wrap, close } = posModal('➕ Custom item', `<div class="field"><label>Name</label><input id="pcName" maxlength="80" placeholder="e.g. Coat check, Parking" /></div>
+    <div class="row"><div class="field"><label>Price</label><input id="pcPrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0.00" /></div><div class="field"><label>Quantity</label><input id="pcQty" type="number" min="1" value="1" /></div></div>
+    <label class="chip-check"><input type="checkbox" id="pcTax" checked /> Add tax</label>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="button" class="btn btn-primary" id="pcAdd">Add to sale</button></div>`);
+  wrap.querySelector('#pcName').focus();
+  wrap.querySelector('#pcAdd').onclick = () => {
+    const price = Number(wrap.querySelector('#pcPrice').value); const qty = Math.max(1, Math.floor(Number(wrap.querySelector('#pcQty').value)) || 1);
+    if (!Number.isFinite(price) || price < 0 || wrap.querySelector('#pcPrice').value === '') return toast('Enter a price', true);
+    POS.cart.push({ key: 'c:' + Date.now(), kind: 'custom', name: wrap.querySelector('#pcName').value.trim() || 'Custom item', sub: '', price: posR2(price), taxable: wrap.querySelector('#pcTax').checked, qty });
+    close(); posDrawCart();
+  };
+}
+function posHeldModal(body) {
+  const l = posHeld();
+  const { wrap, close } = posModal('📂 Sales on hold', l.length ? `<div class="pos-heldlist">${l.map((h, i) => `<div class="pos-held"><div><strong>${money(h.total)}</strong> · ${h.cart.reduce((a, x) => a + x.qty, 0)} items${h.customer && h.customer.name ? ' · ' + esc(h.customer.name) : ''}<div class="muted small">${esc(new Date(h.at).toLocaleString())} · ${esc(h.cart.map((x) => x.name).slice(0, 3).join(', '))}</div></div>
+    <div class="actions"><button type="button" class="btn btn-primary btn-sm" data-open="${i}">Open</button><button type="button" class="btn btn-ghost btn-sm" data-del="${i}">Delete</button></div></div>`).join('')}</div>` : '<p class="muted">No sales on hold.</p>');
+  wrap.onclick = (e) => {
+    if (e.target === wrap || e.target.closest('.modal-x')) return close();
+    const o = e.target.closest('[data-open]'); const del = e.target.closest('[data-del]');
+    if (o) {
+      const list = posHeld(); const h = list.splice(+o.dataset.open, 1)[0];
+      if (POS.cart.length) list.unshift({ at: Date.now(), cart: POS.cart, discount: POS.discount, customer: POS.customer, total: posTotals().total });
+      posSetHeld(list); POS.cart = h.cart; POS.discount = h.discount || { type: 'percent', value: '' }; POS.customer = h.customer || { name: '', email: '', phone: '' };
+      close(); posSell(body);
+    }
+    if (del) { const list = posHeld(); list.splice(+del.dataset.del, 1); posSetHeld(list); close(); posSell(body); }
+  };
+}
+function posPayModal(kind, body) {
+  if (!POS.cart.length) return toast('The cart is empty', true);
+  const T = posTotals(); const S = POS.data.settings;
+  const quick = [...new Set([T.total, Math.ceil(T.total / 5) * 5, Math.ceil(T.total / 10) * 10, Math.ceil(T.total / 20) * 20, 50, 100].filter((v) => v >= T.total))].slice(0, 5);
+  const inner = kind === 'cash' ? `<div class="pos-due">Total <b>${money(T.total)}</b></div>
+      <div class="field"><label for="ppCash">Cash received</label><input id="ppCash" type="number" min="0" step="0.01" inputmode="decimal" value="${T.total.toFixed(2)}" /></div>
+      <div class="pos-quick">${quick.map((v) => `<button type="button" class="chip" data-v="${v}">${v === T.total ? 'Exact' : money(v)}</button>`).join('')}</div>
+      <div class="pos-change" id="ppChange"></div>`
+    : kind === 'card' ? `<div class="pos-due">Total <b>${money(T.total)}</b></div><p class="muted">Run <b>${money(T.total)}</b> on your card terminal. When it is approved, press <b>Complete sale</b>.</p>`
+    : `<div class="pos-due">Total <b>${money(T.total)}</b></div>
+      <div class="pos-split">${['cash', 'card', 'other'].map((m) => `<div class="field"><label>${posMethodLabel(m, S)}</label><input type="number" min="0" step="0.01" inputmode="decimal" data-m="${m}" placeholder="0.00" /></div>`).join('')}</div>
+      <div class="pos-change" id="ppChange"></div>`;
+  const { wrap, close } = posModal(kind === 'cash' ? '💵 Cash payment' : kind === 'card' ? '💳 ' + esc(S.cardLabel) + ' payment' : '🔀 Split payment', inner + `<div class="error hidden" id="ppErr"></div>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Back</button><button type="button" class="btn btn-primary" id="ppGo">✅ Complete sale</button></div>`);
+  const payments = () => {
+    if (kind === 'cash') return [{ method: 'cash', amount: posR2(wrap.querySelector('#ppCash').value) }];
+    if (kind === 'card') return [{ method: 'card', amount: T.total }];
+    return [...wrap.querySelectorAll('[data-m]')].map((i) => ({ method: i.dataset.m, amount: posR2(i.value) })).filter((p) => p.amount > 0);
+  };
+  const upd = () => {
+    const box = wrap.querySelector('#ppChange'); if (!box) return;
+    const paid = posR2(payments().reduce((a, p) => a + p.amount, 0));
+    box.innerHTML = paid + 0.001 < T.total ? `<span class="pos-left-due">Still to pay: <b>${money(T.total - paid)}</b></span>` : `Change due: <b>${money(paid - T.total)}</b>`;
+  };
+  wrap.querySelectorAll('input').forEach((i) => { i.oninput = upd; });
+  wrap.querySelectorAll('[data-v]').forEach((b) => { b.onclick = () => { wrap.querySelector('#ppCash').value = Number(b.dataset.v).toFixed(2); upd(); }; });
+  if (kind === 'split') { const c = wrap.querySelector('[data-m="card"]'); c.value = ''; }
+  upd();
+  const first = wrap.querySelector('input'); if (first) { first.focus(); first.select && first.select(); } else wrap.querySelector('#ppGo').focus();
+  wrap.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); wrap.querySelector('#ppGo').click(); } });
+  wrap.querySelector('#ppGo').onclick = async () => {
+    const btn = wrap.querySelector('#ppGo'); btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      const r = await api('/api/pos/sales', { method: 'POST', body: {
+        lines: POS.cart.map((l) => (l.kind === 'ticket' ? { kind: 'ticket', eventId: l.eventId, tierId: l.tierId, qty: l.qty } : l.kind === 'product' ? { kind: 'product', productId: l.productId, qty: l.qty } : { kind: 'custom', name: l.name, price: l.price, taxable: l.taxable, qty: l.qty })),
+        discount: { type: POS.discount.type, value: Number(POS.discount.value) || 0 }, payments: payments(), customer: POS.customer, emailTickets: POS.emailTickets, allowNegative: true } });
+      close();
+      posReset();
+      POS.data = await api('/api/pos').catch(() => POS.data);
+      posSell(body);
+      posDoneModal(r.sale, r.settings);
+    } catch (err) { const e = wrap.querySelector('#ppErr'); e.textContent = err.message; e.classList.remove('hidden'); btn.disabled = false; btn.textContent = '✅ Complete sale'; }
+  };
+}
+function posDoneModal(s, S) {
+  const n = s.tickets.length;
+  const { wrap } = posModal('✅ Sale complete', `<p class="muted" style="margin-top:-6px">${esc(s.ref)} · ${money(s.total)}</p>
+    ${s.change > 0 ? `<div class="pos-changebig">Change due<b>${money(s.change)}</b></div>` : ''}
+    ${n && s.customer.email ? `<p class="small">📧 The tickets were emailed to <b>${esc(s.customer.email)}</b>.</p>` : ''}
+    <div class="pos-done-btns">
+      <button type="button" class="btn btn-ghost" id="pdRec">🧾 Print receipt</button>
+      ${n ? `<button type="button" class="btn btn-primary" id="pdTk">🎟️ Print ${n} ticket${n === 1 ? '' : 's'}</button>` : ''}
+    </div>
+    ${n ? `<div class="pos-fmt"><span class="small muted">Ticket paper:</span><label class="chip-check"><input type="radio" name="pdFmt" value="roll" checked /> Receipt printer (80 mm)</label><label class="chip-check"><input type="radio" name="pdFmt" value="letter" /> Letter paper</label></div>` : ''}
+    <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn btn-green" data-x>➕ New sale</button></div>`);
+  wrap.querySelector('#pdRec').onclick = () => posPrintReceipt(s, S);
+  const tk = wrap.querySelector('#pdTk');
+  if (tk) tk.onclick = () => posPrintTickets(s, (wrap.querySelector('[name="pdFmt"]:checked') || {}).value || 'roll');
+  wrap.querySelector('[data-x]').focus();
+}
+// ---------------- printing ----------------
+function posPrintWindow(title, css, html) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Your browser blocked the print window. Allow pop-ups for this site and try again.', true); return; }
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>* { -webkit-print-color-adjust: exact; print-color-adjust: exact; box-sizing: border-box; } body { margin: 0; font-family: Arial, Helvetica, sans-serif; color: #111; background: #fff; } ${css}</style></head><body>${html}</body></html>`);
+  w.document.close();
+  const go = () => { try { w.focus(); w.print(); } catch {} };
+  const imgs = [...w.document.images]; let left = imgs.length;
+  if (!left) return setTimeout(go, 200);
+  const done = () => { if (--left === 0) setTimeout(go, 150); };
+  imgs.forEach((i) => { if (i.complete) done(); else { i.onload = done; i.onerror = done; } });
+}
+function posReceiptHtml(s, S) {
+  const when = new Date(s.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+  const row = (a, b, cls = '') => `<tr class="${cls}"><td>${a}</td><td class="r">${b}</td></tr>`;
+  return `<div class="rc">
+    <div class="c b big">${esc(S.businessName)}</div>${S.receiptHeader ? `<div class="c pre">${esc(S.receiptHeader)}</div>` : ''}
+    <div class="c sm">${esc(when)}<br>Receipt ${esc(s.ref)} · Cashier: ${esc(s.cashierName)}</div>
+    ${s.status === 'refunded' ? '<div class="c b big">*** REFUNDED ***</div>' : ''}
+    <hr><table>${s.lines.map((l) => row(`${l.qty} × ${l.kind === 'ticket' ? 'Ticket: ' : ''}${esc(l.name)}${l.eventTitle ? `<br><span class="sm">${esc(l.eventTitle)}</span>` : ''}${l.qty > 1 ? `<br><span class="sm">@ ${money(l.price)}</span>` : ''}`, money(l.total))).join('')}</table><hr>
+    <table>${row('Subtotal', money(s.subtotal))}${s.discount.amount ? row(`Discount${s.discount.type === 'percent' ? ' ' + s.discount.value + '%' : ''}`, '−' + money(s.discount.amount)) : ''}${s.tax.amount ? row(`${esc(s.tax.name)} ${s.tax.rate}%`, money(s.tax.amount)) : ''}${row('TOTAL', money(s.total), 'b big')}</table><hr>
+    <table>${s.payments.map((p) => row(p.method === 'cash' ? 'Cash' : p.method === 'card' ? esc(S.cardLabel) : esc(S.otherLabel), money(p.method === 'cash' ? s.cashTendered : p.amount))).join('')}${s.change ? row('Change', money(s.change), 'b') : ''}</table>
+    ${s.tickets.length ? `<hr><div class="c sm">${s.tickets.length} ticket${s.tickets.length === 1 ? '' : 's'} — each QR code works once at the door</div>` : ''}
+    ${s.customer && s.customer.name ? `<div class="c sm">Customer: ${esc(s.customer.name)}</div>` : ''}
+    ${S.receiptFooter ? `<hr><div class="c pre sm">${esc(S.receiptFooter)}</div>` : ''}</div>`;
+}
+const POS_RECEIPT_CSS = `@page { size: 80mm auto; margin: 3mm; } .rc { width: 72mm; margin: 0 auto; font-size: 12px; line-height: 1.35; } .c { text-align: center; } .b { font-weight: 700; } .big { font-size: 15px; } .sm { font-size: 10.5px; color: #333; } .pre { white-space: pre-line; }
+  table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 1px 0; } td.r { text-align: right; white-space: nowrap; padding-left: 6px; } hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }`;
+function posPrintReceipt(s, S) { posPrintWindow('Receipt ' + s.ref, POS_RECEIPT_CSS, posReceiptHtml(s, S)); }
+function posPrintTickets(s, fmt) {
+  const abs = (u) => { try { return new URL(u, location.href).href; } catch { return u; } };
+  const when = (v) => (v ? new Date(v).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const tk = s.tickets.map((t, i) => `<div class="tk"><div class="tk-brand">TICKETJUNKIES · ADMIT ONE</div><div class="tk-ev">${esc(t.eventTitle)}</div><div class="tk-when">${esc(when(t.startsAt))}</div>${t.venue ? `<div class="tk-where">${esc(t.venue)}</div>` : ''}
+    <div class="tk-tier">${esc(t.tierName)} · ${t.price > 0 ? money(t.price) : 'Free'}</div><img class="tk-qr" src="${esc(abs(badgeQrSrc(t.code)))}" alt="" /><div class="tk-code">${esc(t.code)}</div>
+    <div class="tk-foot">${esc(s.ref)} · ticket ${i + 1} of ${s.tickets.length}${s.customer && s.customer.name ? ' · ' + esc(s.customer.name) : ''}<br>Scans once at the door. Copies are refused.</div></div>`).join('');
+  const css = fmt === 'letter'
+    ? `@page { size: letter; margin: 10mm; } .sheet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6mm; } .tk { border: 0.3mm dashed #9aa3b2; padding: 6mm; break-inside: avoid; page-break-inside: avoid; text-align: center; }`
+    : `@page { size: 80mm auto; margin: 3mm; } .sheet { width: 72mm; margin: 0 auto; } .tk { padding: 2mm 0 4mm; text-align: center; border-bottom: 0.3mm dashed #000; break-after: page; page-break-after: always; } .tk:last-child { break-after: auto; page-break-after: auto; }`;
+  posPrintWindow(`Tickets ${s.ref}`, css + ` .tk-brand { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #eb742a; } .tk-ev { font-size: 17px; font-weight: 800; margin: 2mm 0 1mm; line-height: 1.2; } .tk-when, .tk-where { font-size: 11.5px; } .tk-tier { margin: 2mm 0; font-size: 13px; font-weight: 700; }
+    .tk-qr { width: 42mm; height: 42mm; image-rendering: pixelated; } .tk-code { font-family: 'Courier New', monospace; font-weight: 700; font-size: 13px; letter-spacing: 1px; } .tk-foot { margin-top: 2mm; font-size: 9.5px; color: #444; }`, `<div class="sheet">${tk}</div>`);
+}
+// ---------------- Sales history, end of day ----------------
+function posRange() {
+  const d0 = (dt) => { const x = new Date(dt); x.setHours(0, 0, 0, 0); return x; };
+  const today = d0(Date.now());
+  if (POS.range === 'yesterday') return [new Date(today - 864e5), today];
+  if (POS.range === 'week') return [new Date(today - 6 * 864e5), new Date(+today + 864e5)];
+  if (POS.range === 'month') return [new Date(today.getFullYear(), today.getMonth(), 1), new Date(+today + 864e5)];
+  if (POS.range === 'custom' && POS.from) { const a = d0(POS.from + 'T00:00'); const b = POS.to ? new Date(+d0(POS.to + 'T00:00') + 864e5) : new Date(+a + 864e5); return [a, b]; }
+  return [today, new Date(+today + 864e5)];
+}
+async function posSales(body) {
+  const [a, b] = posRange();
+  body.innerHTML = loadingHtml();
+  const r = await api(`/api/pos/sales?since=${+a}&until=${+b}`);
+  const S = r.settings; const m = r.summary;
+  const label = { today: 'Today', yesterday: 'Yesterday', week: 'Last 7 days', month: 'This month', custom: 'Custom dates' };
+  const stat = (t, v, s = '') => `<div class="stat"><div class="muted small">${t}</div><div class="num">${v}</div>${s ? `<div class="muted small">${s}</div>` : ''}</div>`;
+  body.innerHTML = `<div class="pos-range">${Object.entries(label).map(([k, l]) => `<button type="button" class="chip ${POS.range === k ? 'active' : ''}" data-r="${k}">${l}</button>`).join('')}
+      <span class="pos-dates" ${POS.range === 'custom' ? '' : 'hidden'}><input type="date" id="psFrom" value="${esc(POS.from)}" aria-label="From" /> – <input type="date" id="psTo" value="${esc(POS.to)}" aria-label="To" /><button type="button" class="btn btn-ghost btn-sm" id="psGo">Show</button></span>
+      <span class="pos-range-r"><button type="button" class="btn btn-ghost btn-sm" id="psCsv">⬇ CSV</button><button type="button" class="btn btn-primary btn-sm" id="psZ">🖨️ End-of-day report</button></span></div>
+    <div class="stats pos-stats">${stat('Total sales', money(m.gross), `${m.sales} sale${m.sales === 1 ? '' : 's'}`)}${stat('💵 Cash', money(m.byMethod.cash || 0))}${stat('💳 ' + esc(S.cardLabel), money(m.byMethod.card || 0))}${stat('🔀 ' + esc(S.otherLabel), money(m.byMethod.other || 0))}
+      ${stat('🎟️ Tickets sold', m.tickets)}${stat('📦 Products sold', m.products)}${stat(esc(S.taxName) + ' collected', money(m.tax))}${stat('Discounts / refunds', money(m.discounts), `${money(m.refunds)} refunded (${m.refunded})`)}</div>
+    ${m.top.length ? `<div class="seo-card pos-top"><h3 class="pf-h" style="margin-top:0">🏆 Best sellers</h3><ol>${m.top.map((t) => `<li><span>${esc(t.name)}</span><span class="muted">× ${t.qty}</span><b>${money(t.total)}</b></li>`).join('')}</ol></div>` : ''}
+    <div class="table-wrap"><table><thead><tr><th>Time</th><th>Receipt</th><th>Items</th>${r.isAdmin ? '<th>Cashier</th>' : ''}<th>Paid with</th><th style="text-align:right">Total</th><th></th></tr></thead><tbody>
+      ${r.sales.length ? r.sales.map((s) => `<tr class="${s.status === 'refunded' ? 'pos-refunded' : ''}"><td class="small">${esc(new Date(s.createdAt).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</td>
+        <td><b>${esc(s.ref)}</b>${s.status === 'refunded' ? ' <span class="pos-badge out">Refunded</span>' : ''}${s.customer && s.customer.name ? `<div class="muted small">${esc(s.customer.name)}</div>` : ''}</td>
+        <td class="small pos-items">${esc(s.lines.map((l) => `${l.qty}× ${l.name}`).join(', ').slice(0, 140))}</td>${r.isAdmin ? `<td class="small">${esc(s.cashierName)}</td>` : ''}
+        <td class="small">${s.payments.map((p) => posMethodLabel(p.method, S)).join(' + ')}</td><td style="text-align:right"><b>${money(s.total)}</b></td>
+        <td><div class="actions pos-row-act"><button type="button" class="btn btn-ghost btn-sm" data-rc="${esc(s.id)}" title="Print receipt">🧾</button>${s.tickets.length ? `<button type="button" class="btn btn-ghost btn-sm" data-tk="${esc(s.id)}" title="Print tickets">🎟️</button>` : ''}${s.status === 'completed' ? `<button type="button" class="btn btn-ghost btn-sm" data-rf="${esc(s.id)}" title="Refund this sale">↩</button>` : ''}</div></td></tr>`).join('')
+      : `<tr><td colspan="7" class="muted" style="text-align:center;padding:26px">No sales ${label[POS.range].toLowerCase()}.</td></tr>`}
+    </tbody></table></div>`;
+  const find = (id) => r.sales.find((s) => s.id === id);
+  body.querySelectorAll('[data-r]').forEach((x) => { x.onclick = () => { POS.range = x.dataset.r; if (POS.range === 'custom') { body.querySelector('.pos-dates').hidden = false; body.querySelectorAll('[data-r]').forEach((y) => y.classList.toggle('active', y === x)); return; } posSales(body); }; });
+  body.querySelector('#psGo').onclick = () => { POS.from = body.querySelector('#psFrom').value; POS.to = body.querySelector('#psTo').value; if (!POS.from) return toast('Pick a start date', true); posSales(body); };
+  body.querySelector('table').onclick = async (e) => {
+    const rc = e.target.closest('[data-rc]'); const tk = e.target.closest('[data-tk]'); const rf = e.target.closest('[data-rf]');
+    if (rc) posPrintReceipt(find(rc.dataset.rc), S);
+    if (tk) posPrintTickets(find(tk.dataset.tk), 'roll');
+    if (rf) posRefundModal(find(rf.dataset.rf), () => posSales(body));
+  };
+  body.querySelector('#psCsv').onclick = () => {
+    const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const rows = [['Date', 'Receipt', 'Status', 'Cashier', 'Customer', 'Items', 'Subtotal', 'Discount', 'Tax', 'Total', 'Cash', 'Card', 'Other', 'Change', 'Tickets']]
+      .concat(r.sales.map((s) => { const pm = (k) => s.payments.filter((p) => p.method === k).reduce((x, p) => x + p.amount, 0).toFixed(2); return [new Date(s.createdAt).toLocaleString(), s.ref, s.status, s.cashierName, (s.customer && s.customer.name) || '', s.lines.map((l) => `${l.qty}x ${l.name}`).join('; '), s.subtotal.toFixed(2), s.discount.amount.toFixed(2), s.tax.amount.toFixed(2), s.total.toFixed(2), pm('cash'), pm('card'), pm('other'), s.change.toFixed(2), s.tickets.map((t) => t.code).join(' ')]; }));
+    const blob = new Blob(['\ufeff' + rows.map((x) => x.map(q).join(',')).join('\r\n')], { type: 'text/csv' });
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `pos-sales-${new Date(a).toISOString().slice(0, 10)}.csv`; link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 4000);
+  };
+  body.querySelector('#psZ').onclick = () => {
+    const rows = (l) => `<table>${l.map(([x, y, c]) => `<tr class="${c || ''}"><td>${x}</td><td class="r">${y}</td></tr>`).join('')}</table>`;
+    const period = `${a.toLocaleDateString('en-US', { dateStyle: 'medium' })}${+b - +a > 864e5 ? ' – ' + new Date(+b - 1).toLocaleDateString('en-US', { dateStyle: 'medium' }) : ''}`;
+    posPrintWindow('End-of-day report', POS_RECEIPT_CSS, `<div class="rc"><div class="c b big">${esc(S.businessName)}</div><div class="c b">END-OF-DAY REPORT</div><div class="c sm">${esc(period)}<br>Printed ${esc(new Date().toLocaleString())} by ${esc(me.name)}</div><hr>
+      ${rows([['Sales', m.sales], ['Refunded sales', m.refunded], ['Tickets sold', m.tickets], ['Products sold', m.products]])}<hr>
+      ${rows([['Cash', money(m.byMethod.cash || 0)], [esc(S.cardLabel), money(m.byMethod.card || 0)], [esc(S.otherLabel), money(m.byMethod.other || 0)], ['Discounts given', money(m.discounts)], [esc(S.taxName) + ' collected', money(m.tax)], ['Refunds', money(m.refunds)], ['TOTAL SALES', money(m.gross), 'b big']])}
+      ${m.top.length ? `<hr><div class="b">Best sellers</div>${rows(m.top.map((t) => [`${t.qty} × ${esc(t.name)}`, money(t.total)]))}` : ''}<hr><div class="c sm">Count the cash drawer: it should hold your starting float + ${money(m.byMethod.cash || 0)}.</div></div>`);
+  };
+}
+function posRefundModal(s, after) {
+  const hasProd = s.lines.some((l) => l.kind === 'product');
+  const { wrap, close } = posModal('↩ Refund sale', `<p><b>${esc(s.ref)}</b> · ${money(s.total)} · ${esc(new Date(s.createdAt).toLocaleString())}</p>
+    <p class="muted small">Give the customer back <b>${money(s.total)}</b> the way they paid (${s.payments.map((p) => posMethodLabel(p.method, POS.data && POS.data.settings)).join(' + ')}).${s.tickets.length ? ` Its ${s.tickets.length} ticket${s.tickets.length === 1 ? '' : 's'} stop working at the door and go back on sale.` : ''}</p>
+    ${hasProd ? '<label class="chip-check"><input type="checkbox" id="rfStock" checked /> Put the products back in stock</label>' : ''}
+    <div class="field" style="margin-top:10px"><label>Reason <span class="muted small">— optional</span></label><input id="rfNote" maxlength="300" /></div>
+    <div class="error hidden" id="rfErr"></div>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="button" class="btn btn-primary" id="rfGo">Refund ${money(s.total)}</button></div>`);
+  wrap.querySelector('#rfGo').onclick = async () => {
+    const btn = wrap.querySelector('#rfGo'); btn.disabled = true;
+    try { await api(`/api/pos/sales/${s.id}/refund`, { method: 'POST', body: { restock: hasProd ? wrap.querySelector('#rfStock').checked : true, note: wrap.querySelector('#rfNote').value } }); close(); toast('Sale refunded'); POS.data = null; after(); }
+    catch (err) { const e = wrap.querySelector('#rfErr'); e.textContent = err.message; e.classList.remove('hidden'); btn.disabled = false; }
+  };
+}
+// ---------------- Products & stock ----------------
+function posProducts(body) {
+  const d = POS.data;
+  const low = d.products.filter((p) => p.active && p.track && p.stock <= p.lowStock);
+  body.innerHTML = `<div class="pos-ptools"><input type="search" id="ppQ" placeholder="🔎 Search products" aria-label="Search products" /><button type="button" class="btn btn-primary" id="ppAdd">+ Add product</button></div>
+    ${low.length ? `<div class="notice">⚠️ <b>Low stock:</b> ${low.map((p) => `${esc(p.name)} (${p.stock})`).join(', ')}</div>` : ''}
+    <div class="table-wrap"><table><thead><tr><th>Product</th><th>Category</th><th>SKU / barcode</th><th style="text-align:right">Price</th><th style="text-align:right">Stock</th><th></th></tr></thead><tbody id="ppRows"></tbody></table></div>`;
+  const rows = body.querySelector('#ppRows');
+  const draw = () => {
+    const q = body.querySelector('#ppQ').value.trim().toLowerCase();
+    const list = d.products.filter((p) => !q || `${p.name} ${p.category} ${p.sku} ${p.barcode}`.toLowerCase().includes(q));
+    rows.innerHTML = list.length ? list.map((p) => `<tr class="${p.active ? '' : 'pos-off'}"><td><span class="pos-dot" style="background:${esc(p.color)}"></span><b>${esc(p.name)}</b>${p.active ? '' : ' <span class="pos-badge">Off</span>'}${p.taxable ? '' : ' <span class="muted small">· no tax</span>'}</td>
+      <td class="small">${esc(p.category || '—')}</td><td class="small">${esc(p.sku || '')}${p.sku && p.barcode ? '<br>' : ''}${esc(p.barcode || '')}</td><td style="text-align:right">${money(p.price)}</td>
+      <td style="text-align:right">${p.track ? `<span class="pos-badge ${p.stock <= 0 ? 'out' : p.stock <= p.lowStock ? 'low' : ''}">${p.stock}</span>` : '<span class="muted small">not tracked</span>'}</td>
+      <td><div class="actions pos-row-act"><button type="button" class="btn btn-ghost btn-sm" data-st="${esc(p.id)}">± Stock</button><button type="button" class="btn btn-ghost btn-sm" data-ed="${esc(p.id)}">Edit</button><button type="button" class="btn btn-ghost btn-sm" data-dl="${esc(p.id)}" aria-label="Delete">🗑</button></div></td></tr>`).join('')
+      : `<tr><td colspan="6" class="muted" style="text-align:center;padding:26px">${d.products.length ? 'Nothing matches.' : 'No products yet. Add drinks, merch, food or anything else you sell at the door.'}</td></tr>`;
+  };
+  draw();
+  body.querySelector('#ppQ').oninput = draw;
+  body.querySelector('#ppAdd').onclick = () => posProductModal(null, body);
+  rows.onclick = async (e) => {
+    const ed = e.target.closest('[data-ed]'); const dl = e.target.closest('[data-dl]'); const st = e.target.closest('[data-st]');
+    if (ed) posProductModal(d.products.find((p) => p.id === ed.dataset.ed), body);
+    if (st) posStockModal(d.products.find((p) => p.id === st.dataset.st), body);
+    if (dl) { const p = d.products.find((x) => x.id === dl.dataset.dl); if (!confirm(`Delete "${p.name}"? Past sales keep their receipts.`)) return; try { await api('/api/pos/products/' + p.id, { method: 'DELETE' }); d.products = d.products.filter((x) => x.id !== p.id); toast('Product deleted'); posProducts(body); } catch (err) { toast(err.message, true); } }
+  };
+}
+function posProductModal(p, body) {
+  const d = POS.data; const v = p || { name: '', price: '', category: '', sku: '', barcode: '', track: false, stock: 0, lowStock: 5, taxable: true, active: true, color: '#eb742a' };
+  const cats = [...new Set(d.products.map((x) => x.category).filter(Boolean))];
+  const { wrap, close } = posModal(p ? '✏️ Edit product' : '➕ New product', `<form id="pfForm" novalidate>
+    <div class="field"><label>Name *</label><input name="name" maxlength="80" value="${esc(v.name)}" placeholder="e.g. Bottled water, T-shirt (L)" required /></div>
+    <div class="row"><div class="field"><label>Price *</label><input name="price" type="number" min="0" step="0.01" inputmode="decimal" value="${esc(v.price)}" placeholder="0.00" /></div>
+      <div class="field"><label>Category</label><input name="category" maxlength="40" list="pfCats" value="${esc(v.category)}" placeholder="Drinks, Merch, Food…" /><datalist id="pfCats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+    <div class="row"><div class="field"><label>SKU</label><input name="sku" maxlength="40" value="${esc(v.sku)}" /></div><div class="field"><label>Barcode</label><input name="barcode" maxlength="64" value="${esc(v.barcode)}" placeholder="Scan it here" /></div></div>
+    <div class="row"><div class="field"><label>Tile colour</label><input name="color" type="color" value="${esc(v.color)}" /></div>
+      <div class="field"><label>&nbsp;</label><div class="pos-checks"><label class="chip-check"><input type="checkbox" name="taxable" ${v.taxable ? 'checked' : ''} /> Add tax</label><label class="chip-check"><input type="checkbox" name="active" ${v.active ? 'checked' : ''} /> On sale</label></div></div></div>
+    <label class="chip-check"><input type="checkbox" name="track" ${v.track ? 'checked' : ''} /> Track stock</label>
+    <div class="row pf-stock" ${v.track ? '' : 'hidden'}><div class="field"><label>In stock</label><input name="stock" type="number" step="1" value="${esc(v.stock)}" /></div><div class="field"><label>Warn me when it drops to</label><input name="lowStock" type="number" min="0" step="1" value="${esc(v.lowStock)}" /></div></div>
+    <div class="error hidden" id="pfErr"></div>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="submit" class="btn btn-primary">${p ? 'Save' : 'Add product'}</button></div></form>`);
+  const f = wrap.querySelector('#pfForm');
+  f.track.onchange = () => { wrap.querySelector('.pf-stock').hidden = !f.track.checked; };
+  f.name.focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = { name: f.name.value, price: f.price.value === '' ? NaN : Number(f.price.value), category: f.category.value, sku: f.sku.value, barcode: f.barcode.value, color: f.color.value, taxable: f.taxable.checked, active: f.active.checked, track: f.track.checked, stock: Number(f.stock.value), lowStock: Number(f.lowStock.value) };
+    if (!b.name.trim()) { showErr('pfErr', 'Enter a product name'); return; }
+    if (!Number.isFinite(b.price)) { showErr('pfErr', 'Enter a price'); return; }
+    try {
+      const r = await api(p ? '/api/pos/products/' + p.id : '/api/pos/products', { method: p ? 'PUT' : 'POST', body: b });
+      if (p) d.products = d.products.map((x) => (x.id === p.id ? r.product : x)); else d.products.push(r.product);
+      close(); toast(p ? 'Product saved' : 'Product added'); posProducts(body);
+    } catch (err) { showErr('pfErr', err.message); }
+  };
+}
+function posStockModal(p, body) {
+  const { wrap, close } = posModal('± Stock: ' + esc(p.name), `<p class="muted small">Now in stock: <b>${p.track ? p.stock : 'not tracked'}</b></p>
+    <div class="seg" style="margin-bottom:10px"><button type="button" class="active" data-sm="add">Add / remove</button><button type="button" data-sm="set">Set count</button></div>
+    <div class="field"><label id="smLbl">How many to add (use − to remove)</label><input id="smQty" type="number" step="1" placeholder="e.g. 24 or -3" /></div>
+    <div class="error hidden" id="smErr"></div>
+    <div class="actions" style="justify-content:flex-end;margin-top:14px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="button" class="btn btn-primary" id="smGo">Save</button></div>`);
+  let mode = 'add';
+  wrap.querySelectorAll('[data-sm]').forEach((b) => { b.onclick = () => { mode = b.dataset.sm; wrap.querySelectorAll('[data-sm]').forEach((x) => x.classList.toggle('active', x === b)); wrap.querySelector('#smLbl').textContent = mode === 'set' ? 'Count on the shelf right now' : 'How many to add (use − to remove)'; }; });
+  wrap.querySelector('#smQty').focus();
+  wrap.querySelector('#smGo').onclick = async () => {
+    const q = wrap.querySelector('#smQty').value;
+    if (q === '' || !Number.isFinite(Number(q))) { showErr('smErr', 'Enter a whole number'); return; }
+    try { const r = await api(`/api/pos/products/${p.id}/stock`, { method: 'POST', body: { qty: Number(q), mode } }); POS.data.products = POS.data.products.map((x) => (x.id === p.id ? r.product : x)); close(); toast('Stock updated'); posProducts(body); }
+    catch (err) { showErr('smErr', err.message); }
+  };
+}
+// ---------------- Settings ----------------
+function posSettingsPage(body) {
+  const S = POS.data.settings;
+  body.innerHTML = `<div class="settings-page"><div class="form-card"><h3>⚙️ POS settings</h3><p class="muted small">These show on your receipts and set the tax for your sales.</p>
+    <form id="psForm" novalidate>
+      <div class="row"><div class="field"><label>Business name on receipts</label><input name="businessName" maxlength="80" value="${esc(S.businessName)}" /></div>
+        <div class="field"><label>Receipt header <span class="muted small">— address, phone, tax number</span></label><textarea name="receiptHeader" rows="2" maxlength="300">${esc(S.receiptHeader)}</textarea></div></div>
+      <div class="field"><label>Receipt footer</label><textarea name="receiptFooter" rows="2" maxlength="300">${esc(S.receiptFooter)}</textarea></div>
+      <div class="row"><div class="field"><label>Tax name</label><input name="taxName" maxlength="20" value="${esc(S.taxName)}" placeholder="VAT" /></div>
+        <div class="field"><label>Tax rate %</label><input name="taxRate" type="number" min="0" max="50" step="0.01" value="${esc(S.taxRate)}" /></div></div>
+      <label class="check" style="display:flex"><input type="checkbox" name="taxTickets" ${S.taxTickets ? 'checked' : ''} /> Add tax to tickets too <span class="muted small">(off: tickets are sold at their listed price)</span></label>
+      <div class="row"><div class="field"><label>Name for card payments</label><input name="cardLabel" maxlength="30" value="${esc(S.cardLabel)}" placeholder="Card" /></div>
+        <div class="field"><label>Name for other payments</label><input name="otherLabel" maxlength="30" value="${esc(S.otherLabel)}" placeholder="Other (e.g. Bank transfer, Mobile money)" /></div></div>
+      <div class="error hidden" id="psErr"></div><button type="submit" class="btn btn-primary">Save settings</button></form></div></div>`;
+  const f = body.querySelector('#psForm');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const b = Object.fromEntries(new FormData(f)); b.taxTickets = f.taxTickets.checked; b.taxRate = Number(b.taxRate) || 0;
+    try { const r = await api('/api/pos/settings', { method: 'PUT', body: b }); POS.data.settings = r.settings; toast('POS settings saved'); }
+    catch (err) { showErr('psErr', err.message); }
+  };
 }
 async function pageBadges() {
   loading();

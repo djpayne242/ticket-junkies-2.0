@@ -22,6 +22,44 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.82 — TicketJunkies POS
+
+### 🧾 TicketJunkies POS: sell tickets and products in person
+A web-based point of sale that runs right on TicketJunkies. It works on a laptop, tablet or phone at the door, the bar or the merch table.
+
+**Who sees it:** a new **🧾 POS** link in the header (and in the ☰ menu) shows only for **organizers** and **admins** once they log in. Attendees, door-scanner staff and visitors never see it, and the POS refuses them.
+
+**🛒 Sell**
+- Big tap-to-add tiles for your event's **ticket types** (with how many are left) and your **products** (with stock).
+- Pick the event at the top, filter by category (Drinks, Food, Merch…) or search.
+- **Barcode / SKU scanning:** scan with a USB or Bluetooth scanner, or type a code and press Enter.
+- Change quantities, remove lines, and add a **custom item or amount** (parking, coat check…).
+- **Discount** on the whole sale (% or $). **Tax** (VAT or your own name and rate) is added automatically.
+- Optional **customer** name, email and phone. With an email, the tickets are also emailed to the customer.
+- **⏸ Hold** a sale and **📂 bring it back** later, so you can serve the next person in line.
+- **Payments:** 💵 **Cash** (quick-cash buttons and the change due), 💳 **Card** (run it on your own terminal), or 🔀 **Split** across cash, card and **other** (rename it, e.g. "Mobile money").
+- Shortcuts: **F2** search, **F9** cash, **F10** card. On phones and tablets a floating **Pay** bar jumps to the cart.
+
+**🎟️ Real tickets, printed on the spot**
+- Every ticket sold at the POS is a real TicketJunkies ticket with its **own QR code that scans once** in the Ticket Scanner. Ticket counts update straight away, so online and door sales can't oversell.
+- **🎟️ Print tickets** on an **80 mm receipt printer** (one ticket per slip) or on **Letter paper** (2 across, with cut lines).
+- **🧾 Print receipt** (80 mm) with your business name, header, items, discount, tax, payment and change.
+
+**📊 Sales**
+- Today, Yesterday, Last 7 days, This month or your own dates.
+- Totals by **cash / card / other**, tickets and products sold, tax collected, discounts and refunds, plus **🏆 Best sellers**.
+- Every sale with **reprint receipt**, **reprint tickets** and **↩ Refund**. A refund cancels its tickets, puts them back on sale and can put products back in stock. Sales with a ticket already scanned at the door can't be refunded.
+- **⬇ CSV** export and a printable **🖨️ End-of-day report** (Z report) to count the cash drawer.
+
+**📦 Products**
+- Name, price, category, **SKU**, **barcode**, tile colour, taxable or not, on sale or off.
+- Optional **stock tracking** with a **low-stock warning**, plus **± Stock** to add deliveries or set a shelf count.
+
+**⚙️ Settings**
+- Business name, receipt header and footer, tax name and rate, whether tax applies to tickets, and names for card and other payments.
+
+Each organizer has their own products, settings and sales. Admins can sell tickets for any event and see every POS sale.
+
 ## What's new in 2.0.81 — Crop marks on printed tickets
 
 ### ✂️ Crop marks on every printed-ticket PDF
