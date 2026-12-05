@@ -1498,7 +1498,20 @@ html, body { max-width: 100%; overflow-x: clip; }
 .camp-page td { vertical-align: top; }
 .dash-scan.dash-mail { margin-top: -6px; background: linear-gradient(120deg, var(--orange), #c6561a); }
 
-/* ---------- Header links that don't fit fold into the ☰ menu (set by fitNav in app.js) ---------- */
+/* ---------- Desktop header: links that don't fit tighten up, then wrap to a second row (set by fitNav in app.js) ---------- */
+@media (min-width: 1001px) {
+  .topbar.nav-tight .topbar-inner { gap: 12px; }
+  .topbar.nav-tight .brand img { height: 34px; }
+  .topbar.nav-tight .nav { gap: 2px; }
+  .topbar.nav-tight .nav .who { display: none; }
+  .topbar.nav-tight .nav a, .topbar.nav-tight .nav button.link { padding: 7px 8px; font-size: .88rem; }
+  .topbar.nav-tight .nav a.btn-primary, .topbar.nav-tight .nav a.admin-link, .topbar.nav-tight .nav a.events-link, .topbar.nav-tight .nav a.tickets-link { padding: 7px 11px; margin-left: 3px; }
+  .topbar.nav-tight .topbar-inner .theme-switch { margin-left: 2px; }
+  .topbar.nav-2row .topbar-inner { height: auto; min-height: 70px; flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; }
+  .topbar.nav-2row .topbar-inner .cart-btn { margin-left: auto; }
+  .topbar.nav-2row .nav { order: 10; flex: 1 1 100%; margin-left: 0; flex-wrap: wrap; justify-content: center; }
+}
+/* ---------- (older) folded header ---------- */
 .topbar.compact .topbar-inner { position: relative; }
 .topbar.compact .menu-btn { display: block; margin-left: 8px; order: 4; }
 .topbar.compact .topbar-inner .cart-btn { margin-left: auto; }

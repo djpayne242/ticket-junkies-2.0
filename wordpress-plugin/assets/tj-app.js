@@ -538,14 +538,17 @@ function renderNav() {
   if (lo) lo.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go('#/'); };
 }
 document.addEventListener('click', (e) => { if (e.target.closest('#menuBtn')) $nav.classList.toggle('open'); });
-// When the header links don't fit on one line (e.g. an admin on a laptop), fold them into the ☰ menu
-// instead of pushing the cart, day/night switch and Log Out off the screen.
+// Desktop keeps the menu across the top: when the links don't fit on one line (e.g. an organizer on a laptop),
+// they first tighten up, then wrap onto a second row. Only phones and tablets (1000px and narrower) use the ☰ menu.
 function fitNav() {
   const bar = $nav.closest('.topbar'), inner = $nav.closest('.topbar-inner');
   if (!bar || !inner) return;
-  bar.classList.remove('compact');
-  if (inner.scrollWidth > inner.clientWidth + 1) bar.classList.add('compact');
-  else $nav.classList.remove('open');
+  bar.classList.remove('compact', 'nav-tight', 'nav-2row');
+  if (window.innerWidth <= 1000) return;
+  $nav.classList.remove('open');
+  const over = () => inner.scrollWidth > inner.clientWidth + 1;
+  if (over()) bar.classList.add('nav-tight');
+  if (over()) bar.classList.add('nav-2row');
 }
 let fitNavT = null;
 window.addEventListener('resize', () => { clearTimeout(fitNavT); fitNavT = setTimeout(fitNav, 120); });

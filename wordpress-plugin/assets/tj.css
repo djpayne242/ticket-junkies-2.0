@@ -1498,7 +1498,20 @@ html, .tj-root { max-width: 100%; overflow-x: clip; }
 .tj-root .camp-page td { vertical-align: top; }
 .tj-root .dash-scan.dash-mail { margin-top: -6px; background: linear-gradient(120deg, var(--orange), #c6561a); }
 
-/* ---------- Header links that don't fit fold into the ☰ menu (set by fitNav in app.js) ---------- */
+/* ---------- Desktop header: links that don't fit tighten up, then wrap to a second row (set by fitNav in app.js) ---------- */
+@media (min-width: 1001px) {
+  .tj-root .topbar.nav-tight .topbar-inner { gap: 12px; }
+  .tj-root .topbar.nav-tight .brand img { height: 34px; }
+  .tj-root .topbar.nav-tight .nav { gap: 2px; }
+  .tj-root .topbar.nav-tight .nav .who { display: none; }
+  .tj-root .topbar.nav-tight .nav a, .tj-root .topbar.nav-tight .nav button.link { padding: 7px 8px; font-size: .88rem; }
+  .tj-root .topbar.nav-tight .nav a.btn-primary, .tj-root .topbar.nav-tight .nav a.admin-link, .tj-root .topbar.nav-tight .nav a.events-link, .tj-root .topbar.nav-tight .nav a.tickets-link { padding: 7px 11px; margin-left: 3px; }
+  .tj-root .topbar.nav-tight .topbar-inner .theme-switch { margin-left: 2px; }
+  .tj-root .topbar.nav-2row .topbar-inner { height: auto; min-height: 70px; flex-wrap: wrap; row-gap: 4px; padding-top: 8px; padding-bottom: 8px; }
+  .tj-root .topbar.nav-2row .topbar-inner .cart-btn { margin-left: auto; }
+  .tj-root .topbar.nav-2row .nav { order: 10; flex: 1 1 100%; margin-left: 0; flex-wrap: wrap; justify-content: center; }
+}
+/* ---------- (older) folded header ---------- */
 .tj-root .topbar.compact .topbar-inner { position: relative; }
 .tj-root .topbar.compact .menu-btn { display: block; margin-left: 8px; order: 4; }
 .tj-root .topbar.compact .topbar-inner .cart-btn { margin-left: auto; }

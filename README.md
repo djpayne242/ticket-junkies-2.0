@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.83 — Menu across the top on desktop
+
+### 🖥️ Menu across the top on desktop again
+- On desktop browsers the header links (**Browse Events**, **My Events**, **📷 Ticket Scanner**, **🧾 POS**, **+ Create Event**, **📈 Reports**, **🎟️ My Tickets**, **Log Out**, and **⚙ Admin Panel** for admins) always show **across the top**. They no longer fold into the ☰ menu on laptops and desktops.
+- When there are a lot of links (organizers and admins), they first tighten up a little to fit on one row. On narrower laptop windows they wrap onto a second row under the logo, still across the top.
+- Phones and tablets (1000 px wide and under) keep the **☰ menu**, exactly as before.
+- Works on both the WordPress site and the stand-alone site.
+
 ## What's new in 2.0.82 — TicketJunkies POS
 
 ### 🧾 TicketJunkies POS: sell tickets and products in person
