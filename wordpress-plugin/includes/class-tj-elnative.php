@@ -23,6 +23,7 @@ class TJ_ElNative {
 
   public static function init() {
     add_action('admin_init', [__CLASS__, 'run_once'], 34);
+    add_action('admin_init', [__CLASS__, 'widen_once'], 35);
     add_action('admin_post_tj_el_native', [__CLASS__, 'action']);
     add_action('wp_head', [__CLASS__, 'css'], 31);
     add_filter('body_class', [__CLASS__, 'body_class']);
@@ -55,10 +56,13 @@ class TJ_ElNative {
   private static function button($text, $url, $cls = 'tj-el-btn') {
     return self::w('button', ['text' => $text, 'link' => ['url' => $url, 'is_external' => '', 'nofollow' => ''], 'size' => 'md', '_css_classes' => $cls]);
   }
-  /** A page section: full-width row with the content kept 940 px wide (980 with the side padding) like the original pages. */
+  /** Content width of the info pages: the same as the home page (the site's 1600 px Elementor width, 10 px at the sides). */
+  const WIDE = 1600;
+  const WIDE_SIDE = 10;
+  /** A page section: full-width row with the content as wide as the home page's. */
   private static function section($title, array $els, $cls = '') {
-    return self::c($title, $els, ['content_width' => 'boxed', 'boxed_width' => ['unit' => 'px', 'size' => 940, 'sizes' => []], 'flex_gap' => self::gap(0),
-      'padding' => self::pad(0, 20), 'padding_tablet' => self::pad(0, self::$side), 'padding_mobile' => self::pad(0, self::$side), 'css_classes' => trim('tj-el-page tj-el-sec ' . $cls)], false);
+    return self::c($title, $els, ['content_width' => 'boxed', 'boxed_width' => ['unit' => 'px', 'size' => self::WIDE, 'sizes' => []], 'flex_gap' => self::gap(0),
+      'padding' => self::pad(0, self::WIDE_SIDE), 'padding_tablet' => self::pad(0, self::WIDE_SIDE), 'padding_mobile' => self::pad(0, self::WIDE_SIDE), 'css_classes' => trim('tj-el-page tj-el-sec ' . $cls)], false);
   }
   private static function cta_row(array $buttons) { return self::c('Buttons', $buttons, ['flex_direction' => 'row', 'flex_wrap' => 'wrap', 'flex_gap' => self::gap(12), 'padding' => self::pad(0), 'css_classes' => 'tj-el-cta']); }
 
@@ -421,6 +425,44 @@ class TJ_ElNative {
     do_action('litespeed_purge_all');
     return count($ids);
   }
+  /** Widens the converted info pages to the home page's width (v2.0.94). Runs once; returns how many pages changed. */
+  public static function widen() {
+    $ids = get_posts(['post_type' => 'page', 'post_status' => 'any', 'posts_per_page' => -1, 'fields' => 'ids', 'meta_key' => self::META]);
+    $n = 0;
+    foreach ($ids as $id) {
+      $data = json_decode((string) get_post_meta($id, '_elementor_data', true), true);
+      if (!is_array($data)) continue;
+      $changed = false;
+      foreach ($data as &$top) {
+        if (($top['elType'] ?? '') !== 'container' || !is_array($top['settings'] ?? null)) continue;
+        $s = &$top['settings'];
+        if (strpos(' ' . ($s['css_classes'] ?? '') . ' ', ' tj-el-sec ') === false || (int) ($s['boxed_width']['size'] ?? 0) !== 940) { unset($s); continue; }
+        $s['boxed_width'] = ['unit' => 'px', 'size' => self::WIDE, 'sizes' => []];
+        foreach (['padding', 'padding_tablet', 'padding_mobile'] as $k) {
+          $p = is_array($s[$k] ?? null) ? $s[$k] : self::pad(0);
+          $p['left'] = $p['right'] = (string) self::WIDE_SIDE; $p['isLinked'] = false; $p['unit'] = $p['unit'] ?? 'px';
+          $s[$k] = $p;
+        }
+        unset($s);
+        $changed = true;
+      }
+      unset($top);
+      if (!$changed) continue;
+      update_post_meta($id, '_elementor_data', wp_slash(wp_json_encode($data)));
+      delete_post_meta($id, '_elementor_css'); delete_post_meta($id, '_elementor_element_cache');
+      $n++;
+    }
+    if ($n) {
+      if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+      do_action('litespeed_purge_all');
+    }
+    return $n;
+  }
+  public static function widen_once() {
+    if (get_option('tj_el_wide_v1') || !current_user_can('manage_options')) return;
+    update_option('tj_el_wide_v1', 1, false);
+    self::widen();
+  }
   public static function run_once() {
     if (get_option(self::OPT) || !current_user_can('manage_options') || !self::elementor_on()) return;
     update_option(self::OPT, 1, false);
@@ -492,7 +534,7 @@ class TJ_ElNative {
 .tj-el-kicker .elementor-heading-title{display:inline-block;font-size:.78rem!important;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px;line-height:1.4}
 .tj-el-h1{margin:.4rem 0 .6rem}
 .tj-el-h1 .elementor-heading-title{font-family:Anton,Impact,"Arial Narrow",sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.5px;font-size:clamp(2.2rem,6vw,3.6rem);line-height:1.02}
-.tj-el-page .tj-el-hero>.tj-el-lead,.tj-el-page .tj-el-hero>.e-con-inner>.tj-el-lead,.tj-el-page .tj-el-lead{max-width:720px;font-size:clamp(1rem,1.6vw,1.15rem)}
+.tj-el-page .tj-el-hero>.tj-el-lead,.tj-el-page .tj-el-hero>.e-con-inner>.tj-el-lead,.tj-el-page .tj-el-lead{max-width:none;font-size:clamp(1rem,1.6vw,1.15rem)}
 .tj-el-page .tj-el-hero .tj-el-lead{color:rgba(255,255,255,.95)}
 .tj-el-lead p{margin:0!important}
 .tj-el-updated{margin-top:14px;font-size:.9rem!important;opacity:.85}

@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.94 — Info pages as wide as the home page
+
+**Info pages as wide as the home page**
+
+- **Blogs, About Us, Privacy Policy, Terms & Conditions, Refund Policy and Contact Us** now spread out to the same width as the home page: 1600 px of content on big screens, 10 px from the edges on smaller screens and phones. They used to be boxed to 940 px in the middle.
+- Pages already converted to Elementor are widened automatically once, the first time an admin opens the dashboard after updating. Sections whose width was changed by hand in Elementor are left alone.
+- Pages not converted to Elementor yet get the same width, and new conversions are built at the wide size.
+- The banner text at the top of each page now spreads across the banner too.
+
 ## What's new in 2.0.93 — Admin Bypass, Email & Print on Printed Tickets
 
 **Printed Tickets page: admin-only Bypass pay, Email and Print**

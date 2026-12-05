@@ -226,8 +226,9 @@ class TJ_Pages {
     if (!$p || (strpos($p->post_content, 'tj-info-page') === false && !has_shortcode($p->post_content, 'tj_contact') && !has_shortcode($p->post_content, 'tj_blog') && !is_singular('post') && !get_post_meta($p->ID, '_tj_el_native', true))) return;
     echo '<style id="tj-info-pages">
 .tj-info-page{--ti-ink:var(--tjt-ink,#1b1f2a);--ti-muted:var(--tjt-muted,#5b6475);--ti-card:var(--tjt-card,#fff);--ti-line:var(--tjt-line,#e5e7eb);--ti-orange:var(--tjt-primary,#eb742a);--ti-blue:var(--tjt-secondary,#376eb8);
-  max-width:980px;margin:0 auto;padding:clamp(20px,4vw,40px) 20px 56px;color:var(--ti-ink);font-size:1.04rem;line-height:1.7;box-sizing:border-box}
+  max-width:1620px;margin:0 auto;padding:clamp(20px,4vw,40px) 10px 56px;color:var(--ti-ink);font-size:1.04rem;line-height:1.7;box-sizing:border-box}
 .tjt-content .tjt-container:has(.tj-info-page)>.tjt-page-title{display:none}
+.tjt-content .tjt-container:has(.tj-info-page){max-width:none;padding-left:0;padding-right:0}
 .tjt-content .tj-info-page{padding-top:0}
 .tj-info-page *{box-sizing:border-box}
 .tj-info-page h2{font-size:clamp(1.35rem,2.4vw,1.7rem);line-height:1.25;margin:2.2em 0 .6em;color:var(--ti-ink)}
@@ -238,7 +239,7 @@ class TJ_Pages {
 .tj-info-page a:not(.tj-info-btn){color:var(--ti-blue);font-weight:600}
 .tj-info-hero{border-radius:22px;padding:clamp(28px,5vw,56px);color:#fff;background:linear-gradient(120deg,#376eb8 0%,#7a6b8f 55%,#eb742a 100%);margin-bottom:28px}
 .tj-info-hero h1{font-family:Anton,Impact,"Arial Narrow",sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.5px;font-size:clamp(2.2rem,6vw,3.6rem);line-height:1.02;margin:.15em 0 .3em;color:#fff}
-.tj-info-hero p{font-size:clamp(1rem,1.6vw,1.15rem);max-width:720px;margin:0;color:rgba(255,255,255,.95)}
+.tj-info-hero p{font-size:clamp(1rem,1.6vw,1.15rem);max-width:none;margin:0;color:rgba(255,255,255,.95)}
 .tj-info-kicker{display:inline-block;font-size:.78rem;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px}
 .tj-info-updated{margin-top:14px!important;font-size:.9rem!important;opacity:.85}
 .tj-info-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
