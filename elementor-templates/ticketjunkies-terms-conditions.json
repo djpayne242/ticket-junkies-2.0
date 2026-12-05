@@ -1,0 +1,1477 @@
+{
+    "content": [
+        {
+            "id": "3c7f04c",
+            "elType": "container",
+            "settings": {
+                "_title": "Hero Section",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec tj-el-first"
+            },
+            "elements": [
+                {
+                    "id": "239e66f",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Hero",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "56",
+                            "right": "56",
+                            "bottom": "56",
+                            "left": "56",
+                            "isLinked": false
+                        },
+                        "padding_tablet": {
+                            "unit": "px",
+                            "top": "40",
+                            "right": "40",
+                            "bottom": "40",
+                            "left": "40",
+                            "isLinked": false
+                        },
+                        "padding_mobile": {
+                            "unit": "px",
+                            "top": "28",
+                            "right": "28",
+                            "bottom": "28",
+                            "left": "28",
+                            "isLinked": false
+                        },
+                        "background_background": "gradient",
+                        "background_color": "#376EB8",
+                        "background_color_b": "#EB742A",
+                        "__globals__": {
+                            "background_color": "globals/colors?id=primary",
+                            "background_color_b": "globals/colors?id=accent"
+                        },
+                        "background_gradient_angle": {
+                            "unit": "deg",
+                            "size": 120,
+                            "sizes": []
+                        },
+                        "border_radius": {
+                            "unit": "px",
+                            "top": "22",
+                            "right": "22",
+                            "bottom": "22",
+                            "left": "22",
+                            "isLinked": true
+                        },
+                        "css_classes": "tj-el-hero"
+                    },
+                    "elements": [
+                        {
+                            "id": "6b5d152",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "Legal",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-kicker"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "39d03ac",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "Terms &amp; Conditions",
+                                "header_size": "h1",
+                                "_css_classes": "tj-el-h1"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "e803898",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p>The rules for buying, selling and using tickets on TicketJunkies. Please read them carefully: by using TicketJunkies you agree to them.</p>",
+                                "_css_classes": "tj-el-lead"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "8d5758c",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p>Last updated: November 29, 2026</p>",
+                                "_css_classes": "tj-el-lead tj-el-updated"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "eedbb1b",
+            "elType": "container",
+            "settings": {
+                "_title": "On this page",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "46c4efc",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "On this page (links)",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "18",
+                            "right": "22",
+                            "bottom": "18",
+                            "left": "22",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-el-toc"
+                    },
+                    "elements": [
+                        {
+                            "id": "2e7e695",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "On this page",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-toc-title"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "b6d9213",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<ol><li><a href=\"#t-about\">About these Terms</a></li><li><a href=\"#t-who\">Who can use TicketJunkies</a></li><li><a href=\"#t-role\">Our role</a></li><li><a href=\"#t-buy\">Buying tickets</a></li><li><a href=\"#t-use\">Using your tickets</a></li><li><a href=\"#refunds\">Refunds, cancellations &amp; changes</a></li><li><a href=\"#t-coupons\">Coupon codes</a></li><li><a href=\"#t-org\">Organizers</a></li><li><a href=\"#t-conduct\">Acceptable use</a></li><li><a href=\"#t-content\">Content &amp; intellectual property</a></li><li><a href=\"#t-third\">Third-party services</a></li><li><a href=\"#t-liability\">Disclaimers &amp; limitation of liability</a></li><li><a href=\"#t-indemnity\">Indemnity</a></li><li><a href=\"#t-end\">Suspension &amp; closing accounts</a></li><li><a href=\"#t-changes\">Changes to these Terms</a></li><li><a href=\"#t-law\">Governing law</a></li><li><a href=\"#t-contact\">Contact us</a></li></ol>",
+                                "_css_classes": "tj-el-text tj-el-toc-list"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "ba8d0b5",
+            "elType": "container",
+            "settings": {
+                "_title": "1. About these Terms",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "a1dc178",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "1. About these Terms",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-about"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "a30e51a",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>These Terms &amp; Conditions (\"Terms\") apply to the TicketJunkies website at ticketjunkies.com, the TicketJunkies app and the Door Scanner (together, \"TicketJunkies\", \"we\", \"us\" or \"our\"). They apply to everyone who uses TicketJunkies: people who browse events and buy tickets (\"Buyers\" or \"you\") and people who create events and sell tickets (\"Organizers\").</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "f512224",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Our <a href=\"https://ticketjunkies.com/privacy-policy/\">Privacy Policy</a> explains how we handle personal information and forms part of these Terms. If you do not agree to these Terms, please do not use TicketJunkies.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "a42b7ea",
+            "elType": "container",
+            "settings": {
+                "_title": "2. Who can use TicketJunkies",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "1d457d7",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "2. Who can use TicketJunkies",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-who"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "ddeaea5",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>You must be at least 18 years old to create an account or buy tickets, or have the permission and supervision of a parent or guardian who accepts these Terms for you. Some events have their own age limits.</li><li>The information you give us (your name, email address and mobile number, and the names of your guests) must be true and up to date, so we can deliver your tickets and contact you about your events.</li><li>You are responsible for keeping your password safe and for everything done through your account. Tell us straight away if you think someone else has used it.</li><li>Each account is for one person or organization. You may not create accounts using someone else's details or by automated means.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "95a6093",
+            "elType": "container",
+            "settings": {
+                "_title": "3. Our role",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "93488c5",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "3. Our role",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-role"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "983c9f0",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>TicketJunkies is a ticketing platform. Unless an event page clearly says otherwise, events are created, run and managed by independent Organizers, not by TicketJunkies. The Organizer is responsible for the event itself, including the venue, line-up, timing, safety, age limits, entry rules and the information on the event page. We sell tickets on the Organizer's behalf and provide the tools to check tickets at the door.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "3d85893",
+            "elType": "container",
+            "settings": {
+                "_title": "4. Buying tickets",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "07ab848",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "4. Buying tickets",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-buy"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "21221ef",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>Prices and fees.</strong> Ticket prices are set by the Organizer. A ticket service fee may be added to each paid ticket. All prices and fees are shown in your cart and at checkout before you pay. Free tickets have no service fee.</li><li><strong>Payment.</strong> Paid tickets are paid for through our secure checkout, which is run by our payment providers. Your order is only complete, and your tickets are only issued, once payment is confirmed. If a payment is declined, no tickets are issued.</li><li><strong>Your tickets.</strong> Each guest receives their own ticket with a unique QR code by email, and by text message where available. All tickets are also saved in <a href=\"https://ticketjunkies.com/my-tickets/#/tickets\">My Dashboard</a>, where you can view and download them.</li><li><strong>Guest details.</strong> We ask for the name of each guest so the right person gets in. Organizers may ask guests to show ID that matches the name on the ticket.</li><li><strong>Limits.</strong> Organizers may limit how many tickets one person can buy. We may cancel orders that go over these limits or that we reasonably believe are fraudulent, made with bots, or bought for unauthorized resale.</li><li><strong>Availability.</strong> Tickets are sold on a first-come, first-served basis. A ticket is not reserved until your order is complete.</li><li><strong>Pricing errors.</strong> If a ticket is clearly listed at the wrong price, we may cancel the order and refund what you paid.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "4364839",
+            "elType": "container",
+            "settings": {
+                "_title": "5. Using your tickets",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "f20b9a2",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "5. Using your tickets",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-use"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "cc1d482",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>Each ticket code can be scanned for entry <strong>once</strong>. Keep your ticket private: if a copy of your ticket is scanned first, the original will not be accepted, and we cannot be responsible for that.</li><li>Tickets are for personal use. Selling tickets for more than their face value, or on websites or social media pages not approved by the Organizer, is not allowed. Such tickets may be cancelled without a refund.</li><li>The Organizer and venue may refuse entry or remove anyone who breaks the event's rules or the law, or who behaves in an unsafe way. This includes age, ID, dress-code and security rules. In those cases no refund is due.</li><li>Events can include loud music, lights, crowds and other risks. You attend at your own risk and must follow the instructions of the Organizer, venue staff and security.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "d55a1c1",
+            "elType": "container",
+            "settings": {
+                "_title": "6. Refunds, cancellations & changes",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "ff7982d",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "6. Refunds, cancellations &amp; changes",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "refunds"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "5257b98",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>All sales are final</strong> unless the event page or the Organizer's refund policy says otherwise, or the event is cancelled.</li><li><strong>Cancelled events.</strong> If an event is cancelled and not rescheduled, you will get a refund of the ticket price and the ticket service fee to your original payment method.</li><li><strong>Postponed or rescheduled events.</strong> Your tickets stay valid for the new date. If you can't attend the new date, <a href=\"https://ticketjunkies.com/contact-us/\">contact us</a> within 14 days of the announcement and we will pass your request to the Organizer. Refunds for rescheduled events are at the Organizer's discretion, unless the law requires otherwise.</li><li><strong>Changes.</strong> Organizers may change line-ups, performers, start times or other details. Such changes do not entitle you to a refund unless the event is substantially different from what was advertised.</li><li><strong>How refunds are paid.</strong> Approved refunds go back to the card or payment method used for the order. It can take 5 to 10 business days for your bank to show the refund. Once an order is refunded, its tickets are cancelled and can no longer be used.</li><li><strong>Chargebacks.</strong> Please contact us before disputing a payment with your bank. Tickets on orders that are disputed or charged back are cancelled.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "4a4330c",
+            "elType": "container",
+            "settings": {
+                "_title": "7. Coupon codes",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "15be9a0",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "7. Coupon codes",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-coupons"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "2334ad2",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Organizers and TicketJunkies may offer coupon codes. A coupon only works for the event(s) it was made for, can only be used as many times as allowed and before its expiry date, has no cash value, and can't be combined with other coupons unless we say so. Coupons may be withdrawn at any time, and we may cancel orders that misuse coupons. Discounts apply to the ticket price; the service fee is not discounted.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "d58f022",
+            "elType": "container",
+            "settings": {
+                "_title": "8. Organizers",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "1286936",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "8. Organizers",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-org"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "aae511b",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>If you create events or sell tickets on TicketJunkies, you also agree that:</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "961114f",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>Your event information is accurate and complete, and you will update it promptly if anything changes. You hold every licence, permit and permission needed for your event (including venue, music, liquor and capacity limits) and will run it safely and lawfully.</li><li>You will honour every valid ticket sold through TicketJunkies, and you are responsible for your event and for any claims arising from it.</li><li>You will set out any refund policy clearly on your event page. If you cancel an event, buyers are refunded as described in section 6, and you are responsible for the cost of those refunds.</li><li>TicketJunkies collects payment from buyers on your behalf. Ticket revenue is paid out to you, minus refunds, chargebacks and any fees agreed with you, on the schedule we agree with you. We may hold payouts if we reasonably suspect fraud, if there are many disputes, or until the event has taken place.</li><li>You are responsible for any taxes, levies and charges on your ticket sales and your event.</li><li>You may only use the details of your guests (such as names, emails and phone numbers) to run your event and to send them messages about your events, following the law and our <a href=\"https://ticketjunkies.com/privacy-policy/\">Privacy Policy</a>. You must not sell or share guest details, or send messages to people who have unsubscribed.</li><li>We may review, edit for clarity, refuse, unpublish or remove any event, and suspend Organizer accounts, if an event breaks these Terms or the law, or puts buyers at risk.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "b64cd97",
+            "elType": "container",
+            "settings": {
+                "_title": "9. Acceptable use",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "9c50c12",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "9. Acceptable use",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-conduct"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "d421290",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>You must not use TicketJunkies to break the law; post false, offensive, hateful or infringing content; impersonate anyone; buy tickets with stolen payment details; use bots, scripts or other automated tools to buy tickets or copy content; try to get around ticket limits; interfere with the security or operation of the site; or try to access accounts or data that are not yours.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "91b5014",
+            "elType": "container",
+            "settings": {
+                "_title": "10. Content & intellectual property",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "a13e631",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "10. Content &amp; intellectual property",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-content"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "fc4a7c6",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>The TicketJunkies name, logo, website, app and software belong to TicketJunkies or our licensors. You may not copy, change or reuse them without our written permission.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "10fa336",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Organizers keep ownership of the content they upload (such as event descriptions, photos and logos), but give TicketJunkies a free, worldwide licence to show, copy and share that content to promote and sell tickets to their events, including on social media. Organizers confirm they have the right to use that content.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "b65c317",
+            "elType": "container",
+            "settings": {
+                "_title": "11. Third-party services",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "a2ccba4",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "11. Third-party services",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-third"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "a558a48",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>TicketJunkies uses trusted third parties for things like payments, email and text messages, maps, weather and security checks. Their services are covered by their own terms. Links to other websites are provided for convenience; we are not responsible for their content.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "f5df3a0",
+            "elType": "container",
+            "settings": {
+                "_title": "12. Disclaimers & limitation of liability",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "41a2ff7",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "12. Disclaimers &amp; limitation of liability",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-liability"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "507505c",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>We work hard to keep TicketJunkies running smoothly, but we provide it \"as is\" and cannot promise it will always be available, uninterrupted or error-free.</li><li>Because events are run by Organizers, we are not responsible for the event itself, the venue, the performance, or the acts or omissions of Organizers, venues, performers or other guests.</li><li>To the fullest extent the law allows, TicketJunkies will not be liable for any indirect, incidental or consequential loss (such as travel or accommodation costs, or loss of enjoyment), and our total liability for any claim relating to an order is limited to the amount you paid us for that order.</li><li>Nothing in these Terms limits any rights you have under consumer law that cannot be excluded.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "7de4df4",
+            "elType": "container",
+            "settings": {
+                "_title": "13. Indemnity",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "f4c47ab",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "13. Indemnity",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-indemnity"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "58c5f3d",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>You agree to compensate TicketJunkies for any claims, losses and reasonable costs (including legal fees) that arise from your breach of these Terms or your misuse of TicketJunkies. For Organizers, this also covers claims relating to your events.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "5b25791",
+            "elType": "container",
+            "settings": {
+                "_title": "14. Suspension & closing accounts",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "64a12d8",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "14. Suspension &amp; closing accounts",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-end"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "17e9f4d",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>You can stop using TicketJunkies at any time and ask us to close your account. We may suspend or close accounts, cancel orders or remove events if these Terms are broken, if we suspect fraud, or if the law requires it. Tickets for events that have not happened yet stay valid when an account is closed, unless they were cancelled for the reasons above.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "9f4a8f8",
+            "elType": "container",
+            "settings": {
+                "_title": "15. Changes to these Terms",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "a4c4e0d",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "15. Changes to these Terms",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-changes"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "e6b372f",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>We may update these Terms from time to time. When we do, we will change the \"Last updated\" date at the top of this page, and for important changes we will let account holders know. The Terms in force at the time of your purchase apply to that purchase.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "b6f18a4",
+            "elType": "container",
+            "settings": {
+                "_title": "16. Governing law",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "cd0d1d9",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "16. Governing law",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-law"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "cf77fae",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>These Terms are governed by the laws of the Commonwealth of The Bahamas. Any dispute will be handled by the courts of The Bahamas, unless the law of the country where you live gives you the right to bring a claim there. We always prefer to sort out any problem with you directly first, so please <a href=\"https://ticketjunkies.com/contact-us/\">contact us</a>.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "248e8d0",
+            "elType": "container",
+            "settings": {
+                "_title": "17. Contact us",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec  tj-el-last"
+            },
+            "elements": [
+                {
+                    "id": "7a8e701",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "17. Contact us",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "t-contact"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "1a83313",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Questions about these Terms? Send us a message through our <a href=\"https://ticketjunkies.com/contact-us/\">Contact Us page</a> and we'll be happy to help.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - Terms & Conditions",
+    "type": "page"
+}

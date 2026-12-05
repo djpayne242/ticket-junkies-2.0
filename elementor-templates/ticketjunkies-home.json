@@ -1,0 +1,1078 @@
+{
+    "content": [
+        {
+            "id": "7896e3e",
+            "elType": "container",
+            "settings": {
+                "padding": {
+                    "unit": "px",
+                    "top": "28",
+                    "right": "20",
+                    "bottom": "60",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 26,
+                    "column": "26",
+                    "row": "26"
+                },
+                "_title": "Home page"
+            },
+            "elements": [
+                {
+                    "id": "21db07c",
+                    "elType": "widget",
+                    "settings": [],
+                    "elements": [],
+                    "widgetType": "tj_weather"
+                },
+                {
+                    "id": "c03163b",
+                    "elType": "container",
+                    "settings": {
+                        "content_width": "full",
+                        "flex_direction": "row",
+                        "flex_direction_tablet": "column",
+                        "flex_justify_content": "space-between",
+                        "flex_align_items": "flex-start",
+                        "flex_wrap": "nowrap",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 30,
+                            "column": "30",
+                            "row": "24"
+                        },
+                        "background_background": "gradient",
+                        "background_color": "#376EB8",
+                        "background_color_b": "#EB742A",
+                        "background_gradient_angle": {
+                            "unit": "deg",
+                            "size": 135
+                        },
+                        "background_color_stop": {
+                            "unit": "%",
+                            "size": 0
+                        },
+                        "background_color_b_stop": {
+                            "unit": "%",
+                            "size": 100
+                        },
+                        "border_radius": {
+                            "unit": "px",
+                            "top": "22",
+                            "right": "22",
+                            "bottom": "22",
+                            "left": "22",
+                            "isLinked": false
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "56",
+                            "right": "48",
+                            "bottom": "56",
+                            "left": "48",
+                            "isLinked": false
+                        },
+                        "padding_mobile": {
+                            "unit": "px",
+                            "top": "30",
+                            "right": "20",
+                            "bottom": "30",
+                            "left": "20",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-hero-box",
+                        "__globals__": {
+                            "background_color": "globals/colors?id=primary",
+                            "background_color_b": "globals/colors?id=accent"
+                        },
+                        "_title": "Hero Section"
+                    },
+                    "elements": [
+                        {
+                            "id": "90f9daa",
+                            "elType": "container",
+                            "settings": {
+                                "content_width": "full",
+                                "width": {
+                                    "unit": "%",
+                                    "size": 100
+                                },
+                                "width_tablet": {
+                                    "unit": "%",
+                                    "size": 100
+                                },
+                                "flex_gap": {
+                                    "unit": "px",
+                                    "size": 16,
+                                    "column": "16",
+                                    "row": "16"
+                                },
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "0",
+                                    "right": "0",
+                                    "bottom": "0",
+                                    "left": "0",
+                                    "isLinked": false
+                                },
+                                "_title": "Hero text & search"
+                            },
+                            "elements": [
+                                {
+                                    "id": "4d6458d",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "Get your ticket fix.",
+                                        "header_size": "h1",
+                                        "title_color": "#FFFFFF",
+                                        "__globals__": {
+                                            "typography_typography": "globals/typography?id=tjhero"
+                                        }
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "3925b04",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "editor": "<p>Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.</p>",
+                                        "text_color": "#FFFFFF",
+                                        "typography_typography": "custom",
+                                        "typography_font_size": {
+                                            "unit": "px",
+                                            "size": 18
+                                        }
+                                    },
+                                    "elements": [],
+                                    "widgetType": "text-editor"
+                                },
+                                {
+                                    "id": "5954a6f",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "placeholder": "Search events, venues, organizers…",
+                                        "button": "Search"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "tj_search"
+                                },
+                                {
+                                    "id": "cf165de",
+                                    "elType": "container",
+                                    "settings": {
+                                        "_title": "Become an organizer",
+                                        "flex_direction": "row",
+                                        "content_width": "full",
+                                        "flex_wrap": "wrap",
+                                        "flex_align_items": "center",
+                                        "flex_gap": {
+                                            "unit": "px",
+                                            "size": 12,
+                                            "column": "12",
+                                            "row": "12"
+                                        },
+                                        "padding": {
+                                            "unit": "px",
+                                            "top": "0",
+                                            "right": "0",
+                                            "bottom": "0",
+                                            "left": "0",
+                                            "isLinked": false
+                                        },
+                                        "css_classes": "tj-el-hero-cta"
+                                    },
+                                    "elements": [
+                                        {
+                                            "id": "c7ac918",
+                                            "elType": "widget",
+                                            "settings": {
+                                                "editor": "<p>Hosting an event?</p>",
+                                                "_css_classes": "tj-el-hero-cta-text tj-el-hide-org"
+                                            },
+                                            "elements": [],
+                                            "widgetType": "text-editor"
+                                        },
+                                        {
+                                            "id": "29d84c9",
+                                            "elType": "widget",
+                                            "settings": {
+                                                "text": "Become an organizer →",
+                                                "link": {
+                                                    "url": "https://ticketjunkies.com/register/#/register?role=organizer",
+                                                    "is_external": "",
+                                                    "nofollow": ""
+                                                },
+                                                "size": "md",
+                                                "_css_classes": "tj-el-hero-cta-link tj-el-hide-org"
+                                            },
+                                            "elements": [],
+                                            "widgetType": "button"
+                                        },
+                                        {
+                                            "id": "c9c8bd6",
+                                            "elType": "widget",
+                                            "settings": {
+                                                "text": "+ Create an event",
+                                                "link": {
+                                                    "url": "https://ticketjunkies.com/organizer/#/create",
+                                                    "is_external": "",
+                                                    "nofollow": ""
+                                                },
+                                                "size": "md",
+                                                "_css_classes": "tj-el-btn tj-el-green tj-el-org-only"
+                                            },
+                                            "elements": [],
+                                            "widgetType": "button"
+                                        }
+                                    ],
+                                    "isInner": true
+                                }
+                            ],
+                            "isInner": true
+                        }
+                    ],
+                    "isInner": true
+                },
+                {
+                    "id": "a1ec1c6",
+                    "elType": "widget",
+                    "settings": {
+                        "all_label": "All"
+                    },
+                    "elements": [],
+                    "widgetType": "tj_chips"
+                },
+                {
+                    "id": "5a02ec2",
+                    "elType": "widget",
+                    "settings": {
+                        "title_filtered": "🗺️ These events on the map"
+                    },
+                    "elements": [],
+                    "widgetType": "tj_map"
+                },
+                {
+                    "id": "62d133a",
+                    "elType": "widget",
+                    "settings": [],
+                    "elements": [],
+                    "widgetType": "tj_calendar"
+                },
+                {
+                    "id": "5c89466",
+                    "elType": "widget",
+                    "settings": {
+                        "show_ticketgen": "",
+                        "show_slider": "",
+                        "show_past": "",
+                        "show_venues": "",
+                        "show_cities": "",
+                        "title_filtered": "Search results",
+                        "empty_title": "No events found",
+                        "empty_text": "Try another search or category."
+                    },
+                    "elements": [],
+                    "widgetType": "tj_grid"
+                },
+                {
+                    "id": "555d661",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Ticket Generator",
+                        "flex_direction": "row",
+                        "content_width": "full",
+                        "flex_direction_tablet": "column",
+                        "flex_wrap": "nowrap",
+                        "flex_align_items": "center",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 40,
+                            "column": "40",
+                            "row": "40"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "46",
+                            "right": "46",
+                            "bottom": "46",
+                            "left": "46",
+                            "isLinked": false
+                        },
+                        "padding_tablet": {
+                            "unit": "px",
+                            "top": "30",
+                            "right": "30",
+                            "bottom": "30",
+                            "left": "30",
+                            "isLinked": false
+                        },
+                        "padding_mobile": {
+                            "unit": "px",
+                            "top": "22",
+                            "right": "22",
+                            "bottom": "22",
+                            "left": "22",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-el-tg",
+                        "_element_id": "ticket-generator"
+                    },
+                    "elements": [
+                        {
+                            "id": "8b2b82d",
+                            "elType": "container",
+                            "settings": {
+                                "_title": "Ticket Generator text",
+                                "flex_direction": "column",
+                                "content_width": "full",
+                                "flex_gap": {
+                                    "unit": "px",
+                                    "size": 0,
+                                    "column": "0",
+                                    "row": "0"
+                                },
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "0",
+                                    "right": "0",
+                                    "bottom": "0",
+                                    "left": "0",
+                                    "isLinked": false
+                                },
+                                "css_classes": "tj-el-tg-copy"
+                            },
+                            "elements": [
+                                {
+                                    "id": "0d5bd43",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "Real tickets · Your design · Zero fakes",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-tg-kicker"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "95bf963",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "🎟️ Ticket Generator",
+                                        "_css_classes": "tj-el-tg-h2"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "516c0d3",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "editor": "<p>Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.</p>",
+                                        "_css_classes": "tj-el-tg-lead"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "text-editor"
+                                },
+                                {
+                                    "id": "9573db1",
+                                    "elType": "container",
+                                    "settings": {
+                                        "_title": "Points",
+                                        "flex_direction": "column",
+                                        "content_width": "full",
+                                        "container_type": "grid",
+                                        "grid_columns_grid": {
+                                            "unit": "fr",
+                                            "size": 2,
+                                            "sizes": []
+                                        },
+                                        "grid_rows_grid": {
+                                            "unit": "custom",
+                                            "size": "auto",
+                                            "sizes": []
+                                        },
+                                        "grid_rows_grid_mobile": {
+                                            "unit": "custom",
+                                            "size": "auto",
+                                            "sizes": []
+                                        },
+                                        "grid_gaps": {
+                                            "unit": "px",
+                                            "column": "18",
+                                            "row": "12",
+                                            "isLinked": false
+                                        },
+                                        "padding": {
+                                            "unit": "px",
+                                            "top": "0",
+                                            "right": "0",
+                                            "bottom": "0",
+                                            "left": "0",
+                                            "isLinked": false
+                                        },
+                                        "css_classes": "tj-el-tg-pts"
+                                    },
+                                    "elements": [
+                                        {
+                                            "id": "1658760",
+                                            "elType": "container",
+                                            "settings": {
+                                                "_title": "Point: Designed your way",
+                                                "flex_direction": "row",
+                                                "content_width": "full",
+                                                "flex_wrap": "nowrap",
+                                                "flex_align_items": "flex-start",
+                                                "flex_gap": {
+                                                    "unit": "px",
+                                                    "size": 10,
+                                                    "column": "10",
+                                                    "row": "10"
+                                                },
+                                                "padding": {
+                                                    "unit": "px",
+                                                    "top": "0",
+                                                    "right": "0",
+                                                    "bottom": "0",
+                                                    "left": "0",
+                                                    "isLinked": false
+                                                }
+                                            },
+                                            "elements": [
+                                                {
+                                                    "id": "7b049c8",
+                                                    "elType": "widget",
+                                                    "settings": {
+                                                        "title": "🎨",
+                                                        "header_size": "div",
+                                                        "_css_classes": "tj-el-tg-ico"
+                                                    },
+                                                    "elements": [],
+                                                    "widgetType": "heading"
+                                                },
+                                                {
+                                                    "id": "77baad1",
+                                                    "elType": "container",
+                                                    "settings": {
+                                                        "_title": "Point text",
+                                                        "flex_direction": "column",
+                                                        "content_width": "full",
+                                                        "flex_gap": {
+                                                            "unit": "px",
+                                                            "size": 2,
+                                                            "column": "2",
+                                                            "row": "2"
+                                                        },
+                                                        "padding": {
+                                                            "unit": "px",
+                                                            "top": "0",
+                                                            "right": "0",
+                                                            "bottom": "0",
+                                                            "left": "0",
+                                                            "isLinked": false
+                                                        },
+                                                        "width": {
+                                                            "unit": "%",
+                                                            "size": 100,
+                                                            "sizes": []
+                                                        }
+                                                    },
+                                                    "elements": [
+                                                        {
+                                                            "id": "1fdfa12",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "title": "Designed your way",
+                                                                "header_size": "div",
+                                                                "_css_classes": "tj-el-tg-pt-title"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "heading"
+                                                        },
+                                                        {
+                                                            "id": "f332293",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "editor": "<p>Your flyer, colours and logo, or build it from scratch with the drag-and-drop Designer.</p>",
+                                                                "_css_classes": "tj-el-tg-pt-text"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "text-editor"
+                                                        }
+                                                    ],
+                                                    "isInner": true
+                                                }
+                                            ],
+                                            "isInner": true
+                                        },
+                                        {
+                                            "id": "055da3f",
+                                            "elType": "container",
+                                            "settings": {
+                                                "_title": "Point: A unique QR code on every ticket",
+                                                "flex_direction": "row",
+                                                "content_width": "full",
+                                                "flex_wrap": "nowrap",
+                                                "flex_align_items": "flex-start",
+                                                "flex_gap": {
+                                                    "unit": "px",
+                                                    "size": 10,
+                                                    "column": "10",
+                                                    "row": "10"
+                                                },
+                                                "padding": {
+                                                    "unit": "px",
+                                                    "top": "0",
+                                                    "right": "0",
+                                                    "bottom": "0",
+                                                    "left": "0",
+                                                    "isLinked": false
+                                                }
+                                            },
+                                            "elements": [
+                                                {
+                                                    "id": "226a49e",
+                                                    "elType": "widget",
+                                                    "settings": {
+                                                        "title": "🔳",
+                                                        "header_size": "div",
+                                                        "_css_classes": "tj-el-tg-ico"
+                                                    },
+                                                    "elements": [],
+                                                    "widgetType": "heading"
+                                                },
+                                                {
+                                                    "id": "9e626c4",
+                                                    "elType": "container",
+                                                    "settings": {
+                                                        "_title": "Point text",
+                                                        "flex_direction": "column",
+                                                        "content_width": "full",
+                                                        "flex_gap": {
+                                                            "unit": "px",
+                                                            "size": 2,
+                                                            "column": "2",
+                                                            "row": "2"
+                                                        },
+                                                        "padding": {
+                                                            "unit": "px",
+                                                            "top": "0",
+                                                            "right": "0",
+                                                            "bottom": "0",
+                                                            "left": "0",
+                                                            "isLinked": false
+                                                        },
+                                                        "width": {
+                                                            "unit": "%",
+                                                            "size": 100,
+                                                            "sizes": []
+                                                        }
+                                                    },
+                                                    "elements": [
+                                                        {
+                                                            "id": "0ad7c15",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "title": "A unique QR code on every ticket",
+                                                                "header_size": "div",
+                                                                "_css_classes": "tj-el-tg-pt-title"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "heading"
+                                                        },
+                                                        {
+                                                            "id": "0516070",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "editor": "<p>No two tickets are the same, so every one can be checked.</p>",
+                                                                "_css_classes": "tj-el-tg-pt-text"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "text-editor"
+                                                        }
+                                                    ],
+                                                    "isInner": true
+                                                }
+                                            ],
+                                            "isInner": true
+                                        },
+                                        {
+                                            "id": "e7def97",
+                                            "elType": "container",
+                                            "settings": {
+                                                "_title": "Point: Security protected",
+                                                "flex_direction": "row",
+                                                "content_width": "full",
+                                                "flex_wrap": "nowrap",
+                                                "flex_align_items": "flex-start",
+                                                "flex_gap": {
+                                                    "unit": "px",
+                                                    "size": 10,
+                                                    "column": "10",
+                                                    "row": "10"
+                                                },
+                                                "padding": {
+                                                    "unit": "px",
+                                                    "top": "0",
+                                                    "right": "0",
+                                                    "bottom": "0",
+                                                    "left": "0",
+                                                    "isLinked": false
+                                                }
+                                            },
+                                            "elements": [
+                                                {
+                                                    "id": "0925bbc",
+                                                    "elType": "widget",
+                                                    "settings": {
+                                                        "title": "🛡️",
+                                                        "header_size": "div",
+                                                        "_css_classes": "tj-el-tg-ico"
+                                                    },
+                                                    "elements": [],
+                                                    "widgetType": "heading"
+                                                },
+                                                {
+                                                    "id": "cf042ff",
+                                                    "elType": "container",
+                                                    "settings": {
+                                                        "_title": "Point text",
+                                                        "flex_direction": "column",
+                                                        "content_width": "full",
+                                                        "flex_gap": {
+                                                            "unit": "px",
+                                                            "size": 2,
+                                                            "column": "2",
+                                                            "row": "2"
+                                                        },
+                                                        "padding": {
+                                                            "unit": "px",
+                                                            "top": "0",
+                                                            "right": "0",
+                                                            "bottom": "0",
+                                                            "left": "0",
+                                                            "isLinked": false
+                                                        },
+                                                        "width": {
+                                                            "unit": "%",
+                                                            "size": 100,
+                                                            "sizes": []
+                                                        }
+                                                    },
+                                                    "elements": [
+                                                        {
+                                                            "id": "f1bdbee",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "title": "Security protected",
+                                                                "header_size": "div",
+                                                                "_css_classes": "tj-el-tg-pt-title"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "heading"
+                                                        },
+                                                        {
+                                                            "id": "714b03a",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "editor": "<p>Each code scans once. Copies and fakes get caught at the door.</p>",
+                                                                "_css_classes": "tj-el-tg-pt-text"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "text-editor"
+                                                        }
+                                                    ],
+                                                    "isInner": true
+                                                }
+                                            ],
+                                            "isInner": true
+                                        },
+                                        {
+                                            "id": "c35a3fe",
+                                            "elType": "container",
+                                            "settings": {
+                                                "_title": "Point: Scan with the TicketJunkies scanner",
+                                                "flex_direction": "row",
+                                                "content_width": "full",
+                                                "flex_wrap": "nowrap",
+                                                "flex_align_items": "flex-start",
+                                                "flex_gap": {
+                                                    "unit": "px",
+                                                    "size": 10,
+                                                    "column": "10",
+                                                    "row": "10"
+                                                },
+                                                "padding": {
+                                                    "unit": "px",
+                                                    "top": "0",
+                                                    "right": "0",
+                                                    "bottom": "0",
+                                                    "left": "0",
+                                                    "isLinked": false
+                                                }
+                                            },
+                                            "elements": [
+                                                {
+                                                    "id": "c698a93",
+                                                    "elType": "widget",
+                                                    "settings": {
+                                                        "title": "📱",
+                                                        "header_size": "div",
+                                                        "_css_classes": "tj-el-tg-ico"
+                                                    },
+                                                    "elements": [],
+                                                    "widgetType": "heading"
+                                                },
+                                                {
+                                                    "id": "a447752",
+                                                    "elType": "container",
+                                                    "settings": {
+                                                        "_title": "Point text",
+                                                        "flex_direction": "column",
+                                                        "content_width": "full",
+                                                        "flex_gap": {
+                                                            "unit": "px",
+                                                            "size": 2,
+                                                            "column": "2",
+                                                            "row": "2"
+                                                        },
+                                                        "padding": {
+                                                            "unit": "px",
+                                                            "top": "0",
+                                                            "right": "0",
+                                                            "bottom": "0",
+                                                            "left": "0",
+                                                            "isLinked": false
+                                                        },
+                                                        "width": {
+                                                            "unit": "%",
+                                                            "size": 100,
+                                                            "sizes": []
+                                                        }
+                                                    },
+                                                    "elements": [
+                                                        {
+                                                            "id": "e0cf581",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "title": "Scan with the TicketJunkies scanner",
+                                                                "header_size": "div",
+                                                                "_css_classes": "tj-el-tg-pt-title"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "heading"
+                                                        },
+                                                        {
+                                                            "id": "716af76",
+                                                            "elType": "widget",
+                                                            "settings": {
+                                                                "editor": "<p>Check guests in from any phone with the free Ticket Scanner.</p>",
+                                                                "_css_classes": "tj-el-tg-pt-text"
+                                                            },
+                                                            "elements": [],
+                                                            "widgetType": "text-editor"
+                                                        }
+                                                    ],
+                                                    "isInner": true
+                                                }
+                                            ],
+                                            "isInner": true
+                                        }
+                                    ],
+                                    "isInner": true
+                                },
+                                {
+                                    "id": "7bb9d45",
+                                    "elType": "container",
+                                    "settings": {
+                                        "_title": "Button & note",
+                                        "flex_direction": "row",
+                                        "content_width": "full",
+                                        "flex_wrap": "wrap",
+                                        "flex_align_items": "center",
+                                        "flex_gap": {
+                                            "unit": "px",
+                                            "size": 14,
+                                            "column": "14",
+                                            "row": "14"
+                                        },
+                                        "padding": {
+                                            "unit": "px",
+                                            "top": "0",
+                                            "right": "0",
+                                            "bottom": "0",
+                                            "left": "0",
+                                            "isLinked": false
+                                        }
+                                    },
+                                    "elements": [
+                                        {
+                                            "id": "9750443",
+                                            "elType": "widget",
+                                            "settings": {
+                                                "text": "🖨️ Order printed tickets",
+                                                "link": {
+                                                    "url": "https://ticketjunkies.com/organizer/#/print",
+                                                    "is_external": "",
+                                                    "nofollow": ""
+                                                },
+                                                "size": "md",
+                                                "_css_classes": "tj-el-btn tj-el-tg-btn"
+                                            },
+                                            "elements": [],
+                                            "widgetType": "button"
+                                        },
+                                        {
+                                            "id": "5637d2b",
+                                            "elType": "widget",
+                                            "settings": {
+                                                "editor": "<p>Free to set up. You&#039;ll add your event first, then design and order your tickets.</p>",
+                                                "_css_classes": "tj-el-tg-note"
+                                            },
+                                            "elements": [],
+                                            "widgetType": "text-editor"
+                                        }
+                                    ],
+                                    "isInner": true
+                                }
+                            ],
+                            "isInner": true
+                        },
+                        {
+                            "id": "63a2c15",
+                            "elType": "container",
+                            "settings": {
+                                "_title": "Ticket pictures",
+                                "flex_direction": "column",
+                                "content_width": "full",
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "0",
+                                    "right": "0",
+                                    "bottom": "0",
+                                    "left": "0",
+                                    "isLinked": false
+                                },
+                                "css_classes": "tj-el-tg-art"
+                            },
+                            "elements": [
+                                {
+                                    "id": "aaccdeb",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "image": {
+                                            "url": "https://ticketjunkies.com/wp-content/plugins/ticketjunkies/assets/img/ticketgen/ticket-1.jpg",
+                                            "id": "",
+                                            "alt": "Example printed TicketJunkies ticket 1"
+                                        },
+                                        "image_size": "full",
+                                        "_css_classes": "tj-el-tg-t tj-el-tg-t1"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "image"
+                                },
+                                {
+                                    "id": "04388ae",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "image": {
+                                            "url": "https://ticketjunkies.com/wp-content/plugins/ticketjunkies/assets/img/ticketgen/ticket-2.jpg",
+                                            "id": "",
+                                            "alt": "Example printed TicketJunkies ticket 2"
+                                        },
+                                        "image_size": "full",
+                                        "_css_classes": "tj-el-tg-t tj-el-tg-t2"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "image"
+                                },
+                                {
+                                    "id": "58a4932",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "🔳 Unique QR on every ticket",
+                                        "header_size": "span",
+                                        "_css_classes": "tj-el-tg-badge"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                }
+                            ],
+                            "isInner": true
+                        }
+                    ],
+                    "isInner": true
+                },
+                {
+                    "id": "b46c507",
+                    "elType": "widget",
+                    "settings": {
+                        "title": "Featured Events"
+                    },
+                    "elements": [],
+                    "widgetType": "tj_slider"
+                },
+                {
+                    "id": "724aff9",
+                    "elType": "widget",
+                    "settings": [],
+                    "elements": [],
+                    "widgetType": "tj_past"
+                },
+                {
+                    "id": "c100c88",
+                    "elType": "widget",
+                    "settings": [],
+                    "elements": [],
+                    "widgetType": "tj_venues"
+                },
+                {
+                    "id": "572fef4",
+                    "elType": "widget",
+                    "settings": [],
+                    "elements": [],
+                    "widgetType": "tj_cities"
+                },
+                {
+                    "id": "664414d",
+                    "elType": "container",
+                    "settings": {
+                        "content_width": "full",
+                        "flex_direction": "row",
+                        "flex_direction_mobile": "column",
+                        "flex_justify_content": "space-between",
+                        "flex_align_items": "center",
+                        "background_background": "classic",
+                        "background_color": "#FFFFFF",
+                        "border_radius": {
+                            "unit": "px",
+                            "top": "18",
+                            "right": "18",
+                            "bottom": "18",
+                            "left": "18",
+                            "isLinked": false
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "30",
+                            "right": "34",
+                            "bottom": "30",
+                            "left": "34",
+                            "isLinked": false
+                        },
+                        "margin": {
+                            "unit": "px",
+                            "top": "30",
+                            "right": "0",
+                            "bottom": "0",
+                            "left": "0",
+                            "isLinked": false
+                        },
+                        "box_shadow_box_shadow_type": "yes",
+                        "box_shadow_box_shadow": {
+                            "horizontal": 0,
+                            "vertical": 6,
+                            "blur": 24,
+                            "spread": 0,
+                            "color": "rgba(20,30,60,0.08)"
+                        },
+                        "_title": "Call to Action"
+                    },
+                    "elements": [
+                        {
+                            "id": "8b59789",
+                            "elType": "container",
+                            "settings": {
+                                "content_width": "full",
+                                "width": {
+                                    "unit": "%",
+                                    "size": 70
+                                },
+                                "width_mobile": {
+                                    "unit": "%",
+                                    "size": 100
+                                },
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "0",
+                                    "right": "0",
+                                    "bottom": "0",
+                                    "left": "0",
+                                    "isLinked": false
+                                },
+                                "flex_gap": {
+                                    "unit": "px",
+                                    "size": 4,
+                                    "column": "4",
+                                    "row": "4"
+                                },
+                                "_title": "Text"
+                            },
+                            "elements": [
+                                {
+                                    "id": "f8f5d2e",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "Throw events? Sell tickets here.",
+                                        "__globals__": {
+                                            "typography_typography": "globals/typography?id=tjsection"
+                                        }
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "bf4fb88",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "editor": "<p>Create your event page, set ticket types and prices, track sales and check guests in at the door.</p>"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "text-editor"
+                                }
+                            ],
+                            "isInner": true
+                        },
+                        {
+                            "id": "e4275ac",
+                            "elType": "widget",
+                            "settings": {
+                                "text": "Start selling — it's free",
+                                "link": {
+                                    "url": "https://ticketjunkies.com/#/register?role=organizer",
+                                    "is_external": "",
+                                    "nofollow": ""
+                                },
+                                "background_color": "#EB742A",
+                                "border_radius": {
+                                    "unit": "px",
+                                    "top": "12",
+                                    "right": "12",
+                                    "bottom": "12",
+                                    "left": "12",
+                                    "isLinked": false
+                                },
+                                "typography_typography": "custom",
+                                "typography_font_weight": "700",
+                                "__globals__": {
+                                    "background_color": "globals/colors?id=accent"
+                                }
+                            },
+                            "elements": [],
+                            "widgetType": "button"
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - Home",
+    "type": "page"
+}

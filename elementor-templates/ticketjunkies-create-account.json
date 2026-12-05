@@ -1,0 +1,45 @@
+{
+    "content": [
+        {
+            "id": "87ccbca",
+            "elType": "container",
+            "settings": {
+                "content_width": "boxed",
+                "padding": {
+                    "unit": "px",
+                    "top": "24",
+                    "right": "20",
+                    "bottom": "60",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "_title": "Create Account screen"
+            },
+            "elements": [
+                {
+                    "id": "15d4ce2",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "Create Account",
+                        "header_size": "h1",
+                        "_css_classes": "tj-sr-only"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "213573e",
+                    "elType": "widget",
+                    "widgetType": "tj_register",
+                    "settings": [],
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - Create Account",
+    "type": "page"
+}

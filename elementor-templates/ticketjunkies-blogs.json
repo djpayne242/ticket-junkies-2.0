@@ -1,0 +1,208 @@
+{
+    "content": [
+        {
+            "id": "972dca0",
+            "elType": "container",
+            "settings": {
+                "_title": "Hero Section",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec tj-el-first"
+            },
+            "elements": [
+                {
+                    "id": "6cc066a",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Hero",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "56",
+                            "right": "56",
+                            "bottom": "56",
+                            "left": "56",
+                            "isLinked": false
+                        },
+                        "padding_tablet": {
+                            "unit": "px",
+                            "top": "40",
+                            "right": "40",
+                            "bottom": "40",
+                            "left": "40",
+                            "isLinked": false
+                        },
+                        "padding_mobile": {
+                            "unit": "px",
+                            "top": "28",
+                            "right": "28",
+                            "bottom": "28",
+                            "left": "28",
+                            "isLinked": false
+                        },
+                        "background_background": "gradient",
+                        "background_color": "#376EB8",
+                        "background_color_b": "#EB742A",
+                        "__globals__": {
+                            "background_color": "globals/colors?id=primary",
+                            "background_color_b": "globals/colors?id=accent"
+                        },
+                        "background_gradient_angle": {
+                            "unit": "deg",
+                            "size": 120,
+                            "sizes": []
+                        },
+                        "border_radius": {
+                            "unit": "px",
+                            "top": "22",
+                            "right": "22",
+                            "bottom": "22",
+                            "left": "22",
+                            "isLinked": true
+                        },
+                        "css_classes": "tj-el-hero"
+                    },
+                    "elements": [
+                        {
+                            "id": "ab16688",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "The TicketJunkies Blog",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-kicker"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "64c5dcd",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "Stories, tips &amp; what's on",
+                                "header_size": "h1",
+                                "_css_classes": "tj-el-h1"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "39ca8bb",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p>Guides to buying and using your tickets, ideas for your next night out, and everything organizers need to sell out their events.</p>",
+                                "_css_classes": "tj-el-lead"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "4a51531",
+            "elType": "container",
+            "settings": {
+                "_title": "Blog posts",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec  tj-el-last"
+            },
+            "elements": [
+                {
+                    "id": "a39ea31",
+                    "elType": "widget",
+                    "widgetType": "tj_blog",
+                    "settings": {
+                        "show_hero": ""
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - Blogs",
+    "type": "page"
+}

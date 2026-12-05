@@ -1,0 +1,1022 @@
+{
+    "content": [
+        {
+            "id": "95db8b2",
+            "elType": "container",
+            "settings": {
+                "_title": "Hero Section",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec tj-el-first"
+            },
+            "elements": [
+                {
+                    "id": "4b86bf8",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Hero",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "56",
+                            "right": "56",
+                            "bottom": "56",
+                            "left": "56",
+                            "isLinked": false
+                        },
+                        "padding_tablet": {
+                            "unit": "px",
+                            "top": "40",
+                            "right": "40",
+                            "bottom": "40",
+                            "left": "40",
+                            "isLinked": false
+                        },
+                        "padding_mobile": {
+                            "unit": "px",
+                            "top": "28",
+                            "right": "28",
+                            "bottom": "28",
+                            "left": "28",
+                            "isLinked": false
+                        },
+                        "background_background": "gradient",
+                        "background_color": "#376EB8",
+                        "background_color_b": "#EB742A",
+                        "__globals__": {
+                            "background_color": "globals/colors?id=primary",
+                            "background_color_b": "globals/colors?id=accent"
+                        },
+                        "background_gradient_angle": {
+                            "unit": "deg",
+                            "size": 120,
+                            "sizes": []
+                        },
+                        "border_radius": {
+                            "unit": "px",
+                            "top": "22",
+                            "right": "22",
+                            "bottom": "22",
+                            "left": "22",
+                            "isLinked": true
+                        },
+                        "css_classes": "tj-el-hero"
+                    },
+                    "elements": [
+                        {
+                            "id": "8e24b2f",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "Legal",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-kicker"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "8deab88",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "Refund Policy",
+                                "header_size": "h1",
+                                "_css_classes": "tj-el-h1"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "37a0e35",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p>When you can get a refund for tickets bought on TicketJunkies, what we need from you, and how the money gets back to you.</p>",
+                                "_css_classes": "tj-el-lead"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "a64477e",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p>Last updated: December 1, 2026</p>",
+                                "_css_classes": "tj-el-lead tj-el-updated"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "d68332e",
+            "elType": "container",
+            "settings": {
+                "_title": "Introduction",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "b0c6379",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Highlight box",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "18",
+                            "right": "22",
+                            "bottom": "18",
+                            "left": "22",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-el-band"
+                    },
+                    "elements": [
+                        {
+                            "id": "dbd4e56",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p><strong>The short version:</strong> ask for a refund at least <strong>48 hours before the event starts</strong>. Once an event has started or passed, tickets can't be refunded, even if you didn't attend. If an event is cancelled, including because of bad weather, you get your money back automatically.</p>",
+                                "_css_classes": "tj-el-text"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "73d18d1",
+            "elType": "container",
+            "settings": {
+                "_title": "On this page",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "ec32672",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "On this page (links)",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "18",
+                            "right": "22",
+                            "bottom": "18",
+                            "left": "22",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-el-toc"
+                    },
+                    "elements": [
+                        {
+                            "id": "c0141e1",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "On this page",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-toc-title"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "c88cef5",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<ol><li><a href=\"#r-request\">Asking for a refund</a></li><li><a href=\"#r-after\">No refunds after the event</a></li><li><a href=\"#r-cancel\">Cancelled events</a></li><li><a href=\"#r-moved\">Postponed or rescheduled events</a></li><li><a href=\"#r-weather\">Bad weather</a></li><li><a href=\"#r-how\">How to request a refund</a></li><li><a href=\"#r-paid\">How refunds are paid</a></li><li><a href=\"#r-disputes\">Chargebacks</a></li><li><a href=\"#r-contact\">Questions</a></li></ol>",
+                                "_css_classes": "tj-el-text tj-el-toc-list"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "0462149",
+            "elType": "container",
+            "settings": {
+                "_title": "1. Asking for a refund",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "17b3a45",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "1. Asking for a refund",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-request"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "441723a",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>You can ask for a refund up to <strong>48 hours before the start time</strong> shown on your ticket and the event page.</li><li>Every request is reviewed with the event's Organizer. A refund is not guaranteed. If the event page shows its own refund rules, those rules apply.</li><li>A refund covers the whole order. All tickets on the order are cancelled when it is refunded.</li><li>Requests made less than 48 hours before the event starts may be declined, except in the cases described under Bad weather below.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "69a7348",
+            "elType": "container",
+            "settings": {
+                "_title": "2. No refunds after the event",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "1cbb2b2",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "2. No refunds after the event",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-after"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "b0887ad",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Once an event has started or has passed, <strong>no refunds are given</strong>. This includes if you did not attend, arrived late, couldn't get to the venue or forgot your tickets.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "522104a",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Refunds are also not given when:</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "cbdb737",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>You were refused entry or removed for breaking the event's rules or the law, including age, ID, dress-code and security rules.</li><li>Your ticket was shared or copied and someone else scanned it first.</li><li>The line-up, performers, start time or other details changed, unless the event is substantially different from what was advertised.</li><li>The tickets were bought from someone other than TicketJunkies, such as a reseller.</li><li>The tickets were free or complimentary.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "cb5e673",
+            "elType": "container",
+            "settings": {
+                "_title": "3. Cancelled events",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "0007d0e",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "3. Cancelled events",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-cancel"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "fbe4b05",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>If the Organizer cancels an event and it is not rescheduled, you don't need to ask. We refund <strong>the full amount you paid, including the service fee</strong>, to your original payment method, and let you know by email and text message.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "fb5da16",
+            "elType": "container",
+            "settings": {
+                "_title": "4. Postponed or rescheduled events",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "b4ba235",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "4. Postponed or rescheduled events",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-moved"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "9305ec1",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>If an event moves to a new date, your tickets stay valid for the new date. You don't need to do anything.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "011ac97",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>If you can't make the new date, ask for a refund within <strong>14 days</strong> of the announcement, and at least 48 hours before the new start time. Refunds for rescheduled events are decided with the Organizer.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "c8fcae7",
+            "elType": "container",
+            "settings": {
+                "_title": "5. Bad weather",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "f05b79a",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "5. Bad weather",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-weather"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "b8fc695",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>Rain or shine.</strong> Most events go ahead in rain, wind or heat. If the event goes ahead, the weather on the day is not a reason for a refund.</li><li><strong>Cancelled because of weather.</strong> If the event is cancelled because of bad weather, such as a tropical storm or hurricane, you get a full refund as described under Cancelled events.</li><li><strong>Postponed because of weather.</strong> Your tickets move to the new date, as described under Postponed or rescheduled events.</li><li><strong>Storm warnings.</strong> If the Government of The Bahamas issues a tropical storm or hurricane warning, or a curfew, for the island where the event takes place and the event still goes ahead, you may ask for a refund at any time before the event starts, even within the last 48 hours.</li><li>Safety decisions are made by the Organizer and the venue. Check the event page and your email for updates, and we'll let you know as soon as anything changes.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "73df8ac",
+            "elType": "container",
+            "settings": {
+                "_title": "6. How to request a refund",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "fcabab1",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "6. How to request a refund",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-how"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "20d97a4",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Send us a message through our <a href=\"https://ticketjunkies.com/contact-us/\">Contact Us page</a> and choose <strong>Refunds</strong> as the topic. Please use the email address you bought the tickets with, and include:</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "82c0a7f",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>Your order number.</strong> It is in your ticket confirmation email and next to each order in <a href=\"https://ticketjunkies.com/my-tickets/#/tickets\">My Dashboard</a>.</li><li><strong>Your full name and the email address</strong> used for the order.</li><li><strong>The event name and date.</strong></li><li><strong>How many tickets</strong> are on the order.</li><li><strong>The reason</strong> for your request.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "61d311f",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>We reply within <strong>2 business days</strong>. Please don't use or share your tickets while we review your request.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "d810ae1",
+            "elType": "container",
+            "settings": {
+                "_title": "7. How refunds are paid",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "2fe36d4",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "7. How refunds are paid",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-paid"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "2af8c6f",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>Approved refunds go back to the card or payment method used for the order. We can't refund in cash or to a different card.</li><li>You get back what you paid for the order. If you used a coupon code, the refund is the discounted amount you actually paid.</li><li>It can take <strong>5 to 10 business days</strong> for your bank to show the refund.</li><li>We confirm every refund by email and text message. Once an order is refunded, its tickets are cancelled and can no longer be used.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "342d260",
+            "elType": "container",
+            "settings": {
+                "_title": "8. Chargebacks",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "7118f86",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "8. Chargebacks",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-disputes"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "3d4c240",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Please contact us before disputing a payment with your bank. We can usually sort things out faster. Tickets on orders that are disputed or charged back are cancelled.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "1b3a55e",
+            "elType": "container",
+            "settings": {
+                "_title": "9. Questions",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "40",
+                    "bottom": "0",
+                    "left": "40",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec  tj-el-last"
+            },
+            "elements": [
+                {
+                    "id": "6194520",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "9. Questions",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "r-contact"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "42df79b",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Questions about a refund? Send us a message through our <a href=\"https://ticketjunkies.com/contact-us/\">Contact Us page</a>. This policy is part of our <a href=\"https://ticketjunkies.com/terms-conditions/\">Terms &amp; Conditions</a>.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - Refund Policy",
+    "type": "page"
+}

@@ -48,14 +48,16 @@ class TJ_Blog {
   public static function shortcode($atts = array()) {
     $page = isset($_GET['bp']) ? max(1, (int) $_GET['bp']) : 1;
     $cat = isset($_GET['topic']) ? sanitize_title(wp_unslash($_GET['topic'])) : '';
-    $args = array('post_type' => 'post', 'post_status' => 'publish', 'posts_per_page' => self::PER_PAGE, 'paged' => $page, 'ignore_sticky_posts' => false);
+    $atts = is_array($atts) ? $atts : array();
+    $per = !empty($atts['per_page']) ? max(1, min(30, (int) $atts['per_page'])) : self::PER_PAGE;
+    $args = array('post_type' => 'post', 'post_status' => 'publish', 'posts_per_page' => $per, 'paged' => $page, 'ignore_sticky_posts' => false);
     if ($cat !== '') $args['category_name'] = $cat;
     $q = new WP_Query($args);
     $base = remove_query_arg(array('bp', 'topic'));
     $o = '<div class="tj-blog">';
-    $o .= '<div class="tj-info-hero tj-blog-hero"><span class="tj-info-kicker">The TicketJunkies Blog</span><h1>Stories, tips &amp; what\'s on</h1><p>Guides to buying and using your tickets, ideas for your next night out, and everything organizers need to sell out their events.</p></div>';
+    if (!isset($atts['hero']) || $atts['hero']) $o .= '<div class="tj-info-hero tj-blog-hero"><span class="tj-info-kicker">The TicketJunkies Blog</span><h1>Stories, tips &amp; what\'s on</h1><p>Guides to buying and using your tickets, ideas for your next night out, and everything organizers need to sell out their events.</p></div>';
     // topic chips
-    $cats = get_categories(array('hide_empty' => true, 'exclude' => array((int) get_option('default_category'))));
+    $cats = isset($atts['topics']) && !$atts['topics'] ? array() : get_categories(array('hide_empty' => true, 'exclude' => array((int) get_option('default_category'))));
     if ($cats) {
       $o .= '<nav class="tj-blog-topics" aria-label="Blog topics"><a href="' . esc_url($base) . '" class="' . ($cat === '' ? 'on' : '') . '">All posts</a>';
       foreach ($cats as $c) $o .= '<a href="' . esc_url(add_query_arg('topic', $c->slug, $base)) . '" class="' . ($cat === $c->slug ? 'on' : '') . '">' . esc_html($c->name) . '</a>';
@@ -66,7 +68,7 @@ class TJ_Blog {
       return $o;
     }
     $posts = $q->posts;
-    if ($page === 1) { $o .= self::card(array_shift($posts), true); }
+    if ($page === 1 && (!isset($atts['big']) || $atts['big'])) { $o .= self::card(array_shift($posts), true); }
     if ($posts) { $o .= '<div class="tj-blog-grid">'; foreach ($posts as $p) $o .= self::card($p); $o .= '</div>'; }
     if ($q->max_num_pages > 1) {
       $o .= '<nav class="tj-blog-pages" aria-label="More posts">';

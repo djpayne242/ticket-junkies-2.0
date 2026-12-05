@@ -1,0 +1,85 @@
+{
+    "content": [
+        {
+            "id": "477e0e6",
+            "elType": "container",
+            "settings": {
+                "content_width": "boxed",
+                "flex_direction": "row",
+                "flex_direction_mobile": "column",
+                "flex_justify_content": "space-between",
+                "flex_align_items": "center",
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 20,
+                    "column": "20",
+                    "row": "14"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "30",
+                    "right": "20",
+                    "bottom": "30",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tjt-el-footer",
+                "_title": "Footer"
+            },
+            "elements": [
+                {
+                    "id": "f9bb18d",
+                    "elType": "widget",
+                    "widgetType": "image",
+                    "settings": {
+                        "image": {
+                            "url": "https://ticketjunkies.com/wp-content/plugins/ticketjunkies/assets/img/logo.png",
+                            "id": "",
+                            "alt": "TJTest"
+                        },
+                        "image_size": "full",
+                        "height": {
+                            "unit": "px",
+                            "size": 34
+                        },
+                        "link_to": "custom",
+                        "link": {
+                            "url": "https://ticketjunkies.com/",
+                            "is_external": "",
+                            "nofollow": ""
+                        },
+                        "_css_classes": "tjt-footer-logo"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "732780a",
+                    "elType": "widget",
+                    "widgetType": "wp-widget-nav_menu",
+                    "settings": {
+                        "wp": {
+                            "title": "",
+                            "nav_menu": "18"
+                        },
+                        "_css_classes": "tjt-footer-menu"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "2629324",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p class=\"tjt-copy\">© [tj_year] TJTest. All rights reserved.</p>"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - TicketJunkies Footer",
+    "type": "section"
+}

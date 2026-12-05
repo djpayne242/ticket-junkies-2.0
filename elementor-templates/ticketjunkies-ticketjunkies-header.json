@@ -1,0 +1,42 @@
+{
+    "content": [
+        {
+            "id": "526d085",
+            "elType": "container",
+            "settings": {
+                "content_width": "full",
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "0",
+                    "bottom": "0",
+                    "left": "0",
+                    "isLinked": true
+                },
+                "margin": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "0",
+                    "bottom": "0",
+                    "left": "0",
+                    "isLinked": true
+                },
+                "_title": "Header"
+            },
+            "elements": [
+                {
+                    "id": "d9c81df",
+                    "elType": "widget",
+                    "widgetType": "tj_site_header",
+                    "settings": [],
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - TicketJunkies Header",
+    "type": "section"
+}

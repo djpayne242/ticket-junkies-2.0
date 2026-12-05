@@ -223,7 +223,7 @@ class TJ_Pages {
   public static function styles() {
     if (!is_singular()) return;
     $p = get_post();
-    if (!$p || (strpos($p->post_content, 'tj-info-page') === false && !has_shortcode($p->post_content, 'tj_contact') && !has_shortcode($p->post_content, 'tj_blog') && !is_singular('post'))) return;
+    if (!$p || (strpos($p->post_content, 'tj-info-page') === false && !has_shortcode($p->post_content, 'tj_contact') && !has_shortcode($p->post_content, 'tj_blog') && !is_singular('post') && !get_post_meta($p->ID, '_tj_el_native', true))) return;
     echo '<style id="tj-info-pages">
 .tj-info-page{--ti-ink:var(--tjt-ink,#1b1f2a);--ti-muted:var(--tjt-muted,#5b6475);--ti-card:var(--tjt-card,#fff);--ti-line:var(--tjt-line,#e5e7eb);--ti-orange:var(--tjt-primary,#eb742a);--ti-blue:var(--tjt-secondary,#376eb8);
   max-width:980px;margin:0 auto;padding:clamp(20px,4vw,40px) 20px 56px;color:var(--ti-ink);font-size:1.04rem;line-height:1.7;box-sizing:border-box}

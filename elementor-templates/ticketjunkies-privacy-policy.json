@@ -1,0 +1,1256 @@
+{
+    "content": [
+        {
+            "id": "a2fa2c5",
+            "elType": "container",
+            "settings": {
+                "_title": "Hero Section",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec tj-el-first"
+            },
+            "elements": [
+                {
+                    "id": "9f6422c",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Hero",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "56",
+                            "right": "56",
+                            "bottom": "56",
+                            "left": "56",
+                            "isLinked": false
+                        },
+                        "padding_tablet": {
+                            "unit": "px",
+                            "top": "40",
+                            "right": "40",
+                            "bottom": "40",
+                            "left": "40",
+                            "isLinked": false
+                        },
+                        "padding_mobile": {
+                            "unit": "px",
+                            "top": "28",
+                            "right": "28",
+                            "bottom": "28",
+                            "left": "28",
+                            "isLinked": false
+                        },
+                        "background_background": "gradient",
+                        "background_color": "#376EB8",
+                        "background_color_b": "#EB742A",
+                        "__globals__": {
+                            "background_color": "globals/colors?id=primary",
+                            "background_color_b": "globals/colors?id=accent"
+                        },
+                        "background_gradient_angle": {
+                            "unit": "deg",
+                            "size": 120,
+                            "sizes": []
+                        },
+                        "border_radius": {
+                            "unit": "px",
+                            "top": "22",
+                            "right": "22",
+                            "bottom": "22",
+                            "left": "22",
+                            "isLinked": true
+                        },
+                        "css_classes": "tj-el-hero"
+                    },
+                    "elements": [
+                        {
+                            "id": "d60444c",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "Legal",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-kicker"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "aff49a1",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "Privacy Policy",
+                                "header_size": "h1",
+                                "_css_classes": "tj-el-h1"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "953dc45",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p>Your privacy matters to us. This policy explains what information TicketJunkies collects, why we collect it, who we share it with and the choices you have.</p>",
+                                "_css_classes": "tj-el-lead"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "da181f2",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p>Last updated: November 29, 2026</p>",
+                                "_css_classes": "tj-el-lead tj-el-updated"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "432d9f9",
+            "elType": "container",
+            "settings": {
+                "_title": "Introduction",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "a66c63e",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Highlight box",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "18",
+                            "right": "22",
+                            "bottom": "18",
+                            "left": "22",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-el-band"
+                    },
+                    "elements": [
+                        {
+                            "id": "0523870",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<p><strong>The short version:</strong> we collect what we need to sell you tickets, deliver them and keep your account safe. We share your booking details with the organizer of the event you buy for. We never sell your personal information, and you can unsubscribe from event emails at any time.</p>",
+                                "_css_classes": "tj-el-text"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "6cb2a91",
+            "elType": "container",
+            "settings": {
+                "_title": "On this page",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "02bd85b",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "On this page (links)",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "18",
+                            "right": "22",
+                            "bottom": "18",
+                            "left": "22",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-el-toc"
+                    },
+                    "elements": [
+                        {
+                            "id": "8477262",
+                            "elType": "widget",
+                            "widgetType": "heading",
+                            "settings": {
+                                "title": "On this page",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-toc-title"
+                            },
+                            "elements": []
+                        },
+                        {
+                            "id": "61f066e",
+                            "elType": "widget",
+                            "widgetType": "text-editor",
+                            "settings": {
+                                "editor": "<ol><li><a href=\"#p-who\">Who we are</a></li><li><a href=\"#p-collect\">Information we collect</a></li><li><a href=\"#p-use\">How we use it</a></li><li><a href=\"#p-share\">Who we share it with</a></li><li><a href=\"#p-cookies\">Cookies &amp; local storage</a></li><li><a href=\"#p-keep\">How long we keep it</a></li><li><a href=\"#p-secure\">How we protect it</a></li><li><a href=\"#p-rights\">Your choices &amp; rights</a></li><li><a href=\"#p-kids\">Children</a></li><li><a href=\"#p-transfer\">International transfers</a></li><li><a href=\"#p-changes\">Changes to this policy</a></li><li><a href=\"#p-contact\">Contact us</a></li></ol>",
+                                "_css_classes": "tj-el-text tj-el-toc-list"
+                            },
+                            "elements": []
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "7e2e5f9",
+            "elType": "container",
+            "settings": {
+                "_title": "1. Who we are",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "b3b17b4",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "1. Who we are",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-who"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "5b700b2",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>TicketJunkies (\"we\", \"us\", \"our\") runs the ticketing website at ticketjunkies.com, the TicketJunkies app and the Door Scanner, based in Nassau, The Bahamas. This policy applies to all of them. It should be read together with our <a href=\"https://ticketjunkies.com/terms-conditions/\">Terms &amp; Conditions</a>.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "538fd22",
+            "elType": "container",
+            "settings": {
+                "_title": "2. Information we collect",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "587e88f",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "2. Information we collect",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-collect"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "ba0b8a5",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "Information you give us",
+                        "header_size": "h3",
+                        "_css_classes": "tj-el-h3",
+                        "_element_id": ""
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "842eb66",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>Account details:</strong> your name, email address, mobile number and password (stored only in a scrambled, encrypted form we can't read). Organizers also give us their organization name and contact details.</li><li><strong>Ticket orders:</strong> the events and tickets you buy, the name and email of each guest, and the mobile number used to text tickets.</li><li><strong>Payments:</strong> card payments are handled by our payment providers through our secure checkout. TicketJunkies never sees or stores your full card number or security code; we only receive limited details such as the card type, the last four digits and whether the payment went through.</li><li><strong>Events:</strong> for Organizers, the event details, photos and ticket settings you upload.</li><li><strong>Messages:</strong> what you send us through the Contact Us page or by email.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "3eab345",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "Information collected automatically",
+                        "header_size": "h3",
+                        "_css_classes": "tj-el-h3",
+                        "_element_id": ""
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "bbbb492",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>Check-ins:</strong> when a ticket is scanned at the door, we record that it was used and when.</li><li><strong>Location:</strong> we show events near the area you choose. If you tap \"Use my exact location\", your device's location is used to show nearby events; we don't keep a history of where you have been.</li><li><strong>Device and usage information:</strong> your IP address, browser type, device type, the pages you visit and the time of your visit. We use these to keep the site secure, block abuse and fix problems.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "40628db",
+            "elType": "container",
+            "settings": {
+                "_title": "3. How we use your information",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "b3279e9",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "3. How we use your information",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-use"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "311a89c",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>To create and manage your account and let you log in securely.</li><li>To process your orders, take payments and deliver your tickets by email, text message and in My Dashboard.</li><li>To let Organizers check tickets at the door and manage their guest lists.</li><li>To send you important messages about your orders and events, such as receipts, reminders, changes, cancellations and refunds.</li><li>To send you news about events. The Organizers of events you bought tickets for, and TicketJunkies, may email you about their upcoming events and similar events you may like. Every one of these emails has an unsubscribe link.</li><li>To answer your questions and give you support.</li><li>To prevent fraud, abuse and ticket touting, and to keep TicketJunkies secure.</li><li>To understand how TicketJunkies is used so we can improve it.</li><li>To meet our legal, tax and accounting obligations.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "bc164e3",
+            "elType": "container",
+            "settings": {
+                "_title": "4. Who we share your information with",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "ae8be7b",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "4. Who we share your information with",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-share"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "5b408c3",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>We <strong>never sell</strong> your personal information. We only share it in these situations:</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "6ead40e",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>The Organizer of your event.</strong> When you buy tickets, the Organizer receives the booking details they need to run the event: your name, email address and mobile number, your guests' names, the tickets bought and check-in status. Organizers use this information under their own responsibility and must follow the law and our Terms.</li><li><strong>Service providers who help us run TicketJunkies</strong>, only for that purpose: payment processing (through our secure WooCommerce checkout and its payment gateway), website hosting, email delivery, text messages (Twilio), security checks against bots (Google reCAPTCHA), maps (OpenStreetMap), weather forecasts (Open-Meteo, which only receives the venue's location) and web fonts (Google Fonts).</li><li><strong>When the law requires it</strong>, or to protect the rights, property or safety of TicketJunkies, our users or the public, for example to prevent fraud.</li><li><strong>If our business changes hands</strong>, for example in a merger or sale, your information may be transferred to the new owner under this same policy.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "7fd4ef5",
+            "elType": "container",
+            "settings": {
+                "_title": "5. Cookies & local storage",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "bb093e8",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "5. Cookies &amp; local storage",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-cookies"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "de420bb",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>We use a small number of cookies and similar browser storage to make TicketJunkies work:</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "e3a8412",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>Essential:</strong> keeping you logged in, keeping your checkout secure, and protecting forms from abuse.</li><li><strong>Your preferences:</strong> your ticket cart, the area you browse events in and your day/night display setting are stored in your own browser.</li><li><strong>Third parties:</strong> services such as Google reCAPTCHA may set their own cookies when you use a protected form.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "4ad03cf",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>You can block or delete cookies in your browser settings, but parts of TicketJunkies, such as logging in and checkout, may then stop working.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "9eeccc9",
+            "elType": "container",
+            "settings": {
+                "_title": "6. How long we keep your information",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "da7a94f",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "6. How long we keep your information",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-keep"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "86c1758",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li>Account information: for as long as your account is open. If you close your account, we delete or anonymize your details, except what we must keep for the reasons below.</li><li>Orders, tickets and payment records: for up to 7 years, to meet accounting and tax rules and to handle refunds and disputes.</li><li>Messages to our support team: for up to 2 years.</li><li>Security and technical logs: for a short time, usually no more than 12 months.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "941df36",
+            "elType": "container",
+            "settings": {
+                "_title": "7. How we protect your information",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "fcd9fb2",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "7. How we protect your information",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-secure"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "d8c7814",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>TicketJunkies uses encrypted HTTPS connections, scrambled (hashed) passwords, limited staff access and automatic protection against repeated login attempts and bots. Card details are handled by our payment providers and never touch our servers. No system is 100% secure, so please use a strong password that you don't use anywhere else, and <a href=\"https://ticketjunkies.com/contact-us/\">tell us</a> straight away if you think your account has been misused.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "0ceb892",
+            "elType": "container",
+            "settings": {
+                "_title": "8. Your choices & rights",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "61973c8",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "8. Your choices &amp; rights",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-rights"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "bf04e75",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<ul class=\"wp-block-list\"><li><strong>See and update your details:</strong> you can view and change your profile and see all your orders and tickets in <a href=\"https://ticketjunkies.com/my-tickets/#/tickets\">My Dashboard</a>.</li><li><strong>Unsubscribe:</strong> click \"unsubscribe\" in any event news email to stop receiving them. You will still get messages about tickets you have bought.</li><li><strong>Access, correction and deletion:</strong> you can ask for a copy of the personal information we hold about you, ask us to correct it, or ask us to delete it.</li><li><strong>Objection:</strong> you can object to us using your information in certain ways.</li></ul>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "2eee71b",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>To make a request, <a href=\"https://ticketjunkies.com/contact-us/\">contact us</a>. We may need to confirm your identity first, and we will reply within 30 days. These rights are protected by the Data Protection (Privacy of Personal Information) Act of The Bahamas. If you live elsewhere, such as the European Union, the United Kingdom or California, you may have additional rights under your local law, and we will honour them.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "15402f6",
+            "elType": "container",
+            "settings": {
+                "_title": "9. Children",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "f26c400",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "9. Children",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-kids"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "37a4354",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>TicketJunkies is not intended for children under 13, and we do not knowingly collect their personal information. Anyone under 18 must have permission from a parent or guardian to buy tickets. If you believe a child has given us personal information, please <a href=\"https://ticketjunkies.com/contact-us/\">contact us</a> and we will delete it.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "1071754",
+            "elType": "container",
+            "settings": {
+                "_title": "10. International transfers",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "68c9fa0",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "10. International transfers",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-transfer"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "b08ac7e",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Some of our service providers store or process information outside The Bahamas, for example in the United States. When they do, we take steps to make sure your information stays protected as described in this policy.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "c74e7a3",
+            "elType": "container",
+            "settings": {
+                "_title": "11. Changes to this policy",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "2fa2d6c",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "11. Changes to this policy",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-changes"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "b95aa4a",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>We may update this policy from time to time. We will change the \"Last updated\" date at the top of this page, and if the changes are important we will let account holders know.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "667f508",
+            "elType": "container",
+            "settings": {
+                "_title": "12. Contact us",
+                "flex_direction": "column",
+                "content_width": "boxed",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec  tj-el-last"
+            },
+            "elements": [
+                {
+                    "id": "6dc7ab0",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "12. Contact us",
+                        "header_size": "h2",
+                        "_css_classes": "tj-el-h2",
+                        "_element_id": "p-contact"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "c42a141",
+                    "elType": "widget",
+                    "widgetType": "text-editor",
+                    "settings": {
+                        "editor": "<p>Questions about your privacy, or want to make a request? Send us a message through our <a href=\"https://ticketjunkies.com/contact-us/\">Contact Us page</a> (choose \"General question\") and our team will reply.</p>",
+                        "_css_classes": "tj-el-text"
+                    },
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - Privacy Policy",
+    "type": "page"
+}

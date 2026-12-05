@@ -1,0 +1,45 @@
+{
+    "content": [
+        {
+            "id": "3f2d917",
+            "elType": "container",
+            "settings": {
+                "content_width": "boxed",
+                "padding": {
+                    "unit": "px",
+                    "top": "24",
+                    "right": "20",
+                    "bottom": "60",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "_title": "My Dashboard screen"
+            },
+            "elements": [
+                {
+                    "id": "060f66f",
+                    "elType": "widget",
+                    "widgetType": "heading",
+                    "settings": {
+                        "title": "My Dashboard",
+                        "header_size": "h1",
+                        "_css_classes": "tj-sr-only"
+                    },
+                    "elements": []
+                },
+                {
+                    "id": "4c7b59c",
+                    "elType": "widget",
+                    "widgetType": "tj_tickets",
+                    "settings": [],
+                    "elements": []
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - My Dashboard",
+    "type": "page"
+}

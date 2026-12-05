@@ -438,6 +438,71 @@ class TJ_W_TicketGen extends TJ_Widget_Base { protected $tj_type = 'ticketgen';
   }
 }
 
+/** v2.0.89: Contact form as an Elementor widget (replaces the [tj_contact] shortcode on the Contact Us page). */
+class TJ_W_ContactForm extends \Elementor\Widget_Base {
+  public function get_name() { return 'tj_contact_form'; }
+  public function get_title() { return 'TJ Contact Form'; }
+  public function get_icon() { return 'eicon-form-horizontal'; }
+  public function get_categories() { return ['ticketjunkies']; }
+  public function get_keywords() { return ['contact', 'form', 'message', 'ticketjunkies']; }
+  protected function is_dynamic_content(): bool { return true; }
+  protected function register_controls() {
+    $this->start_controls_section('c', ['label' => 'Contact form', 'tab' => Controls_Manager::TAB_CONTENT]);
+    $this->add_control('note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>The form fields, topics, button text and who gets the messages are set in <b>TicketJunkies → Forms → Contact us</b>. Messages are saved under <b>TicketJunkies → Contact messages</b> and emailed to you.</small>']);
+    $this->add_control('footnote', ['label' => 'Small print under the button', 'type' => Controls_Manager::TEXTAREA, 'rows' => 2, 'default' => '', 'placeholder' => 'We usually reply within one business day. By sending this message you agree to our Privacy Policy.', 'description' => 'Empty = the standard text with a link to your Privacy Policy.']);
+    $this->end_controls_section();
+    $this->start_controls_section('s', ['label' => 'Form box', 'tab' => Controls_Manager::TAB_STYLE]);
+    $this->add_control('box_bg', ['label' => 'Background', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .tj-contact' => 'background: {{VALUE}};']]);
+    $this->add_control('box_line', ['label' => 'Border colour', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .tj-contact' => 'border-color: {{VALUE}};']]);
+    $this->add_responsive_control('box_radius', ['label' => 'Corners', 'type' => Controls_Manager::SLIDER, 'range' => ['px' => ['min' => 0, 'max' => 40]], 'selectors' => ['{{WRAPPER}} .tj-contact' => 'border-radius: {{SIZE}}{{UNIT}};']]);
+    $this->add_responsive_control('box_pad', ['label' => 'Padding', 'type' => Controls_Manager::DIMENSIONS, 'size_units' => ['px', 'em'], 'selectors' => ['{{WRAPPER}} .tj-contact' => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};']]);
+    $this->add_control('label_color', ['label' => 'Label colour', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .tj-contact label' => 'color: {{VALUE}};']]);
+    $this->add_group_control(Group_Control_Typography::get_type(), ['name' => 'label_type', 'label' => 'Labels', 'selector' => '{{WRAPPER}} .tj-contact label']);
+    $this->add_control('btn_bg', ['label' => 'Button colour', 'type' => Controls_Manager::COLOR, 'separator' => 'before', 'selectors' => ['{{WRAPPER}} .tj-contact .tj-info-btn' => 'background: {{VALUE}};']]);
+    $this->add_control('btn_color', ['label' => 'Button text colour', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .tj-contact .tj-info-btn' => 'color: {{VALUE}} !important;']]);
+    $this->add_group_control(Group_Control_Typography::get_type(), ['name' => 'btn_type', 'label' => 'Button text', 'selector' => '{{WRAPPER}} .tj-contact .tj-info-btn']);
+    $this->end_controls_section();
+  }
+  protected function render() {
+    if (!class_exists('TJ_Pages')) return;
+    $html = TJ_Pages::shortcode([]);
+    $note = trim((string) ($this->get_settings_for_display('footnote') ?? ''));
+    if ($note !== '') $html = preg_replace('~<p class="tj-contact-note">.*?</p>~s', '<p class="tj-contact-note">' . wp_kses_post($note) . '</p>', $html, 1);
+    echo '<div class="tj-info-page" style="max-width:none;padding:0;margin:0">' . $html . '</div>'; // phpcs:ignore
+  }
+}
+/** v2.0.89: Blog posts as an Elementor widget (replaces the [tj_blog] shortcode on the Blogs page). */
+class TJ_W_Blog extends \Elementor\Widget_Base {
+  public function get_name() { return 'tj_blog'; }
+  public function get_title() { return 'TJ Blog Posts'; }
+  public function get_icon() { return 'eicon-posts-grid'; }
+  public function get_categories() { return ['ticketjunkies']; }
+  public function get_keywords() { return ['blog', 'posts', 'news', 'ticketjunkies']; }
+  protected function is_dynamic_content(): bool { return true; }
+  protected function register_controls() {
+    $this->start_controls_section('c', ['label' => 'Blog posts', 'tab' => Controls_Manager::TAB_CONTENT]);
+    $this->add_control('per_page', ['label' => 'Posts per page', 'type' => Controls_Manager::NUMBER, 'default' => 9, 'min' => 1, 'max' => 30]);
+    $this->add_control('show_topics', ['label' => 'Topic buttons', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $this->add_control('show_big', ['label' => 'Newest post shown large', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $this->add_control('show_hero', ['label' => 'Built-in blog banner', 'type' => Controls_Manager::SWITCHER, 'default' => '', 'description' => 'Off when the page has its own banner made of Elementor widgets.']);
+    $this->add_control('note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Posts come from <b>Posts → All Posts</b>; topics are the post categories.</small>']);
+    $this->end_controls_section();
+    $this->start_controls_section('s', ['label' => 'Cards', 'tab' => Controls_Manager::TAB_STYLE]);
+    $this->add_control('card_bg', ['label' => 'Card background', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .tj-blog-card' => 'background: {{VALUE}};']]);
+    $this->add_control('title_color', ['label' => 'Title colour', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .tj-blog-card h3' => 'color: {{VALUE}};']]);
+    $this->add_group_control(Group_Control_Typography::get_type(), ['name' => 'title_type', 'label' => 'Titles', 'selector' => '{{WRAPPER}} .tj-blog-card h3']);
+    $this->add_control('cat_color', ['label' => 'Topic label colour', 'type' => Controls_Manager::COLOR, 'selectors' => ['{{WRAPPER}} .tj-blog-cat' => 'color: {{VALUE}};']]);
+    $this->add_responsive_control('card_radius', ['label' => 'Card corners', 'type' => Controls_Manager::SLIDER, 'range' => ['px' => ['min' => 0, 'max' => 40]], 'selectors' => ['{{WRAPPER}} .tj-blog-card' => 'border-radius: {{SIZE}}{{UNIT}};']]);
+    $this->add_responsive_control('gap', ['label' => 'Space between cards', 'type' => Controls_Manager::SLIDER, 'range' => ['px' => ['min' => 0, 'max' => 60]], 'selectors' => ['{{WRAPPER}} .tj-blog-grid' => 'gap: {{SIZE}}{{UNIT}};']]);
+    $this->end_controls_section();
+  }
+  protected function render() {
+    if (!class_exists('TJ_Blog')) return;
+    $s = $this->get_settings_for_display();
+    echo '<div class="tj-info-page" style="max-width:none;padding:0;margin:0">' . TJ_Blog::shortcode(['hero' => ($s['show_hero'] ?? '') === 'yes', 'per_page' => (int) ($s['per_page'] ?? 9), 'topics' => ($s['show_topics'] ?? 'yes') === 'yes', 'big' => ($s['show_big'] ?? 'yes') === 'yes']) . '</div>'; // phpcs:ignore
+  }
+}
+
 function tj_elementor_widget_classes() {
-  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
+  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home', 'TJ_W_ContactForm', 'TJ_W_Blog'];
 }

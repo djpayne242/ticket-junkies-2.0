@@ -1,0 +1,614 @@
+{
+    "content": [
+        {
+            "id": "3bfd1cb",
+            "elType": "container",
+            "settings": {
+                "_title": "Hero Section",
+                "flex_direction": "column",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec tj-el-first"
+            },
+            "elements": [
+                {
+                    "id": "4df73f0",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Hero",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "flex_gap": {
+                            "unit": "px",
+                            "size": 0,
+                            "column": "0",
+                            "row": "0"
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "56",
+                            "right": "56",
+                            "bottom": "56",
+                            "left": "56",
+                            "isLinked": false
+                        },
+                        "padding_tablet": {
+                            "unit": "px",
+                            "top": "40",
+                            "right": "40",
+                            "bottom": "40",
+                            "left": "40",
+                            "isLinked": false
+                        },
+                        "padding_mobile": {
+                            "unit": "px",
+                            "top": "28",
+                            "right": "28",
+                            "bottom": "28",
+                            "left": "28",
+                            "isLinked": false
+                        },
+                        "background_background": "gradient",
+                        "background_color": "#376EB8",
+                        "background_color_b": "#EB742A",
+                        "__globals__": {
+                            "background_color": "globals/colors?id=primary",
+                            "background_color_b": "globals/colors?id=accent"
+                        },
+                        "background_gradient_angle": {
+                            "unit": "deg",
+                            "size": 120,
+                            "sizes": []
+                        },
+                        "border_radius": {
+                            "unit": "px",
+                            "top": "22",
+                            "right": "22",
+                            "bottom": "22",
+                            "left": "22",
+                            "isLinked": true
+                        },
+                        "css_classes": "tj-el-hero"
+                    },
+                    "elements": [
+                        {
+                            "id": "56b3950",
+                            "elType": "widget",
+                            "settings": {
+                                "title": "We're here to help",
+                                "header_size": "div",
+                                "_css_classes": "tj-el-kicker"
+                            },
+                            "elements": [],
+                            "widgetType": "heading"
+                        },
+                        {
+                            "id": "405d616",
+                            "elType": "widget",
+                            "settings": {
+                                "title": "Contact us",
+                                "header_size": "h1",
+                                "_css_classes": "tj-el-h1"
+                            },
+                            "elements": [],
+                            "widgetType": "heading"
+                        },
+                        {
+                            "id": "eb795a1",
+                            "elType": "widget",
+                            "settings": {
+                                "editor": "<p>Questions about an event, your tickets or selling with TicketJunkies? Send us a message and our team will get back to you, usually within one business day.</p>",
+                                "_css_classes": "tj-el-lead"
+                            },
+                            "elements": [],
+                            "widgetType": "text-editor"
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "58c0ed2",
+            "elType": "container",
+            "settings": {
+                "_title": "Featured Content",
+                "flex_direction": "column",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec"
+            },
+            "elements": [
+                {
+                    "id": "338c9fc",
+                    "elType": "container",
+                    "settings": {
+                        "_title": "Cards",
+                        "flex_direction": "column",
+                        "content_width": "full",
+                        "container_type": "grid",
+                        "grid_columns_grid": {
+                            "unit": "fr",
+                            "size": 4,
+                            "sizes": []
+                        },
+                        "grid_columns_grid_tablet": {
+                            "unit": "fr",
+                            "size": 2,
+                            "sizes": []
+                        },
+                        "grid_rows_grid": {
+                            "unit": "custom",
+                            "size": "auto",
+                            "sizes": []
+                        },
+                        "grid_rows_grid_tablet": {
+                            "unit": "custom",
+                            "size": "auto",
+                            "sizes": []
+                        },
+                        "grid_rows_grid_mobile": {
+                            "unit": "custom",
+                            "size": "auto",
+                            "sizes": []
+                        },
+                        "grid_gaps": {
+                            "unit": "px",
+                            "column": "16",
+                            "row": "16",
+                            "isLinked": true
+                        },
+                        "padding": {
+                            "unit": "px",
+                            "top": "0",
+                            "right": "0",
+                            "bottom": "0",
+                            "left": "0",
+                            "isLinked": false
+                        },
+                        "css_classes": "tj-el-grid"
+                    },
+                    "elements": [
+                        {
+                            "id": "7497def",
+                            "elType": "container",
+                            "settings": {
+                                "_title": "Card: Where are my tickets?",
+                                "flex_direction": "column",
+                                "content_width": "full",
+                                "flex_gap": {
+                                    "unit": "px",
+                                    "size": 0,
+                                    "column": "0",
+                                    "row": "0"
+                                },
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "20",
+                                    "right": "20",
+                                    "bottom": "20",
+                                    "left": "20",
+                                    "isLinked": false
+                                },
+                                "css_classes": "tj-el-card"
+                            },
+                            "elements": [
+                                {
+                                    "id": "8f9182c",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "🎟️",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-ico"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "8c8a13b",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "Where are my tickets?",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-card-title"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "5bc51c5",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "editor": "<p>Your tickets are emailed and texted to you, and every ticket is saved in My Dashboard.</p>",
+                                        "_css_classes": "tj-el-text tj-el-card-text"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "text-editor"
+                                },
+                                {
+                                    "id": "9a761d2",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "text": "Open My Dashboard →",
+                                        "link": {
+                                            "url": "https://ticketjunkies.com/my-tickets/#/tickets",
+                                            "is_external": "",
+                                            "nofollow": ""
+                                        },
+                                        "size": "md",
+                                        "_css_classes": "tj-el-link"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "button"
+                                }
+                            ],
+                            "isInner": true
+                        },
+                        {
+                            "id": "70ce7bc",
+                            "elType": "container",
+                            "settings": {
+                                "_title": "Card: Selling tickets?",
+                                "flex_direction": "column",
+                                "content_width": "full",
+                                "flex_gap": {
+                                    "unit": "px",
+                                    "size": 0,
+                                    "column": "0",
+                                    "row": "0"
+                                },
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "20",
+                                    "right": "20",
+                                    "bottom": "20",
+                                    "left": "20",
+                                    "isLinked": false
+                                },
+                                "css_classes": "tj-el-card"
+                            },
+                            "elements": [
+                                {
+                                    "id": "9b1c5b4",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "📣",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-ico"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "3b9987e",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "Selling tickets?",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-card-title"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "d946cf1",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "editor": "<p>Create a free organizer account and put your event on sale in minutes.</p>",
+                                        "_css_classes": "tj-el-text tj-el-card-text"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "text-editor"
+                                },
+                                {
+                                    "id": "63500ac",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "text": "Start selling →",
+                                        "link": {
+                                            "url": "https://ticketjunkies.com/register/#/register?role=organizer",
+                                            "is_external": "",
+                                            "nofollow": ""
+                                        },
+                                        "size": "md",
+                                        "_css_classes": "tj-el-link"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "button"
+                                }
+                            ],
+                            "isInner": true
+                        },
+                        {
+                            "id": "b9c0734",
+                            "elType": "container",
+                            "settings": {
+                                "_title": "Card: Refunds",
+                                "flex_direction": "column",
+                                "content_width": "full",
+                                "flex_gap": {
+                                    "unit": "px",
+                                    "size": 0,
+                                    "column": "0",
+                                    "row": "0"
+                                },
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "20",
+                                    "right": "20",
+                                    "bottom": "20",
+                                    "left": "20",
+                                    "isLinked": false
+                                },
+                                "css_classes": "tj-el-card"
+                            },
+                            "elements": [
+                                {
+                                    "id": "aad5354",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "↩️",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-ico"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "b59838b",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "Refunds",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-card-title"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "d9aae24",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "editor": "<p>Refunds depend on the event and its organizer. See how refunds work in our Terms.</p>",
+                                        "_css_classes": "tj-el-text tj-el-card-text"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "text-editor"
+                                },
+                                {
+                                    "id": "a60ef28",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "text": "Refund rules →",
+                                        "link": {
+                                            "url": "https://ticketjunkies.com/terms-conditions/#refunds",
+                                            "is_external": "",
+                                            "nofollow": ""
+                                        },
+                                        "size": "md",
+                                        "_css_classes": "tj-el-link"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "button"
+                                }
+                            ],
+                            "isInner": true
+                        },
+                        {
+                            "id": "314335b",
+                            "elType": "container",
+                            "settings": {
+                                "_title": "Card: About a specific event?",
+                                "flex_direction": "column",
+                                "content_width": "full",
+                                "flex_gap": {
+                                    "unit": "px",
+                                    "size": 0,
+                                    "column": "0",
+                                    "row": "0"
+                                },
+                                "padding": {
+                                    "unit": "px",
+                                    "top": "20",
+                                    "right": "20",
+                                    "bottom": "20",
+                                    "left": "20",
+                                    "isLinked": false
+                                },
+                                "css_classes": "tj-el-card"
+                            },
+                            "elements": [
+                                {
+                                    "id": "4ca7964",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "❓",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-ico"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "f762e32",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "title": "About a specific event?",
+                                        "header_size": "div",
+                                        "_css_classes": "tj-el-card-title"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "heading"
+                                },
+                                {
+                                    "id": "5b0b9ee",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "editor": "<p>Times, line-ups, age limits and dress codes are set by the organizer. Check the event page first.</p>",
+                                        "_css_classes": "tj-el-text tj-el-card-text"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "text-editor"
+                                },
+                                {
+                                    "id": "b5d9431",
+                                    "elType": "widget",
+                                    "settings": {
+                                        "text": "Browse events →",
+                                        "link": {
+                                            "url": "https://ticketjunkies.com/",
+                                            "is_external": "",
+                                            "nofollow": ""
+                                        },
+                                        "size": "md",
+                                        "_css_classes": "tj-el-link"
+                                    },
+                                    "elements": [],
+                                    "widgetType": "button"
+                                }
+                            ],
+                            "isInner": true
+                        }
+                    ],
+                    "isInner": true
+                }
+            ],
+            "isInner": false
+        },
+        {
+            "id": "ef7a073",
+            "elType": "container",
+            "settings": {
+                "_title": "Send us a message",
+                "flex_direction": "column",
+                "boxed_width": {
+                    "unit": "px",
+                    "size": 940,
+                    "sizes": []
+                },
+                "flex_gap": {
+                    "unit": "px",
+                    "size": 0,
+                    "column": "0",
+                    "row": "0"
+                },
+                "padding": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_tablet": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "padding_mobile": {
+                    "unit": "px",
+                    "top": "0",
+                    "right": "20",
+                    "bottom": "0",
+                    "left": "20",
+                    "isLinked": false
+                },
+                "css_classes": "tj-el-page tj-el-sec  tj-el-last"
+            },
+            "elements": [
+                {
+                    "id": "891d65f",
+                    "elType": "widget",
+                    "settings": {
+                        "title": "Send us a message",
+                        "_css_classes": "tj-el-h2"
+                    },
+                    "elements": [],
+                    "widgetType": "heading"
+                },
+                {
+                    "id": "5ab7c6d",
+                    "elType": "widget",
+                    "settings": [],
+                    "elements": [],
+                    "widgetType": "tj_contact_form"
+                }
+            ],
+            "isInner": false
+        }
+    ],
+    "page_settings": {},
+    "version": "0.4",
+    "title": "TicketJunkies - Contact Us",
+    "type": "page"
+}

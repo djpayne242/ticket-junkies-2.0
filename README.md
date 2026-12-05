@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.89 — Native Elementor pages
+
+### 🧱 Your pages are now real Elementor pages (WordPress)
+Runs once after the update, the first time an admin opens wp-admin. Nothing is redesigned: the pages look the same, but they are built from normal Elementor parts you can click and edit.
+- **About, Contact Us, Terms & Conditions, Privacy Policy, Refund Policy and Blogs** are rebuilt from WordPress blocks and raw HTML into **Elementor containers and widgets**. Every heading is a **Heading** widget, every paragraph and list a **Text Editor** widget, every button a **Button** widget, and the cards are **Grid containers** (4 or 3 across on computers, 2 on tablets, 1 on phones). No HTML or Shortcode widgets are left.
+- **Home page:** the "Hosting an event? Become an organizer →" line and the whole **Ticket Generator** section are now native widgets (Heading, Text Editor, Button and two Image widgets). Organizers still see **+ Create an event** instead.
+- **Clear names in Elementor's Navigator / Structure:** Hero Section, Our story, For fans → Cards → Card: Find what's on, Call to Action, Ticket Generator → Points, and so on.
+- **Header and footer** now come from the Elementor templates **TicketJunkies Header** and **TicketJunkies Footer**, so you can edit them in Elementor. Switch back any time in **Customize → Header** and **Customize → Footer design**.
+- **Two new widgets** replace the last shortcodes: **TJ Contact Form** and **TJ Blog Posts**, each with its own content and style controls.
+- **Undo:** the original of every page is kept. **TicketJunkies → Start here → Pages built with Elementor → Undo** puts everything back.
+- The live parts of the site (events, cart, dashboards, scanner, map, calendar and so on) stay as TicketJunkies widgets with their Elementor controls, because they show live data.
+
 ## What's new in 2.0.88 — reCAPTCHA box fix, Elementor audit fixes, Wi-Fi POS printing
 
 ### 🤖 Google reCAPTCHA box fixed
