@@ -2920,6 +2920,9 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .ev-more { display: flex; justify-content: center; margin: 22px 0 0; }
 .tj-root .info-bar.tj-ib-nosec .hc-sec, .tj-root .info-bar.tj-ib-nodate .hc-date, .tj-root .info-bar.tj-ib-nozone .hc-zone { display: none; }
 
+/* v2.0.91: green "Bypass pay & download" on printed tickets requests */
+.tj-root .prt-bypass { font-weight: 800; }
+
 
 /* =========================================================
    WordPress / Elementor integration

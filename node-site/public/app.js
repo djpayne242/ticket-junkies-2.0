@@ -514,7 +514,7 @@ function renderNav() {
   const link = (href, label) => `<a href="${href}" class="${h.startsWith(href) && href !== '#/' ? 'active' : ''}">${label}</a>`;
   // WordPress: the header links come from the menu "TicketJunkies header" (Appearance → Menus / Customize → Menus)
   if (typeof TJ !== 'undefined' && Array.isArray(TJ.navMenu) && TJ.navMenu.length) { renderMenuNav(TJ.navMenu, h); return; }
-  let html = `<a href="#/" class="btn btn-primary btn-sm home-link" style="color:#fff">HOME</a>`;
+  let html = `<a href="#/" class="btn btn-green btn-sm events-link home-link">HOME</a>`;
   if (me && me.role === 'scanner') {
     // Door scanner: the scanner and Log Out only
     $nav.innerHTML = link('#/scan', '📷 Ticket Scanner') + `<span class="who">${esc(me.name)}<span class="role-pill scanner">${ROLE_LABEL.scanner}</span></span><button class="link" id="logoutBtn">Log Out</button>`;
@@ -7018,6 +7018,7 @@ async function pagePrint(params) {
         <div class="small">${o.lines.map((l) => `${l.qty} × ${esc(l.tierName)} @ ${Number(l.price) > 0 ? money(l.price) : 'Free'}${l.seatLabel ? ` (${esc(l.seatLabel)} ${l.seatStart}–${l.seatStart + l.qty - 1})` : ''}`).join(' · ')}</div>
         ${o.status === 'awaiting_payment' && !woo ? '<div class="small prt-wait">TicketJunkies will contact you to take payment. Printing starts once it is paid.</div>' : ''}</div>
       <div class="actions">${o.status === 'awaiting_payment' && woo ? `<button type="button" class="btn btn-primary btn-sm" data-pay="${esc(o.id)}">💳 Pay ${money(o.price.total)}</button>` : ''}
+        ${printBypassBtn(o)}
         <button type="button" class="btn btn-ghost btn-sm" data-oproof="${esc(o.id)}">⬇ Proof (PDF)</button>
         ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-ghost btn-sm" data-ocancel="${esc(o.id)}">Cancel</button>` : ''}</div>
     </div>`;
@@ -7155,6 +7156,7 @@ async function pagePrint(params) {
     document.getElementById('prtPage').onclick = async (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.pay) { b.disabled = true; try { location.href = (await api('/api/organizer/print/' + encodeURIComponent(b.dataset.pay) + '/pay', { method: 'POST' })).url; } catch (er) { toast(er.message, true); b.disabled = false; } return; }
+      if (b.dataset.bypass) { const o = d.orders.find((x) => x.id === b.dataset.bypass); if (o && await printBypass(b, o)) { d = await api('/api/organizer/print'); draw(); } return; }
       if (b.dataset.oproof) { const o = d.orders.find((x) => x.id === b.dataset.oproof); b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: { eventId: o.eventId, lines: o.lines, design: o.design } }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
       if (b.dataset.ocancel) { if (!confirm('Cancel this printed tickets request?')) return; try { await api('/api/organizer/print/' + encodeURIComponent(b.dataset.ocancel) + '/cancel', { method: 'POST' }); d = await api('/api/organizer/print'); draw(); toast('Request cancelled'); } catch (er) { toast(er.message, true); } return; }
       if (b.id === 'prtProof') { b.disabled = true; try { await downloadPdf('/api/organizer/print/proof', { method: 'POST', body: payload() }); } catch (er) { toast(er.message, true); } b.disabled = false; return; }
@@ -7199,6 +7201,29 @@ async function pagePrint(params) {
   draw();
 }
 
+// Admin only: the green "Bypass pay & download" button on every printed tickets request.
+// Not paid yet: the tickets are created without payment (marked "Payment waived") and the print file downloads.
+// Already created (paid, waived or free): the print file downloads straight away.
+function printBypassBtn(o) {
+  if (!me || me.role !== 'admin' || o.status === 'cancelled') return '';
+  return o.issued
+    ? `<button type="button" class="btn btn-green btn-sm prt-bypass" data-bypass="${esc(o.id)}" title="Download the print file (no payment needed)">⬇ Download tickets</button>`
+    : `<button type="button" class="btn btn-green btn-sm prt-bypass" data-bypass="${esc(o.id)}" title="Create the tickets without payment and download the print file">⬇ Bypass pay &amp; download</button>`;
+}
+/** Runs the green button. Returns true when the request changed (the list should be reloaded). */
+async function printBypass(b, o) {
+  const label = b.innerHTML;
+  if (!o.issued && !confirm(`Create the ${o.price.qty} tickets for ${o.ref} and download the print file without payment? The request will be marked "Payment waived".`)) return false;
+  b.disabled = true;
+  try {
+    if (!o.issued) { b.textContent = '⏳ Creating tickets…'; await api('/api/admin/print/' + encodeURIComponent(o.id) + '/waive', { method: 'POST' }); }
+    b.textContent = '⏳ Making PDF…';
+    await downloadPdf('/api/admin/print/' + encodeURIComponent(o.id) + '/pdf');
+    toast(o.issued ? `✓ ${o.ref}: print file downloaded` : `✓ ${o.ref}: payment bypassed, tickets created and downloaded`);
+    return !o.issued;
+  } catch (er) { toast(er.message, true); return false; }
+  finally { b.disabled = false; b.innerHTML = label; }
+}
 // Admin Panel → Printed Tickets: requests, the print file, and prices
 /** Download a big print file in batches: pages 1–10, 11–20, … or any range. */
 function printPagesHtml(o) {
@@ -7233,8 +7258,7 @@ async function adminPrint(body, params) {
             <div class="prt-note"><textarea rows="1" maxlength="1000" placeholder="Private note (only admins see it)" data-note="${esc(o.id)}">${esc(o.adminNote)}</textarea></div>
           </div>
           <div class="actions prt-acts">
-            ${o.issued ? `<button type="button" class="btn btn-primary btn-sm" data-pdf="${esc(o.id)}">⬇ Print file (PDF)</button>${printPagesHtml(o)}` : ''}
-            ${o.status === 'awaiting_payment' ? `<button type="button" class="btn btn-ghost btn-sm" data-waive="${esc(o.id)}">⬇ Download without payment</button>` : ''}
+            ${printBypassBtn(o)}${o.issued && o.status !== 'cancelled' ? printPagesHtml(o) : ''}
             <button type="button" class="btn btn-ghost btn-sm" data-proof="${esc(o.id)}">Proof</button>
             ${NEXT[o.status] ? `<button type="button" class="btn btn-green btn-sm" data-st="${esc(o.id)}" data-to="${NEXT[o.status][0]}">${NEXT[o.status][1]}</button>` : ''}
             ${o.status !== 'cancelled' && o.status !== 'delivered' ? `<button type="button" class="btn btn-danger btn-sm" data-st="${esc(o.id)}" data-to="cancelled">Cancel</button>` : ''}
@@ -7300,16 +7324,9 @@ async function adminPrint(body, params) {
       try { await downloadPdf('/api/admin/print/' + encodeURIComponent(b.dataset.pr || b.dataset.prange) + '/pages/' + a + '-' + z); } catch (er) { toast(er.message, true); }
       b.disabled = false; b.innerHTML = l; return;
     }
-    if (b.dataset.waive) {
-      const o = d.orders.find((x) => x.id === b.dataset.waive);
-      if (!confirm(`Create the ${o.price.qty} tickets for ${o.ref} and download the print file without payment? The request will be marked "Payment waived".`)) return;
-      b.disabled = true; b.textContent = '⏳ Creating tickets…';
-      try {
-        await api('/api/admin/print/' + encodeURIComponent(o.id) + '/waive', { method: 'POST' });
-        b.textContent = '⏳ Making PDF…';
-        await downloadPdf('/api/admin/print/' + encodeURIComponent(o.id) + '/pdf');
-        d = await api('/api/admin/print'); toast(`✓ ${o.ref}: tickets created and downloaded`); draw();
-      } catch (er) { toast(er.message, true); b.disabled = false; b.textContent = '⬇ Download without payment'; }
+    if (b.dataset.bypass) {
+      const o = d.orders.find((x) => x.id === b.dataset.bypass);
+      if (o && await printBypass(b, o)) { d = await api('/api/admin/print'); draw(); }
       return;
     }
     if (b.dataset.pdf || b.dataset.proof) { const id = b.dataset.pdf || b.dataset.proof; const l = b.innerHTML; b.disabled = true; b.innerHTML = '⏳ Making PDF…'; try { await downloadPdf('/api/admin/print/' + encodeURIComponent(id) + (b.dataset.pdf ? '/pdf' : '/proof')); } catch (er) { toast(er.message, true); } b.disabled = false; b.innerHTML = l; return; }

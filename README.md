@@ -22,6 +22,20 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.91 — Bypass pay & green HOME
+
+### 🖨️ Printed Tickets: green "Bypass pay & download" for admins
+- **Admin Panel → Printed Tickets → Requests:** every request now has a green button, under every filter (Open, Awaiting payment, Paid, Printing, Ready, Delivered, All).
+  - Not paid yet: **⬇ Bypass pay & download** creates the tickets without payment, marks the request **Payment waived**, and downloads the print file (PDF).
+  - Already created (paid, waived or free batch): the same green button says **⬇ Download tickets** and downloads the print file straight away. The **Pages…** menu for big files stays.
+  - Cancelled requests have no button, because their tickets no longer work at the door.
+- **Printed Tickets page → Your requests:** when an admin is logged in, their own requests get the same green button.
+- Organizers never see this button. They still pay as before.
+
+### 🏠 Green HOME button
+The **HOME** button in the header menu (computers and the ☰ phone menu) is now green, like **My Events**.
+On WordPress this is switched once automatically after the update. You can change it any time in **Appearance → Menus → HOME → Look**.
+
 ## What's new in 2.0.90 — Ticket Junkies Elementor Widgets
 
 ### 🧩 New plugin: Ticket Junkies Elementor Widgets

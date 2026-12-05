@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.91 =
+* Version number matches the TicketJunkies plugin 2.0.91 (green Bypass pay button on Printed Tickets, green HOME button). No theme changes.
+
 = 2.0.90 =
 * Version number matches the TicketJunkies plugin 2.0.90 (new Ticket Junkies Elementor Widgets plugin). No theme changes.
 

@@ -2926,3 +2926,6 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 .grid.tj-hide-price.tj-hide-button .card-buy, .grid.tj-hide-category.tj-hide-share .card-foot { display: none; }
 .ev-more { display: flex; justify-content: center; margin: 22px 0 0; }
 .info-bar.tj-ib-nosec .hc-sec, .info-bar.tj-ib-nodate .hc-date, .info-bar.tj-ib-nozone .hc-zone { display: none; }
+
+/* v2.0.91: green "Bypass pay & download" on printed tickets requests */
+.prt-bypass { font-weight: 800; }
