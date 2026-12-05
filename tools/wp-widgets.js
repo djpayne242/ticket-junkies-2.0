@@ -13,6 +13,8 @@ const tjHomeUrl = (params) => { const s = searchParams(searchValues(params)).toS
 const tjGoSearch = (p) => { if (TJ_EDITING) return; const s = p.toString(); location.href = (TJ.pages.home || TJ.home) + (s ? '?' + s : ''); };
 
 const TJ_WIDGETS = {
+  // "TJ Ticket Generator" Elementor widget: every word, point, picture and colour set in Elementor
+  ticketgen(el, o) { el.innerHTML = `<div class="tg-wrap">${ticketGenHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
   // [tj_flyer_slider] shortcode / "TJ Flyer Slider" Elementor widget
   slider(el, o) { return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget'); },
   // Full routed screens (event page, checkout, dashboards, admin …)
@@ -57,8 +59,14 @@ const TJ_WIDGETS = {
   async grid(el, o) {
     const query = o.category ? { q: '', category: o.category } : tjHomeQuery();
     const filtered = !o.category && searchActive(searchValues(query));
-    el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || pageSection('home', 'events').title))}</h2>${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}</div>`}
-      <div class="grid"${o.columns ? ` style="grid-template-columns:repeat(${Number(o.columns)},minmax(0,1fr))"` : ''}><div class="loading">Loading events…</div></div>`;
+    el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head ev-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || pageSection('home', 'events').title))}</h2><div class="ev-head-r">${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}${o.styleSwitch === false ? '' : evStyleHtml()}</div></div>`}
+      <div class="grid ev-view-${o.styleSwitch === false ? 'grid' : evStyle()}"${o.columns ? ` data-cols="${Number(o.columns)}"` : ''}><div class="loading">Loading events…</div></div>`;
+    { const g = el.querySelector('.grid'); setEvStyle(g, o.styleSwitch === false ? 'grid' : evStyle()); wireEvStyle(el, g); }
+    // Ticket Generator right under the events (once per page)
+    if (o.ticketgen !== false && !document.querySelector('.tg-wrap, [data-tj-widget="ticketgen"]')) {
+      const tw = document.createElement('div'); tw.className = 'tg-wrap'; tw.innerHTML = ticketGenHtml(); el.appendChild(tw);
+      if (typeof tjFixLinks === 'function') tjFixLinks(tw);
+    }
     // Flyer slider underneath the events (Admin → Settings → Flyer slider). Skipped if this page already has a slider widget/shortcode.
     if (o.slider !== false && !document.querySelector('[data-tj-widget="slider"]')) {
       const sw = document.createElement('div'); sw.className = 'fs-wrap'; el.appendChild(sw);
@@ -243,12 +251,12 @@ function tjArrangeHome() {
     new MutationObserver(() => { if (!box.firstElementChild) box.remove(); }).observe(box, { childList: true });
     return box;
   };
-  const liftedCities = lift('.ct-wrap'), liftedVenues = lift('.vn-wrap'), liftedPast = lift('.pe-wrap'), liftedSlider = lift('.fs-wrap');
+  const liftedCities = lift('.ct-wrap'), liftedVenues = lift('.vn-wrap'), liftedPast = lift('.pe-wrap'), liftedSlider = lift('.fs-wrap'), liftedTg = lift('.tg-wrap');
   const q = (sel) => unit(document.querySelector(sel));
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
-    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl,
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg,
     slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};

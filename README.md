@@ -22,6 +22,28 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.88 — reCAPTCHA box fix, Elementor audit fixes, Wi-Fi POS printing
+
+### 🤖 Google reCAPTCHA box fixed
+- **The "I'm not a robot" box shows at its real size again.** Google's box was being squashed by general page rules (WordPress themes and Elementor stretch every embedded frame to full width with automatic height), and the site also cropped its edges and tinted it. Now it keeps Google's own size (304 × 78), uses Google's light or dark style to match day / night mode, and is scaled down evenly on very small phones instead of being cut off.
+- **The red "This reCAPTCHA is for testing purposes only" text:** that comes from Google's public *test keys*, which were still in use. Test keys stop no one, so on a real website the robot check is now hidden until your own keys are added (it keeps working on a test computer). **Admin → Settings → Google reCAPTCHA** shows **Not protecting yet** with three steps to get free keys at google.com/recaptcha (reCAPTCHA v2, "I'm not a robot" Checkbox) for your domain.
+
+### 🧩 Elementor Page Audit cleaned up (WordPress)
+Runs once after the update, only fills in what is empty and changes nothing on screen:
+- **Heading structure (error):** the app pages (Ticket Cart, My Dashboard, Organizer Dashboard, Admin Panel, Log In, Create Account, Your Tickets, Ticket Scanner, Event) now carry their page title as the page's H1, so search engines see it even before the app loads. It's hidden on screen because the app shows its own title.
+- **Images alt text (error):** the footer template's logo now has alt text (your site name).
+- **Prefer global colors / fonts:** the home page's brand blue and orange are linked to the kit's **Global Colors**; its big headings use new **Global Fonts** "Hero heading" and "Section heading" with exactly the same font and sizes.
+- **Default website kit:** your brand colours and fonts were saved without Elementor noticing the kit had changed. It's now marked as customised.
+- **Site identity:** a tagline, the **Site Logo** (the logo you already show) and the **Site Icon** (the TicketJunkies icon) are set, but only where they were empty.
+- **Page excerpt / featured image:** every TicketJunkies page and the header / footer templates get a short description and the logo as featured image, if they had none. Pages can now have an **Excerpt** (Page Settings).
+- Still listed as *suggestions*: **Ally** accessibility widget/statement and **Cookiez** cookie policy. Those only go away by installing Elementor's own add-on plugins; the site already has its own cookie notice. The header/footer templates keep one "no H1" note on purpose: a header shown on every page must not carry a page title.
+
+### 📶 Wi-Fi printing for the POS
+- **POS → Settings → Receipt printer → Set up Wi-Fi printer**, next to USB and Bluetooth.
+- **Epson TM receipt printers** (Wi-Fi or network cable): enter the printer's IP address (from its network status sheet) and receipts and tickets print straight away through the printer's built-in ePOS-Print service, with no print window. Printer problems are shown in plain words (cover open, out of paper, can't reach the printer…). On a secure (https) site, open `https://` + the printer's IP once and accept its certificate.
+- **Other Wi-Fi / AirPrint receipt printers** (Star, Xprinter, Rongta…): add the printer to the computer or tablet once, then receipts open sized for the paper in the print window, where you pick that printer. Works on **iPhone and iPad** too.
+- The Wi-Fi printer is remembered per computer or tablet, like USB and Bluetooth.
+
 ## What's new in 2.0.87 — POS receipt printer (USB / Bluetooth), HOME in the header
 
 ### 🖨️ Receipt printer for the POS (USB or Bluetooth)

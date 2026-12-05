@@ -420,9 +420,13 @@ html { transition: background-color .2s; }
 .tj-root .menu-btn { color: var(--ink); }
 
 /* reCAPTCHA */
-.tj-root .captcha-box { margin: 4px 0 14px; min-height: 78px; display: flex; justify-content: center; }
-.tj-root .captcha-box > div { transform-origin: center; }
-@media (max-width: 360px) { .tj-root .captcha-box > div { transform: scale(.88); } }
+/* ---------- reCAPTCHA: Google's box at its real size (304 × 78), light or dark to match the page, scaled evenly on narrow screens ---------- */
+.tj-root .captcha-box { margin: 6px 0 16px; min-height: 78px; display: flex; justify-content: center; align-items: flex-start; overflow: visible; max-width: 100%; }
+.tj-root .captcha-box .cap-fit { width: 304px; height: 78px; flex: none; transform-origin: top center; }
+.tj-root .captcha-box .cap-fit > div { display: block; width: 304px !important; height: 78px !important; max-width: none !important; }
+/* themes and page builders often set iframe { width: 100%; height: auto } which stretches / squashes Google's box: keep its real size */
+.tj-root .captcha-box iframe { display: block; width: 304px !important; height: 78px !important; max-width: none !important; min-width: 0 !important; border: 0; }
+.tj-root .captcha-box .cap-loading { align-self: center; }
 
 /* reports */
 .tj-root .report-filters { align-items: center; background: var(--card); padding: 12px; border-radius: 14px; box-shadow: var(--shadow); margin-bottom: 18px; }
@@ -649,11 +653,6 @@ html { -webkit-text-size-adjust: 100%; }
 .tj-root button.link { background: none; border: 0; padding: 0; color: var(--blue); cursor: pointer; font-family: inherit; font-weight: 600; }
 .tj-root button.link:hover { text-decoration: underline; }
 
-/* ---------- reCAPTCHA: transparent look that matches the page (light & dark) ---------- */
-.tj-root .captcha-box { isolation: isolate; background: transparent; }
-/* Google draws the box in a locked frame, so we tint it: light = pure white, dark = exactly the dark card color (#161b26). */
-.tj-root .captcha-box iframe { clip-path: inset(3px 5px 5px 3px round 6px); border-radius: 6px; filter: brightness(1.025); }
-:root[data-theme="dark"] .tj-root .captcha-box iframe { filter: invert(.98) sepia(.6) hue-rotate(180deg) saturate(2.75) brightness(2.2); }
 
 /* ---------- checkout page ---------- */
 .tj-root .checkout-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; font-size: .8rem; font-weight: 700; }
@@ -2894,6 +2893,17 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .prn-help summary { cursor: pointer; font-weight: 700; color: var(--blue); }
 .tj-root .prn-help ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
 
+/* POS → Settings → Receipt printer → Wi-Fi */
+.tj-root .prn-wifi { margin: 12px 0 6px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.tj-root .prn-wifi-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.tj-root .prn-kind { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: start; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; }
+.tj-root .prn-kind input { grid-row: span 2; margin-top: 3px; }
+.tj-root .prn-kind span { font-size: .85rem; color: var(--muted); }
+.tj-root .prn-kind.on { border-color: var(--orange); }
+.tj-root .prn-steps { margin: 0 0 12px; padding-left: 20px; line-height: 1.55; }
+.tj-root .prn-trust:empty { display: none; }
+.tj-root .prn-wifi .prn-https { display: flex; justify-content: flex-start; align-items: center; gap: 8px; margin: 2px 0 10px; text-align: left; }
+
 
 /* =========================================================
    WordPress / Elementor integration
@@ -3067,3 +3077,7 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 @media (max-width: 782px) { .admin-bar .tj-el-header.tj-el-sticky { top: 0; } }
 .tj-el-header .tj-site-header { position: relative; top: auto; }
 .elementor-widget-tj_site_header .tj-site-header { position: relative; top: auto; z-index: 5; }
+
+/* Page title for search engines and screen readers on app pages (the app shows its own title on screen) */
+.tj-sr-only, .elementor-widget.tj-sr-only { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; overflow: hidden !important; clip: rect(0, 0, 0, 0) !important; white-space: nowrap !important; border: 0 !important; }
+.elementor-editor-active .elementor-widget.tj-sr-only { position: relative !important; width: auto !important; height: auto !important; margin: 0 0 8px !important; clip: auto !important; overflow: visible !important; opacity: .55; outline: 1px dashed #8a93a6; }

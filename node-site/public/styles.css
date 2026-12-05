@@ -419,9 +419,13 @@ body { background: var(--bg); color: var(--ink); }
 .menu-btn { color: var(--ink); }
 
 /* reCAPTCHA */
-.captcha-box { margin: 4px 0 14px; min-height: 78px; display: flex; justify-content: center; }
-.captcha-box > div { transform-origin: center; }
-@media (max-width: 360px) { .captcha-box > div { transform: scale(.88); } }
+/* ---------- reCAPTCHA: Google's box at its real size (304 × 78), light or dark to match the page, scaled evenly on narrow screens ---------- */
+.captcha-box { margin: 6px 0 16px; min-height: 78px; display: flex; justify-content: center; align-items: flex-start; overflow: visible; max-width: 100%; }
+.captcha-box .cap-fit { width: 304px; height: 78px; flex: none; transform-origin: top center; }
+.captcha-box .cap-fit > div { display: block; width: 304px !important; height: 78px !important; max-width: none !important; }
+/* themes and page builders often set iframe { width: 100%; height: auto } which stretches / squashes Google's box: keep its real size */
+.captcha-box iframe { display: block; width: 304px !important; height: 78px !important; max-width: none !important; min-width: 0 !important; border: 0; }
+.captcha-box .cap-loading { align-self: center; }
 
 /* reports */
 .report-filters { align-items: center; background: var(--card); padding: 12px; border-radius: 14px; box-shadow: var(--shadow); margin-bottom: 18px; }
@@ -648,11 +652,6 @@ body { overflow-x: hidden; }
 button.link { background: none; border: 0; padding: 0; color: var(--blue); cursor: pointer; font-family: inherit; font-weight: 600; }
 button.link:hover { text-decoration: underline; }
 
-/* ---------- reCAPTCHA: transparent look that matches the page (light & dark) ---------- */
-.captcha-box { isolation: isolate; background: transparent; }
-/* Google draws the box in a locked frame, so we tint it: light = pure white, dark = exactly the dark card color (#161b26). */
-.captcha-box iframe { clip-path: inset(3px 5px 5px 3px round 6px); border-radius: 6px; filter: brightness(1.025); }
-:root[data-theme="dark"] .captcha-box iframe { filter: invert(.98) sepia(.6) hue-rotate(180deg) saturate(2.75) brightness(2.2); }
 
 /* ---------- checkout page ---------- */
 .checkout-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; font-size: .8rem; font-weight: 700; }
@@ -2898,3 +2897,14 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 .prn-help { margin-top: 8px; }
 .prn-help summary { cursor: pointer; font-weight: 700; color: var(--blue); }
 .prn-help ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
+
+/* POS → Settings → Receipt printer → Wi-Fi */
+.prn-wifi { margin: 12px 0 6px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.prn-wifi-kinds { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 12px; }
+.prn-kind { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; align-items: start; padding: 12px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; }
+.prn-kind input { grid-row: span 2; margin-top: 3px; }
+.prn-kind span { font-size: .85rem; color: var(--muted); }
+.prn-kind.on { border-color: var(--orange); }
+.prn-steps { margin: 0 0 12px; padding-left: 20px; line-height: 1.55; }
+.prn-trust:empty { display: none; }
+.prn-wifi .prn-https { display: flex; justify-content: flex-start; align-items: center; gap: 8px; margin: 2px 0 10px; text-align: left; }

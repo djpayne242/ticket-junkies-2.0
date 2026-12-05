@@ -496,6 +496,185 @@ final class TJ_Frontend {
     return $added;
   }
 
+  // ------------------------------------------------------------------ Elementor → Page Audit (v2.0.88)
+  /** Page descriptions (WordPress "excerpt"): used by search engines, link previews and Elementor's Page Audit. */
+  const PAGE_EXCERPTS = [
+    'home' => 'Find and buy tickets for parties, concerts, comedy shows and festivals near you, or create your own event and start selling tickets in minutes.',
+    'event' => 'Event details, dates, venue and tickets. Pick your tickets and check out securely in a few taps.',
+    'checkout' => 'Your ticket cart: review your tickets and check out securely.',
+    'tickets' => 'Your TicketJunkies dashboard: your tickets, orders and account in one place.',
+    'organizer' => 'The organizer dashboard: create events, set ticket types and prices, track sales and check guests in.',
+    'admin' => 'The TicketJunkies admin panel for running the ticket store.',
+    'login' => 'Log in to your TicketJunkies account to see your tickets and orders.',
+    'register' => 'Create a free TicketJunkies account to buy tickets or start selling tickets for your own events.',
+    'ticket' => 'Your tickets with QR codes, ready to show at the door.',
+    'scanner' => 'Scan and check in tickets at the door.',
+  ];
+  /** Kit fonts that keep the home page headings' exact size, so they can use Elementor's Global Fonts. */
+  public static function kit_fonts() {
+    return [
+      ['_id' => 'tjhero', 'title' => 'Hero heading', 'typography_typography' => 'custom', 'typography_font_family' => 'Anton', 'typography_font_weight' => '400', 'typography_text_transform' => 'uppercase',
+        'typography_font_size' => ['unit' => 'px', 'size' => 60, 'sizes' => []], 'typography_font_size_tablet' => ['unit' => 'px', 'size' => 46, 'sizes' => []], 'typography_font_size_mobile' => ['unit' => 'px', 'size' => 38, 'sizes' => []],
+        'typography_line_height' => ['unit' => 'em', 'size' => 1.05, 'sizes' => []]],
+      ['_id' => 'tjsection', 'title' => 'Section heading', 'typography_typography' => 'custom', 'typography_font_family' => 'Anton', 'typography_font_weight' => '400', 'typography_text_transform' => 'uppercase',
+        'typography_font_size' => ['unit' => 'px', 'size' => 32, 'sizes' => []]],
+    ];
+  }
+  /** Brand colours / Anton headings typed straight into an element → links to the matching Global Color / Global Font (same look). */
+  public static function globalize(array $els, array $colors) {
+    foreach ($els as &$e) {
+      $s = isset($e['settings']) ? (array) $e['settings'] : [];
+      $g = isset($s['__globals__']) ? (array) $s['__globals__'] : [];
+      foreach ($s as $k => $v) {
+        if ($k === '__globals__' || !is_string($v) || !empty($g[$k])) continue;
+        $id = $colors[strtoupper($v)] ?? '';
+        if ($id) $g[$k] = 'globals/colors?id=' . $id; // the value stays as a fallback; Elementor uses the linked colour
+      }
+      if (($e['widgetType'] ?? '') === 'heading' && ($s['typography_font_family'] ?? '') === 'Anton' && empty($g['typography_typography'])) {
+        $size = isset($s['typography_font_size']['size']) ? (float) $s['typography_font_size']['size'] : 0;
+        $font = $size == 60 ? 'tjhero' : ($size == 32 ? 'tjsection' : ($size ? '' : 'primary'));
+        if ($font) {
+          foreach (array_keys($s) as $k) if (strpos($k, 'typography_') === 0) unset($s[$k]);
+          $g['typography_typography'] = 'globals/typography?id=' . $font;
+        }
+      }
+      if ($g) $s['__globals__'] = $g;
+      $e['settings'] = $s ? $s : (object) [];
+      if (!empty($e['elements'])) $e['elements'] = self::globalize($e['elements'], $colors);
+    }
+    return $els;
+  }
+  public static function image_alts(array $els) {
+    foreach ($els as &$e) {
+      $s = isset($e['settings']) ? (array) $e['settings'] : [];
+      if (($e['widgetType'] ?? '') === 'image' && !empty($s['image']['url']) && empty($s['image']['id']) && trim((string) ($s['image']['alt'] ?? '')) === '') {
+        $s['image']['alt'] = get_bloginfo('name') ?: 'TicketJunkies';
+        $e['settings'] = $s;
+      }
+      if (!empty($e['elements'])) $e['elements'] = self::image_alts($e['elements']);
+    }
+    return $els;
+  }
+  private static function has_heading(array $els) {
+    foreach ($els as $e) {
+      if (($e['widgetType'] ?? '') === 'heading' && (((array) ($e['settings'] ?? []))['header_size'] ?? 'h2') === 'h1') return true;
+      if (!empty($e['elements']) && self::has_heading($e['elements'])) return true;
+    }
+    return false;
+  }
+  /** The page title as the page's H1 for an app screen. The app draws its own title in the browser, so this one is only
+   *  read by search engines and screen readers before the app has loaded (hidden on screen). */
+  private static function title_widget($title) {
+    return self::w('heading', ['title' => $title, 'header_size' => 'h1', '_css_classes' => 'tj-sr-only']);
+  }
+  private static function kit_colors() {
+    $kit = (int) get_option('elementor_active_kit');
+    $s = $kit ? get_post_meta($kit, '_elementor_page_settings', true) : [];
+    $out = [];
+    foreach (array_merge((array) ($s['system_colors'] ?? []), (array) ($s['custom_colors'] ?? [])) as $c) if (!empty($c['color']) && !empty($c['_id'])) $out[strtoupper($c['color'])] ??= $c['_id'];
+    return $out;
+  }
+  private static function media_from_plugin($file, $title) {
+    $path = TJ_DIR . 'assets/img/' . $file;
+    if (!file_exists($path)) return 0;
+    $found = get_posts(['post_type' => 'attachment', 'post_status' => 'inherit', 'posts_per_page' => 1, 'fields' => 'ids', 'meta_key' => '_tj_bundled', 'meta_value' => $file]);
+    if ($found) return (int) $found[0];
+    require_once ABSPATH . 'wp-admin/includes/file.php';
+    require_once ABSPATH . 'wp-admin/includes/media.php';
+    require_once ABSPATH . 'wp-admin/includes/image.php';
+    $tmp = wp_tempnam($file);
+    if (!$tmp || !copy($path, $tmp)) return 0;
+    $id = media_handle_sideload(['name' => 'ticketjunkies-' . $file, 'tmp_name' => $tmp], 0, $title);
+    if (is_wp_error($id)) { @unlink($tmp); return 0; }
+    update_post_meta($id, '_tj_bundled', $file);
+    update_post_meta($id, '_wp_attachment_image_alt', 'TicketJunkies');
+    return (int) $id;
+  }
+  /**
+   * Clears what Elementor → Page Audit reports on the TicketJunkies pages. Runs once per site (option tj_el_audit_v1) and only
+   * fills things in that are empty, so nothing the site owner set is changed and nothing changes on screen:
+   *  - Heading structure (error): app pages get their title as the H1.
+   *  - Prefer global colors / fonts: the home page's brand blue and orange, and its Anton headings, link to the kit's Global
+   *    Colors and to Global Fonts with the same sizes.
+   *  - Default website kit: the kit's brand colours and fonts were saved without marking the kit as changed.
+   *  - Site identity: tagline, site logo (the logo already shown) and site icon (the TicketJunkies icon), only when missing.
+   *  - Page excerpt and featured image on the TicketJunkies pages, only when missing.
+   */
+  public static function elementor_audit_fix($force = false) {
+    if (!$force && (get_option('tj_el_audit_v1') || !current_user_can('manage_options'))) return;
+    if (!did_action('elementor/loaded') && !defined('ELEMENTOR_VERSION')) return;
+    update_option('tj_el_audit_v1', 1, false);
+    // kit: Global Fonts for the home headings, and mark it as customised
+    $kit = (int) get_option('elementor_active_kit');
+    if ($kit && get_post($kit)) {
+      $s = get_post_meta($kit, '_elementor_page_settings', true);
+      if (!is_array($s)) $s = [];
+      $have = array_column((array) ($s['custom_typography'] ?? []), '_id');
+      foreach (self::kit_fonts() as $f) if (!in_array($f['_id'], $have, true)) $s['custom_typography'][] = $f;
+      update_post_meta($kit, '_elementor_page_settings', $s);
+      $k = get_post($kit);
+      if ($k->post_date_gmt === $k->post_modified_gmt) wp_update_post(['ID' => $kit]); // saved = no longer the untouched default kit
+    }
+    // site identity (only what is missing)
+    $tag = trim((string) get_option('blogdescription'));
+    if ($tag === '' || strtolower($tag) === 'just another wordpress site') update_option('blogdescription', 'Buy and sell tickets for parties, concerts, comedy shows and festivals');
+    if (!(int) get_option('site_icon') || !wp_attachment_is_image((int) get_option('site_icon'))) {
+      $icon = self::media_from_plugin('icon-512.png', 'TicketJunkies icon');
+      if ($icon) update_option('site_icon', $icon);
+    }
+    if (!get_theme_mod('custom_logo')) {
+      $ui = self::ui();
+      $logo = !empty($ui['logo']) ? (int) attachment_url_to_postid($ui['logo']) : 0; // the logo picked in TicketJunkies settings
+      if (!$logo && empty($ui['logo'])) $logo = self::media_from_plugin('logo.png', 'TicketJunkies logo');
+      if ($logo) set_theme_mod('custom_logo', $logo);
+    }
+    // pages
+    $colors = self::kit_colors();
+    $featured = 0;
+    foreach ((array) get_option('tj_pages', []) as $key => $id) {
+      $id = (int) $id;
+      if (!$id || get_post_type($id) !== 'page') continue;
+      $p = get_post($id);
+      if ($p->post_excerpt === '' && isset(self::PAGE_EXCERPTS[$key])) wp_update_post(['ID' => $id, 'post_excerpt' => self::PAGE_EXCERPTS[$key]]);
+      if (!get_post_thumbnail_id($id)) {
+        $featured = $featured ?: (get_theme_mod('custom_logo') ? (int) get_theme_mod('custom_logo') : self::media_from_plugin('logo.png', 'TicketJunkies logo'));
+        if ($featured) set_post_thumbnail($id, $featured);
+      }
+      if (get_post_meta($id, '_elementor_edit_mode', true) !== 'builder') continue;
+      $raw = get_post_meta($id, '_elementor_data', true);
+      $data = is_string($raw) ? json_decode($raw, true) : (is_array($raw) ? $raw : null);
+      if (!is_array($data) || !$data) continue;
+      $new = self::image_alts(self::globalize($data, $colors));
+      if ($key !== 'home' && !self::has_heading($new) && isset($new[0]['elType']) && $new[0]['elType'] === 'container') {
+        array_unshift($new[0]['elements'], self::title_widget(get_the_title($id)));
+      }
+      if (wp_json_encode($new) === wp_json_encode($data)) continue;
+      if (!get_post_meta($id, '_tj_elementor_data_before_2088', true)) update_post_meta($id, '_tj_elementor_data_before_2088', wp_slash(is_string($raw) ? $raw : wp_json_encode($raw)));
+      update_post_meta($id, '_elementor_data', wp_slash(wp_json_encode($new)));
+      delete_post_meta($id, '_elementor_css');
+      delete_post_meta($id, '_elementor_element_cache');
+    }
+    // header / footer templates: description and image too (they have no H1 on purpose: each page has its own)
+    $hf = (array) get_option('tj_hf_templates', []);
+    $hfx = ['header' => 'The TicketJunkies site header: logo, menu, cart and account links.', 'footer' => 'The TicketJunkies site footer: logo, links and copyright.'];
+    foreach ($hf as $k => $tid) {
+      $tid = (int) $tid;
+      if (!$tid || !get_post($tid)) continue;
+      if (get_post($tid)->post_excerpt === '' && isset($hfx[$k])) wp_update_post(['ID' => $tid, 'post_excerpt' => $hfx[$k]]);
+      $raw = get_post_meta($tid, '_elementor_data', true);
+      $data = is_string($raw) ? json_decode($raw, true) : null;
+      if (is_array($data) && $data) {
+        $new = self::image_alts(self::globalize($data, $colors));
+        if (wp_json_encode($new) !== wp_json_encode($data)) { update_post_meta($tid, '_elementor_data', wp_slash(wp_json_encode($new))); delete_post_meta($tid, '_elementor_css'); delete_post_meta($tid, '_elementor_element_cache'); }
+      }
+      if (!get_post_thumbnail_id($tid)) {
+        $featured = $featured ?: (get_theme_mod('custom_logo') ? (int) get_theme_mod('custom_logo') : self::media_from_plugin('logo.png', 'TicketJunkies logo'));
+        if ($featured) set_post_thumbnail($tid, $featured);
+      }
+    }
+    if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+  }
+
   public static function page_defs() {
     return [
       'home' => ['Home', 'home', 'home'], 'event' => ['Event', 'event', 'event'], 'checkout' => ['Ticket Cart', 'ticket-cart', 'checkout'],
@@ -562,7 +741,7 @@ final class TJ_Frontend {
       update_option('show_on_front', 'page');
       update_option('page_on_front', (int) $pages['home']);
     }
-    if ($elementor) self::elementor_site_settings();
+    if ($elementor) { self::elementor_site_settings(); self::elementor_audit_fix(true); }
   }
 
   /** Wide layout (1600px), brand Global Colors and fonts in Elementor's Site Settings */

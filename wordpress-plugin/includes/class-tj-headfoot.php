@@ -25,6 +25,8 @@ class TJ_HeadFoot {
     add_action('admin_enqueue_scripts', function ($hook) { if ($hook === 'nav-menus.php') self::enqueue_fields(); });
     add_action('customize_controls_enqueue_scripts', [__CLASS__, 'enqueue_fields']);
     add_action('admin_init', ['TJ_Frontend', 'split_home'], 31);
+    add_action('admin_init', ['TJ_Frontend', 'elementor_audit_fix'], 32);
+    add_action('init', function () { add_post_type_support('page', 'excerpt'); }); // Page Settings → Excerpt in Elementor and WordPress
     // Customize → Menus: the header links are drawn by the app, so reload the preview when the header menu changes
     add_action('customize_preview_init', function () {
       add_action('wp_footer', function () {
@@ -267,7 +269,7 @@ class TJ_HeadFoot {
       $loc = get_nav_menu_locations();
       $logo = class_exists('TJ_Frontend') ? TJ_Frontend::logo() : '';
       $ids['footer'] = $make('TicketJunkies Footer', [$c([
-        $w('image', ['image' => ['url' => $logo, 'id' => ''], 'image_size' => 'full', 'height' => ['unit' => 'px', 'size' => 34], 'link_to' => 'custom', 'link' => ['url' => home_url('/'), 'is_external' => '', 'nofollow' => ''], '_css_classes' => 'tjt-footer-logo']),
+        $w('image', ['image' => ['url' => $logo, 'id' => '', 'alt' => get_bloginfo('name') ?: 'TicketJunkies'], 'image_size' => 'full', 'height' => ['unit' => 'px', 'size' => 34], 'link_to' => 'custom', 'link' => ['url' => home_url('/'), 'is_external' => '', 'nofollow' => ''], '_css_classes' => 'tjt-footer-logo']),
         $w('wp-widget-nav_menu', ['wp' => ['title' => '', 'nav_menu' => !empty($loc['footer']) ? (string) $loc['footer'] : ''], '_css_classes' => 'tjt-footer-menu']),
         $w('text-editor', ['editor' => '<p class="tjt-copy">© [tj_year] ' . esc_html(get_bloginfo('name')) . '. All rights reserved.</p>']),
       ], ['content_width' => 'boxed', 'flex_direction' => 'row', 'flex_direction_mobile' => 'column', 'flex_justify_content' => 'space-between', 'flex_align_items' => 'center', 'flex_gap' => ['unit' => 'px', 'size' => 20, 'column' => '20', 'row' => '14'],

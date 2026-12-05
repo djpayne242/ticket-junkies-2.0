@@ -383,10 +383,17 @@ class TJ_Rest {
   }
 
   // ---------- captcha ----------
+  /** Test computer? Google's public test keys only run there (on a real website they show a red "testing only" warning and stop no one). */
+  public static function local_site() {
+    $h = strtolower((string) wp_parse_url(home_url('/'), PHP_URL_HOST));
+    return $h === '' || $h === 'localhost' || preg_match('/^(127\.\d+\.\d+\.\d+|::1|0\.0\.0\.0|[^.]+|.+\.(local|test|localhost))$/', $h) === 1;
+  }
   public static function captcha_public() {
     $c = self::settings()['captcha'];
-    $on = !empty($c['enabled']) && !empty($c['siteKey']) && !empty($c['secretKey']);
-    return array('siteKey' => $on ? $c['siteKey'] : '', 'register' => (bool) ($on && !empty($c['protectRegister'])), 'checkout' => (bool) ($on && !empty($c['protectCheckout'])), 'testKeys' => $c['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE);
+    $test = (string) $c['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE;
+    $off = $test && !self::local_site();
+    $on = !empty($c['enabled']) && !empty($c['siteKey']) && !empty($c['secretKey']) && !$off;
+    return array('siteKey' => $on ? $c['siteKey'] : '', 'register' => (bool) ($on && !empty($c['protectRegister'])), 'checkout' => (bool) ($on && !empty($c['protectCheckout'])), 'testKeys' => $test, 'testKeysOff' => $off);
   }
   /** Simple per-visitor speed limit for forms bots like to hammer (log in, sign up, uploads, checkout). */
   private static function rate_limit($rule, $max, $window) {

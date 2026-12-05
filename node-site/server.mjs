@@ -940,14 +940,18 @@ function demoCardCheck(p) {
 }
 
 // ---------- Google reCAPTCHA ----------
-function captchaPublic() {
+// Google's public test keys show a red "testing only" warning and let everyone through, so they only run on a test computer.
+const localHost = (h) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0|[^.]+|.+\.(local|test|localhost))$/i.test(String(h || '').replace(/:\d+$/, ''));
+function captchaPublic(req) {
   const c = db.settings.captcha;
-  const on = c.enabled && c.siteKey && c.secretKey;
-  return { siteKey: on ? c.siteKey : '', register: !!(on && c.protectRegister), checkout: !!(on && c.protectCheckout), testKeys: c.siteKey === RECAPTCHA_TEST_SITE };
+  const test = c.siteKey === RECAPTCHA_TEST_SITE;
+  const testKeysOff = test && !localHost(req && req.headers && req.headers.host);
+  const on = c.enabled && c.siteKey && c.secretKey && !testKeysOff;
+  return { siteKey: on ? c.siteKey : '', register: !!(on && c.protectRegister), checkout: !!(on && c.protectCheckout), testKeys: test, testKeysOff };
 }
 const clientIp = (req) => String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
 async function requireCaptcha(req, body, where) {
-  const pub = captchaPublic();
+  const pub = captchaPublic(req);
   if (!pub[where]) return;
   const token = typeof body.captcha === 'string' ? body.captcha : '';
   if (!token || token.length > 4000) fail(400, 'Please tick "I\'m not a robot" to continue');
@@ -1057,12 +1061,12 @@ const route = (method, pattern, handler) => {
   routes.push({ method, re, keys, handler });
 };
 
-route('GET', '/api/meta', () => {
+route('GET', '/api/meta', ({ req }) => {
   const m = db.settings.maps;
   return {
     categories: CATEGORIES, feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed,
     maps: { googleMapsKey: m.googleMapsKey, center: { lat: m.weatherLat, lng: m.weatherLng }, country: m.country || '' },
-    captcha: captchaPublic(),
+    captcha: captchaPublic(req),
     preloader: db.settings.preloader,
     clock: db.settings.clock,
     slider: sliderSettings(),

@@ -260,6 +260,8 @@ function shrinkForShare(dataUrl) {
 }
 
 // ---------- Google reCAPTCHA ("I'm not a robot") ----------
+// Google draws the box (304 × 78 px) in its own frame: it is shown at full size, in Google's light or dark style to
+// match day / night mode, and scaled down evenly (never cropped) when the space is narrower, e.g. on small phones.
 const Captcha = (() => {
   let loading = null;
   const load = () => (loading ||= new Promise((resolve, reject) => {
@@ -270,25 +272,41 @@ const Captcha = (() => {
     s.onerror = () => { loading = null; reject(new Error('Robot check could not load. Check your connection and reload the page.')); };
     document.head.appendChild(s);
   }));
+  const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
   // Renders the checkbox into `el`; returns { token(), reset() }
   function mount(el) {
-    let widgetId = null;
+    let widgetId = null, theme = '', solved = '';
+    const fit = () => {
+      const box = el.querySelector('.cap-fit'); if (!box) return;
+      const w = el.clientWidth || 304;
+      const k = Math.min(1, w / 304);
+      box.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : '';
+      el.style.height = k < 1 ? Math.ceil(78 * k) + 'px' : '';
+    };
     const draw = () => {
       if (!el.isConnected) return;
+      theme = dark() ? 'dark' : 'light';
       el.innerHTML = '';
       const box = document.createElement('div');
+      box.className = 'cap-fit';
       el.appendChild(box);
       widgetId = window.grecaptcha.render(box, {
         sitekey: META.captcha.siteKey,
-        theme: 'light', // always light: CSS blends it into the page so it looks transparent in light AND dark mode
-        callback: () => el.closest('form')?.querySelector('.error')?.classList.add('hidden'),
+        theme,
+        callback: (t) => { solved = t; el.closest('form')?.querySelector('.error')?.classList.add('hidden'); },
+        'expired-callback': () => { solved = ''; },
       });
+      fit();
     };
-    el.innerHTML = '<div class="muted small">Loading robot check…</div>';
+    el.innerHTML = '<div class="muted small cap-loading">Loading robot check…</div>';
     load().then(draw).catch((e) => { el.innerHTML = `<div class="error">${esc(e.message)}</div>`; });
+    // day / night switch: redraw in the matching style (keeps a ticked box ticked unless it has to be redrawn before it was used)
+    const mo = new MutationObserver(() => { if (!el.isConnected) return mo.disconnect(); if (widgetId !== null && !solved && (dark() ? 'dark' : 'light') !== theme) draw(); });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(el); else window.addEventListener('resize', fit);
     return {
       token: () => (widgetId !== null && window.grecaptcha ? window.grecaptcha.getResponse(widgetId) : ''),
-      reset: () => { if (widgetId !== null && window.grecaptcha) window.grecaptcha.reset(widgetId); },
+      reset: () => { solved = ''; if (widgetId !== null && window.grecaptcha) window.grecaptcha.reset(widgetId); },
     };
   }
   return { mount };
@@ -4985,14 +5003,17 @@ function adminNewUser() {
 }
 
 // ---------- maps & weather settings (admin) ----------
+// same rule as the servers: Google's test keys only run on a test computer
+const tjLocalHost = (h) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0|[^.]+|.+\.(local|test|localhost))$/i.test(String(h || ''));
 function captchaSettingsHtml(settings) {
-  const c = settings.captcha;
+  const c = { ...settings.captcha };
+  c.testKeysOff = !!c.testKeys && !tjLocalHost(location.hostname);
   const chk = (name, on, label) => `<label class="check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''} /> ${label}</label>`;
   return `
   <div class="form-card" style="max-width:820px;margin-top:20px">
-    <h3>🤖 Google reCAPTCHA (spam & bot protection) ${!c.enabled ? '<span class="badge draft">Off</span>' : c.testKeys ? '<span class="badge draft">Test keys</span>' : '<span class="badge published">Protected</span>'}</h3>
+    <h3>🤖 Google reCAPTCHA (spam & bot protection) ${!c.enabled ? '<span class="badge draft">Off</span>' : c.testKeysOff ? '<span class="badge draft">Not protecting yet</span>' : c.testKeys ? '<span class="badge draft">Test keys</span>' : '<span class="badge published">Protected</span>'}</h3>
     <p class="muted small">Adds the "I'm not a robot" checkbox. The server double-checks every answer with Google, so bots can't skip it.</p>
-    ${c.testKeys ? `<div class="notice">You're using <strong>Google's test keys</strong>: the checkbox appears and works, but always passes and shows a red "for testing purposes only" note. Before launch, get free keys at <strong>google.com/recaptcha/admin</strong>: choose <em>reCAPTCHA v2 → "I'm not a robot" Checkbox</em>, add the domain <strong>ticketjunkies.com</strong>, then paste both keys below.</div>` : ''}
+    ${c.enabled && c.testKeysOff ? `<div class="notice"><strong>The robot check is hidden from visitors</strong> because it still uses Google's public <strong>test keys</strong>. On a real website those keys show a red "for testing purposes only" warning inside the box and stop no one. Add your own free keys to switch it on:<ol class="small" style="margin:8px 0 0;padding-left:20px;line-height:1.6"><li>Open <a href="https://www.google.com/recaptcha/admin/create" target="_blank" rel="noopener">google.com/recaptcha/admin/create</a> and sign in with Google.</li><li>Pick <b>reCAPTCHA v2</b> → <b>"I'm not a robot" Checkbox</b>, and add your domain <b>${esc(location.hostname.replace(/^www\./, ''))}</b>.</li><li>Copy the <b>Site key</b> and <b>Secret key</b> into the boxes below and press <b>Save reCAPTCHA settings</b>.</li></ol></div>` : c.testKeys ? `<div class="notice">You're using <strong>Google's test keys</strong>. They only work on a test computer (they always pass and show a red "for testing purposes only" note), so on your real website the robot check stays hidden until you add your own free keys from <strong>google.com/recaptcha/admin</strong> (reCAPTCHA v2, "I'm not a robot" Checkbox).</div>` : ''}
     ${errBox('cErr')}
     <form id="cf">
       <div class="checks">${chk('enabled', c.enabled, '<strong>reCAPTCHA on</strong>')}${chk('protectRegister', c.protectRegister, 'Registration (attendees & organizers)')}${chk('protectCheckout', c.protectCheckout, 'Ticket checkout')}</div>
@@ -7857,6 +7878,7 @@ async function prnForget() {
 async function prnReady() {
   const c = prnCfg();
   if (!c.kind) throw new Error('No receipt printer is set up');
+  if (c.kind === 'epos' || c.kind === 'system') return;
   if (PRN.dev && PRN.kind === c.kind && (c.kind === 'usb' ? PRN.dev.opened : PRN.dev.gatt && PRN.dev.gatt.connected && PRN.ch)) return;
   if (c.kind === 'usb') {
     if (!prnCanUsb()) throw new Error('This browser can\'t reach the USB printer');
@@ -7872,6 +7894,7 @@ async function prnReady() {
   await prnBtOpen(dev);
 }
 async function prnWrite(bytes) {
+  if (prnCfg().kind === 'epos') return prnEposSend(bytes);
   if (PRN.kind === 'usb') {
     for (let i = 0; i < bytes.length; i += 16384) { const r = await PRN.dev.transferOut(PRN.ep, bytes.slice(i, i + 16384)); if (r && r.status && r.status !== 'ok') throw new Error('The printer did not accept the print job'); }
     return;
@@ -7887,7 +7910,7 @@ async function prnWrite(bytes) {
 /** Sends ESC/POS bytes to the saved printer. false = not printed (the caller then opens the normal print window). */
 async function prnPrint(bytes) {
   const c = prnCfg();
-  if (!c.kind) return false;
+  if (!c.kind || c.kind === 'system') return false; // Wi-Fi / AirPrint printers: the print window (already sized to the paper)
   try { await prnReady(); await prnWrite(bytes); toast('🖨️ Printing on ' + c.name); return true; }
   catch (e) { if (e && e.name === 'NotFoundError') return false; toast(`🖨️ ${e.message || 'Printer problem'}. Opening the print window instead.`, true); return false; }
 }
@@ -7983,21 +8006,98 @@ function prnTestEsc() {
   const c = prnCfg(), S = (POS.data && POS.data.settings) || {};
   const d = prnDoc(c.width).init().align('center').bold(true).size(2).line('TicketJunkies POS').size(1).line('Printer test').bold(false)
     .line(S.businessName || '').line(new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })).align('left').hr()
-    .lr('Printer', c.name).lr('Paper', c.width + ' mm').lr('Connection', c.kind === 'usb' ? 'USB' : 'Bluetooth').hr()
+    .lr('Printer', c.name).lr('Paper', c.width + ' mm').lr('Connection', PRN_LINK[c.kind] || c.kind).hr()
     .lr('1 x Sample item', money(5)).bold(true).lr('TOTAL', money(5)).bold(false).hr().align('center').line('Ticket QR codes print like this:').qr('TJ-00000000', Number(c.width) === 58 ? 6 : 8)
     .line('If you can read this, the printer is ready.');
   return d.end(c.cut).bytes();
 }
 // ---- POS → Settings card
+const PRN_LINK = { usb: 'USB', bt: 'Bluetooth', epos: 'Wi-Fi', system: 'Wi-Fi (print window)' };
+// ---- Wi-Fi printing
+// Epson TM receipt printers (Wi-Fi or network cable) have a built-in print service (ePOS-Print): the POS sends the
+// receipt to it straight from the browser. Any other Wi-Fi / AirPrint receipt printer: added to the computer or tablet,
+// then picked once in the print window (receipts are already sized to the paper).
+// an IP address (or printer-name.local), optionally with a port, e.g. 192.168.1.50 or 192.168.1.50:8008
+const prnIpOk = (ip) => { const m = String(ip).match(/^(.+?)(?::(\d{2,5}))?$/); if (!m || (m[2] && +m[2] > 65535)) return false; const h = m[1]; return /^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)$/.test(h) || /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*\.local$/i.test(h); };
+const prnEposUrl = (c) => `${c.https ? 'https' : 'http'}://${c.ip}/cgi-bin/epos/service.cgi?devid=${encodeURIComponent(c.devid || 'local_printer')}&timeout=20000`;
+const EPOS_ERR = {
+  EPTR_COVER_OPEN: 'The printer cover is open', EPTR_REC_EMPTY: 'The printer is out of paper', EPTR_AUTOCUTTER: 'The paper cutter is jammed',
+  EPTR_MECHANICAL: 'The printer has a mechanical error', EPTR_UNRECOVERABLE: 'The printer needs to be switched off and on again',
+  DeviceNotFound: 'The printer\'s Device ID is wrong (it is usually "local_printer")', EX_TIMEOUT: 'The printer did not answer in time', SchemaError: 'The printer did not understand the print job',
+  PrintSystemError: 'The printer is busy or switched off', EX_BADPORT: 'The printer is not connected to its network port',
+};
+async function prnEposSend(bytes) {
+  const c = prnCfg();
+  if (location.protocol === 'https:' && !c.https) throw new Error('This website is secure (https), so the printer must use a secure connection too. Tick "Secure connection (https)" in the Wi-Fi printer settings');
+  let hex = ''; for (const x of bytes) hex += (x < 16 ? '0' : '') + x.toString(16);
+  const xml = '<?xml version="1.0" encoding="utf-8"?><s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"><s:Body>'
+    + '<epos-print xmlns="http://www.epson-pos.com/schemas/2011/03/epos-print"><command>' + hex + '</command></epos-print></s:Body></s:Envelope>';
+  let res;
+  try {
+    res = await fetch(prnEposUrl(c), { method: 'POST', mode: 'cors', headers: { 'Content-Type': 'text/xml; charset=utf-8', 'If-Modified-Since': 'Thu, 01 Jan 1970 00:00:00 GMT', SOAPAction: '""' }, body: xml });
+  } catch {
+    throw new Error(`Can't reach the printer at ${c.ip}. Check that it is switched on and on the same Wi-Fi as this device${c.https ? `, and that you opened https://${c.ip} once and accepted its security certificate` : ''}. If Chrome asks to allow access to devices on your network, click Allow`);
+  }
+  const t = await res.text().catch(() => '');
+  if (/success\s*=\s*"true"/.test(t)) return;
+  const code = (t.match(/code\s*=\s*"([^"]*)"/) || [])[1] || '';
+  throw new Error(EPOS_ERR[code] || (code ? 'The printer said: ' + code : `The printer answered with an error (${res.status})`));
+}
+function prnWifiForm(c) {
+  const epos = c.kind !== 'system';
+  return `<div class="prn-wifi" id="prnWifi">
+    <div class="prn-wifi-kinds">
+      <label class="prn-kind${epos ? ' on' : ''}"><input type="radio" name="prnWk" value="epos" ${epos ? 'checked' : ''} /><b>Epson TM receipt printer</b><span>Wi-Fi or network cable · prints straight away</span></label>
+      <label class="prn-kind${epos ? '' : ' on'}"><input type="radio" name="prnWk" value="system" ${epos ? '' : 'checked'} /><b>Other Wi-Fi / AirPrint receipt printer</b><span>Star, Xprinter, Rongta… through this device's printers</span></label>
+    </div>
+    <div class="prn-wk-epos" ${epos ? '' : 'hidden'}>
+      <div class="row">
+        <div class="field"><label for="prnIp">Printer IP address</label><input id="prnIp" inputmode="decimal" autocomplete="off" placeholder="e.g. 192.168.1.50" value="${esc(c.kind === 'epos' ? c.ip : '')}" />
+          <div class="muted small">Hold the printer's feed button while switching it on (or press it once on newer models) to print its network sheet with the IP address.</div></div>
+        <div class="field"><label for="prnDev">Device ID</label><input id="prnDev" autocomplete="off" value="${esc(c.kind === 'epos' && c.devid ? c.devid : 'local_printer')}" />
+          <div class="muted small">Leave as <code>local_printer</code> unless you changed it.</div></div>
+      </div>
+      <label class="check prn-https"><input type="checkbox" id="prnHttps" ${c.kind === 'epos' ? (c.https ? 'checked' : '') : location.protocol === 'https:' ? 'checked' : ''} ${location.protocol === 'https:' ? 'disabled' : ''} /> Secure connection (https)${location.protocol === 'https:' ? ' <span class="muted small">— needed because this website is secure</span>' : ''}</label>
+      <p class="small prn-trust" id="prnTrust"></p>
+    </div>
+    <div class="prn-wk-system" ${epos ? 'hidden' : ''}>
+      <ol class="small prn-steps">
+        <li>Connect the receipt printer to your Wi-Fi (see its manual) and add it to this computer or tablet: <b>Windows</b> Settings → Printers, <b>Mac</b> System Settings → Printers, <b>iPad / iPhone</b> AirPrint finds it by itself.</li>
+        <li>Press <b>Print test receipt</b> below. In the print window, pick the receipt printer, set paper to ${c.width || 80} mm and margins to <b>None</b>, and untick <b>Headers and footers</b>. The browser remembers it next time.</li>
+      </ol>
+    </div>
+    <div class="prn-btns"><button type="button" class="btn btn-primary" id="prnWSave">Save Wi-Fi printer</button><button type="button" class="btn btn-ghost" id="prnWCancel">Cancel</button></div>
+  </div>`;
+}
+function prnWifiWire(card, redraw, err) {
+  const w = card.querySelector('#prnWifi'); if (!w) return;
+  const trust = () => { const t = w.querySelector('#prnTrust'), ip = w.querySelector('#prnIp').value.trim(), https = w.querySelector('#prnHttps').checked; t.innerHTML = https && prnIpOk(ip) ? `First time only: <a href="https://${esc(ip)}/" target="_blank" rel="noopener">open https://${esc(ip)}</a>, choose <b>Advanced → Proceed</b> to trust the printer's security certificate, then come back.` : ''; };
+  w.querySelectorAll('[name="prnWk"]').forEach((r) => { r.onchange = () => { const e = r.value === 'epos'; w.querySelector('.prn-wk-epos').hidden = !e; w.querySelector('.prn-wk-system').hidden = e; w.querySelectorAll('.prn-kind').forEach((k) => k.classList.toggle('on', k.contains(r))); }; });
+  w.querySelector('#prnIp').oninput = trust; w.querySelector('#prnHttps').onchange = trust; trust();
+  w.querySelector('#prnWCancel').onclick = redraw;
+  w.querySelector('#prnWSave').onclick = async () => {
+    const kind = w.querySelector('[name="prnWk"]:checked').value, c = prnCfg();
+    const base = { width: c.width, cut: c.cut };
+    if (kind === 'system') { await prnForget(); prnSave({ ...base, kind: 'system', name: 'Wi-Fi / AirPrint receipt printer' }); toast('🖨️ Wi-Fi printer saved'); return redraw(); }
+    const ip = w.querySelector('#prnIp').value.trim().toLowerCase(), devid = w.querySelector('#prnDev').value.trim() || 'local_printer';
+    if (!prnIpOk(ip)) return err('Enter the printer\'s IP address, e.g. 192.168.1.50');
+    if (!/^[A-Za-z0-9_-]{1,30}$/.test(devid)) return err('The Device ID can only use letters, numbers, - and _');
+    await prnForget();
+    prnSave({ ...base, kind: 'epos', name: 'Epson TM · Wi-Fi ' + ip, ip, devid, https: w.querySelector('#prnHttps').checked });
+    toast('🖨️ Wi-Fi printer saved. Press Print test receipt to check it.');
+    redraw();
+  };
+}
 function prnCardHtml() {
   const c = prnCfg(), usb = prnCanUsb(), bt = prnCanBt();
   return `<div class="form-card prn-card" id="prnCard"><h3>🖨️ Receipt printer</h3>
-    <p class="muted small">Connect a thermal <b>receipt printer</b> (58 mm or 80 mm) by USB cable or Bluetooth. Only receipt printers are listed. Receipts and tickets then print on it straight away. The printer is remembered on this computer or tablet, so each till can have its own.</p>
-    ${!usb && !bt ? `<div class="notice small">This browser can't connect to printers directly. Use <b>Google Chrome</b> or <b>Microsoft Edge</b> on a computer or Android tablet. ${/iPad|iPhone|iPod/.test(navigator.userAgent) ? 'On iPhone and iPad, receipts open in the normal print window (AirPrint).' : 'Until then, receipts open in the normal print window.'}</div>` : ''}
-    <div class="prn-status ${c.kind ? 'on' : ''}">${c.kind ? `✅ <b>${esc(c.name)}</b> <span class="muted small">· ${c.kind === 'usb' ? 'USB' : 'Bluetooth'}</span>` : '<span class="muted">No receipt printer connected. Receipts open in the normal print window.</span>'}</div>
+    <p class="muted small">Connect a thermal <b>receipt printer</b> (58 mm or 80 mm) by USB cable, Bluetooth or Wi-Fi. Only receipt printers are listed. Receipts and tickets then print on it straight away. The printer is remembered on this computer or tablet, so each till can have its own.</p>
+    ${!usb && !bt ? `<div class="notice small">This browser can't connect USB or Bluetooth printers. ${/iPad|iPhone|iPod/.test(navigator.userAgent) ? 'On iPhone and iPad, use <b>Set up Wi-Fi printer</b> (Epson TM or any AirPrint receipt printer).' : 'Use <b>Google Chrome</b> or <b>Microsoft Edge</b> for those, or set up a Wi-Fi printer.'}</div>` : ''}
+    <div class="prn-status ${c.kind ? 'on' : ''}">${c.kind ? `✅ <b>${esc(c.name)}</b> <span class="muted small">· ${PRN_LINK[c.kind] || ''}</span>` : '<span class="muted">No receipt printer connected. Receipts open in the normal print window.</span>'}</div>
     <div class="prn-btns">
       <button type="button" class="btn ${c.kind ? 'btn-ghost' : 'btn-primary'}" id="prnUsb" ${usb ? '' : 'disabled'}>🔌 ${c.kind === 'usb' ? 'Change' : 'Connect'} USB printer</button>
       <button type="button" class="btn ${c.kind ? 'btn-ghost' : 'btn-primary'}" id="prnBt" ${bt ? '' : 'disabled'}>🔵 ${c.kind === 'bt' ? 'Change' : 'Connect'} Bluetooth printer</button>
+      <button type="button" class="btn ${c.kind ? 'btn-ghost' : 'btn-primary'}" id="prnWifiBtn">📶 ${c.kind === 'epos' || c.kind === 'system' ? 'Change' : 'Set up'} Wi-Fi printer</button>
       ${c.kind ? '<button type="button" class="btn btn-green" id="prnTest">🧾 Print test receipt</button><button type="button" class="btn btn-ghost" id="prnForget">Forget printer</button>' : ''}
     </div>
     <div class="error hidden" id="prnErr"></div>
@@ -8010,7 +8110,9 @@ function prnCardHtml() {
       <li>Only receipt printers are listed. Regular office, ink and label printers can't be picked.</li>
       <li><b>Windows + USB:</b> if Windows already installed its own driver for the printer, it can block the browser. Close other POS apps, or replace the driver with "WinUSB" using the free Zadig tool. You can also keep using the normal print window.</li>
       <li><b>Bluetooth:</b> the printer must support Bluetooth Low Energy (most newer receipt printers do). Older "classic Bluetooth only" printers: pair them in your computer's settings and use the normal print window.</li>
-      <li>iPhone and iPad can't connect printers from a website. Receipts open in the print window instead.</li>
+      <li><b>Wi-Fi, Epson TM:</b> the printer and this device must be on the same Wi-Fi. Print the printer's network sheet for its IP address. On a secure (https) website, open <code>https://</code> + the printer's IP once and accept its certificate.</li>
+      <li><b>Wi-Fi, other makes:</b> add the printer to the computer or tablet first (AirPrint on iPhone and iPad), then pick it in the print window.</li>
+      <li>iPhone and iPad can't use USB or Bluetooth printers from a website. Use a Wi-Fi printer instead.</li>
     </ul></details></div>`;
 }
 function prnWire(body) {
@@ -8020,7 +8122,11 @@ function prnWire(body) {
   const go = (kind) => async () => { try { const c = await prnConnect(kind); if (c) { toast('🖨️ ' + c.name + ' connected'); redraw(); } } catch (e) { err(e.message || 'The printer could not be connected'); } };
   card.querySelector('#prnUsb').onclick = go('usb');
   card.querySelector('#prnBt').onclick = go('bt');
-  const t = card.querySelector('#prnTest'); if (t) t.onclick = async () => { t.disabled = true; try { await prnReady(); await prnWrite(prnTestEsc()); toast('🖨️ Test receipt sent'); } catch (e) { err(e.message || 'Printing failed'); } t.disabled = false; };
+  card.querySelector('#prnWifiBtn').onclick = () => { card.querySelector('#prnErr').classList.add('hidden'); const b = card.querySelector('.prn-btns'); if (card.querySelector('#prnWifi')) return; b.insertAdjacentHTML('afterend', prnWifiForm(prnCfg())); b.hidden = true; prnWifiWire(card, redraw, err); card.querySelector('#prnWifi').scrollIntoView({ block: 'nearest' }); };
+  const t = card.querySelector('#prnTest'); if (t) t.onclick = async () => {
+    if (prnCfg().kind === 'system') { const S = (POS.data && POS.data.settings) || {}; posPrintWindow('Printer test', prnPaperCss(POS_RECEIPT_CSS), `<div class="rc"><div class="c b big">TicketJunkies POS</div><div class="c">Printer test</div><div class="c sm">${esc(S.businessName || '')}</div><hr><table><tr><td>1 × Sample item</td><td class="r">${money(5)}</td></tr><tr class="b big"><td>TOTAL</td><td class="r">${money(5)}</td></tr></table><hr><div class="c sm">If this fits the paper, the printer is ready.</div></div>`); return; }
+    t.disabled = true; try { await prnReady(); await prnWrite(prnTestEsc()); toast('🖨️ Test receipt sent'); } catch (e) { err(e.message || 'Printing failed'); } t.disabled = false;
+  };
   const f = card.querySelector('#prnForget'); if (f) f.onclick = async () => { await prnForget(); toast('Printer forgotten'); redraw(); };
   card.querySelectorAll('[name="prnWidth"]').forEach((r) => { r.onchange = () => prnSave({ ...prnCfg(), width: Number(r.value) }); });
   card.querySelector('#prnCut').onchange = (e) => prnSave({ ...prnCfg(), cut: e.target.checked });
