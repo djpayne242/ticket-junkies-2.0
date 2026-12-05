@@ -2887,3 +2887,14 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
   .topbar.nav-tighter .nav { gap: 3px; }
   .topbar.nav-2row .nav { gap: 6px 16px; }
 }
+
+/* POS → Settings → Receipt printer */
+.prn-card { margin-top: 20px; }
+.prn-status { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.prn-status.on { border-color: var(--green); }
+.prn-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+.prn-opts { margin-top: 10px; }
+.prn-width { display: flex; gap: 8px; flex-wrap: wrap; }
+.prn-help { margin-top: 8px; }
+.prn-help summary { cursor: pointer; font-weight: 700; color: var(--blue); }
+.prn-help ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }

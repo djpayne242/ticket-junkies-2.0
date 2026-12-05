@@ -481,7 +481,7 @@ function renderNav() {
   const link = (href, label) => `<a href="${href}" class="${h.startsWith(href) && href !== '#/' ? 'active' : ''}">${label}</a>`;
   // WordPress: the header links come from the menu "TicketJunkies header" (Appearance → Menus / Customize → Menus)
   if (typeof TJ !== 'undefined' && Array.isArray(TJ.navMenu) && TJ.navMenu.length) { renderMenuNav(TJ.navMenu, h); return; }
-  let html = link('#/', 'Browse Events');
+  let html = `<a href="#/" class="btn btn-primary btn-sm home-link" style="color:#fff">HOME</a>`;
   if (me && me.role === 'scanner') {
     // Door scanner: the scanner and Log Out only
     $nav.innerHTML = link('#/scan', '📷 Ticket Scanner') + `<span class="who">${esc(me.name)}<span class="role-pill scanner">${ROLE_LABEL.scanner}</span></span><button class="link" id="logoutBtn">Log Out</button>`;
@@ -7767,13 +7767,265 @@ function posDoneModal(s, S) {
       <button type="button" class="btn btn-ghost" id="pdRec">🧾 Print receipt</button>
       ${n ? `<button type="button" class="btn btn-primary" id="pdTk">🎟️ Print ${n} ticket${n === 1 ? '' : 's'}</button>` : ''}
     </div>
-    ${n ? `<div class="pos-fmt"><span class="small muted">Ticket paper:</span><label class="chip-check"><input type="radio" name="pdFmt" value="roll" checked /> Receipt printer (80 mm)</label><label class="chip-check"><input type="radio" name="pdFmt" value="letter" /> Letter paper</label></div>` : ''}
+    ${n ? `<div class="pos-fmt"><span class="small muted">Ticket paper:</span><label class="chip-check"><input type="radio" name="pdFmt" value="roll" checked /> Receipt printer (${prnCfg().width} mm)</label><label class="chip-check"><input type="radio" name="pdFmt" value="letter" /> Letter paper</label></div>` : ''}
     <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn btn-green" data-x>➕ New sale</button></div>`);
   wrap.querySelector('#pdRec').onclick = () => posPrintReceipt(s, S);
   const tk = wrap.querySelector('#pdTk');
   if (tk) tk.onclick = () => posPrintTickets(s, (wrap.querySelector('[name="pdFmt"]:checked') || {}).value || 'roll');
   wrap.querySelector('[data-x]').focus();
 }
+// ---------------- Receipt printer (POS → Settings → Receipt printer) ----------------
+// Thermal receipt printers (58 / 80 mm, ESC/POS) connected straight from the browser: USB (WebUSB) or Bluetooth (Web Bluetooth).
+// Chrome / Edge on a computer or Android. Only receipt printers are offered: USB by receipt-printer makers, Bluetooth by the
+// printing service receipt printers use. The printer is remembered on this device (each till can have its own).
+const PRN_KEY = 'tj_pos_printer';
+const PRN = { dev: null, kind: '', ep: 0, ch: null };
+const PRN_USB_VENDORS = [0x04b8, 0x0519, 0x1504, 0x1d90, 0x2730, 0x0dd4, 0x154f, 0x0fe6, 0x0416, 0x0483, 0x1fc9, 0x28e9, 0x6868, 0x20d1];
+const PRN_BT_SERVICES = ['000018f0-0000-1000-8000-00805f9b34fb', 'e7810a71-73ae-499d-8c15-faa9aef0c3f2', '49535343-fe7d-4ae5-8fa9-9fafd205e455', '0000ff00-0000-1000-8000-00805f9b34fb'];
+const PRN_BT_NAMES = ['Printer', 'BlueTooth Printer', 'Bluetooth Printer', 'PT-', 'MTP', 'RPP', 'XP-', 'POS', 'TM-', 'Star', 'mC-Print', 'MPT', 'GOOJPRT', 'HM-', 'ZJ-', 'SP-', 'RT-', 'InnerPrinter', 'IposPrinter', 'Rongta', 'Xprinter', 'BIXOLON', 'SPP-R', 'P58', 'P80'];
+function prnCfg() {
+  const d = { kind: '', name: '', vid: 0, pid: 0, sn: '', id: '', width: 80, cut: true };
+  try { return Object.assign(d, JSON.parse(localStorage.getItem(PRN_KEY) || '{}')); } catch { return d; }
+}
+const prnSave = (c) => { try { localStorage.setItem(PRN_KEY, JSON.stringify(c)); } catch {} };
+const prnCanUsb = () => !!(navigator.usb && window.isSecureContext);
+const prnCanBt = () => !!(navigator.bluetooth && window.isSecureContext);
+if (navigator.usb && navigator.usb.addEventListener) navigator.usb.addEventListener('disconnect', (e) => { if (PRN.kind === 'usb' && e.device === PRN.dev) PRN.dev = null; });
+// ---- connect
+function prnUsbLooksOk(d) {
+  const name = `${d.manufacturerName || ''} ${d.productName || ''}`;
+  if (/ink|laser|deskjet|officejet|laserjet|label|zebra|dymo|scanner|scale/i.test(name)) return false;
+  // Epson also makes office printers: only its TM receipt models
+  if (d.vendorId === 0x04b8 && !/TM[-\s]?|receipt|POS/i.test(name)) return false;
+  return true;
+}
+async function prnUsbOpen(d) {
+  if (!prnUsbLooksOk(d)) throw new Error(`"${d.productName || 'This printer'}" is not a receipt printer. Only receipt printers (58 / 80 mm) can be used.`);
+  if (!d.opened) await d.open();
+  if (d.configuration === null) await d.selectConfiguration(1);
+  let pick = null;
+  for (const itf of d.configuration.interfaces) for (const alt of itf.alternates) {
+    const out = alt.endpoints.find((e) => e.direction === 'out' && e.type === 'bulk');
+    if (out && (!pick || alt.interfaceClass === 7)) pick = { itf: itf.interfaceNumber, alt: alt.alternateSetting, ep: out.endpointNumber };
+  }
+  if (!pick) throw new Error(`"${d.productName || 'This device'}" can't take print jobs. Only receipt printers can be used.`);
+  try { await d.claimInterface(pick.itf); }
+  catch { throw new Error('The printer is being used by another program or by the computer\'s own printer driver. Close other POS apps and see "Printer not showing up?" below.'); }
+  if (pick.alt) await d.selectAlternateInterface(pick.itf, pick.alt);
+  Object.assign(PRN, { dev: d, kind: 'usb', ep: pick.ep, ch: null });
+}
+async function prnBtPick() {
+  return navigator.bluetooth.requestDevice({ filters: [...PRN_BT_SERVICES.map((s) => ({ services: [s] })), ...PRN_BT_NAMES.map((n) => ({ namePrefix: n }))], optionalServices: PRN_BT_SERVICES });
+}
+async function prnBtOpen(dev) {
+  const server = dev.gatt.connected ? dev.gatt : await dev.gatt.connect();
+  for (const uuid of PRN_BT_SERVICES) {
+    let svc; try { svc = await server.getPrimaryService(uuid); } catch { continue; }
+    const chars = await svc.getCharacteristics();
+    const c = chars.find((x) => x.properties.writeWithoutResponse) || chars.find((x) => x.properties.write);
+    if (c) { Object.assign(PRN, { dev, kind: 'bt', ch: c, ep: 0 }); return; }
+  }
+  try { dev.gatt.disconnect(); } catch {}
+  throw new Error(`"${dev.name || 'This device'}" is not a receipt printer. Only Bluetooth receipt printers can be used.`);
+}
+async function prnConnect(kind) {
+  const c = prnCfg();
+  if (kind === 'usb') {
+    if (!prnCanUsb()) throw new Error('This browser can\'t connect USB printers. Use Google Chrome or Microsoft Edge on a computer.');
+    let d;
+    try { d = await navigator.usb.requestDevice({ filters: PRN_USB_VENDORS.map((v) => ({ vendorId: v })) }); }
+    catch (e) { if (e && e.name === 'NotFoundError') return null; throw e; }
+    await prnUsbOpen(d);
+    prnSave({ ...c, kind: 'usb', name: [d.manufacturerName, d.productName].filter(Boolean).join(' ') || 'USB receipt printer', vid: d.vendorId, pid: d.productId, sn: d.serialNumber || '', id: '' });
+  } else {
+    if (!prnCanBt()) throw new Error('This browser can\'t connect Bluetooth printers. Use Google Chrome or Microsoft Edge on a computer or Android tablet.');
+    let dev;
+    try { dev = await prnBtPick(); }
+    catch (e) { if (e && e.name === 'NotFoundError') return null; throw e; }
+    await prnBtOpen(dev);
+    prnSave({ ...c, kind: 'bt', name: dev.name || 'Bluetooth receipt printer', id: dev.id || '', vid: 0, pid: 0, sn: '' });
+  }
+  return prnCfg();
+}
+async function prnForget() {
+  try { if (PRN.kind === 'usb' && PRN.dev) { if (PRN.dev.forget) await PRN.dev.forget(); else await PRN.dev.close(); } } catch {}
+  try { if (PRN.kind === 'bt' && PRN.dev) { PRN.dev.gatt.disconnect(); if (PRN.dev.forget) await PRN.dev.forget(); } } catch {}
+  Object.assign(PRN, { dev: null, kind: '', ep: 0, ch: null });
+  const c = prnCfg(); prnSave({ width: c.width, cut: c.cut });
+}
+// the saved printer, connected again (USB: when plugged in; Bluetooth: may ask once to pick it again)
+async function prnReady() {
+  const c = prnCfg();
+  if (!c.kind) throw new Error('No receipt printer is set up');
+  if (PRN.dev && PRN.kind === c.kind && (c.kind === 'usb' ? PRN.dev.opened : PRN.dev.gatt && PRN.dev.gatt.connected && PRN.ch)) return;
+  if (c.kind === 'usb') {
+    if (!prnCanUsb()) throw new Error('This browser can\'t reach the USB printer');
+    const d = (await navigator.usb.getDevices()).find((x) => x.vendorId === c.vid && x.productId === c.pid && (!c.sn || x.serialNumber === c.sn));
+    if (!d) throw new Error(`${c.name} is not plugged in or switched on`);
+    await prnUsbOpen(d);
+    return;
+  }
+  if (!prnCanBt()) throw new Error('This browser can\'t reach the Bluetooth printer');
+  let dev = PRN.kind === 'bt' ? PRN.dev : null;
+  if (!dev && navigator.bluetooth.getDevices) dev = (await navigator.bluetooth.getDevices()).find((x) => (c.id && x.id === c.id) || x.name === c.name) || null;
+  if (!dev) dev = await prnBtPick();
+  await prnBtOpen(dev);
+}
+async function prnWrite(bytes) {
+  if (PRN.kind === 'usb') {
+    for (let i = 0; i < bytes.length; i += 16384) { const r = await PRN.dev.transferOut(PRN.ep, bytes.slice(i, i + 16384)); if (r && r.status && r.status !== 'ok') throw new Error('The printer did not accept the print job'); }
+    return;
+  }
+  const ch = PRN.ch, nr = ch.properties.writeWithoutResponse && ch.writeValueWithoutResponse;
+  let size = 100;
+  for (let i = 0; i < bytes.length;) {
+    const part = bytes.slice(i, i + size);
+    try { if (nr) { await ch.writeValueWithoutResponse(part); await new Promise((r) => setTimeout(r, 12)); } else await (ch.writeValueWithResponse ? ch.writeValueWithResponse(part) : ch.writeValue(part)); i += part.length; }
+    catch (e) { if (size > 20) { size = 20; continue; } throw e; }
+  }
+}
+/** Sends ESC/POS bytes to the saved printer. false = not printed (the caller then opens the normal print window). */
+async function prnPrint(bytes) {
+  const c = prnCfg();
+  if (!c.kind) return false;
+  try { await prnReady(); await prnWrite(bytes); toast('🖨️ Printing on ' + c.name); return true; }
+  catch (e) { if (e && e.name === 'NotFoundError') return false; toast(`🖨️ ${e.message || 'Printer problem'}. Opening the print window instead.`, true); return false; }
+}
+// ---- ESC/POS
+const prnAscii = (s) => String(s == null ? '' : s).replace(/[×✕]/g, 'x').replace(/[−–—]/g, '-').replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[•·]/g, '-')
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\x20-\x7e\n]/g, '');
+function prnDoc(width) {
+  const cols = Number(width) === 58 ? 32 : 48, b = [];
+  let big = false;
+  const push = (...a) => a.forEach((x) => (Array.isArray(x) ? x.forEach((y) => b.push(y)) : b.push(x)));
+  const enc = (s) => [...prnAscii(s)].map((ch) => ch.charCodeAt(0)); // keeps spaces (columns line up)
+  const wrap = (s, w) => {
+    const out = [];
+    for (const para of prnAscii(s).split('\n')) {
+      let line = '';
+      for (const word of para.split(' ').filter(Boolean)) {
+        line = !line ? word : (line + ' ' + word).length <= w ? line + ' ' + word : (out.push(line), word);
+        while (line.length > w) { out.push(line.slice(0, w)); line = line.slice(w); }
+      }
+      out.push(line.trim());
+    }
+    return out;
+  };
+  const d = {
+    cols,
+    init() { push(0x1b, 0x40, 0x1b, 0x74, 0x00); return d; },
+    align(a) { push(0x1b, 0x61, a === 'center' ? 1 : a === 'right' ? 2 : 0); return d; },
+    bold(on) { push(0x1b, 0x45, on ? 1 : 0); return d; },
+    size(n) { big = n === 2; push(0x1d, 0x21, big ? 0x11 : 0x00); return d; },
+    line(s = '') { for (const l of wrap(s, big ? Math.floor(cols / 2) : cols)) push(enc(l), 0x0a); return d; },
+    ind(s = '') { for (const l of wrap(s, cols - 2)) push(enc('  ' + l), 0x0a); return d; },
+    lr(l, r) {
+      r = prnAscii(r);
+      const lines = wrap(l, cols);
+      const last = lines.pop();
+      lines.forEach((t) => push(enc(t), 0x0a));
+      if (last.length + r.length + 1 <= cols) push(enc(last + ' '.repeat(cols - last.length - r.length) + r), 0x0a);
+      else push(enc(last), 0x0a, enc(' '.repeat(Math.max(0, cols - r.length)) + r), 0x0a);
+      return d;
+    },
+    hr(ch = '-') { push(enc(ch.repeat(cols)), 0x0a); return d; },
+    qr(data, mod) {
+      const t = enc(data), n = t.length + 3;
+      push(0x1d, 0x28, 0x6b, 4, 0, 0x31, 0x41, 0x32, 0, 0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x43, mod, 0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x45, 0x31,
+        0x1d, 0x28, 0x6b, n & 255, n >> 8, 0x31, 0x50, 0x30, t, 0x1d, 0x28, 0x6b, 3, 0, 0x31, 0x51, 0x30, 0x0a);
+      return d;
+    },
+    feed(n) { push(0x1b, 0x64, n); return d; },
+    cut() { push(0x1d, 0x56, 0x42, 0x00); return d; },
+    end(cut) { d.feed(4); if (cut) d.cut(); else d.hr('.'); return d; },
+    bytes() { return new Uint8Array(b); },
+  };
+  return d;
+}
+function posReceiptEsc(s, S) {
+  const c = prnCfg();
+  const d = prnDoc(c.width).init().align('center').bold(true).size(2).line(S.businessName).size(1).bold(false);
+  if (S.receiptHeader) d.line(S.receiptHeader);
+  d.line(new Date(s.createdAt).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })).line(`Receipt ${s.ref} - Cashier: ${s.cashierName}`);
+  if (s.status === 'refunded') d.bold(true).size(2).line('*** REFUNDED ***').size(1).bold(false);
+  d.align('left').hr();
+  for (const l of s.lines) {
+    d.lr(`${l.qty} x ${l.kind === 'ticket' ? 'Ticket: ' : ''}${l.name}`, money(l.total));
+    if (l.eventTitle) d.ind(l.eventTitle);
+    if (l.qty > 1) d.ind('@ ' + money(l.price));
+  }
+  d.hr().lr('Subtotal', money(s.subtotal));
+  if (s.discount.amount) d.lr(`Discount${s.discount.type === 'percent' ? ' ' + s.discount.value + '%' : ''}`, '-' + money(s.discount.amount));
+  if (s.tax.amount) d.lr(`${s.tax.name} ${s.tax.rate}%`, money(s.tax.amount));
+  d.bold(true).lr('TOTAL', money(s.total)).bold(false).hr();
+  for (const p of s.payments) d.lr(p.method === 'cash' ? 'Cash' : p.method === 'card' ? S.cardLabel + (s.card && s.card.last4 ? ` (${s.card.brand} **** ${s.card.last4})` : s.card && s.card.brand ? ` (${s.card.brand})` : '') : S.otherLabel, money(p.method === 'cash' ? s.cashTendered : p.amount));
+  if (s.change) d.bold(true).lr('Change', money(s.change)).bold(false);
+  d.align('center');
+  if (s.tickets.length) d.hr().line(`${s.tickets.length} ticket${s.tickets.length === 1 ? '' : 's'} - each QR code works once at the door`);
+  if (s.customer && s.customer.name) d.line('Customer: ' + s.customer.name);
+  if (S.receiptFooter) d.hr().line(S.receiptFooter);
+  return d.end(c.cut).bytes();
+}
+function posTicketsEsc(s) {
+  const c = prnCfg();
+  const when = (v) => (v ? new Date(v).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
+  const d = prnDoc(c.width).init();
+  s.tickets.forEach((t, i) => {
+    d.align('center').bold(true).line('TICKETJUNKIES - ADMIT ONE').size(2).line(t.eventTitle).size(1).bold(false).line(when(t.startsAt));
+    if (t.venue) d.line(t.venue);
+    d.bold(true).line(`${t.tierName} - ${t.price > 0 ? money(t.price) : 'Free'}`).bold(false).feed(1).qr(t.code, Number(c.width) === 58 ? 6 : 8).bold(true).line(t.code).bold(false)
+      .line(`${s.ref} - ticket ${i + 1} of ${s.tickets.length}${s.customer && s.customer.name ? ' - ' + s.customer.name : ''}`).line('Scans once at the door. Copies are refused.');
+    d.end(c.cut);
+  });
+  return d.bytes();
+}
+function prnTestEsc() {
+  const c = prnCfg(), S = (POS.data && POS.data.settings) || {};
+  const d = prnDoc(c.width).init().align('center').bold(true).size(2).line('TicketJunkies POS').size(1).line('Printer test').bold(false)
+    .line(S.businessName || '').line(new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' })).align('left').hr()
+    .lr('Printer', c.name).lr('Paper', c.width + ' mm').lr('Connection', c.kind === 'usb' ? 'USB' : 'Bluetooth').hr()
+    .lr('1 x Sample item', money(5)).bold(true).lr('TOTAL', money(5)).bold(false).hr().align('center').line('Ticket QR codes print like this:').qr('TJ-00000000', Number(c.width) === 58 ? 6 : 8)
+    .line('If you can read this, the printer is ready.');
+  return d.end(c.cut).bytes();
+}
+// ---- POS → Settings card
+function prnCardHtml() {
+  const c = prnCfg(), usb = prnCanUsb(), bt = prnCanBt();
+  return `<div class="form-card prn-card" id="prnCard"><h3>🖨️ Receipt printer</h3>
+    <p class="muted small">Connect a thermal <b>receipt printer</b> (58 mm or 80 mm) by USB cable or Bluetooth. Only receipt printers are listed. Receipts and tickets then print on it straight away. The printer is remembered on this computer or tablet, so each till can have its own.</p>
+    ${!usb && !bt ? `<div class="notice small">This browser can't connect to printers directly. Use <b>Google Chrome</b> or <b>Microsoft Edge</b> on a computer or Android tablet. ${/iPad|iPhone|iPod/.test(navigator.userAgent) ? 'On iPhone and iPad, receipts open in the normal print window (AirPrint).' : 'Until then, receipts open in the normal print window.'}</div>` : ''}
+    <div class="prn-status ${c.kind ? 'on' : ''}">${c.kind ? `✅ <b>${esc(c.name)}</b> <span class="muted small">· ${c.kind === 'usb' ? 'USB' : 'Bluetooth'}</span>` : '<span class="muted">No receipt printer connected. Receipts open in the normal print window.</span>'}</div>
+    <div class="prn-btns">
+      <button type="button" class="btn ${c.kind ? 'btn-ghost' : 'btn-primary'}" id="prnUsb" ${usb ? '' : 'disabled'}>🔌 ${c.kind === 'usb' ? 'Change' : 'Connect'} USB printer</button>
+      <button type="button" class="btn ${c.kind ? 'btn-ghost' : 'btn-primary'}" id="prnBt" ${bt ? '' : 'disabled'}>🔵 ${c.kind === 'bt' ? 'Change' : 'Connect'} Bluetooth printer</button>
+      ${c.kind ? '<button type="button" class="btn btn-green" id="prnTest">🧾 Print test receipt</button><button type="button" class="btn btn-ghost" id="prnForget">Forget printer</button>' : ''}
+    </div>
+    <div class="error hidden" id="prnErr"></div>
+    <div class="row prn-opts">
+      <div class="field"><label>Paper width</label><div class="prn-width">${[80, 58].map((w) => `<label class="chip-check"><input type="radio" name="prnWidth" value="${w}" ${Number(c.width) === w ? 'checked' : ''} /> ${w} mm</label>`).join('')}</div></div>
+      <div class="field"><label>&nbsp;</label><label class="check" style="display:flex"><input type="checkbox" id="prnCut" ${c.cut ? 'checked' : ''} /> Cut the paper after each receipt and ticket</label></div>
+    </div>
+    <details class="prn-help"><summary>Printer not showing up?</summary><ul class="small">
+      <li>Switch the printer on. For USB, plug the cable straight into this computer. For Bluetooth, keep the printer close by.</li>
+      <li>Only receipt printers are listed. Regular office, ink and label printers can't be picked.</li>
+      <li><b>Windows + USB:</b> if Windows already installed its own driver for the printer, it can block the browser. Close other POS apps, or replace the driver with "WinUSB" using the free Zadig tool. You can also keep using the normal print window.</li>
+      <li><b>Bluetooth:</b> the printer must support Bluetooth Low Energy (most newer receipt printers do). Older "classic Bluetooth only" printers: pair them in your computer's settings and use the normal print window.</li>
+      <li>iPhone and iPad can't connect printers from a website. Receipts open in the print window instead.</li>
+    </ul></details></div>`;
+}
+function prnWire(body) {
+  const card = body.querySelector('#prnCard'); if (!card) return;
+  const redraw = () => { card.outerHTML = prnCardHtml(); prnWire(body); };
+  const err = (m) => { const e = card.querySelector('#prnErr'); e.textContent = m; e.classList.remove('hidden'); };
+  const go = (kind) => async () => { try { const c = await prnConnect(kind); if (c) { toast('🖨️ ' + c.name + ' connected'); redraw(); } } catch (e) { err(e.message || 'The printer could not be connected'); } };
+  card.querySelector('#prnUsb').onclick = go('usb');
+  card.querySelector('#prnBt').onclick = go('bt');
+  const t = card.querySelector('#prnTest'); if (t) t.onclick = async () => { t.disabled = true; try { await prnReady(); await prnWrite(prnTestEsc()); toast('🖨️ Test receipt sent'); } catch (e) { err(e.message || 'Printing failed'); } t.disabled = false; };
+  const f = card.querySelector('#prnForget'); if (f) f.onclick = async () => { await prnForget(); toast('Printer forgotten'); redraw(); };
+  card.querySelectorAll('[name="prnWidth"]').forEach((r) => { r.onchange = () => prnSave({ ...prnCfg(), width: Number(r.value) }); });
+  card.querySelector('#prnCut').onchange = (e) => prnSave({ ...prnCfg(), cut: e.target.checked });
+}
+const prnPaperCss = (css) => (Number(prnCfg().width) === 58 ? css.replace(/80mm/g, '58mm').replace(/72mm/g, '50mm') : css);
 // ---------------- printing ----------------
 function posPrintWindow(title, css, html) {
   const w = window.open('', '_blank');
@@ -7803,8 +8055,10 @@ function posReceiptHtml(s, S) {
 }
 const POS_RECEIPT_CSS = `@page { size: 80mm auto; margin: 3mm; } .rc { width: 72mm; margin: 0 auto; font-size: 12px; line-height: 1.35; } .c { text-align: center; } .b { font-weight: 700; } .big { font-size: 15px; } .sm { font-size: 10.5px; color: #333; } .pre { white-space: pre-line; }
   table { width: 100%; border-collapse: collapse; } td { vertical-align: top; padding: 1px 0; } td.r { text-align: right; white-space: nowrap; padding-left: 6px; } hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }`;
-function posPrintReceipt(s, S) { posPrintWindow('Receipt ' + s.ref, POS_RECEIPT_CSS, posReceiptHtml(s, S)); }
-function posPrintTickets(s, fmt) {
+// a connected receipt printer prints straight away; otherwise (or if it fails) the normal print window opens
+async function posPrintReceipt(s, S) { if (prnCfg().kind && await prnPrint(posReceiptEsc(s, S))) return; posPrintWindow('Receipt ' + s.ref, prnPaperCss(POS_RECEIPT_CSS), posReceiptHtml(s, S)); }
+async function posPrintTickets(s, fmt) {
+  if (fmt !== 'letter' && prnCfg().kind && await prnPrint(posTicketsEsc(s))) return;
   const abs = (u) => { try { return new URL(u, location.href).href; } catch { return u; } };
   const when = (v) => (v ? new Date(v).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '');
   const tk = s.tickets.map((t, i) => `<div class="tk"><div class="tk-brand">TICKETJUNKIES · ADMIT ONE</div><div class="tk-ev">${esc(t.eventTitle)}</div><div class="tk-when">${esc(when(t.startsAt))}</div>${t.venue ? `<div class="tk-where">${esc(t.venue)}</div>` : ''}
@@ -7812,7 +8066,7 @@ function posPrintTickets(s, fmt) {
     <div class="tk-foot">${esc(s.ref)} · ticket ${i + 1} of ${s.tickets.length}${s.customer && s.customer.name ? ' · ' + esc(s.customer.name) : ''}<br>Scans once at the door. Copies are refused.</div></div>`).join('');
   const css = fmt === 'letter'
     ? `@page { size: letter; margin: 10mm; } .sheet { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6mm; } .tk { border: 0.3mm dashed #9aa3b2; padding: 6mm; break-inside: avoid; page-break-inside: avoid; text-align: center; }`
-    : `@page { size: 80mm auto; margin: 3mm; } .sheet { width: 72mm; margin: 0 auto; } .tk { padding: 2mm 0 4mm; text-align: center; border-bottom: 0.3mm dashed #000; break-after: page; page-break-after: always; } .tk:last-child { break-after: auto; page-break-after: auto; }`;
+    : prnPaperCss`@page { size: 80mm auto; margin: 3mm; } .sheet { width: 72mm; margin: 0 auto; } .tk { padding: 2mm 0 4mm; text-align: center; border-bottom: 0.3mm dashed #000; break-after: page; page-break-after: always; } .tk:last-child { break-after: auto; page-break-after: auto; }`;
   posPrintWindow(`Tickets ${s.ref}`, css + ` .tk-brand { font-size: 10px; font-weight: 700; letter-spacing: 1px; color: #eb742a; } .tk-ev { font-size: 17px; font-weight: 800; margin: 2mm 0 1mm; line-height: 1.2; } .tk-when, .tk-where { font-size: 11.5px; } .tk-tier { margin: 2mm 0; font-size: 13px; font-weight: 700; }
     .tk-qr { width: 42mm; height: 42mm; image-rendering: pixelated; } .tk-code { font-family: 'Courier New', monospace; font-weight: 700; font-size: 13px; letter-spacing: 1px; } .tk-foot { margin-top: 2mm; font-size: 9.5px; color: #444; }`, `<div class="sheet">${tk}</div>`);
 }
@@ -7971,7 +8225,8 @@ function posSettingsPage(body) {
       <label class="check" style="display:flex"><input type="checkbox" name="taxTickets" ${S.taxTickets ? 'checked' : ''} /> Add tax to tickets too <span class="muted small">(off: tickets are sold at their listed price)</span></label>
       <div class="row"><div class="field"><label>Name for card payments</label><input name="cardLabel" maxlength="30" value="${esc(S.cardLabel)}" placeholder="Card" /></div>
         <div class="field"><label>Name for other payments</label><input name="otherLabel" maxlength="30" value="${esc(S.otherLabel)}" placeholder="Other (e.g. Bank transfer, Mobile money)" /></div></div>
-      <div class="error hidden" id="psErr"></div><button type="submit" class="btn btn-primary">Save settings</button></form></div></div>`;
+      <div class="error hidden" id="psErr"></div><button type="submit" class="btn btn-primary">Save settings</button></form></div>${prnCardHtml()}</div>`;
+  prnWire(body);
   const f = body.querySelector('#psForm');
   f.onsubmit = async (e) => {
     e.preventDefault();

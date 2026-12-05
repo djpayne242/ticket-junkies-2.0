@@ -115,7 +115,7 @@ final class TJ_Frontend {
       if (!isset($_GET['elementor-preview'])) header('X-Frame-Options: SAMEORIGIN');
       header('Referrer-Policy: strict-origin-when-cross-origin');
       // "payment" stays allowed: card boxes from payment companies (Stripe, Square, PayPal…) and Apple Pay / Google Pay need it
-      header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), usb=()');
+      header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), usb=(self), bluetooth=(self)');
       if (is_ssl()) header('Strict-Transport-Security: max-age=15552000');
     });
     // Don't advertise the WordPress version

@@ -2883,6 +2883,17 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .topbar.nav-2row .nav { gap: 6px 16px; }
 }
 
+/* POS → Settings → Receipt printer */
+.tj-root .prn-card { margin-top: 20px; }
+.tj-root .prn-status { margin: 12px 0; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.tj-root .prn-status.on { border-color: var(--green); }
+.tj-root .prn-btns { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 6px; }
+.tj-root .prn-opts { margin-top: 10px; }
+.tj-root .prn-width { display: flex; gap: 8px; flex-wrap: wrap; }
+.tj-root .prn-help { margin-top: 8px; }
+.tj-root .prn-help summary { cursor: pointer; font-weight: 700; color: var(--blue); }
+.tj-root .prn-help ul { margin: 8px 0 0; padding-left: 18px; line-height: 1.5; }
+
 
 /* =========================================================
    WordPress / Elementor integration

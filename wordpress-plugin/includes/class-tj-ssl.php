@@ -87,8 +87,8 @@ class TJ_Ssl {
       header('X-Content-Type-Options: nosniff');
       header('Referrer-Policy: strict-origin-when-cross-origin');
       header('X-Frame-Options: SAMEORIGIN');
-      // camera = QR ticket scanner, geolocation = weather & maps; both only for this site
-      header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), usb=()');
+      // camera = QR ticket scanner, geolocation = weather & maps, usb / bluetooth = POS receipt printer; all only for this site
+      header('Permissions-Policy: camera=(self), geolocation=(self), microphone=(), usb=(self), bluetooth=(self)');
     }
   }
   public static function headers() { self::send_common(); }

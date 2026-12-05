@@ -18,6 +18,7 @@ class TJ_HeadFoot {
   public static function init() {
     add_action('after_setup_theme', function () { register_nav_menus([self::LOC => __('TicketJunkies header menu (top bar and ☰ menu)', 'ticketjunkies')]); }, 20);
     add_action('init', [__CLASS__, 'ensure_menu'], 30);
+    add_action('init', [__CLASS__, 'home_link'], 31);
     add_action('admin_init', [__CLASS__, 'ensure_templates'], 30);
     add_action('customize_register', [__CLASS__, 'customize'], 40);
     add_action('wp_head', [__CLASS__, 'css'], 30);
@@ -37,7 +38,7 @@ class TJ_HeadFoot {
   /** The links the header always had, as menu items: [label, url, show, look] */
   public static function default_items() {
     return [
-      ['Browse Events', '#/', 'all', 'plain'], ['Sell Tickets', '#/register?role=organizer', 'guest', 'plain'], ['Log In', '#/login', 'guest', 'plain'], ['Sign Up', '#/register', 'guest', 'orange'],
+      ['HOME', '#/', 'all', 'orange'], ['Sell Tickets', '#/register?role=organizer', 'guest', 'plain'], ['Log In', '#/login', 'guest', 'plain'], ['Sign Up', '#/register', 'guest', 'orange'],
       ['⚙ Admin Panel', '#/admin', 'admin', 'blue'], ['My Events', '#/dashboard', 'org', 'green'], ['📷 Ticket Scanner', '#/scan', 'staff', 'plain'], ['🧾 POS', '#/pos', 'org', 'plain'],
       ['+ Create Event', '#/create', 'org', 'orange'], ['📈 Reports', '#/reports', 'org', 'plain'], ['🎟️ My Dashboard', '#/tickets', 'user', 'white'], ['🎟️ My Tickets', '#/tickets', 'org', 'white'],
       ['Your name', '#tj-who', 'in', 'plain'], ['Log Out', '#tj-logout', 'in', 'plain'],
@@ -62,6 +63,20 @@ class TJ_HeadFoot {
     }
     $loc[self::LOC] = $id;
     set_theme_mod('nav_menu_locations', $loc);
+  }
+  /** Once (v2.0.87): the header menu's untouched "Browse Events" link becomes HOME in an orange box. */
+  public static function home_link() {
+    if (get_option('tj_header_home_v1') || !taxonomy_exists('nav_menu')) return;
+    update_option('tj_header_home_v1', 1, false);
+    $id = self::header_menu_id();
+    $items = $id ? wp_get_nav_menu_items($id, ['update_post_term_cache' => false]) : [];
+    foreach ((array) $items as $it) {
+      if (trim(wp_strip_all_tags((string) $it->title)) !== 'Browse Events' || !in_array((string) $it->url, ['#/', '#'], true)) continue;
+      $cls = array_values(array_filter((array) $it->classes, function ($c) { return $c !== '' && strpos((string) $c, 'tj-look-') !== 0; }));
+      $cls[] = 'tj-look-orange';
+      wp_update_post(['ID' => $it->ID, 'post_title' => 'HOME']);
+      update_post_meta($it->ID, '_menu_item_classes', $cls);
+    }
   }
   private static function item_meta($it) {
     $show = 'all'; $look = 'plain';

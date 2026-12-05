@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.87 =
+* Version number matches the TicketJunkies plugin 2.0.87 (USB / Bluetooth receipt printer for the POS; HOME in the header). No theme changes.
+
 = 2.0.86 =
 * Version number matches the TicketJunkies plugin 2.0.86 (POS card checkout; more space between the header links). No theme changes.
 

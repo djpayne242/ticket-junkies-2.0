@@ -22,6 +22,20 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.87 — POS receipt printer (USB / Bluetooth), HOME in the header
+
+### 🖨️ Receipt printer for the POS (USB or Bluetooth)
+- New section **POS → Settings → Receipt printer**. Connect a thermal receipt printer (58 mm or 80 mm) with **Connect USB printer** or **Connect Bluetooth printer**, then press **Print test receipt**.
+- **Only receipt printers are listed.** USB shows receipt-printer makers only (Epson TM, Star, Bixolon, Citizen, Xprinter, Rongta, SNBC and other ESC/POS printers). Regular office, ink and label printers are refused. Bluetooth shows receipt printers only, never every nearby device.
+- Once connected, **Print receipt** and **Print tickets** in the POS print straight on the receipt printer, with no print window. Tickets print with their own QR code (which scans once at the door) and the paper is cut after each one.
+- Choose **80 mm** or **58 mm** paper and whether to **cut the paper** after each receipt. **Forget printer** removes it.
+- The printer is remembered on each computer or tablet, so each till can have its own. If the printer is off or unplugged, the normal print window opens instead.
+- Works in **Google Chrome** or **Microsoft Edge** on a computer or Android tablet. iPhone and iPad can't connect printers from a website, so they keep using the normal print window.
+- The site now allows its own pages to use USB and Bluetooth (it used to block USB completely).
+
+### 🏠 HOME in the header
+- **Browse Events** in the header menu is now **HOME** in an orange box. On WordPress, your existing "TicketJunkies header" menu is updated once (only if that link still said "Browse Events"). You can still rename it or change its look in **Customize → Menus**.
+
 ## What's new in 2.0.86 — POS card checkout, more space between header links
 
 ### 💳 POS card checkout
