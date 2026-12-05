@@ -14,7 +14,7 @@
     acceptText: 'Accept all', declineText: 'Decline', showDecline: true, manageText: 'Choose cookies', showManage: true, saveText: 'Save my choices',
     policyText: 'Privacy Policy', policyUrl: '', position: 'bottom', theme: 'dark', accent: '#eb742a',
     bgColor: '', textColor: '', fontSize: 'normal', radius: 14, equalButtons: false, showClose: false, blockPage: false,
-    delaySeconds: 0, hidePaths: '', expiryDays: 180, version: 1, showReopen: true, reopenText: 'Cookie settings', reopenSide: 'left',
+    delaySeconds: 0, hidePaths: '', expiryDays: 180, version: 1, showReopenBtn: false, reopenText: 'Cookie settings', reopenSide: 'left',
     essential: { name: 'Essential', desc: 'Log in, cart and checkout. Always on.' },
     categories: {
       functional: { enabled: false, name: 'Functional', desc: 'Remember your choices, like your city or dark mode.', on: false },
@@ -244,7 +244,7 @@
   function answered() { var c = read(); return !!(c && c.version === cfg.version); }
   function reopenBtn() {
     var old = document.querySelector('.tjc-re'); if (old) old.parentNode.removeChild(old);
-    if (!cfg.enabled || !cfg.showReopen || current || hiddenHere() || !answered()) return;
+    if (!cfg.enabled || !cfg.showReopenBtn || current || hiddenHere() || !answered()) return;
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'tjc-re tjc-re-' + (cfg.reopenSide === 'right' ? 'right' : 'left'); b.textContent = '🍪 ' + (cfg.reopenText || 'Cookie settings');
     b.setAttribute('aria-label', cfg.reopenText || 'Cookie settings');

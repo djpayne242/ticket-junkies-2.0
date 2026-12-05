@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.85 =
+* Version number matches the TicketJunkies plugin 2.0.85 (cookie notice: no 🍪 button left at the bottom after Accept or Decline). No theme changes.
+
 = 2.0.84 =
 * Version number matches the TicketJunkies plugin 2.0.84 (header menu in Customize). Theme: new Footer → Design settings (colours for day and night, spacing, logo and text size, full width, phone alignment) and an option to use an Elementor template as the footer; the phone ☰ menu also lists links inside header dropdowns.
 

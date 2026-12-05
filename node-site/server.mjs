@@ -2982,7 +2982,7 @@ const COOKIE_DEFAULTS = {
   acceptText: 'Accept all', declineText: 'Decline', showDecline: true, manageText: 'Choose cookies', showManage: true, saveText: 'Save my choices',
   policyText: 'Privacy Policy', policyUrl: '', position: 'bottom', theme: 'dark', accent: '#eb742a',
   bgColor: '', textColor: '', fontSize: 'normal', radius: 14, equalButtons: false, showClose: false, blockPage: false,
-  delaySeconds: 0, hidePaths: '#/scan', expiryDays: 180, version: 1, showReopen: true, reopenText: 'Cookie settings', reopenSide: 'left',
+  delaySeconds: 0, hidePaths: '#/scan', expiryDays: 180, version: 1, showReopenBtn: false, reopenText: 'Cookie settings', reopenSide: 'left',
   essential: { name: 'Essential', desc: 'Log in, cart and checkout. Always on.' },
   categories: {
     functional: { enabled: false, name: 'Functional', desc: 'Remember your choices, like your city or dark mode.', on: false },
@@ -3009,7 +3009,7 @@ function cookieClean(inp, cur) {
   const out = JSON.parse(JSON.stringify(cur));
   const txt = (v, max) => String(v ?? '').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
   for (const [k, max] of Object.entries({ title: 80, message: 600, acceptText: 30, declineText: 30, manageText: 30, saveText: 30, policyText: 40, reopenText: 30 })) if (k in inp) out[k] = txt(inp[k], max);
-  for (const k of ['enabled', 'showDecline', 'showManage', 'showReopen', 'equalButtons', 'showClose', 'blockPage', 'consentMode', 'logConsent']) if (k in inp) out[k] = !!inp[k];
+  for (const k of ['enabled', 'showDecline', 'showManage', 'showReopenBtn', 'equalButtons', 'showClose', 'blockPage', 'consentMode', 'logConsent']) if (k in inp) out[k] = !!inp[k];
   if ('position' in inp) out.position = COOKIE_POS.includes(inp.position) ? inp.position : 'bottom';
   if ('theme' in inp) out.theme = COOKIE_THEMES.includes(inp.theme) ? inp.theme : 'dark';
   if ('fontSize' in inp) out.fontSize = ['small', 'normal', 'large'].includes(inp.fontSize) ? inp.fontSize : 'normal';

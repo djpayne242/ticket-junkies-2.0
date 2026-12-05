@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.85 — No cookie button left behind
+
+### 🍪 No cookie button left behind
+- Once a visitor clicks **Accept** or **Decline** on the cookie notice, it disappears completely. The small **🍪 Cookie settings** button no longer stays at the bottom of the page under the footer.
+- This applies to sites that already had the button switched on too.
+- If you ever want the button back, switch on **Admin Panel → Settings → Cookies → "Keep a small 🍪 Cookie settings button on the page after visitors accept or decline"**.
+- Works on both the WordPress site and the stand-alone site.
+
 ## What's new in 2.0.84 — Header menu in Customize, advanced header & footer, home page fully in Elementor
 
 ### 🧭 Edit the header menu in Customize

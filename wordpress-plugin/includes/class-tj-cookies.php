@@ -28,7 +28,7 @@ class TJ_Cookies {
       'acceptText' => 'Accept all', 'declineText' => 'Decline', 'showDecline' => true, 'manageText' => 'Choose cookies', 'showManage' => true, 'saveText' => 'Save my choices',
       'policyText' => 'Privacy Policy', 'policyUrl' => '', 'position' => 'bottom', 'theme' => 'dark', 'accent' => '#eb742a',
       'bgColor' => '', 'textColor' => '', 'fontSize' => 'normal', 'radius' => 14, 'equalButtons' => false, 'showClose' => false, 'blockPage' => false,
-      'delaySeconds' => 0, 'hidePaths' => "/scanner/\n#/scan", 'expiryDays' => 180, 'version' => 1, 'showReopen' => true, 'reopenText' => 'Cookie settings', 'reopenSide' => 'left',
+      'delaySeconds' => 0, 'hidePaths' => "/scanner/\n#/scan", 'expiryDays' => 180, 'version' => 1, 'showReopenBtn' => false, 'reopenText' => 'Cookie settings', 'reopenSide' => 'left',
       'essential' => array('name' => 'Essential', 'desc' => 'Log in, cart and checkout. Always on.'),
       'categories' => array(
         'functional' => array('enabled' => false, 'name' => 'Functional', 'desc' => 'Remember your choices, like your city or dark mode.', 'on' => false),
@@ -139,7 +139,7 @@ class TJ_Cookies {
     } else {
       $in = isset($b['settings']) && is_array($b['settings']) ? $b['settings'] : array();
       foreach (array('title' => 80, 'message' => 600, 'acceptText' => 30, 'declineText' => 30, 'manageText' => 30, 'saveText' => 30, 'policyText' => 40, 'reopenText' => 30) as $k => $max) if (array_key_exists($k, $in)) $cur[$k] = self::txt($in[$k], $max);
-      foreach (array('enabled', 'showDecline', 'showManage', 'showReopen', 'equalButtons', 'showClose', 'blockPage', 'consentMode', 'logConsent') as $k) if (array_key_exists($k, $in)) $cur[$k] = (bool) $in[$k];
+      foreach (array('enabled', 'showDecline', 'showManage', 'showReopenBtn', 'equalButtons', 'showClose', 'blockPage', 'consentMode', 'logConsent') as $k) if (array_key_exists($k, $in)) $cur[$k] = (bool) $in[$k];
       if (array_key_exists('position', $in)) $cur['position'] = in_array($in['position'], self::$POS, true) ? $in['position'] : 'bottom';
       if (array_key_exists('theme', $in)) $cur['theme'] = in_array($in['theme'], self::$THEMES, true) ? $in['theme'] : 'dark';
       if (array_key_exists('fontSize', $in)) $cur['fontSize'] = in_array($in['fontSize'], array('small', 'normal', 'large'), true) ? $in['fontSize'] : 'normal';

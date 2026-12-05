@@ -3761,7 +3761,7 @@ async function adminCookies(body) {
       </div>
       <h3 class="pf-h">🍪 After they answer</h3>
       <div class="seo-card">
-        <div class="pf-rows">${sw('showReopen', 'Show a small 🍪 button so visitors can change their mind', '')}</div>
+        <div class="pf-rows">${sw('showReopenBtn', 'Keep a small 🍪 Cookie settings button on the page after visitors accept or decline', '')}</div>
         <div class="row">${inp('reopenText', 'Button text', 30, 'Cookie settings')}${sel('reopenSide', 'Which corner', [['left', 'Bottom left'], ['right', 'Bottom right']])}</div>
         <p class="muted small"><b>Ask everyone again</b> clears every visitor's answer, so the notice shows again on their next visit. Use it after you change your cookie or privacy policy. Answers so far: version ${esc(s.version)}.</p>
         <button type="button" class="btn btn-ghost btn-sm" id="ckAgain">🔁 Ask everyone again</button>
