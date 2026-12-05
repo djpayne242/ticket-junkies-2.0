@@ -2859,3 +2859,15 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
   .pos-tabs { width: 100%; }
   .pos-tabs a { flex: 1; text-align: center; padding: 8px 6px; font-size: .9rem; }
 }
+
+/* v2.0.84 header menu from WordPress: links with sub-links (dropdown) */
+.nav-dd { position: relative; display: inline-flex; align-items: center; }
+.nav-dd > a { padding-right: 4px !important; }
+.nav-dd-btn { border: 0; background: none; cursor: pointer; color: var(--ink); font-size: .8rem; padding: 8px 6px 8px 2px; border-radius: 8px; font-family: inherit; }
+.nav-dd-btn:hover { background: var(--bg); }
+.nav-dd-menu { display: none; position: absolute; top: calc(100% + 6px); left: 0; min-width: 200px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; z-index: 60; flex-direction: column; }
+.nav-dd.open .nav-dd-menu, .nav-dd:hover .nav-dd-menu, .nav-dd:focus-within .nav-dd-menu { display: flex; }
+.nav-dd-menu a { display: block; padding: 9px 12px !important; border-radius: 8px; margin: 0 !important; }
+@media (max-width: 1000px) { .nav-dd { flex-direction: column; align-items: stretch; } .nav-dd-btn { display: none; } .nav-dd-menu { display: flex; position: static; box-shadow: none; border: 0; padding: 0 0 0 14px; min-width: 0; background: none; } }
+/* Ticket Generator without the ticket pictures */
+.tg.tg-noart { grid-template-columns: 1fr; }

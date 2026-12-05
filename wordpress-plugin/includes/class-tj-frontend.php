@@ -288,6 +288,8 @@ final class TJ_Frontend {
       'lostPassword' => wp_lostpassword_url(tj_page_url('login')),
       'autoHero' => (bool) apply_filters('tj_auto_hero', true),
       'autoCalendar' => (bool) apply_filters('tj_auto_calendar', true),
+      // the header links: menu "TicketJunkies header" (null = the built-in links)
+      'navMenu' => class_exists('TJ_HeadFoot') ? TJ_HeadFoot::nav_items() : null,
     ];
     if (!self::is_editor() && class_exists('TJ_Rest') && method_exists('TJ_Rest', 'preload')) $cfg['preload'] = TJ_Rest::preload();
     if (class_exists('TJ_Permalinks')) $cfg = array_merge($cfg, TJ_Permalinks::config());
@@ -325,17 +327,33 @@ final class TJ_Frontend {
 
   public static function header() {
     if (self::is_editor() && !is_singular()) return;
-    $logo = esc_url(self::logo());
+    $m = class_exists('TJ_HeadFoot') ? TJ_HeadFoot::mods() : null;
+    if ($m && $m['source'] === 'none') return;
+    if ($m && $m['source'] === 'template') {
+      $html = TJ_HeadFoot::render_template($m['template']);
+      if ($html !== '') { echo '<div class="tj-el-header' . ($m['sticky'] ? ' tj-el-sticky' : '') . '">' . $html . '</div>'; return; } // phpcs:ignore -- Elementor output
+    }
+    echo self::header_html(); // phpcs:ignore -- escaped in header_html()
+  }
+
+  /** The TicketJunkies header bar. $o comes from the "TJ Site Header" Elementor widget (logo, layout, cart, switch, who); null = Customize → Header. */
+  public static function header_html($o = null) {
+    $m = class_exists('TJ_HeadFoot') ? TJ_HeadFoot::mods() : ['layout' => 'right', 'cart' => true, 'switch' => true, 'who' => true, 'sticky' => true];
+    if (is_array($o)) foreach (['layout', 'cart', 'switch', 'who'] as $k) if (isset($o[$k])) $m[$k] = $o[$k];
+    $cls = class_exists('TJ_HeadFoot') ? TJ_HeadFoot::header_classes($m) : [];
+    $logo = esc_url(is_array($o) && !empty($o['logo']) ? $o['logo'] : self::logo());
+    $out = '';
     $name = esc_attr(get_bloginfo('name'));
-    echo '<div class="tj-root tj-site-header"><header class="topbar"><div class="wrap topbar-inner">';
-    echo '<a href="' . esc_url(home_url('/')) . '" class="brand"><img src="' . $logo . '" alt="' . $name . '" /></a>';
-    echo '<div class="theme-switch" id="themeSwitch" role="group" aria-label="Color theme">'
+    $out .= '<div class="tj-root tj-site-header' . ($cls ? ' ' . esc_attr(implode(' ', $cls)) : '') . '"><header class="topbar"><div class="wrap topbar-inner">';
+    $out .= '<a href="' . esc_url(home_url('/')) . '" class="brand"><img src="' . $logo . '" alt="' . $name . '" /></a>';
+    $out .= '<div class="theme-switch" id="themeSwitch" role="group" aria-label="Color theme">'
       . '<button type="button" data-theme-set="light" title="Light (day)" aria-label="Light theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>'
       . '<button type="button" data-theme-set="dark" title="Dark (night)" aria-label="Dark theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 1 1 9.8 3.5a6.8 6.8 0 0 0 10.7 10.7z"/></svg></button>'
       . '<button type="button" data-theme-set="auto" title="Auto (follow my device)" aria-label="Automatic theme"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg></button>'
       . '</div>';
-    echo '<button type="button" class="menu-btn" id="menuBtn" aria-label="Menu">☰</button><nav id="nav" class="nav"></nav>';
-    echo '</div></header></div>';
+    $out .= '<button type="button" class="menu-btn" id="menuBtn" aria-label="Menu">☰</button><nav id="nav" class="nav"></nav>';
+    $out .= '</div></header></div>';
+    return $out;
   }
 
   /** Runs before the footer is drawn: a TicketJunkies area that is still loading fills the screen, so the footer never shows up mid-page. */
@@ -415,9 +433,67 @@ final class TJ_Frontend {
       self::w('tj_chips', []),
       self::w('tj_map', []),
       self::w('tj_calendar', []),
-      self::w('tj_grid', []),
+      self::w('tj_grid', ['show_ticketgen' => '', 'show_slider' => '', 'show_past' => '', 'show_venues' => '', 'show_cities' => '']),
+      self::w('tj_ticketgen', []),
+      self::w('tj_slider', []),
+      self::w('tj_past', []),
+      self::w('tj_venues', []),
+      self::w('tj_cities', []),
       $promo,
     ], ['content_width' => 'boxed', 'padding' => self::px(28, 20, 60, 20), 'flex_gap' => ['unit' => 'px', 'size' => 26, 'column' => '26', 'row' => '26']])];
+  }
+
+  /** v2.0.84: the sections the events grid used to add underneath it (Ticket Generator, flyer slider, expired events, venues,
+   *  popular cities) become their own Elementor widgets on the home page, so each one can be moved, edited and styled in Elementor.
+   *  Runs once. The old layout is kept in the page's "_tj_elementor_data_before_2084" field. */
+  const SPLIT = ['tj_ticketgen' => 'show_ticketgen', 'tj_slider' => 'show_slider', 'tj_past' => 'show_past', 'tj_venues' => 'show_venues', 'tj_cities' => 'show_cities'];
+  public static function split_home() {
+    if (get_option('tj_home_split_v1') || !current_user_can('edit_pages')) return;
+    update_option('tj_home_split_v1', 1, false);
+    $pg = get_option('tj_pages', []);
+    $ids = array_unique(array_filter([(int) get_option('page_on_front'), is_array($pg) ? (int) ($pg['home'] ?? 0) : 0]));
+    foreach ($ids as $id) self::split_home_page($id);
+  }
+  public static function split_home_page($id) {
+    $raw = get_post_meta($id, '_elementor_data', true);
+    if (!$raw || !is_string($raw)) return false;
+    $data = json_decode($raw, true);
+    if (!is_array($data)) return false;
+    $found = [];
+    $walk = function ($els) use (&$walk, &$found) { foreach ((array) $els as $e) { if (!empty($e['widgetType'])) $found[$e['widgetType']] = 1; if (!empty($e['elements'])) $walk($e['elements']); } };
+    $walk($data);
+    if (empty($found['tj_grid'])) return false;
+    $done = false; $added = 0;
+    $fix = function (array $els) use (&$fix, &$done, &$added, $found) {
+      $out = [];
+      foreach ($els as $e) {
+        if (!$done && ($e['widgetType'] ?? '') === 'tj_grid') {
+          $done = true;
+          $s = is_array($e['settings'] ?? null) ? $e['settings'] : [];
+          $new = [];
+          foreach (self::SPLIT as $w => $flag) {
+            if (($s[$flag] ?? 'yes') !== 'yes') continue;
+            $s[$flag] = '';
+            if (empty($found[$w])) { $new[] = self::w($w, []); $added++; }
+          }
+          $e['settings'] = $s;
+          $out[] = $e;
+          foreach ($new as $n) $out[] = $n;
+          continue;
+        }
+        if (!empty($e['elements']) && is_array($e['elements'])) $e['elements'] = $fix($e['elements']);
+        $out[] = $e;
+      }
+      return $out;
+    };
+    $data = $fix($data);
+    if (!$done) return false;
+    if (!get_post_meta($id, '_tj_elementor_data_before_2084', true)) update_post_meta($id, '_tj_elementor_data_before_2084', wp_slash($raw));
+    update_post_meta($id, '_elementor_data', wp_slash(wp_json_encode($data)));
+    delete_post_meta($id, '_elementor_css');
+    delete_post_meta($id, '_elementor_element_cache');
+    if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+    return $added;
   }
 
   public static function page_defs() {

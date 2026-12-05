@@ -2855,6 +2855,18 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .pos-tabs a { flex: 1; text-align: center; padding: 8px 6px; font-size: .9rem; }
 }
 
+/* v2.0.84 header menu from WordPress: links with sub-links (dropdown) */
+.tj-root .nav-dd { position: relative; display: inline-flex; align-items: center; }
+.tj-root .nav-dd > a { padding-right: 4px !important; }
+.tj-root .nav-dd-btn { border: 0; background: none; cursor: pointer; color: var(--ink); font-size: .8rem; padding: 8px 6px 8px 2px; border-radius: 8px; font-family: inherit; }
+.tj-root .nav-dd-btn:hover { background: var(--bg); }
+.tj-root .nav-dd-menu { display: none; position: absolute; top: calc(100% + 6px); left: 0; min-width: 200px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; z-index: 60; flex-direction: column; }
+.tj-root .nav-dd.open .nav-dd-menu, .tj-root .nav-dd:hover .nav-dd-menu, .tj-root .nav-dd:focus-within .nav-dd-menu { display: flex; }
+.tj-root .nav-dd-menu a { display: block; padding: 9px 12px !important; border-radius: 8px; margin: 0 !important; }
+@media (max-width: 1000px) { .tj-root .nav-dd { flex-direction: column; align-items: stretch; } .tj-root .nav-dd-btn { display: none; } .tj-root .nav-dd-menu { display: flex; position: static; box-shadow: none; border: 0; padding: 0 0 0 14px; min-width: 0; background: none; } }
+/* Ticket Generator without the ticket pictures */
+.tj-root .tg.tg-noart { grid-template-columns: 1fr; }
+
 
 /* =========================================================
    WordPress / Elementor integration
@@ -3012,3 +3024,19 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 
 /* Door scanner accounts: no cart or shopping links (html.tj-is-scanner is set by the app) */
 .tj-is-scanner .cart-btn, .tj-is-scanner .footer-links, .tj-is-scanner .tj-site-footer .menu { display: none !important; }
+
+/* v2.0.84 Customize → Header: layouts and on/off switches */
+.tj-site-header.tj-hdr-nocart .cart-btn, .tj-site-header.tj-hdr-noswitch #themeSwitch, .tj-site-header.tj-hdr-nowho .nav .who { display: none !important; }
+.tj-site-header.tj-hdr-static { position: relative; top: auto; }
+@media (min-width: 1001px) {
+  .tj-site-header.tj-hdr-center .nav { margin-left: auto; margin-right: auto; justify-content: center; }
+  .tj-site-header.tj-hdr-stacked .topbar-inner { flex-wrap: wrap; justify-content: center; height: auto !important; min-height: 0 !important; padding: 12px 0; row-gap: 8px; }
+  .tj-site-header.tj-hdr-stacked .brand { flex: 0 0 100%; display: flex; justify-content: center; }
+  .tj-site-header.tj-hdr-stacked .nav { margin-left: 0; flex-wrap: wrap; justify-content: center; }
+}
+/* header designed in Elementor (Customize → Header → My Elementor template) */
+.tj-el-header.tj-el-sticky { position: sticky; top: 0; z-index: 9990; }
+.admin-bar .tj-el-header.tj-el-sticky { top: 32px; }
+@media (max-width: 782px) { .admin-bar .tj-el-header.tj-el-sticky { top: 0; } }
+.tj-el-header .tj-site-header { position: relative; top: auto; }
+.elementor-widget-tj_site_header .tj-site-header { position: relative; top: auto; z-index: 5; }

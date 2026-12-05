@@ -173,6 +173,7 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
     $this->add_control('columns', ['label' => 'Columns (0 = automatic)', 'type' => Controls_Manager::NUMBER, 'default' => 0, 'min' => 0, 'max' => 6]);
     $this->add_control('empty_title', ['label' => 'No events – title', 'type' => Controls_Manager::TEXT, 'default' => 'No events found']);
     $this->add_control('empty_text', ['label' => 'No events – text', 'type' => Controls_Manager::TEXT, 'default' => 'Try another search or category.']);
+    $this->add_control('show_ticketgen', ['label' => 'Ticket Generator underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Switch off when the page has its own "TJ Ticket Generator" widget.']);
     $this->add_control('show_slider', ['label' => 'Flyer slider underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Uses Admin Panel → Settings → Flyer slider. Hidden there if the slider is switched off.']);
     $this->add_control('show_past', ['label' => 'Expired events underneath', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Events that already ended, with who presented them and what they were about.']);
     $this->add_control('past_title', ['label' => 'Expired events title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '⏮️ Expired Events', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.', 'condition' => ['show_past' => 'yes']]);
@@ -190,7 +191,7 @@ class TJ_W_Grid extends TJ_Listing_Widget { protected $tj_type = 'grid';
   }
   protected function tj_opts(array $s) {
     return ['showTitle' => ($s['show_title'] ?? 'yes') === 'yes', 'title' => $s['title'] ?? '', 'titleFiltered' => $s['title_filtered'] ?? '', 'category' => $s['category'] ?? '',
-      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes', 'past' => ($s['show_past'] ?? 'yes') === 'yes', 'pastTitle' => (string) ($s['past_title'] ?? ''), 'venues' => ($s['show_venues'] ?? 'yes') === 'yes', 'venuesTitle' => (string) ($s['venues_title'] ?? ''), 'cities' => ($s['show_cities'] ?? 'yes') === 'yes', 'citiesTitle' => (string) ($s['cities_title'] ?? '')];
+      'showCount' => ($s['show_count'] ?? 'yes') === 'yes', 'limit' => (int) ($s['limit'] ?? 0), 'columns' => (int) ($s['columns'] ?? 0), 'emptyTitle' => $s['empty_title'] ?? '', 'emptyText' => $s['empty_text'] ?? '', 'ticketgen' => ($s['show_ticketgen'] ?? 'yes') === 'yes', 'slider' => ($s['show_slider'] ?? 'yes') === 'yes', 'past' => ($s['show_past'] ?? 'yes') === 'yes', 'pastTitle' => (string) ($s['past_title'] ?? ''), 'venues' => ($s['show_venues'] ?? 'yes') === 'yes', 'venuesTitle' => (string) ($s['venues_title'] ?? ''), 'cities' => ($s['show_cities'] ?? 'yes') === 'yes', 'citiesTitle' => (string) ($s['cities_title'] ?? '')];
   }
 }
 class TJ_W_Map extends TJ_Listing_Widget { protected $tj_type = 'map';
@@ -326,6 +327,117 @@ class TJ_W_Promo extends TJ_Widget_Base { protected $tj_type = 'promo';
   protected function tj_opts(array $s) { return ['title' => (string) ($s['title'] ?? ''), 'text' => (string) ($s['text'] ?? ''), 'button' => (string) ($s['button'] ?? ''), 'hideForOrganizers' => ($s['hide_org'] ?? 'yes') === 'yes']; }
 }
 
+/** The complete TicketJunkies header bar (logo, menu, cart, day/night switch, ☰) for an Elementor header template. */
+class TJ_W_SiteHeader extends TJ_Widget_Base { protected $tj_type = 'header';
+  public function get_name() { return 'tj_site_header'; } public function get_title() { return 'TJ Site Header (logo, menu, cart, day/night)'; } public function get_icon() { return 'eicon-header'; }
+  public function get_keywords() { return ['header', 'menu', 'nav', 'logo', 'cart', 'ticketjunkies']; }
+  protected function register_controls() {
+    $this->start_controls_section('tj_content', ['label' => 'Header', 'tab' => Controls_Manager::TAB_CONTENT]);
+    $this->add_control('note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>The links are the menu <b>"TicketJunkies header"</b>: edit them in <b>Appearance → Menus</b> or <b>Customize → Menus</b> (each link has <i>Show to</i> and <i>Look</i>). Use one TJ Site Header per page. Phones and tablets get the ☰ menu.</small>']);
+    $this->add_control('use_site', ['label' => 'Use the settings from Customize → Header', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'description' => 'Switch off to choose the logo, layout and buttons here.']);
+    $own = ['use_site!' => 'yes'];
+    $this->add_control('logo', ['label' => 'Logo (empty = the site logo)', 'type' => Controls_Manager::MEDIA, 'default' => ['url' => ''], 'condition' => $own]);
+    $this->add_control('layout', ['label' => 'Layout (computers)', 'type' => Controls_Manager::SELECT, 'default' => 'right', 'options' => ['right' => 'Logo left, menu on the right', 'center' => 'Logo left, menu in the middle', 'stacked' => 'Logo on top, menu underneath'], 'condition' => $own]);
+    $this->add_control('cart', ['label' => 'Cart button', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'condition' => $own]);
+    $this->add_control('switch', ['label' => 'Day / night switch', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'condition' => $own]);
+    $this->add_control('who', ['label' => 'Name & role of the person logged in', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'condition' => $own]);
+    $this->end_controls_section();
+    $this->start_controls_section('tj_bar', ['label' => 'Header bar', 'tab' => Controls_Manager::TAB_STYLE]);
+    $T = '{{WRAPPER}} .tj-site-header';
+    $this->add_control('bar_bg', ['label' => 'Background (day mode)', 'type' => Controls_Manager::COLOR, 'selectors' => ['html:not([data-theme="dark"]) ' . $T . ' .topbar' => 'background: {{VALUE}} !important;']]);
+    $this->add_control('bar_bg_dark', ['label' => 'Background (night mode)', 'type' => Controls_Manager::COLOR, 'selectors' => ['html[data-theme="dark"] ' . $T . ' .topbar' => 'background: {{VALUE}} !important;']]);
+    $this->add_control('bar_line', ['label' => 'Line under the header', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .topbar' => 'border-bottom-color: {{VALUE}} !important;']]);
+    $this->add_responsive_control('bar_h', ['label' => 'Height', 'type' => Controls_Manager::SLIDER, 'size_units' => ['px'], 'range' => ['px' => ['min' => 44, 'max' => 160]], 'selectors' => [$T . ' .topbar-inner' => 'height: {{SIZE}}px !important; min-height: {{SIZE}}px;']]);
+    $this->add_responsive_control('logo_h', ['label' => 'Logo height', 'type' => Controls_Manager::SLIDER, 'size_units' => ['px'], 'range' => ['px' => ['min' => 16, 'max' => 140]], 'selectors' => [$T . ' .brand img' => 'height: {{SIZE}}px !important;']]);
+    $this->end_controls_section();
+    $this->start_controls_section('tj_links', ['label' => 'Menu links', 'tab' => Controls_Manager::TAB_STYLE]);
+    $L = $T . ' .nav a:not(.btn), ' . $T . ' .nav button.link, ' . $T . ' .cart-btn, ' . $T . ' .menu-btn, ' . $T . ' .nav-dd-btn';
+    $this->add_group_control(Group_Control_Typography::get_type(), ['name' => 'link_type', 'label' => 'Link text', 'selector' => $T . ' .nav a, ' . $T . ' .nav button.link']);
+    $this->add_control('link_c', ['label' => 'Link colour (day mode)', 'type' => Controls_Manager::COLOR, 'selectors' => ['html:not([data-theme="dark"]) ' . str_replace(', ', ', html:not([data-theme="dark"]) ', $L) => 'color: {{VALUE}} !important;']]);
+    $this->add_control('link_c_dark', ['label' => 'Link colour (night mode)', 'type' => Controls_Manager::COLOR, 'selectors' => ['html[data-theme="dark"] ' . str_replace(', ', ', html[data-theme="dark"] ', $L) => 'color: {{VALUE}} !important;']]);
+    $this->add_control('link_hover', ['label' => 'Pointed at / current page', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .nav a:not(.btn):hover, ' . $T . ' .nav a.active:not(.btn)' => 'color: {{VALUE}} !important;']]);
+    $this->add_responsive_control('link_gap', ['label' => 'Space between links', 'type' => Controls_Manager::SLIDER, 'size_units' => ['px'], 'range' => ['px' => ['min' => 0, 'max' => 40]], 'selectors' => [$T . ' .nav' => 'gap: {{SIZE}}px;']]);
+    $this->end_controls_section();
+    $this->start_controls_section('tj_btns', ['label' => 'Button links', 'tab' => Controls_Manager::TAB_STYLE]);
+    $this->add_control('b_orange', ['label' => 'Orange buttons (Sign Up, + Create Event)', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .nav a.btn-primary' => 'background: {{VALUE}} !important;']]);
+    $this->add_control('b_green', ['label' => 'Green boxes (My Events)', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .nav a.events-link' => 'background: {{VALUE}} !important;']]);
+    $this->add_control('b_blue', ['label' => 'Blue boxes (Admin Panel)', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .nav a.admin-link' => 'background: {{VALUE}} !important;']]);
+    $this->add_responsive_control('b_radius', ['label' => 'Button corners', 'type' => Controls_Manager::SLIDER, 'size_units' => ['px'], 'range' => ['px' => ['min' => 0, 'max' => 30]], 'selectors' => [$T . ' .nav a.btn' => 'border-radius: {{SIZE}}px !important;']]);
+    $this->end_controls_section();
+  }
+  protected function render() {
+    $s = $this->get_settings_for_display();
+    $o = null;
+    if (($s['use_site'] ?? 'yes') !== 'yes') {
+      $o = ['logo' => (string) ($s['logo']['url'] ?? ''), 'layout' => (string) ($s['layout'] ?? 'right'), 'cart' => ($s['cart'] ?? 'yes') === 'yes', 'switch' => ($s['switch'] ?? 'yes') === 'yes', 'who' => ($s['who'] ?? 'yes') === 'yes'];
+    }
+    echo TJ_Frontend::header_html($o); // phpcs:ignore -- built and escaped in header_html()
+  }
+}
+
+/** Ticket Generator: "order printed tickets" section, every word, point, picture and colour editable. */
+class TJ_W_TicketGen extends TJ_Widget_Base { protected $tj_type = 'ticketgen';
+  public function get_name() { return 'tj_ticketgen'; } public function get_title() { return 'TJ Ticket Generator (printed tickets)'; } public function get_icon() { return 'eicon-print'; }
+  public function get_keywords() { return ['ticket', 'print', 'printed', 'generator', 'qr', 'ticketjunkies']; }
+  protected function tj_content_controls() {
+    $this->add_control('show_kicker', ['label' => 'Small label above the title', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $this->add_control('kicker', ['label' => 'Label text', 'type' => Controls_Manager::TEXT, 'default' => 'Real tickets · Your design · Zero fakes', 'condition' => ['show_kicker' => 'yes']]);
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '🎟️ Ticket Generator', 'label_block' => true]);
+    $this->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'rows' => 4, 'default' => 'Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.']);
+    $rep = new \Elementor\Repeater();
+    $rep->add_control('i', ['label' => 'Icon (an emoji)', 'type' => Controls_Manager::TEXT, 'default' => '✅']);
+    $rep->add_control('t', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => 'A point']);
+    $rep->add_control('d', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'rows' => 2, 'default' => '']);
+    $this->add_control('points', ['label' => 'Points', 'type' => Controls_Manager::REPEATER, 'fields' => $rep->get_controls(), 'title_field' => '{{{ i }}} {{{ t }}}', 'prevent_empty' => false, 'default' => [
+      ['i' => '🎨', 't' => 'Designed your way', 'd' => 'Your flyer, colours and logo, or build it from scratch with the drag-and-drop Designer.'],
+      ['i' => '🔳', 't' => 'A unique QR code on every ticket', 'd' => 'No two tickets are the same, so every one can be checked.'],
+      ['i' => '🛡️', 't' => 'Security protected', 'd' => 'Each code scans once. Copies and fakes get caught at the door.'],
+      ['i' => '📱', 't' => 'Scan with the TicketJunkies scanner', 'd' => 'Check guests in from any phone with the free Ticket Scanner.'],
+    ]]);
+    $this->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '🖨️ Order printed tickets', 'separator' => 'before']);
+    $this->add_control('link', ['label' => 'Button link', 'type' => Controls_Manager::URL, 'placeholder' => 'Empty = the printed tickets page', 'default' => ['url' => '']]);
+    $this->add_control('show_note', ['label' => 'Note next to the button', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $this->add_control('note', ['label' => 'Note text', 'type' => Controls_Manager::TEXTAREA, 'rows' => 2, 'default' => "Free to set up. You'll add your event first, then design and order your tickets.", 'condition' => ['show_note' => 'yes']]);
+    $this->add_control('show_art', ['label' => 'Ticket pictures', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'separator' => 'before']);
+    $this->add_control('img1', ['label' => 'Picture 1 (back)', 'type' => Controls_Manager::MEDIA, 'default' => ['url' => TJ_URL . 'assets/img/ticketgen/ticket-1.jpg'], 'condition' => ['show_art' => 'yes']]);
+    $this->add_control('img2', ['label' => 'Picture 2 (front)', 'type' => Controls_Manager::MEDIA, 'default' => ['url' => TJ_URL . 'assets/img/ticketgen/ticket-2.jpg'], 'condition' => ['show_art' => 'yes']]);
+    $this->add_control('show_badge', ['label' => 'Badge on the pictures', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'condition' => ['show_art' => 'yes']]);
+    $this->add_control('badge', ['label' => 'Badge text', 'type' => Controls_Manager::TEXT, 'default' => '🔳 Unique QR on every ticket', 'condition' => ['show_art' => 'yes', 'show_badge' => 'yes']]);
+  }
+  protected function tj_extra_style_controls() {
+    $T = '{{WRAPPER}} .tg';
+    $this->start_controls_section('tg_box', ['label' => 'Section box', 'tab' => Controls_Manager::TAB_STYLE]);
+    $this->add_group_control(\Elementor\Group_Control_Background::get_type(), ['name' => 'tg_bg', 'types' => ['classic', 'gradient'], 'selector' => $T]);
+    $this->add_responsive_control('tg_radius', ['label' => 'Corners', 'type' => Controls_Manager::SLIDER, 'size_units' => ['px'], 'range' => ['px' => ['min' => 0, 'max' => 60]], 'selectors' => [$T => 'border-radius: {{SIZE}}px;']]);
+    $this->add_responsive_control('tg_pad', ['label' => 'Inner space', 'type' => Controls_Manager::DIMENSIONS, 'size_units' => ['px', '%', 'em'], 'selectors' => [$T => 'padding: {{TOP}}{{UNIT}} {{RIGHT}}{{UNIT}} {{BOTTOM}}{{UNIT}} {{LEFT}}{{UNIT}};']]);
+    $this->end_controls_section();
+    $this->start_controls_section('tg_words', ['label' => 'Words', 'tab' => Controls_Manager::TAB_STYLE]);
+    $this->add_control('tg_kicker_c', ['label' => 'Label colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-kicker' => 'color: {{VALUE}}; border-color: {{VALUE}};']]);
+    $this->add_group_control(Group_Control_Typography::get_type(), ['name' => 'tg_title_t', 'label' => 'Title', 'selector' => $T . ' h2']);
+    $this->add_control('tg_title_c', ['label' => 'Title colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' h2' => 'color: {{VALUE}};']]);
+    $this->add_group_control(Group_Control_Typography::get_type(), ['name' => 'tg_text_t', 'label' => 'Text', 'selector' => $T . ' .tg-lead']);
+    $this->add_control('tg_text_c', ['label' => 'Text colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-lead' => 'color: {{VALUE}};']]);
+    $this->add_control('tg_pt_c', ['label' => 'Point titles colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-pts strong' => 'color: {{VALUE}};']]);
+    $this->add_control('tg_pd_c', ['label' => 'Point text colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-pts span:not(.tg-ico)' => 'color: {{VALUE}};']]);
+    $this->add_control('tg_note_c', ['label' => 'Note colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-note' => 'color: {{VALUE}};']]);
+    $this->end_controls_section();
+    $this->start_controls_section('tg_btn_s', ['label' => 'Button & badge', 'tab' => Controls_Manager::TAB_STYLE]);
+    $this->add_group_control(Group_Control_Typography::get_type(), ['name' => 'tg_btn_t', 'label' => 'Button text', 'selector' => $T . ' .tg-btn']);
+    $this->add_control('tg_btn_bg', ['label' => 'Button colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-btn' => 'background: {{VALUE}} !important;']]);
+    $this->add_control('tg_btn_c', ['label' => 'Button text colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-btn' => 'color: {{VALUE}} !important;']]);
+    $this->add_control('tg_badge_bg', ['label' => 'Badge colour', 'type' => Controls_Manager::COLOR, 'selectors' => [$T . ' .tg-badge' => 'background: {{VALUE}};']]);
+    $this->end_controls_section();
+  }
+  protected function tj_opts(array $s) {
+    $y = function ($k) use ($s) { return ($s[$k] ?? 'yes') === 'yes'; };
+    $pts = [];
+    foreach ((array) ($s['points'] ?? []) as $r) if (is_array($r)) $pts[] = ['i' => (string) ($r['i'] ?? ''), 't' => (string) ($r['t'] ?? ''), 'd' => (string) ($r['d'] ?? '')];
+    return ['kicker' => (string) ($s['kicker'] ?? ''), 'showKicker' => $y('show_kicker'), 'title' => (string) ($s['title'] ?? ''), 'text' => (string) ($s['text'] ?? ''), 'points' => $pts, 'noPoints' => !$pts,
+      'button' => (string) ($s['button'] ?? ''), 'link' => (string) ($s['link']['url'] ?? ''), 'note' => (string) ($s['note'] ?? ''), 'showNote' => $y('show_note'),
+      'showArt' => $y('show_art'), 'img1' => (string) ($s['img1']['url'] ?? ''), 'img2' => (string) ($s['img2']['url'] ?? ''), 'badge' => (string) ($s['badge'] ?? ''), 'showBadge' => $y('show_badge')];
+  }
+}
+
 function tj_elementor_widget_classes() {
-  return ['TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
+  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home'];
 }

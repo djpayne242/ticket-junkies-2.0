@@ -505,6 +505,46 @@ document.addEventListener('click', async (e) => {
 }, true);
 
 // ---------- nav ----------
+// ---------- header links from a WordPress menu (Appearance → Menus / Customize → Menus → "TicketJunkies header menu") ----------
+// Each link has "Show to" (who sees it) and "Look" (plain text or a coloured button). Special links:
+//   #tj-who    = the logged-in person's name and role      #tj-logout = the Log Out button
+// Door-scanner staff only see links set to "Anyone logged in" or "Organizers, admins & door staff".
+const NAV_LOOK = { orange: 'btn btn-primary btn-sm', green: 'btn btn-green btn-sm events-link', blue: 'btn btn-blue btn-sm admin-link', white: 'btn btn-sm tickets-link' };
+function navShows(show, role) {
+  if (role === 'scanner') return show === 'in' || show === 'staff';
+  if (show === 'guest') return role === 'guest';
+  if (show === 'in') return role !== 'guest';
+  if (show === 'user') return role === 'user';
+  if (show === 'org' || show === 'staff') return role === 'organizer' || role === 'admin';
+  if (show === 'admin') return role === 'admin';
+  return true;
+}
+function renderMenuNav(items, h) {
+  const role = me ? me.role : 'guest';
+  const fixUrl = (u) => (role === 'admin' && u === '#/reports' ? '#/admin/reports' : u);
+  const one = (it, sub) => {
+    if (it.u === '#tj-who') return me ? `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>` : '';
+    if (it.u === '#tj-logout') return me ? `<button class="link" id="logoutBtn">${esc(it.t || 'Log Out')}</button>` : '';
+    const u = fixUrl(it.u || '#/');
+    const active = u.startsWith('#/') && u !== '#/' && h.startsWith(u.split('?')[0]);
+    const look = sub ? '' : NAV_LOOK[it.look] || '';
+    const cls = [look, active ? 'active' : ''].filter(Boolean).join(' ');
+    const white = !sub && (it.look === 'orange' || it.look === 'blue');
+    return `<a href="${esc(u)}"${cls ? ` class="${cls}"` : ''}${white ? ' style="color:#fff"' : ''}${it.blank ? ' target="_blank" rel="noopener"' : ''}>${esc(it.t)}</a>`;
+  };
+  $nav.innerHTML = items.filter((it) => navShows(it.show, role)).map((it) => {
+    const kids = (it.kids || []).filter((k) => navShows(k.show, role));
+    if (!kids.length) return one(it);
+    return `<div class="nav-dd">${one(it)}<button type="button" class="nav-dd-btn" aria-label="More links" aria-expanded="false">▾</button><div class="nav-dd-menu">${kids.map((k) => one(k, true)).join('')}</div></div>`;
+  }).join('');
+  $nav.querySelectorAll('.nav-dd-btn').forEach((b) => {
+    b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const dd = b.closest('.nav-dd'); const open = !dd.classList.contains('open'); $nav.querySelectorAll('.nav-dd.open').forEach((x) => x.classList.remove('open')); dd.classList.toggle('open', open); b.setAttribute('aria-expanded', open ? 'true' : 'false'); };
+  });
+  fitNav();
+  const lo = document.getElementById('logoutBtn');
+  if (lo) lo.onclick = async () => { const wasScanner = me && me.role === 'scanner'; try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go(wasScanner ? '#/login' : '#/'); };
+}
+document.addEventListener('click', (e) => { if (!e.target.closest('.nav-dd')) document.querySelectorAll('.nav-dd.open').forEach((x) => x.classList.remove('open')); });
 function renderNav() {
   // Door scanner accounts: no cart or shopping links anywhere on the page
   document.documentElement.classList.toggle('tj-is-scanner', !!(me && me.role === 'scanner'));
@@ -512,6 +552,8 @@ function renderNav() {
   if (!document.getElementById('nav')) return;
   const h = tjCurrentRoute();
   const link = (href, label) => `<a href="${href}" class="${h.startsWith(href) && href !== '#/' ? 'active' : ''}">${label}</a>`;
+  // WordPress: the header links come from the menu "TicketJunkies header" (Appearance → Menus / Customize → Menus)
+  if (typeof TJ !== 'undefined' && Array.isArray(TJ.navMenu) && TJ.navMenu.length) { renderMenuNav(TJ.navMenu, h); return; }
   let html = link('#/', 'Browse Events');
   if (me && me.role === 'scanner') {
     // Door scanner: the scanner and Log Out only
@@ -5348,25 +5390,38 @@ const SLIDER_SHORTCODE = '[tj_flyer_slider]';
 // ---------- Expired events (home page, under the flyer slider) ----------
 // Ticket Generator (home page, under Upcoming Events): order real printed tickets with unique QR codes
 const tgImg = (n) => (typeof TJ !== 'undefined' && TJ.assets ? TJ.assets + 'img/' : '/') + 'ticketgen/ticket-' + n + '.jpg';
-function ticketGenHtml(s) {
+// o (optional, from the "TJ Ticket Generator" Elementor widget): kicker, title, text, points [{i,t,d}], button, link, note, img1, img2, badge,
+// showKicker / showNote / showBadge / showArt (false hides that part)
+function ticketGenHtml(s, o) {
   s = s || pageSection('home', 'ticketgen');
-  const pts = [['🎨', 'Designed your way', 'Your flyer, colours and logo, or build it from scratch with the drag-and-drop Designer.'],
-    ['🔳', 'A unique QR code on every ticket', 'No two tickets are the same, so every one can be checked.'],
-    ['🛡️', 'Security protected', 'Each code scans once. Copies and fakes get caught at the door.'],
-    ['📱', 'Scan with the TicketJunkies scanner', 'Check guests in from any phone with the free Ticket Scanner.']];
-  return `<section class="tg" aria-labelledby="tgTitle">
+  o = o || {};
+  const pick = (k, d) => (typeof o[k] === 'string' && o[k].trim() ? o[k] : d);
+  // title / text / button: the widget's wording wins once it is changed; left as it came, Admin → Settings → Page sections decides
+  const def = (PAGE_SECTIONS.home || []).find((d) => d.k === 'ticketgen') || {};
+  const sec = (k) => (typeof o[k] === 'string' && o[k].trim() && o[k] !== def[k] ? o[k] : s[k]);
+  const pts = Array.isArray(o.points) && (o.points.length || o.noPoints) ? o.points.map((p) => [p.i || '', p.t || '', p.d || '']).filter((p) => p[1] || p[2])
+    : [['🎨', 'Designed your way', 'Your flyer, colours and logo, or build it from scratch with the drag-and-drop Designer.'],
+      ['🔳', 'A unique QR code on every ticket', 'No two tickets are the same, so every one can be checked.'],
+      ['🛡️', 'Security protected', 'Each code scans once. Copies and fakes get caught at the door.'],
+      ['📱', 'Scan with the TicketJunkies scanner', 'Check guests in from any phone with the free Ticket Scanner.']];
+  const kicker = o.showKicker === false ? '' : pick('kicker', 'Real tickets · Your design · Zero fakes');
+  const note = o.showNote === false ? '' : pick('note', "Free to set up. You'll add your event first, then design and order your tickets.");
+  const badge = o.showBadge === false ? '' : pick('badge', '🔳 Unique QR on every ticket');
+  const href = pick('link', '#/print');
+  const art = o.showArt !== false;
+  return `<section class="tg${art ? '' : ' tg-noart'}" aria-labelledby="tgTitle">
     <div class="tg-copy">
-      <span class="tg-kicker">Real tickets · Your design · Zero fakes</span>
-      <h2 id="tgTitle">${esc(s.title)}</h2>
-      <p class="tg-lead">${esc(s.text)}</p>
-      <ul class="tg-pts">${pts.map(([i, t, d]) => `<li><span class="tg-ico" aria-hidden="true">${i}</span><div><strong>${t}</strong><span>${d}</span></div></li>`).join('')}</ul>
-      <div class="tg-cta"><a class="btn btn-primary tg-btn" href="#/print">${esc(s.button)}</a><span class="tg-note">Free to set up. You'll add your event first, then design and order your tickets.</span></div>
+      ${kicker ? `<span class="tg-kicker">${esc(kicker)}</span>` : ''}
+      <h2 id="tgTitle">${esc(sec('title'))}</h2>
+      <p class="tg-lead">${esc(sec('text'))}</p>
+      ${pts.length ? `<ul class="tg-pts">${pts.map(([i, t, d]) => `<li>${i ? `<span class="tg-ico" aria-hidden="true">${esc(i)}</span>` : ''}<div><strong>${esc(t)}</strong><span>${esc(d)}</span></div></li>`).join('')}</ul>` : ''}
+      <div class="tg-cta"><a class="btn btn-primary tg-btn" href="${esc(href)}">${esc(sec('button'))}</a>${note ? `<span class="tg-note">${esc(note)}</span>` : ''}</div>
     </div>
-    <div class="tg-art" aria-hidden="true">
-      <img class="tg-t tg-t1" src="${esc(tgImg(1))}" alt="" loading="lazy" decoding="async" width="1400" height="452" />
-      <img class="tg-t tg-t2" src="${esc(tgImg(2))}" alt="" loading="lazy" decoding="async" width="1400" height="452" />
-      <span class="tg-badge">🔳 Unique QR on every ticket</span>
-    </div>
+    ${art ? `<div class="tg-art" aria-hidden="true">
+      <img class="tg-t tg-t1" src="${esc(pick('img1', tgImg(1)))}" alt="" loading="lazy" decoding="async" width="1400" height="452" />
+      <img class="tg-t tg-t2" src="${esc(pick('img2', tgImg(2)))}" alt="" loading="lazy" decoding="async" width="1400" height="452" />
+      ${badge ? `<span class="tg-badge">${esc(badge)}</span>` : ''}
+    </div>` : ''}
   </section>`;
 }
 // Upcoming Events style switch (home page): Grid · Large · List, remembered in this browser
@@ -8577,6 +8632,8 @@ const tjHomeUrl = (params) => { const s = searchParams(searchValues(params)).toS
 const tjGoSearch = (p) => { if (TJ_EDITING) return; const s = p.toString(); location.href = (TJ.pages.home || TJ.home) + (s ? '?' + s : ''); };
 
 const TJ_WIDGETS = {
+  // "TJ Ticket Generator" Elementor widget: every word, point, picture and colour set in Elementor
+  ticketgen(el, o) { el.innerHTML = `<div class="tg-wrap">${ticketGenHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
   // [tj_flyer_slider] shortcode / "TJ Flyer Slider" Elementor widget
   slider(el, o) { return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget'); },
   // Full routed screens (event page, checkout, dashboards, admin …)
@@ -8625,7 +8682,7 @@ const TJ_WIDGETS = {
       <div class="grid ev-view-${o.styleSwitch === false ? 'grid' : evStyle()}"${o.columns ? ` data-cols="${Number(o.columns)}"` : ''}><div class="loading">Loading events…</div></div>`;
     { const g = el.querySelector('.grid'); setEvStyle(g, o.styleSwitch === false ? 'grid' : evStyle()); wireEvStyle(el, g); }
     // Ticket Generator right under the events (once per page)
-    if (o.ticketgen !== false && !document.querySelector('.tg-wrap')) {
+    if (o.ticketgen !== false && !document.querySelector('.tg-wrap, [data-tj-widget="ticketgen"]')) {
       const tw = document.createElement('div'); tw.className = 'tg-wrap'; tw.innerHTML = ticketGenHtml(); el.appendChild(tw);
       if (typeof tjFixLinks === 'function') tjFixLinks(tw);
     }
@@ -8818,7 +8875,7 @@ function tjArrangeHome() {
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
-    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: liftedTg,
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg,
     slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};

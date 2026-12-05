@@ -13,6 +13,7 @@ define('TJT_URI', get_template_directory_uri());
 
 require TJT_DIR . '/inc/customizer.php';
 require TJT_DIR . '/inc/mobile-menu.php';
+require TJT_DIR . '/inc/footer-pro.php';
 require TJT_DIR . '/inc/updater.php';
 
 /* ------------------------------------------------------------------ setup */

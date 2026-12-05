@@ -22,6 +22,29 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.84 — Header menu in Customize, advanced header & footer, home page fully in Elementor
+
+### 🧭 Edit the header menu in Customize
+- The header links are now a normal WordPress menu called **TicketJunkies header**. It is created for you with the same links as before, so nothing looks different until you change it.
+- Edit it in **Appearance → Customize → Menus → TicketJunkies header** (with live preview) or **Appearance → Menus**: add, remove, rename and reorder links, add pages, or drag a link under another one to make a dropdown.
+- Each link has two new settings: **Show to** (Everyone, Logged-out visitors, Attendees, Organizers & admins, Admins only, …) and **Look** (plain link, orange button, green / blue / white box).
+- Special links: `#tj-who` shows the person's name and role, `#tj-logout` is the Log Out button.
+- The phone ☰ menu lists the same links, including the ones inside dropdowns.
+
+### 🎛️ Advanced header settings
+- New section **Appearance → Customize → TicketJunkies Theme → Header**: layout on computers (logo left / menu in the middle / logo on top), stay at the top while scrolling, full width, height, logo size for computers and phones, link size, weight and CAPITAL LETTERS, colours for day and night (background, links, pointed-at link, line underneath, orange / green / blue buttons), soft shadow, and the cart button, day/night switch and name on or off.
+- **Header → My Elementor template**: design the whole header in Elementor. A starter template **TicketJunkies Header** is added to **Templates → Saved Templates**, built with the new **TJ Site Header** widget (logo, menu, cart, day/night switch and ☰, with its own Style settings).
+
+### 🦶 Advanced footer settings
+- **Customize → TicketJunkies Theme → Footer → Design**: colours for day and night (background, text and links, small text, pointed-at link, line above), space above and below, logo size, text size, full width and phone alignment.
+- **Footer design → My Elementor template**: build the footer in Elementor with any widgets. A starter template **TicketJunkies Footer** (logo, footer menu, copyright) is added to Saved Templates.
+
+### 🧱 The whole home page in Elementor
+- The sections the events grid used to add by itself (Ticket Generator, flyer slider, expired events, venues, popular cities) are now **separate Elementor widgets** on the home page. Your home page is converted once, automatically (a copy of the old layout is kept), so every section can be moved, removed, edited and styled in Elementor.
+- New **TJ Ticket Generator** widget: every word, point (add / remove / reorder), the button text and link, the note, both ticket pictures, the badge, and all colours, fonts, corners and spacing.
+- The events grid has a new **Ticket Generator underneath** switch.
+- Admin → Settings → Page sections still works for show / hide, order and wording.
+
 ## What's new in 2.0.83 — Menu across the top on desktop
 
 ### 🖥️ Menu across the top on desktop again

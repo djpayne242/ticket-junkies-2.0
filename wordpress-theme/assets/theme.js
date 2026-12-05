@@ -59,7 +59,10 @@
     box.innerHTML = '';
     if (!nav) { box.hidden = true; return; }
     var here = location.hash || '#/';
-    Array.prototype.forEach.call(nav.children, function (el) {
+    // links inside a dropdown (a header menu link with sub-links) are listed one after another
+    var items = [];
+    Array.prototype.forEach.call(nav.children, function (c) { if (c.classList.contains('nav-dd')) Array.prototype.forEach.call(c.querySelectorAll('a'), function (a) { items.push(a); }); else items.push(c); });
+    items.forEach(function (el) {
       var t = (el.textContent || '').trim();
       if (!t) return;
       if (el.classList.contains('who')) { var pill = el.querySelector('.role-pill'), nm = (el.firstChild && el.firstChild.nodeType === 3 ? el.firstChild.textContent : t).trim(); var w = document.createElement('div'); w.className = 'tjt-mm-who'; w.textContent = '👤 ' + nm + (pill ? ' · ' + pill.textContent.trim() : ''); box.appendChild(w); return; }
