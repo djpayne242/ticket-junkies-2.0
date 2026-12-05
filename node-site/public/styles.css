@@ -2908,3 +2908,21 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 .prn-steps { margin: 0 0 12px; padding-left: 20px; line-height: 1.55; }
 .prn-trust:empty { display: none; }
 .prn-wifi .prn-https { display: flex; justify-content: flex-start; align-items: center; gap: 8px; margin: 2px 0 10px; text-align: left; }
+
+/* v2.0.90: options of the Elementor "TJ" widgets */
+.search-adv .sf-grid.sf-n1 { grid-template-columns: minmax(0, 1fr); }
+.search-adv .sf-grid.sf-n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.search-adv .sf-grid.sf-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.search-adv.sf-inline { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.search-adv.sf-inline .sf-main { flex: 1 1 300px; }
+.search-adv.sf-inline .sf-grid { flex: 2 1 440px; margin-top: 0; padding-top: 0; border-top: 0; }
+.search-adv.sf-inline .sf-foot { flex: 1 0 100%; margin-top: 0; }
+.chips .chip-ico { margin-right: 6px; }
+.chips.chips-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.chips.chips-scroll .chip { flex: none; }
+.chips.chips-center { justify-content: center; }
+.grid.tj-hide-date .card-date, .grid.tj-hide-venue .card-venue, .grid.tj-hide-organizer .card-org, .grid.tj-hide-countdown .card-cd,
+.grid.tj-hide-price .card-buy .price, .grid.tj-hide-button .card-get, .grid.tj-hide-category .card-foot .tag, .grid.tj-hide-share .card-share,
+.grid.tj-hide-price.tj-hide-button .card-buy, .grid.tj-hide-category.tj-hide-share .card-foot { display: none; }
+.ev-more { display: flex; justify-content: center; margin: 22px 0 0; }
+.info-bar.tj-ib-nosec .hc-sec, .info-bar.tj-ib-nodate .hc-date, .info-bar.tj-ib-nozone .hc-zone { display: none; }

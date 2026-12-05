@@ -22,6 +22,35 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.90 — Ticket Junkies Elementor Widgets
+
+### 🧩 New plugin: Ticket Junkies Elementor Widgets
+A separate plugin (`ticketjunkies-elementor-widgets.zip`) that makes the home page designable in Elementor. It adds a **Ticket Junkies** group at the top of the Elementor widget panel:
+- **TJ Hero Section**: heading, subtitle, background picture / colours / gradient, overlay, height, padding, corners, alignment, search box and buttons.
+- **TJ Event Search**: placeholder, button wording, layout (stacked or side by side), Category / Organizer / Venue / Date filters on or off with your own labels, plus colours, fonts and corners.
+- **TJ Weather**: the visitor's area or a fixed place, °F or °C, 0–5 forecast days, place name and sky on or off, 12/24-hour clock, seconds, date and time zone, plus colours and fonts.
+- **TJ Category Filters**: choose, reorder and rename the categories, icons, "All" button, shape, spacing, and normal / hover / selected colours.
+- **TJ Live Event Map**: height per device, zoom, start place, map style, style buttons and search box on or off, marker colour, size and outline.
+- **TJ Event Grid**: columns per device, number of events, events per page with "Show more", order, card layout, which parts of a card show, ticket button wording, picture shape and fit, card background, border, corners, shadow, padding, fonts and colours.
+
+**TicketJunkies → Elementor Widgets → Rebuild the home page with Elementor widgets** replaces the Text Editor full of `[ticketjunkies widget="…"]` shortcodes with named containers:
+- **Clock & weather**
+- **Hero Section**: a native Heading, Text Editor and Buttons on a container background, plus TJ Event Search
+- **Category navigation**
+- **Event map & calendar**
+- **Event listings**
+- **Ticket Generator**
+- **More events, venues & cities**
+
+The page looks the same as before. The old page is saved, and **Undo** puts it back.
+
+The widgets use the TicketJunkies event database, search, maps and checkout. Events, prices and tickets are still managed in the Organizer and Admin dashboards. The old shortcodes keep working.
+
+### TicketJunkies plugin 2.0.90
+- New optional options behind the widget settings: search filters, labels and layout; chosen categories with icons; weather units and forecast days; fixed weather and map places; map zoom, style and marker colour; grid order, events per page, hidden card parts and button wording.
+- A background picture chosen in Elementor on the home page hero replaces the Admin Panel hero carousel and gets a soft tint so the text stays readable.
+- Nothing changes on sites that don't use the new widgets. The stand-alone Node site uses the same code and looks the same.
+
 ## What's new in 2.0.89 — Native Elementor pages
 
 ### 🧱 Your pages are now real Elementor pages (WordPress)

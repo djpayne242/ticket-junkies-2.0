@@ -95,36 +95,40 @@ const TJGeo = (() => {
       return { name: String(h.display_name || q).split(',').slice(0, 2).join(','), lat: Number(h.lat), lng: Number(h.lon), zoom };
     } catch { return null; }
   }
-  async function eventsMap(el, events, { googleKey, center, allEvents }) {
+  // Optional (Elementor "TJ Live Event Map"): zoom (start zoom / closest zoom when fitting), fit (false = keep the start zoom),
+  // type (road | satellite | hybrid | terrain), showTypes, showSearch, pinColor
+  async function eventsMap(el, events, { googleKey, center, allEvents, ...mo }) {
     const pool = Array.isArray(allEvents) && allEvents.length ? allEvents : events;
     const pinsOf = (list) => spread(list.filter((e) => Number.isFinite(e.lat) && Number.isFinite(e.lng)));
+    const fitAll = mo.fit !== false;
     let type = 'road';
-    try { const t = localStorage.getItem(MAP_TYPE_KEY); if (MAP_TYPES.some(([k]) => k === t)) type = t; } catch {}
-    el.innerHTML = `<form class="em-search" role="search" novalidate>
+    if (MAP_TYPES.some(([k]) => k === mo.type)) type = mo.type;
+    else try { const t = localStorage.getItem(MAP_TYPE_KEY); if (MAP_TYPES.some(([k]) => k === t)) type = t; } catch {}
+    el.innerHTML = `<form class="em-search" role="search" novalidate${mo.showSearch === false ? ' style="display:none"' : ''}>
         <input type="search" class="em-q" placeholder="Search events, venues or places…" aria-label="Search the map for events" maxlength="80" autocomplete="off" />
         <button type="button" class="em-clear" aria-label="Clear the search" hidden>✕</button>
         <button type="submit" class="em-go">🔍 <span>Search</span></button>
       </form>
-      <div class="em-types" role="group" aria-label="Map view">${MAP_TYPES.map(([k, l]) => `<button type="button" class="em-type" data-type="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+      <div class="em-types" role="group" aria-label="Map view"${mo.showTypes === false ? ' style="display:none"' : ''}>${MAP_TYPES.map(([k, l]) => `<button type="button" class="em-type" data-type="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
       <div class="em-msg" role="status" hidden></div>
       <div class="em-canvas"></div>`;
     const canvas = el.querySelector('.em-canvas');
     let ctl = null;
     if (googleKey) {
-      try { ctl = await googleEventsMap(canvas, center, googleKey); }
+      try { ctl = await googleEventsMap(canvas, center, googleKey, mo); }
       catch (e) { console.warn(e); canvas.innerHTML = ''; }
     }
-    if (!ctl) ctl = await leafletEventsMap(canvas, center);
+    if (!ctl) ctl = await leafletEventsMap(canvas, center, mo);
     const typeBtns = [...el.querySelectorAll('.em-type')];
     const markType = () => typeBtns.forEach((b) => { const on = b.dataset.type === type; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
     ctl.setType(type); markType();
     typeBtns.forEach((b) => { b.onclick = () => { type = b.dataset.type; try { localStorage.setItem(MAP_TYPE_KEY, type); } catch {} ctl.setType(type); markType(); }; });
-    ctl.show(pinsOf(events), true);
+    ctl.show(pinsOf(events), fitAll);
     // search
     const form = el.querySelector('.em-search'), input = el.querySelector('.em-q'), clear = el.querySelector('.em-clear'), go = el.querySelector('.em-go'), msg = el.querySelector('.em-msg');
     const say = (html) => { msg.hidden = !html; msg.innerHTML = html || ''; };
     let seq = 0;
-    const reset = () => { seq++; input.value = ''; clear.hidden = true; go.disabled = false; say(''); ctl.show(pinsOf(events), true); };
+    const reset = () => { seq++; input.value = ''; clear.hidden = true; go.disabled = false; say(''); ctl.show(pinsOf(events), fitAll); };
     clear.onclick = () => { reset(); input.focus(); };
     input.addEventListener('input', () => { clear.hidden = !input.value; if (!input.value) reset(); });
     form.onsubmit = async (ev) => {
@@ -158,9 +162,10 @@ const TJGeo = (() => {
     return ctl.map;
   }
 
-  async function leafletEventsMap(canvas, center) {
+  async function leafletEventsMap(canvas, center, mo = {}) {
     const L = await loadLeaflet();
-    const map = L.map(canvas, { scrollWheelZoom: false, zoomControl: false }).setView([center.lat, center.lng], 12);
+    const z0 = Number(mo.zoom) > 0 ? Number(mo.zoom) : 12;
+    const map = L.map(canvas, { scrollWheelZoom: false, zoomControl: false }).setView([center.lat, center.lng], z0);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
     const esri = (p) => `https://server.arcgisonline.com/ArcGIS/rest/services/${p}/MapServer/tile/{z}/{y}/{x}`;
     const esriAttr = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
@@ -185,21 +190,22 @@ const TJGeo = (() => {
       show(pts, fit) {
         group.clearLayers();
         for (const { ev, lat, lng } of pts) {
-          const [color, icon] = catOf(ev.category);
+          const [c0, icon] = catOf(ev.category);
+          const color = mo.pinColor || c0;
           L.marker([lat, lng], {
             title: ev.title, riseOnHover: true,
             icon: L.divIcon({ className: 'tj-pin-wrap', html: `<div class="tj-pin" style="--c:${color}"><span>${icon}</span></div>`, iconSize: [40, 48], iconAnchor: [20, 46], popupAnchor: [0, -42] }),
           }).addTo(group).bindPopup(popupHtml(ev), { minWidth: 260, maxWidth: 280, className: 'tj-popup', autoPanPaddingTopLeft: [16, 120], autoPanPaddingBottomRight: [16, 50] });
         }
-        if (fit && pts.length) map.fitBounds(group.getBounds().pad(0.25), { maxZoom: 15 });
+        if (fit && pts.length) map.fitBounds(group.getBounds().pad(0.25), { maxZoom: Number(mo.zoom) > 0 ? Math.max(Number(mo.zoom), 3) : 15 });
       },
       goTo(lat, lng, zoom) { map.setView([lat, lng], zoom); },
     };
   }
 
-  async function googleEventsMap(canvas, center, key) {
+  async function googleEventsMap(canvas, center, key, mo = {}) {
     const gm = await loadGoogle(key);
-    const map = new gm.Map(canvas, { center, zoom: 12, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, fullscreenControlOptions: { position: gm.ControlPosition.RIGHT_BOTTOM }, gestureHandling: 'cooperative' });
+    const map = new gm.Map(canvas, { center, zoom: Number(mo.zoom) > 0 ? Number(mo.zoom) : 12, mapTypeControl: false, streetViewControl: false, fullscreenControl: true, fullscreenControlOptions: { position: gm.ControlPosition.RIGHT_BOTTOM }, gestureHandling: 'cooperative' });
     const info = new gm.InfoWindow();
     const TYPES = { road: 'roadmap', satellite: 'satellite', hybrid: 'hybrid', terrain: 'terrain' };
     let markers = [];
@@ -211,7 +217,8 @@ const TJGeo = (() => {
         markers.forEach((m) => m.setMap(null));
         const bounds = new gm.LatLngBounds();
         markers = pts.map(({ ev, lat, lng }) => {
-          const [color, icon] = catOf(ev.category);
+          const [c0, icon] = catOf(ev.category);
+          const color = mo.pinColor || c0;
           const marker = new gm.Marker({
             map, position: { lat, lng }, title: ev.title,
             icon: { path: gm.SymbolPath.CIRCLE, scale: 17, fillColor: color, fillOpacity: 1, strokeColor: '#ffffff', strokeWeight: 3 },
@@ -223,7 +230,7 @@ const TJGeo = (() => {
         });
         if (!fit) return;
         if (pts.length > 1) map.fitBounds(bounds, 60);
-        else if (pts.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(15); }
+        else if (pts.length === 1) { map.setCenter(bounds.getCenter()); map.setZoom(Number(mo.zoom) > 0 ? Number(mo.zoom) : 15); }
       },
       goTo(lat, lng, zoom) { map.setCenter({ lat, lng }); map.setZoom(zoom); },
     };
@@ -310,17 +317,21 @@ const TJGeo = (() => {
     return p;
   };
 
-  async function homeWeather(el, place) {
+  // o (optional, Elementor "TJ Weather"): units 'C' | 'F', days 0-5, showPlace, showCondition
+  async function homeWeather(el, place, o = {}) {
+    const C = o.units === 'C';
+    const deg = (n) => `${Math.round(C ? (n - 32) * 5 / 9 : n)}°`;
+    const nDays = Number.isFinite(Number(o.days)) && o.days !== '' && o.days !== null && o.days !== undefined ? Math.max(0, Math.min(5, Number(o.days))) : 5;
     try {
       const f = await getForecast(place.lat, place.lng);
       const [icon, label] = WX(f.current.code, f.current.isDay);
-      const days = f.daily.slice(0, 5).map((d, i) => {
+      const days = f.daily.slice(0, nDays).map((d, i) => {
         const [di] = WX(d.code);
         return `<div class="wx-mini-day" title="${escH(WX(d.code)[1])}, ${d.rain ?? 0}% rain"><span>${i === 0 ? 'Today' : escH(inTz(d.time + 43200, f.timezone, { weekday: 'short' }))}</span><b>${di}</b><span>${deg(d.max)}<small> ${deg(d.min)}</small></span></div>`;
       }).join('');
       el.innerHTML = `
-        <div class="wx-mini-now"><span class="wx-mini-icon">${icon}</span><div><div class="wx-mini-temp">${deg(f.current.temp)}F</div><div class="wx-mini-place">${escH(place.name.split(',')[0])} · ${escH(label)}</div></div></div>
-        <div class="wx-mini-days">${days}</div>`;
+        <div class="wx-mini-now"><span class="wx-mini-icon">${icon}</span><div><div class="wx-mini-temp">${deg(f.current.temp)}${C ? 'C' : 'F'}</div>${o.showPlace === false && o.showCondition === false ? '' : `<div class="wx-mini-place">${[o.showPlace === false ? '' : escH(place.name.split(',')[0]), o.showCondition === false ? '' : escH(label)].filter(Boolean).join(' · ')}</div>`}</div></div>
+        ${days ? `<div class="wx-mini-days">${days}</div>` : ''}`;
       el.classList.remove('hidden');
     } catch { el.classList.add('hidden'); }
   }
@@ -395,5 +406,5 @@ const TJGeo = (() => {
     return out;
   }
 
-  return { eventsMap, venueMap, pinPicker, homeWeather, eventWeather, calendarWeather };
+  return { eventsMap, venueMap, pinPicker, homeWeather, eventWeather, calendarWeather, findPlace };
 })();

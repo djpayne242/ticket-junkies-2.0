@@ -206,19 +206,34 @@ function tickCountdowns() {
 let cdTimer = null;
 function startCountdowns() { tickCountdowns(); if (!cdTimer) cdTimer = setInterval(() => { if (document.querySelector('[data-cd]')) tickCountdowns(); }, 1000); }
 new MutationObserver(() => { if (document.querySelector('[data-cd]:not([data-cd-state])')) startCountdowns(); }).observe(document.documentElement, { childList: true, subtree: true });
-const card = (ev) => `
+// o (optional, Elementor "TJ Event Grid"): btnText, viewText
+const card = (ev, o) => { const co = o && typeof o === 'object' ? o : {}; return `
   <a class="card" href="#/event/${esc(ev.id)}">
     ${cover(ev)}
     <div class="card-body">
       <div class="card-date">${esc(cardWhen(ev))}${ev.moreDates ? ` <span class="more-dates">+${ev.moreDates} more date${ev.moreDates > 1 ? 's' : ''}</span>` : ''}</div>
       <h3>${esc(ev.title)}</h3>
-      <div class="muted small">${esc(ev.venue)} · ${esc(ev.city)}${(ev.extraVenues || []).length ? ` <span class="more-dates">+${ev.extraVenues.length} venue${ev.extraVenues.length > 1 ? 's' : ''}</span>` : ''}</div>
-      <div class="muted small">By ${esc(ev.organizer)}</div>
+      <div class="muted small card-venue">${esc(ev.venue)} · ${esc(ev.city)}${(ev.extraVenues || []).length ? ` <span class="more-dates">+${ev.extraVenues.length} venue${ev.extraVenues.length > 1 ? 's' : ''}</span>` : ''}</div>
+      <div class="muted small card-org">By ${esc(ev.organizer)}</div>
       <div class="card-cd">${countdownHtml(ev, 'card')}</div>
-      <div class="card-buy"><span class="price">${priceFrom(ev)}</span>${lowestTier(ev) ? '<span class="btn btn-primary btn-sm card-get">Get tickets →</span>' : '<span class="btn btn-ghost btn-sm card-get off">View event</span>'}</div>
+      <div class="card-buy"><span class="price">${priceFrom(ev)}</span>${lowestTier(ev) ? `<span class="btn btn-primary btn-sm card-get">${esc(co.btnText || 'Get tickets →')}</span>` : `<span class="btn btn-ghost btn-sm card-get off">${esc(co.viewText || 'View event')}</span>`}</div>
       <div class="card-foot"><span class="card-foot-r"><span class="tag">${esc(ev.category)}</span><button class="card-share" data-share="${esc(ev.id)}" title="Share this event" aria-label="Share ${esc(ev.title)}">${SHARE_ICON}</button></span></div>
     </div>
-  </a>`;
+  </a>`; };
+// Sort order for the Elementor "TJ Event Grid" (the API already returns soonest first)
+function tjSortEvents(list, how) {
+  const t = (e) => new Date(e.startsAt).getTime();
+  const p = (e) => { const x = lowestTier(e); return x ? Number(x.price) || 0 : null; };
+  const by = {
+    date: (a, b) => t(a) - t(b),
+    date_desc: (a, b) => t(b) - t(a),
+    price: (a, b) => (p(a) ?? Infinity) - (p(b) ?? Infinity) || t(a) - t(b),
+    price_desc: (a, b) => (p(b) ?? -1) - (p(a) ?? -1) || t(a) - t(b),
+    title: (a, b) => String(a.title).localeCompare(String(b.title)),
+    featured: (a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0) || t(a) - t(b),
+  }[how];
+  return by ? [...list].sort(by) : list;
+}
 
 const errBox = (id) => `<div class="error hidden" id="${id}"></div>`;
 function showErr(id, msg) { const el = document.getElementById(id); if (el) { el.textContent = msg; el.classList.remove('hidden'); el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } }
@@ -724,18 +739,23 @@ function searchFormHtml(v, o = {}) {
   const opt = (val, label, cur) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(label)}</option>`;
   const keep = (list, cur) => (cur && !list.includes(cur) ? [cur, ...list] : list);
   const sel = (name, label, all, list, cur) => `<label class="sf"><span>${label}</span><select name="${name}">${opt('', all, cur)}${list.map((x) => Array.isArray(x) ? opt(x[0], x[1], cur) : opt(x, x, cur)).join('')}</select></label>`;
-  return `<form class="search search-adv" role="search">
+  // Elementor "TJ Event Search": which filters show, their labels and the layout (all optional)
+  const L = (k, d) => esc(o[k] || d);
+  const filters = [
+    o.showCategory === false ? '' : sel('category', L('categoryLabel', 'Category'), 'All categories', META.categories, v.category),
+    o.showOrganizer === false ? '' : sel('organizer', L('organizerLabel', 'Organizer'), 'All organizers', keep([], v.organizer), v.organizer),
+    o.showVenue === false ? '' : sel('venue', L('venueLabel', 'Venue'), 'All venues', keep([], v.venue), v.venue),
+    o.showDate === false ? '' : `<label class="sf sf-date"><span>${L('dateLabel', 'Date')}</span><input type="date" name="date" value="${esc(v.date)}" min="${esc(todayLocalIso())}" aria-label="Event date" /></label>`,
+  ].filter(Boolean);
+  return `<form class="search search-adv${o.layout === 'inline' ? ' sf-inline' : ''}" role="search">
     <div class="sf-main">
       <input name="q" aria-label="Search" placeholder="${esc(o.placeholder || 'Search events, venues, organizers…')}" value="${esc(v.q)}" />
       <button class="btn btn-primary">${esc(o.button || 'Search')}</button>
     </div>
-    <div class="sf-grid">
-      ${o.showCategory === false ? '' : sel('category', 'Category', 'All categories', META.categories, v.category)}
-      ${sel('organizer', 'Organizer', 'All organizers', keep([], v.organizer), v.organizer)}
-      ${sel('venue', 'Venue', 'All venues', keep([], v.venue), v.venue)}
-      <label class="sf sf-date"><span>Date</span><input type="date" name="date" value="${esc(v.date)}" min="${esc(todayLocalIso())}" aria-label="Event date" /></label>
-    </div>
-    <div class="sf-foot ${searchActive(v) ? '' : 'hidden'}"><a href="#" class="sf-clear">✕ Clear search</a></div>
+    ${filters.length ? `<div class="sf-grid${filters.length < 4 ? ' sf-n' + filters.length : ''}">
+      ${filters.join('\n      ')}
+    </div>` : ''}
+    <div class="sf-foot ${searchActive(v) ? '' : 'hidden'}"><a href="#" class="sf-clear">${esc(o.clearText || '✕ Clear search')}</a></div>
   </form>`;
 }
 // Fills the organizer / venue / year lists and wires the form. onGo(URLSearchParams) runs on submit.
@@ -8987,14 +9007,14 @@ async function pagePublicTickets(id, key) {
 
 // ---------- homepage clock (visitor's own browser time zone) ----------
 let homeClockTimer = null;
-function startHomeClock() {
+function startHomeClock(h24) {
   clearInterval(homeClockTimer);
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
   const tick = () => {
     const el = document.getElementById('homeClock');
     if (!el) { clearInterval(homeClockTimer); homeClockTimer = null; return; }
     const now = new Date();
-    const parts = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' }).formatToParts(now);
+    const parts = new Intl.DateTimeFormat(undefined, { hour: h24 ? '2-digit' : 'numeric', minute: '2-digit', second: '2-digit', ...(h24 ? { hourCycle: 'h23' } : {}) }).formatToParts(now);
     const get = (t) => parts.filter((p) => p.type === t).map((p) => p.value).join('');
     const ampm = get('dayPeriod');
     document.getElementById('hcTime').textContent = `${get('hour')}:${get('minute')}`;

@@ -1,0 +1,25 @@
+/* Ticket Junkies Elementor Widgets: the TJ Hero Section block. Plain class rules, so every setting in Elementor's Style tab wins. */
+.tjew-hero { position: relative; display: flex; flex-direction: column; justify-content: center; overflow: hidden; isolation: isolate; border-radius: 22px;
+  padding: clamp(28px, 4.5vw, 64px) clamp(20px, 4vw, 64px); color: #fff;
+  background: radial-gradient(circle at 85% 20%, rgba(132,214,95,.55), transparent 40%), radial-gradient(circle at 10% 90%, rgba(235,116,42,.7), transparent 45%), linear-gradient(135deg, #1d3f73, #376eb8); }
+.tjew-hero > .tjew-hero-ov { position: absolute !important; inset: 0; z-index: 1 !important; pointer-events: none; border-radius: inherit; }
+.tjew-hero.has-bg > .tjew-hero-ov { display: none; }
+.tjew-hero > .tjew-hero-in { position: relative !important; z-index: 2 !important; display: flex; flex-direction: column; align-items: flex-start; gap: 16px; width: 100%; }
+.tjew-hero .tjew-hero-h { margin: 0; color: #fff; font-family: Anton, Impact, sans-serif; font-weight: 400; text-transform: uppercase; letter-spacing: .5px; font-size: clamp(2.2rem, 5vw, 3.8rem); line-height: 1.05; }
+.tjew-hero .tjew-hero-sub { color: #fff; font-size: 1.15rem; opacity: .95; max-width: 720px; }
+.tjew-hero .tjew-hero-sub p { margin: 0 0 .5em; } .tjew-hero .tjew-hero-sub p:last-child { margin: 0; }
+.tjew-hero .tjew-hero-search { width: 100%; }
+.tjew-hero .tjew-hero-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.tjew-hero .tjew-hero-lead { color: #fff; font-size: .95rem; }
+.tjew-hero .tjew-btn { display: inline-flex; align-items: center; padding: 11px 20px; border-radius: 12px; border: 0; font-weight: 700; font-size: .95rem; text-decoration: none; transition: filter .15s; }
+.tjew-hero .tjew-btn:hover { filter: brightness(1.07); text-decoration: none; }
+.tjew-hero .tjew-btn-primary { background: #eb742a; color: #fff; }
+.tjew-hero .tjew-btn-green { background: #84d65f; color: #12161f; }
+.tjew-hero .tjew-btn-white { background: #fff; color: #1b1f2a; }
+.tjew-hero .tjew-btn-link { padding: 0; background: none; border-radius: 0; color: #fff; text-decoration: underline; font-weight: 600; }
+.tjew-hero.has-bg .tjew-hero-h, .tjew-hero.has-bg .tjew-hero-sub, .tjew-hero.has-bg .tjew-hero-lead { text-shadow: 0 2px 12px rgba(0, 0, 0, .45); }
+/* Event search inside a hero box uses the full width, like the original (a width set in Elementor still wins) */
+.tj-hero-box .tj-root .search-adv { max-width: none; }
+/* Buttons for organizers only / for everyone else (same rule as the rebuilt pages) */
+body.tj-role-organizer .tjew-hero .tj-el-hide-org, body:not(.tj-role-organizer) .tjew-hero .tj-el-org-only { display: none; }
+.elementor-editor-active .tjew-hero .tj-el-org-only, .elementor-editor-preview .tjew-hero .tj-el-org-only { display: inline-flex !important; opacity: .6; }

@@ -2904,6 +2904,22 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .prn-trust:empty { display: none; }
 .tj-root .prn-wifi .prn-https { display: flex; justify-content: flex-start; align-items: center; gap: 8px; margin: 2px 0 10px; text-align: left; }
 
+/* v2.0.90: options of the Elementor "TJ" widgets */
+.tj-root .search-adv .sf-grid.sf-n1 { grid-template-columns: minmax(0, 1fr); }
+.tj-root .search-adv .sf-grid.sf-n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.tj-root .search-adv .sf-grid.sf-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tj-root .search-adv.sf-inline { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; }
+.tj-root .search-adv.sf-inline .sf-main { flex: 1 1 300px; }
+.tj-root .search-adv.sf-inline .sf-grid { flex: 2 1 440px; margin-top: 0; padding-top: 0; border-top: 0; }
+.tj-root .search-adv.sf-inline .sf-foot { flex: 1 0 100%; margin-top: 0; }
+.tj-root .chips .chip-ico { margin-right: 6px; }
+.tj-root .chips.chips-scroll { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.tj-root .chips.chips-scroll .chip { flex: none; }
+.tj-root .chips.chips-center { justify-content: center; }
+.tj-root .grid.tj-hide-date .card-date, .tj-root .grid.tj-hide-venue .card-venue, .tj-root .grid.tj-hide-organizer .card-org, .tj-root .grid.tj-hide-countdown .card-cd, .tj-root .grid.tj-hide-price .card-buy .price, .tj-root .grid.tj-hide-button .card-get, .tj-root .grid.tj-hide-category .card-foot .tag, .tj-root .grid.tj-hide-share .card-share, .tj-root .grid.tj-hide-price.tj-hide-button .card-buy, .tj-root .grid.tj-hide-category.tj-hide-share .card-foot { display: none; }
+.tj-root .ev-more { display: flex; justify-content: center; margin: 22px 0 0; }
+.tj-root .info-bar.tj-ib-nosec .hc-sec, .tj-root .info-bar.tj-ib-nodate .hc-date, .tj-root .info-bar.tj-ib-nozone .hc-zone { display: none; }
+
 
 /* =========================================================
    WordPress / Elementor integration
@@ -2994,6 +3010,9 @@ body.tj-page .site-main, body.tj-page .page-content { background: transparent; }
 
 /* Hero carousel inside Elementor's orange & blue box (.tj-hero-box); the same rules exist scoped to .tj-root for the plugin's own hero */
 .tj-hero-box.has-bg { position: relative; isolation: isolate; }
+/* v2.0.90: background picture chosen in Elementor on the hero box: soft tint + text shadow (Elementor's Box Shadow setting wins) */
+.tj-hero-box.tj-hero-img { box-shadow: inset 0 0 0 100vmax rgba(12, 22, 44, .42); }
+.tj-hero-box.tj-hero-img .elementor-heading-title, .tj-hero-box.tj-hero-img .elementor-widget-text-editor, .tj-hero-box.tj-hero-img .tj-el-hero-cta { text-shadow: 0 2px 12px rgba(0, 0, 0, .5); }
 .tj-hero-box.has-bg > :not(.hero-bg):not(.hero-dots) { position: relative; z-index: 1; }
 .tj-hero-box.has-bg .elementor-heading-title, .tj-hero-box.has-bg .elementor-widget-text-editor, .tj-hero-box.has-bg .hero-cta { text-shadow: 0 2px 12px rgba(0, 0, 0, .45); }
 .hero-bg { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; border-radius: inherit; }

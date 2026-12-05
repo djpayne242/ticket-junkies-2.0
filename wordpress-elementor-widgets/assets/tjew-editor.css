@@ -1,0 +1,3 @@
+/* Elementor editor panel: the Ticket Junkies widgets get an orange icon so they are easy to spot */
+.elementor-panel #elementor-panel-category-ticket-junkies .elementor-element .icon i { color: #eb742a; }
+#elementor-panel-category-ticket-junkies .elementor-panel-category-title { font-weight: 700; }
