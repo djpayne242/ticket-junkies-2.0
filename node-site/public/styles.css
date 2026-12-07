@@ -3215,3 +3215,9 @@ body.seat-open { overflow: hidden; }
 .seat-f input[type=color], .sd-tool input[type=color], .sd-groupf input[type=color] { width: 100%; max-width: 120px; height: 40px; padding: 3px; cursor: pointer; }
 .sd-tool input[type=color] { width: 44px; height: 32px; }
 .splan .sp-lbl.sp-note { fill: #3e7f22; font-weight: 700; }
+
+/* Phone menu: Add to Home Screen (only inside the opened ☰ menu) */
+.nav .nav-a2hs { display: none; }
+.nav.open .nav-a2hs { display: block; margin-top: 6px; padding: 12px 14px; border: 2px dashed var(--orange); border-radius: 12px; color: var(--orange); text-align: left; font-weight: 700; }
+.nav.open .nav-a2hs:hover { background: color-mix(in srgb, var(--orange) 10%, transparent); }
+@media (display-mode: standalone) { .nav-a2hs, .tjt-mm-install { display: none !important; } }

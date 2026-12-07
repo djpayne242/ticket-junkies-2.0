@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.100 — Add to Home Screen in the phone menu
+
+- **Add to Home Screen** in the phone menu (WordPress theme mobile menu and the stand-alone site's ☰ menu). Android/Chrome shows the install prompt; iPhone shows the Safari Share → Add to Home Screen steps. Hidden once TicketJunkies is already open from the home screen, and for door-scanner logins.
+- App icons (home screen, Android, iPhone) rebuilt sharper from the full-size TicketJunkies ticket logo.
+
 ## What's new in 2.0.99 — Seat map designer (draw, magic select, drag, groups) and a looping Expired Events slider
 
 **Seat map designer (Admin → Seating, and step 3 of Create Event).** Seating charts are now drawn on a map:

@@ -3209,6 +3209,12 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .sd-tool input[type=color] { width: 44px; height: 32px; }
 .tj-root .splan .sp-lbl.sp-note { fill: #3e7f22; font-weight: 700; }
 
+/* Phone menu: Add to Home Screen (only inside the opened ☰ menu) */
+.tj-root .nav .nav-a2hs { display: none; }
+.tj-root .nav.open .nav-a2hs { display: block; margin-top: 6px; padding: 12px 14px; border: 2px dashed var(--orange); border-radius: 12px; color: var(--orange); text-align: left; font-weight: 700; }
+.tj-root .nav.open .nav-a2hs:hover { background: color-mix(in srgb, var(--orange) 10%, transparent); }
+@media (display-mode: standalone) { .tj-root .nav-a2hs, .tj-root .tjt-mm-install { display: none !important; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

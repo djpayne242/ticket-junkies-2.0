@@ -27,6 +27,7 @@
 (function () {
   var mm = document.getElementById('tjtMM');
   if (!mm) return;
+  if (navigator.standalone === true) { var ib = mm.querySelector('.tjt-mm-install'); if (ib) ib.remove(); } // already opened from the home screen
   var root = document.documentElement;
   var panel = mm.querySelector('.tjt-mm-panel');
   var bp = parseInt(mm.getAttribute('data-bp'), 10) || 1000;
@@ -64,7 +65,7 @@
     Array.prototype.forEach.call(nav.children, function (c) { if (c.classList.contains('nav-dd')) Array.prototype.forEach.call(c.querySelectorAll('a'), function (a) { items.push(a); }); else items.push(c); });
     items.forEach(function (el) {
       var t = (el.textContent || '').trim();
-      if (!t) return;
+      if (!t || el.classList.contains('nav-a2hs')) return; // the menu has its own Add to Home Screen card
       if (el.classList.contains('who')) { var pill = el.querySelector('.role-pill'), nm = (el.firstChild && el.firstChild.nodeType === 3 ? el.firstChild.textContent : t).trim(); var w = document.createElement('div'); w.className = 'tjt-mm-who'; w.textContent = '👤 ' + nm + (pill ? ' · ' + pill.textContent.trim() : ''); box.appendChild(w); return; }
       var x;
       if (el.tagName === 'A') {
@@ -104,6 +105,7 @@
     if (b && onMobile()) { e.preventDefault(); e.stopPropagation(); if (mm.classList.contains('is-open')) close(); else open(b); return; }
     if (!mm.classList.contains('is-open')) return;
     if (e.target.closest('[data-mm-close]')) { close(); return; }
+    if (e.target.closest('.tjt-mm-install')) { setTimeout(function () { close(true); }, 0); return; }
     var a = e.target.closest('.tjt-mm-panel a');
     if (a) setTimeout(function () { close(true); }, 0);
   }, true);

@@ -480,6 +480,12 @@ function navShows(show, role) {
   if (show === 'admin') return role === 'admin';
   return true;
 }
+// Phone menu: "Add to Home Screen" so TicketJunkies opens like an app (hidden once it already is one, and for door scanners)
+function a2hsNav() {
+  const inApp = /TicketJunkiesApp/.test(navigator.userAgent) || (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  if (inApp || (me && me.role === 'scanner')) return '';
+  return '<button type="button" class="link nav-a2hs" data-install="main">📲 Add to Home Screen</button>';
+}
 function renderMenuNav(items, h) {
   const role = me ? me.role : 'guest';
   const fixUrl = (u) => (role === 'admin' && u === '#/reports' ? '#/admin/reports' : u);
@@ -497,7 +503,7 @@ function renderMenuNav(items, h) {
     const kids = (it.kids || []).filter((k) => navShows(k.show, role));
     if (!kids.length) return one(it);
     return `<div class="nav-dd">${one(it)}<button type="button" class="nav-dd-btn" aria-label="More links" aria-expanded="false">▾</button><div class="nav-dd-menu">${kids.map((k) => one(k, true)).join('')}</div></div>`;
-  }).join('');
+  }).join('') + a2hsNav();
   $nav.querySelectorAll('.nav-dd-btn').forEach((b) => {
     b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const dd = b.closest('.nav-dd'); const open = !dd.classList.contains('open'); $nav.querySelectorAll('.nav-dd.open').forEach((x) => x.classList.remove('open')); dd.classList.toggle('open', open); b.setAttribute('aria-expanded', open ? 'true' : 'false'); };
   });
@@ -533,6 +539,7 @@ function renderNav() {
     html += `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>`;
     html += `<button class="link" id="logoutBtn">Log Out</button>`;
   }
+  html += a2hsNav();
   $nav.innerHTML = html;
   fitNav();
   const lo = document.getElementById('logoutBtn');
@@ -7544,14 +7551,15 @@ async function installApp(kind = 'main') {
   setAppManifest(kind === 'scanner');
   if (installEvt && !isStandalone()) {
     const e = installEvt; installEvt = null;
-    try { e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') { hideAppBanner(); return; } } catch {}
+    // If the browser blocks its own install pop-up, show the written steps instead so the button always does something
+    try { await e.prompt(); const r = await e.userChoice; if (r && r.outcome === 'accepted') { hideAppBanner(); return; } } catch { installEvt = e; openInstallHelp(kind); }
     return;
   }
   openInstallHelp(kind);
 }
 document.addEventListener('click', (e) => {
   const b = e.target.closest && e.target.closest('[data-install]');
-  if (b) { e.preventDefault(); installApp(b.dataset.install || 'main'); }
+  if (b) { e.preventDefault(); $nav.classList.remove('open'); installApp(b.dataset.install || 'main'); }
 });
 
 // Small "Get the app" bar for phone visitors (not inside the app, not on the scanner/admin screens, easy to dismiss)

@@ -91,6 +91,14 @@ add_action('customize_register', function ($wp) {
 }, 40);
 
 /** The links for this visitor: their WordPress menu (logged-in version first when set). */
+/** "Add to Home Screen" card (needs the TicketJunkies plugin, which does the install / shows the iPhone steps) */
+function tjt_mm_install_html() {
+  if (!defined('TJ_URL') || !apply_filters('tj_pwa', true)) return '';
+  return '<button type="button" class="tjt-plain tjt-mm-install" data-install="main">'
+    . '<img src="' . esc_url(TJ_URL . 'assets/img/icon-192.png') . '" alt="" width="44" height="44" />'
+    . '<span><strong>' . esc_html__('Add to Home Screen', 'ticketjunkies-theme') . '</strong>'
+    . '<small>' . esc_html__('Open TicketJunkies like an app, one tap away', 'ticketjunkies-theme') . '</small></span></button>';
+}
 function tjt_mm_links_html() {
   $src = tjt_mm('menu');
   if ($src === 'none') return '';
@@ -133,6 +141,7 @@ add_action('wp_footer', function () {
     . ($acct === 'top' ? '<div class="tjt-mm-acct" data-mm-acct></div>' : '')
     . ($links ? '<div class="tjt-mm-links">' . $links . '</div>' : '')
     . ($acct === 'bottom' ? '<div class="tjt-mm-acct" data-mm-acct></div>' : '')
+    . tjt_mm_install_html()
     . '</div>'
     . '<div class="tjt-mm-foot">'
     . (tjt_mm('mode') ? '<div class="tjt-mm-mode" role="group" aria-label="' . esc_attr__('Colour theme', 'ticketjunkies-theme') . '">'

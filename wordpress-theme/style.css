@@ -4,7 +4,7 @@ Theme URI: https://github.com/djpayne242/ticket-junkies-2.0
 Author: Dj Payne Events
 Author URI: https://ticketjunkies.com
 Description: The official theme for the TicketJunkies event ticketing plugin. Light and fast, built for Elementor and WooCommerce, with day/night mode, your brand colours and fonts in Appearance → Customize → TicketJunkies Theme. Updates arrive from GitHub together with the plugin. Put your own changes in the "TicketJunkies Child" theme so updates never overwrite them.
-Version: 2.0.99
+Version: 2.0.100
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
@@ -261,6 +261,13 @@ html.tjt-mm-open, html.tjt-mm-open body { overflow: hidden; }
 .tjt-mm-acct[hidden] { display: none; }
 .tjt-mm-foot { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 14px 16px 18px; border-top: 1px solid var(--mm-line); }
 .tjt-mm-foot:empty { display: none; }
+.tjt-mm-install { display: flex; align-items: center; gap: 12px; width: calc(100% - 32px); margin: 14px 16px 6px; padding: 12px 14px; border: 2px dashed var(--mm-accent); border-radius: 14px; background: color-mix(in srgb, var(--mm-accent) 8%, transparent); color: var(--mm-ink); text-align: left; cursor: pointer; font: inherit; }
+.tjt-mm-install img { width: 44px; height: 44px; border-radius: 10px; background: #fff; flex: none; box-shadow: 0 1px 4px rgba(0, 0, 0, .15); }
+.tjt-mm-install span { display: flex; flex-direction: column; gap: 2px; }
+.tjt-mm-install strong { color: var(--mm-accent); font-size: 1em; }
+.tjt-mm-install small { font-size: .78em; opacity: .8; }
+.tjt-mm-install:hover { background: color-mix(in srgb, var(--mm-accent) 16%, transparent); }
+@media (display-mode: standalone) { .tjt-mm-install { display: none !important; } }
 .tjt-mm-mode { display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: color-mix(in srgb, var(--mm-ink) 8%, transparent); }
 .tjt-mm-mode button { padding: 8px 12px; border: 0; border-radius: 999px; background: none; color: var(--mm-ink); font: 600 .85em/1 var(--tjt-font); cursor: pointer; }
 .tjt-mm-mode button[aria-pressed="true"] { background: var(--mm-bg); color: var(--mm-accent); box-shadow: 0 1px 4px rgba(0, 0, 0, .18); }
