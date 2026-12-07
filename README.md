@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.96 — Blog page with real photos and cards that line up
+
+**Blog page with real photos and cards that line up**
+
+- **Real photos on the blog:** the six TicketJunkies blog posts now each have their own realistic photo instead of an emoji on a coloured background. Any other post without a featured image gets a general events photo. A featured image you set yourself in WordPress always wins.
+- The six posts also get their photo as their **featured image** (shown at the top of the post, and used when the post is shared). This is done once, the first time an admin opens the dashboard after updating. Posts that already have a featured image are left alone.
+- **Cards line up:** every card in a row now has its title, description, date and **Read more** at the same height. Long titles stop at 2 lines and descriptions at 3. When the last row isn't full, its cards are centred instead of sitting on the left.
+- **Add to calendar:** the Apple Calendar icon is now visible in dark mode and on Windows/Android.
+
 ## What's new in 2.0.95 — Checkout robot check, Create Event in steps, FAQ page, banner photos, Register now and Add to calendar
 
 **Checkout robot check, Create Event in steps, a new FAQ page, banner photos, Register now and Add to calendar**

@@ -4,7 +4,9 @@
  * - [tj_blog]: the blog page (featured post, category filter, post cards, pages). Shows normal WordPress posts:
  *   write new ones in Posts → Add New and they appear here automatically.
  * - Six starter posts about TicketJunkies are published once (never again, and never over a post with the same address).
- * - Each post can have its own cover emoji (custom field "tj_emoji") used when it has no featured image.
+ * - Posts without a featured image get a real photo: the starter posts have their own (assets/img/blog/<slug>.jpg),
+ *   any other post gets a general events photo (assets/img/blog/general.jpg). Filter "tj_blog_photo" to change it.
+ * - The starter posts get their photo set as the featured image once (option tj_blog_photos_v1).
  */
 if (!defined('ABSPATH')) exit;
 
@@ -14,6 +16,7 @@ class TJ_Blog {
   public static function init() {
     add_shortcode('tj_blog', array(__CLASS__, 'shortcode'));
     add_action('admin_init', array(__CLASS__, 'setup_once'), 20);
+    add_action('admin_init', array(__CLASS__, 'photos_once'), 21);
     add_filter('the_content', array(__CLASS__, 'post_footer'), 20);
   }
 
@@ -34,12 +37,49 @@ class TJ_Blog {
   }
   private static function cover($id, $size) {
     if (has_post_thumbnail($id)) return '<span class="tj-blog-img">' . get_the_post_thumbnail($id, $size, array('loading' => 'lazy')) . '</span>';
+    $url = self::photo_url($id);
+    if ($url) return '<span class="tj-blog-img"><img src="' . esc_url($url) . '" alt="" loading="lazy" decoding="async" width="1600" height="900"></span>';
     $hue = (int) (abs(crc32((string) $id)) % 4);
     return '<span class="tj-blog-img tj-blog-art g' . $hue . '"><i aria-hidden="true">' . esc_html(self::emoji($id)) . '</i></span>';
   }
+  /** Shipped photo for a post with no featured image: its own (starter posts) or the general events photo. */
+  public static function photo_file($id) {
+    $dir = TJ_DIR . 'assets/img/blog/';
+    $slug = sanitize_file_name((string) get_post_field('post_name', $id));
+    if ($slug !== '' && is_readable($dir . $slug . '.jpg')) return $slug . '.jpg';
+    return is_readable($dir . 'general.jpg') ? 'general.jpg' : '';
+  }
+  public static function photo_url($id) {
+    $f = self::photo_file($id);
+    $url = $f ? TJ_URL . 'assets/img/blog/' . $f . '?v=' . TJ_VERSION : '';
+    return (string) apply_filters('tj_blog_photo', $url, $id);
+  }
+  /** Once: give the starter posts their photo as the featured image (posts that already have one are left alone). */
+  public static function photos_once() {
+    if (get_option('tj_blog_photos_v1') || !current_user_can('manage_options') || !get_option('tj_blog_v1')) return;
+    update_option('tj_blog_photos_v1', self::attach_photos(), false);
+  }
+  public static function attach_photos() {
+    require_once ABSPATH . 'wp-admin/includes/image.php';
+    $done = array();
+    foreach (self::posts() as $p) {
+      $post = get_page_by_path($p['slug'], OBJECT, 'post');
+      $file = TJ_DIR . 'assets/img/blog/' . $p['slug'] . '.jpg';
+      if (!$post || has_post_thumbnail($post->ID) || !is_readable($file)) { $done[$p['slug']] = 'skipped'; continue; }
+      $up = wp_upload_bits('tj-blog-' . $p['slug'] . '.jpg', null, file_get_contents($file));
+      if (!empty($up['error'])) { $done[$p['slug']] = 'error'; continue; }
+      $aid = wp_insert_attachment(array('post_mime_type' => 'image/jpeg', 'post_title' => get_the_title($post), 'post_status' => 'inherit'), $up['file'], $post->ID);
+      if (!$aid || is_wp_error($aid)) { $done[$p['slug']] = 'error'; continue; }
+      wp_update_attachment_metadata($aid, wp_generate_attachment_metadata($aid, $up['file']));
+      update_post_meta($aid, '_wp_attachment_image_alt', get_the_title($post));
+      set_post_thumbnail($post->ID, $aid);
+      $done[$p['slug']] = $aid;
+    }
+    return $done;
+  }
   private static function card($p, $big = false) {
     $cat = array_values(array_filter(get_the_category($p->ID), function ($c) { return (int) $c->term_id !== (int) get_option('default_category'); }));
-    $c = $cat ? '<span class="tj-blog-cat">' . esc_html($cat[0]->name) . '</span>' : '';
+    $c = '<span class="tj-blog-cat">' . ($cat ? esc_html($cat[0]->name) : '') . '</span>';
     $ex = has_excerpt($p->ID) ? get_the_excerpt($p) : wp_trim_words(wp_strip_all_tags(strip_shortcodes($p->post_content)), $big ? 40 : 22);
     return '<article class="tj-blog-card' . ($big ? ' big' : '') . '"><a href="' . esc_url(get_permalink($p)) . '" class="tj-blog-link">' . self::cover($p->ID, $big ? 'large' : 'medium_large')
       . '<span class="tj-blog-body">' . $c . '<h3>' . esc_html(get_the_title($p)) . '</h3><span class="tj-blog-ex">' . esc_html($ex) . '</span>'

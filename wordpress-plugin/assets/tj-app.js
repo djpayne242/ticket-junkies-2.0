@@ -2542,7 +2542,7 @@ function addCalHtml(ev) {
             <button type="button" class="btn btn-ghost btn-block add-cal-btn" id="calBtn" aria-expanded="false" aria-controls="calMenu">📅 Add to calendar</button>
             <div class="add-cal-menu hidden" id="calMenu" role="menu">
               <a role="menuitem" href="${esc(google)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#4285f4">G</span>Google Calendar</a>
-              <a role="menuitem" href="#" data-ics="1"><span class="add-cal-ico" style="--c:#1b1f2a"></span>Apple Calendar</a>
+              <a role="menuitem" href="#" data-ics="1"><span class="add-cal-ico" style="--c:#6b7280">A</span>Apple Calendar</a>
               <a role="menuitem" href="#" data-ics="1"><span class="add-cal-ico" style="--c:#0a64d6">O</span>Outlook (desktop)</a>
               <a role="menuitem" href="${esc(outlook)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#0f78d4">O</span>Outlook.com</a>
             </div>
