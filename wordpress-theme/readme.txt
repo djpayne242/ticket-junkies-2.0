@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.99 =
+* Version number matches the TicketJunkies plugin 2.0.99 (seat map designer, expired events slider). No theme changes.
+
 = 2.0.98 =
 * Version number matches the TicketJunkies plugin 2.0.98 (In person or Virtual events, assigned seating with seat maps). No theme changes.
 

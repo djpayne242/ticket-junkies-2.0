@@ -1333,7 +1333,7 @@ async function pageEvent(id) {
     let none = 0;
     for (const r of seatRows()) {
       if (r.a.seat) continue;
-      const s = SEATS.find((x) => seatFits(x, r.t) && !seatTaken.has(x.id) && !used.has(x.id));
+      const s = SEATS.find((x) => !x.blocked && seatFits(x, r.t) && !seatTaken.has(x.id) && !used.has(x.id));
       if (s) { r.a.seat = s.id; r.a.seatLabel = s.label; used.add(s.id); } else none++;
     }
     if (none) toast(`No free seats left for ${none} of your tickets`, true);
@@ -1353,30 +1353,55 @@ async function pageEvent(id) {
     const box = document.createElement('div');
     box.className = 'tj-root seat-host';
     const tname = (id) => (ev.tiers.find((t) => t.id === id) || {}).name || '';
+    const secs = ev.seating.sections || [];
+    // more than one section: start on the map, tap a section and it pops out
+    let view = secs.length > 1 ? '' : (secs[0] || {}).id;
+    const stateOf = (rows, mine) => (s) => (mine.has(s.id) ? 'mine' : s.blocked ? 'blocked' : seatTaken.has(s.id) ? 'taken' : rows.some((r) => seatFits(s, r.t)) ? '' : 'na');
+    const freeIn = (rows, sec) => SEATS.filter((s) => s.sec.id === sec.id && !s.blocked && !seatTaken.has(s.id) && rows.some((r) => seatFits(s, r.t))).length;
     const draw = () => {
       const old = box.querySelector('.seat-modal-map');
-      const keep = old ? [old.scrollLeft, old.scrollTop] : null;
+      const keep = old && old.dataset.view === (view || '') ? [old.scrollLeft, old.scrollTop] : null;
       const rows = seatRows();
       const mine = new Set(rows.map((r) => r.a.seat).filter(Boolean));
       const picked = rows.filter((r) => r.a.seat).length;
       const needs = ev.tiers.filter((t) => (qty[t.id] || 0) > 0).map((t) => { const rs = rows.filter((r) => r.t === t); const n = rs.filter((r) => r.a.seat).length; return `<span class="seat-need${n === rs.length ? ' ok' : ''}">${esc(t.name)}: <b>${n} of ${rs.length}</b></span>`; }).join('');
+      const state = stateOf(rows, mine);
+      const sec = view && secs.find((s) => s.id === view);
+      const usable = (s) => SEATS.some((x) => x.sec.id === s.id && rows.some((r) => seatFits(x, r.t)));
+      const mineIn = (s) => SEATS.filter((x) => x.sec.id === s.id && mine.has(x.id)).length;
+      let body;
+      if (sec) {
+        body = `<div class="seat-zoom-head">${secs.length > 1 ? '<button type="button" class="btn btn-ghost btn-sm" data-back>← All sections</button>' : ''}<strong>${esc(secFull(sec))}</strong><span class="muted small">${sec.tierId ? esc(tname(sec.tierId)) + ' tickets · ' : ''}${freeIn(rows, sec)} free</span></div>
+          <div class="seat-zoom">${seatPlanSvg(ev.seating, { list: SEATS, only: sec.id, numbers: true, state, ratio: Math.max(0.55, Math.min(2.2, (Math.min(innerWidth, 1100) - 60) / Math.max(280, innerHeight - 320))) })}</div>`;
+      } else {
+        body = `<div class="seat-over">${seatPlanSvg(ev.seating, { list: SEATS, overview: true, state, note: (s) => (usable(s) ? `${freeIn(rows, s)} free` : '') })}</div>
+          <div class="seat-sec-btns" aria-label="Sections">${secs.map((s, i) => { const ok = usable(s), n = freeIn(rows, s), m = mineIn(s); return `<button type="button" class="seat-sec-btn" data-pick-sec="${esc(s.id)}" style="--c:${esc(secColor(s, i))}" ${ok && (n || m) ? '' : 'disabled'}><span class="seat-sec-dot"></span><strong>${esc(secFull(s))}</strong><span class="muted small">${ok ? `${n} free${m ? ` · ${m} yours` : ''}` : s.tierId ? esc(tname(s.tierId)) + ' only' : ''}</span></button>`; }).join('')}</div>`;
+      }
       box.innerHTML = `<div class="seat-modal"><div class="seat-modal-box" role="dialog" aria-modal="true" aria-label="Choose your seats">
         <div class="seat-modal-head"><div><h2>🪑 Choose your seats</h2><div class="seat-needs">${needs}</div></div><button type="button" class="seat-x" data-close aria-label="Close">×</button></div>
         ${seatLegendHtml(true)}
-        <p class="muted small seat-tip">Tap a free seat to take it for your next ticket. Tap your seat again to free it.</p>
-        <div class="seat-modal-map">${seatMapHtml(ev.seating, { tierName: tname, state: (s) => (mine.has(s.id) ? 'mine' : seatTaken.has(s.id) ? 'taken' : rows.some((r) => seatFits(s, r.t)) ? '' : 'na') })}</div>
+        <p class="muted small seat-tip">${sec ? 'Tap a free seat to take it for your next ticket. Tap your seat again to free it.' : 'Tap a section on the map to see its seats.'}</p>
+        <div class="seat-modal-map" data-view="${esc(view || '')}">${body}</div>
         <div class="seat-modal-foot"><span class="small"><b>${picked} of ${rows.length}</b> seats picked</span><span class="seat-modal-btns"><button type="button" class="btn btn-ghost" id="smBest">Pick the best seats for me</button><button type="button" class="btn btn-primary" data-close>${picked === rows.length ? 'Done ✓' : 'Done'}</button></span></div>
       </div></div>`;
       const map = box.querySelector('.seat-modal-map');
       if (keep) { map.scrollLeft = keep[0]; map.scrollTop = keep[1]; }
     };
     const close = () => { box.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('seat-open'); renderPicker(); };
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    const onKey = (e) => {
+      if (e.key === 'Escape') { if (view && secs.length > 1) { view = ''; draw(); } else close(); return; }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && (e.target.closest('[data-pick-sec]') || e.target.closest('[data-seat]'))) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); }
+    };
     box.addEventListener('click', (e) => {
       if (e.target.classList.contains('seat-modal') || e.target.closest('[data-close]')) return close();
       if (e.target.closest('#smBest')) { seatBest(); return draw(); }
+      if (e.target.closest('[data-back]')) { view = ''; return draw(); }
+      const ps = e.target.closest('[data-pick-sec]');
+      if (ps) { if (ps.disabled) return; view = ps.dataset.pickSec; return draw(); }
       const b = e.target.closest('[data-seat]');
-      if (!b || b.disabled) return;
+      if (!b) return;
+      const cls = b.getAttribute('class') || '';
+      if (/\b(taken|blocked)\b/.test(cls)) return toast(/blocked/.test(cls) ? 'This seat is not for sale' : 'Sorry, this seat is taken', true);
       const s = seatById.get(b.dataset.seat); if (!s) return;
       const rows = seatRows();
       const have = rows.find((r) => r.a.seat === s.id);
@@ -1396,7 +1421,6 @@ async function pageEvent(id) {
     draw();
     box.querySelector('[data-close]').focus();
   }
-
   // donation tickets: amount per ticket chosen by the buyer (starts at the suggested amount or the minimum)
   const amt = {};
   for (const t of ev.tiers) if (tierKindOf(t) === 'donation') amt[t.id] = t.suggested ?? t.price;
@@ -2534,17 +2558,285 @@ const TABLE_SHAPES = [['round', 'Round'], ['square', 'Square'], ['long', 'Long (
 function seatRowLetter(i) { let s = ''; for (let n = i; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; }
 const seatRowName = (sec, r) => (sec.rowNames && sec.rowNames[r - 1]) || seatRowLetter(r);
 const seatTableName = (sec, t) => (sec.tableNames && sec.tableNames[t - 1]) || `Table ${t}`;
-// every seat in "best seat first" order: { id, key, sec, label, short }
+// ---------- Seat map board (designer + buyer pop-out): a 1000 × 625 board drawn as SVG ----------
+const MAP_W = 1000, MAP_H = 625;
+const SEAT_COLORS = ['#3e7f22', '#376eb8', '#eb742a', '#7a3fb0', '#c2185b', '#00897b', '#8d6e63', '#546e7a'];
+const SEAT_FORMS = [['rect', '▦ Straight rows'], ['arc', '◠ Curved rows'], ['circle', '● Circle'], ['diamond', '◆ Diamond'], ['poly', '✏️ Drawn shape'], ['tables', '◯ Tables'], ['count', '#️⃣ Just a number of seats']];
+// [type, menu name, text on the map, colour]
+const MAP_OBJ_TYPES = [['stage', 'Stage', 'STAGE', '#22263a'], ['screen', 'Screen', 'SCREEN', '#22263a'], ['bar', 'Bar', 'BAR', '#7a3fb0'], ['dj', 'DJ booth', 'DJ', '#c2185b'], ['dance', 'Dance floor', 'DANCE FLOOR', '#376eb8'], ['door', 'Entrance', 'ENTRANCE', '#3e7f22'], ['restroom', 'Restrooms', 'RESTROOMS', '#546e7a'], ['food', 'Food & drinks', 'FOOD & DRINKS', '#eb742a'], ['label', 'Text label', 'LABEL', ''], ['shape', 'Shape', '', '#8d6e63']];
+const OBJ_SHAPES = [['rect', 'Rectangle'], ['round', 'Round / oval'], ['diamond', 'Diamond'], ['arc', 'Curved (stage)']];
+const mapObjInfo = (t) => MAP_OBJ_TYPES.find((x) => x[0] === t) || MAP_OBJ_TYPES[MAP_OBJ_TYPES.length - 1];
+const secColor = (sec, i) => sec.color || SEAT_COLORS[i % SEAT_COLORS.length];
+const secFull = (sec) => [sec.zone, sec.name].filter(Boolean).join(' · ');
+const seatRowLen = (sec, r) => (sec.rowSeats && sec.rowSeats[r - 1]) || sec.cols;
+/** Seats in each row of a round or diamond shaped section that is `cols` seats wide and `rows` rows deep. */
+function shapeRowSeats(form, rows, cols) {
+  return Array.from({ length: rows }, (_, i) => {
+    const dy = rows === 1 ? 0 : ((i + 0.5) / rows) * 2 - 1;
+    const f = form === 'circle' ? Math.sqrt(Math.max(0, 1 - dy * dy)) : 1 - Math.abs(dy);
+    return Math.max(1, Math.min(cols, Math.round(cols * f)));
+  });
+}
+function pointInPoly(poly, x, y) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+/** Seats that fit inside a drawn shape, row by row (front row first), `gap` apart. */
+function polyFill(poly, gap) {
+  if (!poly || poly.length < 3) return [];
+  const xs = poly.map((p) => p[0]), ys = poly.map((p) => p[1]);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const rows = [];
+  for (let k = 0; y0 + gap / 2 + k * gap <= y1 && rows.length < 80; k++) {
+    const y = y0 + gap / 2 + k * gap, row = [];
+    for (let j = 0; x0 + gap / 2 + j * gap <= x1 && row.length < 80; j++) { const x = x0 + gap / 2 + j * gap; if (pointInPoly(poly, x, y)) row.push([x, y]); }
+    if (row.length) rows.push(row);
+  }
+  return rows;
+}
+const polyCenter = (poly) => [poly.reduce((a, p) => a + p[0], 0) / poly.length, poly.reduce((a, p) => a + p[1], 0) / poly.length];
+const rotPt = (x, y, cx, cy, deg) => { if (!deg) return [x, y]; const a = (deg * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a); return [cx + (x - cx) * c - (y - cy) * s, cy + (x - cx) * s + (y - cy) * c]; };
+/** Where a section goes when it was never placed: a tidy grid under the stage. */
+function autoSpot(i, n) { const cols = Math.min(Math.max(n, 1), 3), col = i % cols, row = Math.floor(i / cols); return [Math.round((MAP_W * (col + 0.5)) / cols), Math.min(MAP_H - 80, 210 + row * 170)]; }
+// every seat in "best seat first" order: { id, key, sec, label, short, look, blocked }
 function seatList(seating) {
   const out = [];
   for (const sec of (seating && seating.sections) || []) {
-    const names = sec.seatNames || {};
-    const push = (key, group, n) => out.push({ id: `${sec.id}.${key}`, key, sec, tierId: sec.tierId || '', short: names[key] || String(n), label: [sec.name, group, names[key] || `Seat ${n}`].filter(Boolean).join(' · ') });
-    if (sec.layout === 'rows') { for (let r = 1; r <= sec.rows; r++) for (let c = 1; c <= sec.cols; c++) push(`r${r}c${c}`, `Row ${seatRowName(sec, r)}`, c); }
+    const names = sec.seatNames || {}, looks = sec.seatLooks || {}, bl = new Set(sec.blocked || []);
+    const push = (key, group, n) => out.push({ id: `${sec.id}.${key}`, key, sec, tierId: sec.tierId || '', short: names[key] || String(n), look: looks[key] || sec.look || 'chair', blocked: bl.has(key), label: [sec.zone, sec.name, group, names[key] || `Seat ${n}`].filter(Boolean).join(' · ') });
+    if (sec.layout === 'rows') { for (let r = 1; r <= sec.rows; r++) for (let c = 1; c <= seatRowLen(sec, r); c++) push(`r${r}c${c}`, `Row ${seatRowName(sec, r)}`, c); }
     else if (sec.layout === 'tables') { for (let t = 1; t <= sec.tables; t++) for (let s = 1; s <= sec.perTable; s++) push(`t${t}s${s}`, seatTableName(sec, t), s); }
     else for (let s = 1; s <= sec.count; s++) push(`s${s}`, '', s);
   }
   return out;
+}
+/** Seat positions of one section on the board (before its turn is applied), plus tables and row labels. */
+function secGeom(sec, i, n) {
+  const g = Number(sec.gap) || 16;
+  const pts = new Map(), decor = [];
+  let cx = sec.x, cy = sec.y;
+  if (sec.layout === 'rows' && sec.form === 'poly' && sec.poly && sec.poly.length > 2) {
+    const rows = polyFill(sec.poly, g);
+    rows.forEach((row, r) => { row.forEach((p, c) => pts.set(`r${r + 1}c${c + 1}`, p)); decor.push({ k: 'rl', x: row[0][0] - g * 0.95, y: row[0][1], text: seatRowName(sec, r + 1) }); });
+    [cx, cy] = polyCenter(sec.poly);
+    return { cx, cy, rot: Number(sec.rot) || 0, pts, decor, g, poly: sec.poly };
+  }
+  if (cx === undefined || cy === undefined || cx === null || cy === null) [cx, cy] = autoSpot(i, n);
+  const loc = new Map(), ldec = [];
+  if (sec.layout === 'rows') {
+    const rows = sec.rows || 1, cols = sec.cols || 1;
+    if (sec.form === 'arc') {
+      const span = ((Number(sec.curve) || 90) * Math.PI) / 180, R0 = Math.max(g * 1.5, ((cols - 1) * g) / span);
+      for (let r = 1; r <= rows; r++) {
+        const R = R0 + (r - 1) * g, len = seatRowLen(sec, r), step = g / R;
+        for (let c = 1; c <= len; c++) { const f = (c - 1 - (len - 1) / 2) * step; loc.set(`r${r}c${c}`, [R * Math.sin(f), R * Math.cos(f) - R0]); }
+        const f0 = (-(len - 1) / 2) * step - (0.95 * g) / R; ldec.push({ k: 'rl', x: R * Math.sin(f0), y: R * Math.cos(f0) - R0, text: seatRowName(sec, r) });
+      }
+    } else {
+      for (let r = 1; r <= rows; r++) {
+        const len = seatRowLen(sec, r), y = (r - 1) * g;
+        for (let c = 1; c <= len; c++) loc.set(`r${r}c${c}`, [(c - 1 - (len - 1) / 2) * g, y]);
+        ldec.push({ k: 'rl', x: (-(len - 1) / 2) * g - g * 0.95, y, text: seatRowName(sec, r) });
+      }
+    }
+  } else if (sec.layout === 'tables') {
+    const T = sec.tables || 1, per = sec.perTable || 1, shape = sec.shape || 'round', k = Math.ceil(Math.sqrt(T));
+    let D, W, H, Sx, Sy;
+    if (shape === 'long') { W = Math.ceil(per / 2) * g + g * 0.6; H = g * 1.3; Sx = W + g * 1.6; Sy = H + g * 2.6; }
+    else { D = g * (1.2 + per * 0.2); W = H = D; Sx = Sy = D + g * 2.4; }
+    for (let t = 1; t <= T; t++) {
+      const tx = ((t - 1) % k) * Sx, ty = Math.floor((t - 1) / k) * Sy;
+      ldec.push({ k: 'table', x: tx, y: ty, w: W, h: H, shape, text: seatTableName(sec, t) });
+      for (let s = 1; s <= per; s++) {
+        let p;
+        if (shape === 'long') { const top = Math.ceil(per / 2), j = s <= top ? s - 1 : s - 1 - top, cnt = s <= top ? top : per - top; p = [tx + (j - (cnt - 1) / 2) * g, ty + (s <= top ? -1 : 1) * (H / 2 + g * 0.6)]; }
+        else if (shape === 'square') { const side = W / 2 + g * 0.6, u = ((s - 0.5) / per) * 4, e = Math.floor(u), f = u - e, a = -side + f * side * 2; p = [[tx + a, ty - side], [tx + side, ty + a], [tx - a, ty + side], [tx - side, ty - a]][e % 4]; }
+        else { const ang = ((s - 1) / per) * Math.PI * 2 - Math.PI / 2, R = D / 2 + g * 0.6; p = [tx + R * Math.cos(ang), ty + R * Math.sin(ang)]; }
+        loc.set(`t${t}s${s}`, p);
+      }
+    }
+  } else {
+    const N = sec.count || 1, k = Math.ceil(Math.sqrt(N * 1.6));
+    for (let s = 1; s <= N; s++) { const r = Math.floor((s - 1) / k), inRow = Math.min(k, N - r * k), c = (s - 1) % k; loc.set(`s${s}`, [(c - (inRow - 1) / 2) * g, r * g]); }
+  }
+  // centre the section on its spot
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of loc.values()) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  if (!Number.isFinite(x0)) { x0 = x1 = y0 = y1 = 0; }
+  const ox = cx - (x0 + x1) / 2, oy = cy - (y0 + y1) / 2;
+  for (const [key, [x, y]] of loc) pts.set(key, [x + ox, y + oy]);
+  for (const d of ldec) decor.push({ ...d, x: d.x + ox, y: d.y + oy });
+  return { cx, cy, rot: Number(sec.rot) || 0, pts, decor, g };
+}
+/** Box around a section on the board, turn included: [x0, y0, x1, y1]. */
+function secBox(G, pad = 0) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const add = (x, y) => { const [a, b] = rotPt(x, y, G.cx, G.cy, G.rot); x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); };
+  for (const [x, y] of G.pts.values()) add(x, y);
+  for (const d of G.decor) if (d.k === 'table') { add(d.x - d.w / 2, d.y - d.h / 2); add(d.x + d.w / 2, d.y + d.h / 2); } else add(d.x, d.y);
+  if (G.poly) for (const [x, y] of G.poly) add(x, y);
+  if (!Number.isFinite(x0)) return [G.cx - 20, G.cy - 20, G.cx + 20, G.cy + 20];
+  return [x0 - pad, y0 - pad, x1 + pad, y1 + pad];
+}
+const svgN = (v) => Math.round(v * 10) / 10;
+function mapObjSvg(ob, o) {
+  const [, , def, color] = mapObjInfo(ob.type);
+  const fill = ob.color || color, isLabel = ob.type === 'label';
+  const { x, y, w, h } = ob;
+  let shape;
+  if (isLabel) shape = `<rect x="${svgN(x - w / 2)}" y="${svgN(y - h / 2)}" width="${svgN(w)}" height="${svgN(h)}" class="sp-obj-hit" />`;
+  else if (ob.shape === 'round') shape = `<ellipse cx="${svgN(x)}" cy="${svgN(y)}" rx="${svgN(w / 2)}" ry="${svgN(h / 2)}" fill="${esc(fill)}" />`;
+  else if (ob.shape === 'diamond') shape = `<polygon points="${svgN(x)},${svgN(y - h / 2)} ${svgN(x + w / 2)},${svgN(y)} ${svgN(x)},${svgN(y + h / 2)} ${svgN(x - w / 2)},${svgN(y)}" fill="${esc(fill)}" />`;
+  else if (ob.shape === 'arc') shape = `<path d="M${svgN(x - w / 2)},${svgN(y - h / 2)} H${svgN(x + w / 2)} Q${svgN(x)},${svgN(y + h * 1.15)} ${svgN(x - w / 2)},${svgN(y - h / 2)} Z" fill="${esc(fill)}" />`;
+  else shape = `<rect x="${svgN(x - w / 2)}" y="${svgN(y - h / 2)}" width="${svgN(w)}" height="${svgN(h)}" rx="8" fill="${esc(fill)}" />`;
+  const text = ob.label || def;
+  const fs = Math.max(9, Math.min(h * 0.38, 26, (w / Math.max(4, text.length)) * 1.5));
+  const ty = ob.shape === 'arc' ? y - h * 0.08 : y;
+  const sel = o.selObj === ob.id;
+  return `<g class="sp-obj${sel ? ' sel' : ''}${isLabel ? ' sp-label' : ''}" ${o.edit ? `data-obj="${esc(ob.id)}"` : ''} transform="rotate(${svgN(ob.rot || 0)} ${svgN(x)} ${svgN(y)})">${shape}${text ? `<text x="${svgN(x)}" y="${svgN(ty)}" font-size="${svgN(fs)}">${esc(text)}</text>` : ''}${sel ? `<rect class="sp-rz" data-rz="${esc(ob.id)}" x="${svgN(x + w / 2 - 7)}" y="${svgN(y + h / 2 - 7)}" width="14" height="14" rx="3" />` : ''}</g>`;
+}
+/**
+ * The seat map as SVG. o: { edit, sel, selObj, only (a section id: zoomed pop-out), overview (buyer: sections are buttons),
+ * state(seat) → '' | taken | sold | mine | na | blocked, numbers (seat numbers on the seats), note(sec, seats) → text, draft (points being drawn) }
+ */
+function seatPlanSvg(seating, o = {}) {
+  const secs = (seating && seating.sections) || [], map = (seating && seating.map) || {};
+  const list = o.list || seatList(seating);
+  const bySec = new Map();
+  for (const s of list) { if (!bySec.has(s.sec.id)) bySec.set(s.sec.id, []); bySec.get(s.sec.id).push(s); }
+  const geoms = secs.map((s, i) => secGeom(s, i, secs.length));
+  let vb = [0, 0, MAP_W, MAP_H];
+  if (o.only) {
+    const gi = secs.findIndex((s) => s.id === o.only);
+    if (gi >= 0) {
+      const G = geoms[gi], [a, b, c, d] = secBox(G, G.g * 1.6);
+      let w = Math.max(c - a, G.g * 8), h = Math.max(d - b, G.g * 5);
+      const r = o.ratio || 1.45; if (w / h < r) w = h * r; else h = w / r;   // the shape of the space it is shown in
+      vb = [(a + c) / 2 - w / 2, (b + d) / 2 - h / 2, w, h];
+    }
+  }
+  const parts = [`<rect class="sp-bg" x="0" y="0" width="${MAP_W}" height="${MAP_H}" />`];
+  if (map.bg) parts.push(`<image href="${esc(map.bg)}" x="0" y="0" width="${MAP_W}" height="${MAP_H}" preserveAspectRatio="xMidYMid meet" opacity="${Number(map.bgOpacity ?? 0.6)}" />`);
+  if (!o.only) for (const ob of map.objects || []) if (ob.id !== o.selObj) parts.push(mapObjSvg(ob, o));
+  secs.forEach((sec, i) => {
+    if (o.only && sec.id !== o.only) return;
+    const G = geoms[i], col = secColor(sec, i), seats = bySec.get(sec.id) || [], r = G.g * 0.38;
+    const sel = o.sel === sec.id;
+    let outline;
+    if (G.poly) outline = `<polygon class="sp-out" points="${G.poly.map((p) => svgN(p[0]) + ',' + svgN(p[1])).join(' ')}" style="--c:${esc(col)}" />`;
+    else {
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const [x, y] of G.pts.values()) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      for (const d of G.decor) if (d.k === 'table') { x0 = Math.min(x0, d.x - d.w / 2); x1 = Math.max(x1, d.x + d.w / 2); y0 = Math.min(y0, d.y - d.h / 2); y1 = Math.max(y1, d.y + d.h / 2); }
+      const p = G.g * 0.75;
+      outline = Number.isFinite(x0) ? `<rect class="sp-out" x="${svgN(x0 - p)}" y="${svgN(y0 - p)}" width="${svgN(x1 - x0 + 2 * p)}" height="${svgN(y1 - y0 + 2 * p)}" rx="${svgN(G.g * 0.7)}" style="--c:${esc(col)}" />` : '';
+    }
+    const decor = G.decor.map((d) => {
+      if (d.k === 'table') {
+        const shp = d.shape === 'round' ? `<circle cx="${svgN(d.x)}" cy="${svgN(d.y)}" r="${svgN(d.w / 2)}" />` : `<rect x="${svgN(d.x - d.w / 2)}" y="${svgN(d.y - d.h / 2)}" width="${svgN(d.w)}" height="${svgN(d.h)}" rx="${svgN(G.g * 0.25)}" />`;
+        return `<g class="sp-tbl">${shp}<text x="${svgN(d.x)}" y="${svgN(d.y)}" font-size="${svgN(Math.max(6, Math.min(G.g * 0.6, d.w / Math.max(3, d.text.length) * 1.5)))}">${esc(d.text)}</text></g>`;
+      }
+      return (o.numbers || o.edit) && !o.overview ? `<text class="sp-rl" x="${svgN(d.x)}" y="${svgN(d.y)}" font-size="${svgN(G.g * 0.55)}">${esc(d.text)}</text>` : '';
+    }).join('');
+    const dots = seats.map((s) => {
+      const p = G.pts.get(s.key); if (!p) return '';
+      const st = o.state ? o.state(s) : s.blocked ? 'blocked' : '';
+      const cls = `sp-st lk-${esc(s.look)}${st ? ' ' + st : ''}${s.sec.seatNames && s.sec.seatNames[s.key] ? ' named' : ''}`;
+      const shape = s.look === 'lounge' ? `<rect class="${cls}" x="${svgN(p[0] - r * 1.15)}" y="${svgN(p[1] - r * 0.9)}" width="${svgN(r * 2.3)}" height="${svgN(r * 1.8)}" rx="${svgN(r * 0.6)}"` : `<circle class="${cls}" cx="${svgN(p[0])}" cy="${svgN(p[1])}" r="${svgN(s.look === 'stool' ? r * 0.85 : r)}"`;
+      if (o.overview) return shape + ' />';
+      const lab = s.label + (st === 'taken' || st === 'sold' ? ' (taken)' : st === 'blocked' ? ' (not for sale)' : '');
+      const txt = o.numbers ? `<text class="sp-n" x="${svgN(p[0])}" y="${svgN(p[1])}" font-size="${svgN(r * (s.short.length > 2 ? 0.72 : 0.95))}">${esc(s.look === 'accessible' ? '♿' : st === 'blocked' ? '✕' : s.short.length > 3 ? s.short.slice(0, 3) : s.short)}</text>` : '';
+      return `${shape} data-seat="${esc(s.id)}"${o.numbers && st !== 'taken' && st !== 'sold' && st !== 'na' && st !== 'blocked' ? ' tabindex="0" role="button"' : ''} aria-label="${esc(lab)}"><title>${esc(lab)}</title></${s.look === 'lounge' ? 'rect' : 'circle'}>${txt}`;
+    }).join('');
+    const [bx0, by0, bx1] = secBox(G, 0);
+    const note = o.note ? o.note(sec, seats) : '';
+    // label sized to the section so neighbours never overlap: name on one line, the count under it
+    const full = secFull(sec), bw = bx1 - bx0 + G.g * 1.5;
+    const fs = Math.max(8, Math.min(18, G.g * 0.95, bw / Math.max(4, full.length * 0.56)));
+    const nfs = Math.max(7, Math.min(fs * 0.85, bw / Math.max(4, note.length * 0.56)));
+    const lx = (bx0 + bx1) / 2, ly = by0 - G.g * 0.6 - fs * 0.35 - (note ? nfs * 1.25 + fs * 0.45 : 0);
+    const lab = o.only ? '' : `<text class="sp-lbl" x="${svgN(lx)}" y="${svgN(ly)}" font-size="${svgN(fs)}">${sec.zone ? `<tspan class="sp-zone">${esc(sec.zone)} · </tspan>` : ''}${esc(sec.name)}</text>${note ? `<text class="sp-lbl sp-note" x="${svgN(lx)}" y="${svgN(ly + fs * 0.6 + nfs * 0.75)}" font-size="${svgN(nfs)}">${esc(note)}</text>` : ''}`;
+    const handles = sel && o.edit && G.poly ? G.poly.map((p, k) => `<circle class="sp-vh" data-vh="${k}" cx="${svgN(p[0])}" cy="${svgN(p[1])}" r="7" />`).join('') : '';
+    const attrs = o.overview ? ` data-pick-sec="${esc(sec.id)}" role="button" tabindex="0" aria-label="${esc(secFull(sec))}${note ? ', ' + esc(note) : ''}"` : o.edit ? ` data-blk="${esc(sec.id)}"` : '';
+    parts.push(`<g class="sp-sec${sel ? ' sel' : ''}"${attrs} style="--c:${esc(col)}"><g transform="rotate(${svgN(G.rot)} ${svgN(G.cx)} ${svgN(G.cy)})">${outline}${decor}${dots}${handles}</g>${lab}</g>`);
+  });
+  if (!o.only && o.selObj) { const ob = (map.objects || []).find((x) => x.id === o.selObj); if (ob) parts.push(mapObjSvg(ob, o)); }
+  if (o.draft && o.draft.length) {
+    parts.push(`<g class="sp-draft"><polyline points="${o.draft.map((p) => svgN(p[0]) + ',' + svgN(p[1])).join(' ')}" />${o.draft.map((p, k) => `<circle cx="${svgN(p[0])}" cy="${svgN(p[1])}" r="${k ? 5 : 8}" class="${k ? '' : 'first'}" />`).join('')}</g>`);
+  }
+  return `<svg class="splan${o.edit ? ' sp-edit' : ''}${o.overview ? ' sp-over' : ''}${o.only ? ' sp-zoom' : ''}" viewBox="${vb.map(svgN).join(' ')}" xmlns="http://www.w3.org/2000/svg" role="${o.only || o.overview ? 'group' : 'img'}" aria-label="Seat map">${parts.join('')}</svg>`;
+}
+/**
+ * "Magic select": the area of the venue picture around (x, y) on the board, as a list of corners.
+ * The picture is redrawn on a small canvas, the clicked colour is flooded out to the lines around it and the edge is traced.
+ */
+async function seatWand(bgUrl, x, y, tolerance = 48) {
+  const img = await new Promise((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error("The venue picture couldn't be read")); im.src = bgUrl; });
+  const W = 500, H = Math.round((W * MAP_H) / MAP_W), k = W / MAP_W;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const sc = Math.min(W / img.naturalWidth, H / img.naturalHeight), dw = img.naturalWidth * sc, dh = img.naturalHeight * sc;
+  cx.fillStyle = '#ffffff'; cx.fillRect(0, 0, W, H);
+  cx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+  let data;
+  try { data = cx.getImageData(0, 0, W, H).data; } catch { throw new Error("The venue picture can't be scanned (it is on another website). Upload it here instead."); }
+  const sx = Math.round(x * k), sy = Math.round(y * k);
+  if (sx < 0 || sy < 0 || sx >= W || sy >= H) throw new Error('Click inside the venue picture');
+  const at = (i) => [data[i * 4], data[i * 4 + 1], data[i * 4 + 2]];
+  const [r0, g0, b0] = at(sy * W + sx);
+  const near = (i) => { const [r, g, b] = at(i); return Math.abs(r - r0) + Math.abs(g - g0) + Math.abs(b - b0) <= tolerance * 1.5; };
+  const mask = new Uint8Array(W * H), stack = [sy * W + sx];
+  mask[stack[0]] = 1;
+  let count = 0;
+  while (stack.length) {
+    const i = stack.pop(); count++;
+    const px = i % W, py = (i - px) / W;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = px + dx, ny = py + dy; if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx; if (!mask[j] && near(j)) { mask[j] = 1; stack.push(j); }
+    }
+  }
+  if (count < 40) throw new Error('That area is too small. Click in the middle of an outlined area, or raise the "colour match".');
+  if (count > W * H * 0.6) throw new Error('That area runs into most of the picture. Click inside an area with a clear outline, or lower the "colour match".');
+  // trace the outside edge (Moore neighbour tracing)
+  const inM = (px, py) => px >= 0 && py >= 0 && px < W && py < H && mask[py * W + px] === 1;
+  let start = -1; for (let i = 0; i < W * H; i++) if (mask[i]) { start = i; break; }
+  const D = [[1, 0], [1, 1], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1], [1, -1]];
+  let px = start % W, py = (start - px) / W, back = 4;
+  const sxx = px, syy = py, path = [[px, py]];
+  for (let it = 0; it < 40000; it++) {
+    let moved = false;
+    for (let s = 1; s <= 8; s++) {
+      const d = (back + s) % 8, nx = px + D[d][0], ny = py + D[d][1];
+      if (inM(nx, ny)) {
+        const pd = (back + s - 1) % 8, bx = px + D[pd][0] - nx, by = py + D[pd][1] - ny;
+        back = D.findIndex((v) => v[0] === bx && v[1] === by);
+        if (back < 0) back = (d + 4) % 8;
+        px = nx; py = ny; moved = true; break;
+      }
+    }
+    if (!moved || (px === sxx && py === syy && path.length > 2)) break;
+    path.push([px, py]);
+  }
+  // fewer corners (Ramer–Douglas–Peucker), at most 80
+  const rdp = (pts, eps) => {
+    if (pts.length < 3) return pts;
+    const [a, b] = [pts[0], pts[pts.length - 1]];
+    let best = 0, idx = 0;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    for (let i = 1; i < pts.length - 1; i++) { const d = Math.abs((b[0] - a[0]) * (a[1] - pts[i][1]) - (a[0] - pts[i][0]) * (b[1] - a[1])) / L; if (d > best) { best = d; idx = i; } }
+    if (best <= eps) return [a, b];
+    return [...rdp(pts.slice(0, idx + 1), eps).slice(0, -1), ...rdp(pts.slice(idx), eps)];
+  };
+  const far = path.reduce((m, p, i) => (Math.hypot(p[0] - path[0][0], p[1] - path[0][1]) > Math.hypot(path[m][0] - path[0][0], path[m][1] - path[0][1]) ? i : m), 0);
+  let eps = 1.2, poly;
+  do { poly = [...rdp(path.slice(0, far + 1), eps).slice(0, -1), ...rdp([...path.slice(far), path[0]], eps).slice(0, -1)]; eps *= 1.5; } while (poly.length > 80);
+  if (poly.length < 3) throw new Error("Couldn't find the outline of that area. Try drawing it with ✏️ Draw a section.");
+  return poly.map(([a, b]) => [Math.round((a / k) * 10) / 10, Math.round((b / k) * 10) / 10]);
 }
 // o: { state(seat) → '' | 'taken' | 'mine' | 'na', tierName(id), note(sec) }
 function seatMapHtml(seating, o = {}) {
@@ -3292,80 +3584,271 @@ async function pageEventForm(id) {
   document.querySelectorAll('#evForm [name=format]').forEach((r) => r.addEventListener('change', fmtSync));
   fmtSync();
 
-  // ---- assigned seating: sections of seats (number of seats, rows × columns, or tables) ----
+  // ---- assigned seating: the seat map designer (sections of any shape on a map, plus stage, bar, doors …) ----
   const seatSold = new Set((v.seating && v.seating.taken) || []);
   const newSecId = () => 'sec_' + Math.random().toString(36).slice(2, 10);
+  const newObjId = () => 'ob_' + Math.random().toString(36).slice(2, 10);
   const rowModeOf = (s) => (!s.rowNames || !s.rowNames.length ? 'letters' : s.rowNames.every((x, i) => String(x) === String(i + 1)) ? 'numbers' : 'custom');
+  const kindOf = (s) => (s.layout === 'rows' ? s.form || 'rect' : s.layout || 'count');
+  const ROWS_KINDS = ['rect', 'arc', 'circle', 'diamond', 'poly'];
+  const oldMap = (v.seating && v.seating.map) || {};
   const seat = {
     on: !!(v.seating && (v.seating.sections || []).length),
-    sections: ((v.seating && v.seating.sections) || []).map((s) => ({
-      id: s.id, name: s.name, tier: tiers.find((t) => t.id === s.tierId) || null, layout: s.layout || 'count', look: s.look || 'chair',
-      count: s.count || 50, rows: s.rows || 5, cols: s.cols || 10, rowMode: rowModeOf(s), rowNamesText: (s.rowNames || []).join(', '),
-      tables: s.tables || 10, perTable: s.perTable || 8, shape: s.shape || 'round', tableNamesText: (s.tableNames || []).join(', '), seatNames: { ...(s.seatNames || {}) },
-    })),
+    sel: null, selObj: null, mode: '', draft: [], tol: 48, full: false,
+    map: { bg: oldMap.bg || '', bgOpacity: oldMap.bgOpacity ?? 0.6, objects: (oldMap.objects || []).map((o) => ({ ...o })) },
+    sections: ((v.seating && v.seating.sections) || []).map((s, i, all) => {
+      const spot = s.x === undefined || s.y === undefined ? autoSpot(i, all.length) : [s.x, s.y];
+      return {
+        id: s.id, name: s.name, zone: s.zone || '', tier: tiers.find((t) => t.id === s.tierId) || null, kind: kindOf(s), look: s.look || 'chair',
+        count: s.count || 50, rows: s.rows || 5, cols: s.cols || 10, rowMode: rowModeOf(s), rowNamesText: (s.rowNames || []).join(', '),
+        rowSeatsText: !s.form || s.form === 'rect' || s.form === 'arc' ? (s.rowSeats || []).join(', ') : '',
+        tables: s.tables || 10, perTable: s.perTable || 8, shape: s.shape || 'round', tableNamesText: (s.tableNames || []).join(', '),
+        seatNames: { ...(s.seatNames || {}) }, seatLooks: { ...(s.seatLooks || {}) }, blocked: [...(s.blocked || [])],
+        x: spot[0], y: spot[1], rot: s.rot || 0, gap: s.gap || 16, color: s.color || '', curve: s.curve || 90, poly: s.poly ? s.poly.map((p) => [...p]) : null,
+      };
+    }),
   };
-  const blankSec = (n) => ({ id: newSecId(), name: n ? `Section ${n + 1}` : 'Main floor', tier: null, layout: 'count', look: 'chair', count: 50, rows: 5, cols: 10, rowMode: 'letters', rowNamesText: '',
-    tables: 10, perTable: 8, shape: 'round', tableNamesText: '', seatNames: {} });
+  const blankSec = (n, kind = 'rect') => {
+    const [x, y] = autoSpot(n, n + 1);
+    return { id: newSecId(), name: n ? `Section ${n + 1}` : 'Main floor', zone: '', tier: null, kind, look: 'chair', count: 50, rows: kind === 'circle' || kind === 'diamond' ? 9 : 5, cols: kind === 'circle' || kind === 'diamond' ? 9 : 10,
+      rowMode: 'letters', rowNamesText: '', rowSeatsText: '', tables: 6, perTable: 8, shape: 'round', tableNamesText: '', seatNames: {}, seatLooks: {}, blocked: [],
+      x, y, rot: 0, gap: 16, color: SEAT_COLORS[n % SEAT_COLORS.length], curve: 90, poly: null };
+  };
+  const defaultObjects = () => [{ id: newObjId(), type: 'stage', label: '', x: 500, y: 48, w: 380, h: 60, rot: 0, shape: 'rect' }];
   const tierKey = (t) => t.id || '__t' + tiers.indexOf(t);
   const splitNames = (txt) => String(txt || '').split(',').map((x) => x.trim());
-  const secOut = (s) => {
-    const o = { id: s.id, name: String(s.name || '').trim(), tierId: s.tier && tiers.includes(s.tier) ? tierKey(s.tier) : '', layout: s.layout, look: s.look };
-    if (s.layout === 'rows') {
-      o.rows = Number(s.rows); o.cols = Number(s.cols);
-      if (s.rowMode === 'numbers') o.rowNames = Array.from({ length: Math.min(60, o.rows || 0) }, (_, i) => String(i + 1));
+  const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(x)) || lo));
+  const secOut = (s, safe) => {
+    const o = { id: s.id, name: String(s.name || '').trim() || (safe ? 'Section' : ''), tierId: s.tier && tiers.includes(s.tier) ? tierKey(s.tier) : '', look: s.look };
+    if (String(s.zone || '').trim()) o.zone = String(s.zone).trim();
+    const k = s.kind;
+    if (ROWS_KINDS.includes(k)) {
+      o.layout = 'rows';
+      if (k === 'poly') {
+        const rows = polyFill(s.poly, Number(s.gap) || 16);
+        o.form = 'poly'; o.poly = s.poly; o.rows = Math.max(1, rows.length); o.cols = Math.max(1, ...rows.map((r) => r.length));
+        o.rowSeats = rows.length ? rows.map((r) => r.length) : [1];
+      } else {
+        o.rows = safe ? clampN(s.rows, 1, 80) : Number(s.rows); o.cols = safe ? clampN(s.cols, 1, 80) : Number(s.cols);
+        if (k === 'circle' || k === 'diamond') { o.form = k; o.rowSeats = shapeRowSeats(k, clampN(s.rows, 1, 80), clampN(s.cols, 1, 80)); }
+        else {
+          if (k === 'arc') { o.form = 'arc'; o.curve = clampN(s.curve, 10, 300); }
+          const rs = splitNames(s.rowSeatsText).filter(Boolean).map(Number);
+          if (rs.length) o.rowSeats = Array.from({ length: clampN(s.rows, 1, 80) }, (_, i) => clampN(rs[i] ?? s.cols, 1, clampN(s.cols, 1, 80)));
+        }
+      }
+      if (s.rowMode === 'numbers') o.rowNames = Array.from({ length: Math.min(80, o.rows || 0) }, (_, i) => String(i + 1));
       else if (s.rowMode === 'custom') o.rowNames = splitNames(s.rowNamesText).slice(0, o.rows);
-    } else if (s.layout === 'tables') {
-      o.tables = Number(s.tables); o.perTable = Number(s.perTable); o.shape = s.shape;
+    } else if (k === 'tables') {
+      o.layout = 'tables'; o.tables = safe ? clampN(s.tables, 1, 150) : Number(s.tables); o.perTable = safe ? clampN(s.perTable, 1, 20) : Number(s.perTable); o.shape = s.shape;
       const tn = splitNames(s.tableNamesText).slice(0, o.tables); if (tn.some(Boolean)) o.tableNames = tn;
-    } else o.count = Number(s.count);
-    const sn = {}; for (const [k, val] of Object.entries(s.seatNames || {})) if (val) sn[k] = val; if (Object.keys(sn).length) o.seatNames = sn;
+    } else { o.layout = 'count'; o.count = safe ? clampN(s.count, 1, 2000) : Number(s.count); }
+    o.x = Math.round(s.x * 10) / 10; o.y = Math.round(s.y * 10) / 10;
+    if (s.rot) o.rot = Math.round(s.rot);
+    o.gap = Number(s.gap) || 16;
+    if (s.color) o.color = s.color;
+    const sn = {}; for (const [kk, val] of Object.entries(s.seatNames || {})) if (val) sn[kk] = val; if (Object.keys(sn).length) o.seatNames = sn;
+    if (Object.keys(s.seatLooks || {}).length) o.seatLooks = { ...s.seatLooks };
+    if ((s.blocked || []).length) o.blocked = [...s.blocked];
     return o;
   };
-  // the chart as the preview and the server see it (sizes kept inside the limits so the preview never runs away)
-  const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(x)) || lo));
-  const previewChart = () => ({ sections: seat.sections.map((s) => { const o = secOut(s); o.name = o.name || 'Section';
-    if (o.layout === 'rows') { o.rows = clampN(o.rows, 1, 60); o.cols = clampN(o.cols, 1, 60); } else if (o.layout === 'tables') { o.tables = clampN(o.tables, 1, 150); o.perTable = clampN(o.perTable, 1, 20); } else o.count = clampN(o.count, 1, 2000);
-    return o; }) });
+  const mapOut = () => ({ ...(seat.map.bg ? { bg: seat.map.bg, bgOpacity: Number(seat.map.bgOpacity) } : {}), objects: seat.map.objects });
+  // the chart as the designer and the server see it (sizes kept inside the limits so the drawing never runs away)
+  const previewChart = () => ({ sections: seat.sections.map((s) => secOut(s, true)), map: mapOut() });
   const tierLabel = (t, i) => (String(t.name || '').trim() || `Ticket type ${i + 1}`);
   const tierOpts = (s) => `<option value="">All ticket types</option>${tiers.map((t, i) => `<option value="${i}" ${s.tier === t ? 'selected' : ''}>${esc(tierLabel(t, i))}</option>`).join('')}`;
+  const tierNameOf = (id) => { const i = tiers.findIndex((t) => tierKey(t) === id); return i >= 0 ? tierLabel(tiers[i], i) : ''; };
   const $sb = () => document.getElementById('seatBuilder');
-  const drawPreview = () => {
-    const chart = previewChart();
-    const list = seatList(chart);
+  const secBy = (id) => seat.sections.find((x) => x.id === id);
+  const objBy = (id) => seat.map.objects.find((x) => x.id === id);
+  const seatsOf = (chart, id) => seatList(chart).filter((x) => x.sec.id === id);
+  const drawTotal = (chart) => {
+    const list = seatList(chart).filter((x) => !x.blocked);
     const per = new Map();
     for (const x of list) per.set(x.tierId, (per.get(x.tierId) || 0) + 1);
     const tierBits = tiers.map((t, i) => { const n = (per.get(tierKey(t)) || 0) + (per.get('') || 0); return `<span>${esc(tierLabel(t, i))}: <b>${n}</b> seat${n === 1 ? '' : 's'}</span>`; });
-    document.getElementById('seatTotal').innerHTML = `🪑 <strong>${list.length.toLocaleString()} seat${list.length === 1 ? '' : 's'}</strong> for sale${list.length > 5000 ? ' <span class="req">(the most is 5,000)</span>' : ''}<div class="seat-tierbits">${tierBits.join('')}</div>`;
-    const named = Object.values(seat.sections).reduce((a, s) => a + Object.keys(s.seatNames || {}).length, 0);
-    document.getElementById('seatPreview').innerHTML = seatLegendHtml(false).replace('<span><i class="st taken"></i>Taken</span>', seatSold.size ? '<span><i class="st taken"></i>Sold</span>' : '') + seatMapHtml(chart, {
-      state: (x) => (seatSold.has(x.id) ? 'sold' : ''),
-      tierName: (id) => { const i = tiers.findIndex((t) => tierKey(t) === id); return i >= 0 ? tierLabel(tiers[i], i) : ''; },
-    }) + (named ? `<p class="muted small" style="margin:8px 0 0">${named} seat${named === 1 ? ' has' : 's have'} its own name. <button type="button" class="linkish" id="seatNamesClear">Clear all seat names</button></p>` : '');
-    const clr = document.getElementById('seatNamesClear');
-    if (clr) clr.onclick = () => { if (confirm('Remove the names you gave to single seats?')) { seat.sections.forEach((s) => { s.seatNames = {}; }); drawPreview(); } };
+    const blocked = seatList(chart).length - list.length;
+    const el = document.getElementById('seatTotal');
+    if (el) el.innerHTML = `🪑 <strong>${list.length.toLocaleString()} seat${list.length === 1 ? '' : 's'}</strong> for sale${list.length > 5000 ? ' <span class="req">(the most is 5,000)</span>' : ''}${blocked ? ` <span class="muted small">· ${blocked} not for sale</span>` : ''} <span class="muted small">· ${seat.sections.length} section${seat.sections.length === 1 ? '' : 's'}</span><div class="seat-tierbits">${tierBits.join('')}</div>`;
+  };
+  const drawBoard = () => {
+    const chart = previewChart();
+    drawTotal(chart);
+    const b = document.getElementById('sdBoard'); if (!b) return;
+    b.innerHTML = seatPlanSvg(chart, { edit: true, sel: seat.sel, selObj: seat.selObj, draft: seat.mode === 'draw' ? seat.draft : null,
+      state: (x) => (seatSold.has(x.id) ? 'sold' : x.blocked ? 'blocked' : ''), note: (sec, seats) => `${seats.filter((x) => !x.blocked).length}` });
+    b.classList.toggle('sd-drawing', !!seat.mode);
+    // section summaries in the list
+    for (const s of chart.sections) { const el = document.querySelector(`.seat-sec[data-sid="${s.id}"] .seat-sec-n`); if (el) el.textContent = `${seatsOf(chart, s.id).filter((x) => !x.blocked).length} seats`; }
   };
   const field = (label, html, hint) => `<label class="seat-f"><span>${label}</span>${html}${hint ? `<small class="muted">${hint}</small>` : ''}</label>`;
   const num = (k, s, lo, hi) => `<input type="number" data-sk="${k}" min="${lo}" max="${hi}" step="1" value="${esc(s[k])}" required />`;
-  const secCard = (s, i) => `<div class="seat-sec" data-si="${i}">
-      <div class="seat-sec-head"><strong>Section ${i + 1}</strong><button type="button" class="btn btn-ghost btn-sm" data-srm="${i}" ${seat.sections.length < 2 ? 'disabled' : ''} title="Remove this section">✕ Remove</button></div>
+  const secCard = (s, i) => {
+    const k = s.kind, rowsLike = ROWS_KINDS.includes(k);
+    return `<details class="seat-sec" data-si="${i}" data-sid="${esc(s.id)}" style="--c:${esc(s.color || SEAT_COLORS[i % SEAT_COLORS.length])}" ${seat.sel === s.id ? 'open' : ''}>
+      <summary><span class="seat-sec-dot"></span><strong>${esc(secFull({ zone: s.zone, name: s.name }) || 'Section')}</strong><span class="muted small seat-sec-k">${esc((SEAT_FORMS.find((f) => f[0] === k) || ['', ''])[1])}</span><span class="muted small seat-sec-n"></span></summary>
       <div class="seat-grid">
-        ${field('Section name <span class="req">*</span>', `<input data-sk="name" maxlength="40" required value="${esc(s.name)}" placeholder="e.g. VIP Lounge, Balcony, Floor" />`)}
+        ${field('Group <small class="muted">(optional)</small>', `<input data-sk="zone" maxlength="40" value="${esc(s.zone)}" placeholder="e.g. VIP" />`, 'Sections in the same group, like VIP Front and VIP Back')}
+        ${field('Section name <span class="req">*</span>', `<input data-sk="name" maxlength="40" required value="${esc(s.name)}" placeholder="e.g. Front, Balcony, Stage left" />`)}
         ${field('Ticket type', `<select data-sk="tier">${tierOpts(s)}</select>`, 'Which tickets can sit here')}
-        ${field('Layout', `<select data-sk="layout"><option value="count" ${s.layout === 'count' ? 'selected' : ''}>Number of seats</option><option value="rows" ${s.layout === 'rows' ? 'selected' : ''}>Rows &amp; columns</option><option value="tables" ${s.layout === 'tables' ? 'selected' : ''}>Tables</option></select>`)}
-        ${field('Seat style', `<select data-sk="look">${SEAT_LOOKS.map(([k, l]) => `<option value="${k}" ${s.look === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
-        ${s.layout === 'rows' ? `
-          ${field('Rows <span class="req">*</span>', num('rows', s, 1, 60))}
-          ${field('Seats per row <span class="req">*</span>', num('cols', s, 1, 60))}
-          ${field('Row names', `<select data-sk="rowMode"><option value="letters" ${s.rowMode === 'letters' ? 'selected' : ''}>Letters: A, B, C…</option><option value="numbers" ${s.rowMode === 'numbers' ? 'selected' : ''}>Numbers: 1, 2, 3…</option><option value="custom" ${s.rowMode === 'custom' ? 'selected' : ''}>My own names</option></select>`)}
-          ${s.rowMode === 'custom' ? field('Your row names', `<input data-sk="rowNamesText" maxlength="600" value="${esc(s.rowNamesText)}" placeholder="e.g. AA, BB, CC" />`, 'Separate with commas, front row first') : ''}`
-        : s.layout === 'tables' ? `
+        ${field('Shape / layout', `<select data-sk="kind">${SEAT_FORMS.map(([kk, l]) => `<option value="${kk}" ${k === kk ? 'selected' : ''} ${kk === 'poly' && !s.poly ? 'disabled' : ''}>${l}</option>`).join('')}</select>`, k === 'poly' ? 'Drawn on the map. Drag its corner dots to reshape it.' : '')}
+        ${field('Seat style', `<select data-sk="look">${SEAT_LOOKS.map(([kk, l]) => `<option value="${kk}" ${s.look === kk ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+        ${field('Colour', `<input type="color" data-sk="color" value="${esc(s.color || SEAT_COLORS[i % SEAT_COLORS.length])}" />`)}
+        ${k === 'rect' || k === 'arc' ? `
+          ${field('Rows <span class="req">*</span>', num('rows', s, 1, 80))}
+          ${field('Seats per row <span class="req">*</span>', num('cols', s, 1, 80))}
+          ${field('Different seats per row <small class="muted">(optional)</small>', `<input data-sk="rowSeatsText" maxlength="400" value="${esc(s.rowSeatsText)}" placeholder="e.g. 8, 10, 12, 12" />`, 'Front row first, separated with commas')}`
+        : k === 'circle' || k === 'diamond' ? `
+          ${field('Rows deep <span class="req">*</span>', num('rows', s, 1, 80))}
+          ${field('Seats across (widest row) <span class="req">*</span>', num('cols', s, 1, 80))}`
+        : k === 'tables' ? `
           ${field('Tables <span class="req">*</span>', num('tables', s, 1, 150))}
           ${field('Seats per table <span class="req">*</span>', num('perTable', s, 1, 20))}
-          ${field('Table shape', `<select data-sk="shape">${TABLE_SHAPES.map(([k, l]) => `<option value="${k}" ${s.shape === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+          ${field('Table shape', `<select data-sk="shape">${TABLE_SHAPES.map(([kk, l]) => `<option value="${kk}" ${s.shape === kk ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
           ${field('Table names', `<input data-sk="tableNamesText" maxlength="2000" value="${esc(s.tableNamesText)}" placeholder="e.g. VIP 1, VIP 2, Birthday table" />`, 'Optional. Separate with commas. Blank = Table 1, Table 2…')}`
-        : field('Number of seats <span class="req">*</span>', num('count', s, 1, 2000))}
+        : k === 'count' ? field('Number of seats <span class="req">*</span>', num('count', s, 1, 2000)) : ''}
+        ${rowsLike ? `
+          ${field('Row names', `<select data-sk="rowMode"><option value="letters" ${s.rowMode === 'letters' ? 'selected' : ''}>Letters: A, B, C…</option><option value="numbers" ${s.rowMode === 'numbers' ? 'selected' : ''}>Numbers: 1, 2, 3…</option><option value="custom" ${s.rowMode === 'custom' ? 'selected' : ''}>My own names</option></select>`)}
+          ${s.rowMode === 'custom' ? field('Your row names', `<input data-sk="rowNamesText" maxlength="800" value="${esc(s.rowNamesText)}" placeholder="e.g. AA, BB, CC" />`, 'Separate with commas, front row first') : ''}` : ''}
       </div>
-    </div>`;
+      <div class="seat-sec-acts"><button type="button" class="btn btn-ghost btn-sm" data-sact="seats">🪑 Edit single seats</button><button type="button" class="btn btn-ghost btn-sm" data-sact="dup">⧉ Duplicate</button><button type="button" class="btn btn-ghost btn-sm" data-sact="del" ${seat.sections.length < 2 ? 'disabled' : ''}>🗑 Remove section</button></div>
+    </details>`;
+  };
+  const drawTools = () => {
+    const el = document.getElementById('sdTools'); if (!el) return;
+    const s = seat.sel && secBy(seat.sel), ob = seat.selObj && objBy(seat.selObj);
+    if (s) {
+      el.innerHTML = `<div class="sd-tool"><strong><span class="seat-sec-dot" style="--c:${esc(s.color)}"></span>${esc(secFull({ zone: s.zone, name: s.name }) || 'Section')}</strong>
+        <label>↻ Turn <input type="range" data-tk="rot" min="-180" max="180" step="5" value="${esc(s.rot || 0)}" /> <b>${esc(s.rot || 0)}°</b></label>
+        <label>Seat size <input type="range" data-tk="gap" min="8" max="40" step="1" value="${esc(s.gap)}" /></label>
+        ${s.kind === 'arc' ? `<label>◠ Curve <input type="range" data-tk="curve" min="10" max="300" step="5" value="${esc(s.curve)}" /></label>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm" data-sact="edit">✏️ Section settings</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-sact="seats">🪑 Edit single seats</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-sact="dup">⧉ Duplicate</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-sact="del" ${seat.sections.length < 2 ? 'disabled' : ''}>🗑 Remove</button></div>`;
+    } else if (ob) {
+      el.innerHTML = `<div class="sd-tool"><strong>${esc(mapObjInfo(ob.type)[1])}</strong>
+        <label>Text <input data-ok="label" maxlength="30" value="${esc(ob.label)}" placeholder="${esc(mapObjInfo(ob.type)[2])}" /></label>
+        <label>Shape <select data-ok="shape">${OBJ_SHAPES.map(([kk, l]) => `<option value="${kk}" ${ob.shape === kk ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+        <label>Width <input type="range" data-ok="w" min="10" max="1000" step="5" value="${esc(ob.w)}" /></label>
+        <label>Height <input type="range" data-ok="h" min="10" max="625" step="5" value="${esc(ob.h)}" /></label>
+        <label>↻ Turn <input type="range" data-ok="rot" min="-180" max="180" step="5" value="${esc(ob.rot || 0)}" /></label>
+        <label>Colour <input type="color" data-ok="color" value="${esc(ob.color || mapObjInfo(ob.type)[3] || '#22263a')}" /></label>
+        <button type="button" class="btn btn-ghost btn-sm" data-oact="dup">⧉ Duplicate</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-oact="del">🗑 Remove</button></div>`;
+    } else el.innerHTML = '';
+  };
+  const hint = () => {
+    const h = document.getElementById('sdHint'); if (!h) return;
+    if (seat.mode === 'draw') h.innerHTML = `<strong>✏️ Drawing a section:</strong> click around the area to put its corners${seat.map.bg ? ' (follow the outline on your venue picture)' : ''}. Click the first dot to finish. <button type="button" class="btn btn-green btn-sm" id="sdDrawDone" ${seat.draft.length < 3 ? 'disabled' : ''}>✓ Finish shape</button> <button type="button" class="btn btn-ghost btn-sm" id="sdDrawUndo" ${seat.draft.length ? '' : 'disabled'}>↶ Undo corner</button> <button type="button" class="btn btn-ghost btn-sm" id="sdDrawCancel">Cancel</button>`;
+    else if (seat.mode === 'wand') h.innerHTML = `<strong>🪄 Magic select:</strong> click inside an outlined area of your venue picture (like "Stage left"). It finds the outline and fills it with seats. <label class="sd-tol">Colour match <input type="range" id="sdTol" min="10" max="120" value="${seat.tol}" /></label> <button type="button" class="btn btn-ghost btn-sm" id="sdDrawCancel">Done</button>`;
+    else h.innerHTML = 'Drag sections and map items to move them. Click one to change it. <strong>Tip:</strong> upload your venue plan, then use 🪄 Magic select or ✏️ Draw a section to trace each area.';
+    const d = document.getElementById('sdDrawDone'); if (d) d.onclick = finishDraw;
+    const u = document.getElementById('sdDrawUndo'); if (u) u.onclick = () => { seat.draft.pop(); drawBoard(); hint(); };
+    const c = document.getElementById('sdDrawCancel'); if (c) c.onclick = () => { seat.mode = ''; seat.draft = []; drawBoard(); hint(); bar(); };
+    const t = document.getElementById('sdTol'); if (t) t.oninput = () => { seat.tol = Number(t.value); };
+  };
+  const bar = () => { document.querySelectorAll('#sdDraw, #sdWand').forEach((b) => b.classList.toggle('on', seat.mode === (b.id === 'sdDraw' ? 'draw' : 'wand'))); };
+  const select = (id, obj) => {
+    seat.sel = obj ? null : id; seat.selObj = obj ? id : null;
+    document.querySelectorAll('#sdSecs .seat-sec').forEach((d) => { if (d.dataset.sid === seat.sel) d.open = true; });
+    drawBoard(); drawTools();
+  };
+  const addPolySection = (poly, nameHint) => {
+    if (seat.sections.length >= 40) return toast('A seating chart can have up to 40 sections', true);
+    const s = blankSec(seat.sections.length, 'poly');
+    s.poly = poly; s.name = nameHint || `Section ${seat.sections.length + 1}`;
+    [s.x, s.y] = polyCenter(poly);
+    const rows = polyFill(poly, s.gap);
+    if (!rows.length) { s.gap = 10; }
+    seat.sections.push(s);
+    seat.sel = s.id; seat.selObj = null;
+    renderSeating();
+    const card = document.querySelector(`.seat-sec[data-sid="${s.id}"]`);
+    if (card) { card.open = true; card.scrollIntoView({ block: 'nearest' }); const n = card.querySelector('[data-sk=name]'); n.focus(); n.select(); }
+    toast(`New section with ${polyFill(poly, s.gap).reduce((a, r) => a + r.length, 0)} seats. Give it a name.`);
+  };
+  function finishDraw() {
+    if (seat.draft.length < 3) return;
+    const poly = seat.draft.map((p) => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]);
+    seat.mode = ''; seat.draft = [];
+    addPolySection(poly);
+  }
+  const addGroup = (f) => {
+    const parts = splitNames(f.parts).filter(Boolean).slice(0, 10);
+    if (!parts.length) return toast('Type the parts of the group, like Front, Middle, Back', true);
+    if (seat.sections.length + parts.length > 40) return toast('A seating chart can have up to 40 sections', true);
+    const rows = clampN(f.rows, 1, 80), cols = clampN(f.cols, 1, 80);
+    const side = f.arrange === 'side';
+    // fit the group on the board
+    const gap = Math.max(8, Math.min(16, Math.floor(side ? (900 / parts.length - 30) / cols : 900 / cols), Math.floor(side ? 480 / rows : (480 / parts.length - 30) / rows)));
+    const w = cols * gap + 40, h = rows * gap + 40;
+    const top = 130;
+    parts.forEach((p, i) => {
+      const s = blankSec(seat.sections.length, f.kind);
+      Object.assign(s, { zone: f.zone.trim(), name: p, rows, cols, gap, look: f.look, color: f.color, tier: f.tier === '' ? null : tiers[Number(f.tier)] || null,
+        x: side ? 500 + (i - (parts.length - 1) / 2) * w : 500, y: side ? top + h / 2 : top + h / 2 + i * h });
+      seat.sections.push(s);
+    });
+    renderSeating();
+    toast(`Added ${parts.length} section${parts.length === 1 ? '' : 's'} to "${f.zone || 'the map'}"`);
+  };
+  // pop-out to change single seats: name, chair style, not for sale
+  const openSeatEditor = (sid) => {
+    const s = secBy(sid); if (!s) return;
+    let tool = 'name';
+    const box = document.createElement('div');
+    box.className = 'tj-root seat-host';
+    const draw = () => {
+      const chart = previewChart();
+      box.innerHTML = `<div class="seat-modal"><div class="seat-modal-box seat-zoom" role="dialog" aria-modal="true" aria-label="Edit single seats">
+        <div class="seat-modal-head"><div><h2>🪑 ${esc(secFull({ zone: s.zone, name: s.name }) || 'Section')}</h2><div class="muted small">Pick a tool, then click seats.</div></div><button type="button" class="seat-x" data-close aria-label="Close">×</button></div>
+        <div class="sd-seattools" role="radiogroup" aria-label="Tool">${[['name', '✏️ Name a seat'], ['chair', '🪑 Chair'], ['lounge', '🛋️ Lounge'], ['stool', '🍸 Bar stool'], ['accessible', '♿ Wheelchair'], ['block', '🚫 Not for sale / back on sale']].map(([k, l]) => `<label class="sd-chip${tool === k ? ' on' : ''}"><input type="radio" name="sdTool" value="${k}" ${tool === k ? 'checked' : ''} /> ${l}</label>`).join('')}</div>
+        <div class="seat-modal-map">${seatPlanSvg(chart, { only: sid, numbers: true, edit: false, state: (x) => (seatSold.has(x.id) ? 'sold' : x.blocked ? 'blocked' : '') })}</div>
+        <div class="seat-modal-foot"><span class="small muted">${(s.blocked || []).length} not for sale · ${Object.keys(s.seatLooks || {}).length} with their own style · ${Object.keys(s.seatNames || {}).length} named</span><span class="seat-modal-btns"><button type="button" class="btn btn-primary" data-close>Done</button></span></div>
+      </div></div>`;
+    };
+    const close = () => { box.remove(); document.removeEventListener('keydown', onKey); drawBoard(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    box.addEventListener('change', (e) => { if (e.target.name === 'sdTool') { tool = e.target.value; draw(); } });
+    box.addEventListener('click', (e) => {
+      if (e.target.classList.contains('seat-modal') || e.target.closest('[data-close]')) return close();
+      const b = e.target.closest('[data-seat]'); if (!b) return;
+      const id = b.dataset.seat, key = id.split('.')[1];
+      if (tool === 'name') {
+        const got = prompt(`Name for ${b.getAttribute('aria-label').replace(/ \(.*\)$/, '')}\n(leave empty to use the normal number)`, s.seatNames[key] || '');
+        if (got === null) return;
+        const nm = got.replace(/\s+/g, ' ').trim().slice(0, 30);
+        if (nm) s.seatNames[key] = nm; else delete s.seatNames[key];
+      } else if (tool === 'block') {
+        if (seatSold.has(id)) return toast('This seat is already sold, so it stays on sale', true);
+        const i = s.blocked.indexOf(key); if (i >= 0) s.blocked.splice(i, 1); else s.blocked.push(key);
+      } else if (tool === s.look) delete s.seatLooks[key];
+      else s.seatLooks[key] = tool;
+      draw();
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(box);
+    draw();
+  };
+  const sectionAction = (act, id) => {
+    const i = seat.sections.findIndex((x) => x.id === id); if (i < 0) return;
+    const s = seat.sections[i];
+    if (act === 'del') {
+      if (seat.sections.length < 2) return;
+      if (seatList({ sections: [secOut(s, true)] }).some((x) => seatSold.has(x.id))) return toast('Seats in this section are already sold, so it can\'t be removed', true);
+      if (!confirm(`Remove "${secFull({ zone: s.zone, name: s.name }) || 'this section'}"?`)) return;
+      seat.sections.splice(i, 1); seat.sel = null; renderSeating();
+    } else if (act === 'dup') {
+      if (seat.sections.length >= 40) return toast('A seating chart can have up to 40 sections', true);
+      const c = JSON.parse(JSON.stringify({ ...s, tier: null }));
+      c.tier = s.tier; c.id = newSecId(); c.name = `${s.name} (copy)`.slice(0, 40); c.blocked = []; c.seatNames = {};
+      if (c.poly) c.poly = c.poly.map(([x, y]) => [Math.min(MAP_W, x + 30), Math.min(MAP_H, y + 30)]);
+      c.x = Math.min(MAP_W - 20, s.x + 30); c.y = Math.min(MAP_H - 20, s.y + 30);
+      seat.sections.splice(i + 1, 0, c); seat.sel = c.id; renderSeating();
+    } else if (act === 'seats') openSeatEditor(id);
+    else if (act === 'edit') { const d = document.querySelector(`.seat-sec[data-sid="${id}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); d.querySelector('[data-sk=name]').focus(); } }
+  };
   const renderSeating = () => {
     document.querySelectorAll('#evForm [name=seatMode]').forEach((r) => { r.checked = (r.value === 'seats') === seat.on; });
     const sb = $sb();
@@ -3374,38 +3857,186 @@ async function pageEventForm(id) {
     sb.innerHTML = `
       ${seatSold.size ? `<div class="notice">🪑 ${seatSold.size} seat${seatSold.size === 1 ? ' is' : 's are'} already sold. Sold seats can't be removed from the chart.</div>` : ''}
       <div class="seat-total" id="seatTotal"></div>
-      ${seat.sections.map(secCard).join('')}
-      <button type="button" class="btn btn-ghost btn-sm" id="seatAdd">+ Add a section</button>
-      <span class="muted small">Sections are your own areas, like VIP tables, a balcony or the main floor. Each can have its own layout, seat style and ticket type.</span>
-      <div class="seat-prev-wrap"><h4>Preview</h4><p class="muted small" style="margin-top:-6px">This is what buyers see. <strong>Click any seat to give it its own name</strong> (like "Window seat" or "Booth 3").</p>
-        <div class="seat-prev" id="seatPreview"></div></div>`;
-    drawPreview();
-    sb.querySelectorAll('.seat-sec').forEach((card) => {
-      const s = seat.sections[Number(card.dataset.si)];
-      card.querySelectorAll('[data-sk]').forEach((inp) => {
-        const k = inp.dataset.sk;
-        if (k === 'tier') inp.onfocus = inp.onmousedown = () => { syncTiers(); const keep = inp.value; inp.innerHTML = tierOpts(s); inp.value = keep; };
-        const set = () => {
-          if (k === 'tier') s.tier = inp.value === '' ? null : tiers[Number(inp.value)] || null;
-          else s[k] = inp.value;
-          if (k === 'layout' || k === 'rowMode') renderSeating(); else drawPreview();
-        };
-        inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', set);
-      });
+      <div class="sd${seat.full ? ' sd-fullscreen' : ''}" id="sd">
+        <div class="sd-top"><strong class="sd-title">🗺️ Seat map designer</strong><button type="button" class="btn btn-ghost btn-sm" id="sdFull">${seat.full ? '✕ Close full screen' : '⤢ Full screen'}</button></div>
+        <div class="sd-bar">
+          <select id="sdAddSec" aria-label="Add a section"><option value="">＋ Add a section…</option>${[['rect', '▦ Straight rows'], ['arc', '◠ Curved rows'], ['circle', '● Circle'], ['square', '■ Square'], ['diamond', '◆ Diamond'], ['tables', '◯ Tables'], ['count', '#️⃣ Just a number of seats']].map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>
+          <button type="button" class="btn btn-ghost btn-sm" id="sdGroup">＋ Group of sections</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="sdDraw">✏️ Draw a section</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="sdWand" ${seat.map.bg ? '' : 'disabled title="Upload a venue map picture first"'}>🪄 Magic select</button>
+          <select id="sdAddObj" aria-label="Add to the map"><option value="">＋ Add to map…</option>${MAP_OBJ_TYPES.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}<option value="stage-arc">Curved stage</option></select>
+          <label class="btn btn-ghost btn-sm sd-up">🖼️ ${seat.map.bg ? 'Change venue picture' : 'Upload venue map'}<input type="file" accept="image/png,image/jpeg,image/webp" id="sdBgFile" hidden /></label>
+        </div>
+        ${seat.map.bg ? `<div class="sd-bgrow"><label>Venue picture strength <input type="range" id="sdBgOp" min="0.1" max="1" step="0.05" value="${esc(seat.map.bgOpacity)}" /></label><button type="button" class="linkish" id="sdBgRm">Remove picture</button></div>` : ''}
+        <div class="sd-hint" id="sdHint"></div>
+        <div class="sd-groupf hidden" id="sdGroupForm" role="group" aria-label="Group of sections">
+          <strong>＋ Group of sections</strong> <span class="muted small">e.g. VIP with Front, Middle and Back</span>
+          <div class="seat-grid">
+            ${field('Group name', '<input data-gk="zone" maxlength="40" value="VIP" />')}
+            ${field('Parts', '<input data-gk="parts" maxlength="300" value="Front, Middle, Back" />', 'Separate with commas')}
+            ${field('Shape', '<select data-gk="kind"><option value="rect">▦ Straight rows</option><option value="arc">◠ Curved rows</option><option value="circle">● Circle</option><option value="diamond">◆ Diamond</option></select>')}
+            ${field('Rows in each', '<input type="number" data-gk="rows" min="1" max="80" value="20" />')}
+            ${field('Seats per row', '<input type="number" data-gk="cols" min="1" max="80" value="5" />')}
+            ${field('Place them', '<select data-gk="arrange"><option value="side">Side by side</option><option value="stack">One behind the other</option></select>')}
+            ${field('Ticket type', `<select data-gk="tier">${tierOpts({ tier: null })}</select>`)}
+            ${field('Seat style', `<select data-gk="look">${SEAT_LOOKS.map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select>`)}
+            ${field('Colour', '<input type="color" data-gk="color" value="#eb742a" />')}
+          </div>
+          <button type="button" class="btn btn-green btn-sm" id="sdGroupAdd">Add group</button> <button type="button" class="btn btn-ghost btn-sm" id="sdGroupX">Cancel</button>
+        </div>
+        <div class="sd-board" id="sdBoard" tabindex="0" aria-label="Seat map. Drag sections to move them."></div>
+        <div class="sd-tools" id="sdTools"></div>
+        <h4 class="sd-h">Sections <span class="muted small">(click one to open its settings)</span></h4>
+        <div id="sdSecs">${seat.sections.map(secCard).join('')}</div>
+        <button type="button" class="btn btn-ghost btn-sm" id="seatAdd">+ Add a section</button>
+      </div>`;
+    drawBoard(); drawTools(); hint(); bar();
+    bindDesigner();
+  };
+  const bindDesigner = () => {
+    const secs = document.getElementById('sdSecs');
+    secs.addEventListener('toggle', (e) => { const d = e.target; if (d.open && d.dataset.sid && seat.sel !== d.dataset.sid) { seat.sel = d.dataset.sid; seat.selObj = null; drawBoard(); drawTools(); } }, true);
+    const onEdit = (e) => {
+      const inp = e.target.closest('[data-sk]'); if (!inp) return;
+      const card = inp.closest('.seat-sec'); const s = secBy(card.dataset.sid); if (!s) return;
+      const k = inp.dataset.sk;
+      if (k === 'tier') s.tier = inp.value === '' ? null : tiers[Number(inp.value)] || null;
+      else s[k] = inp.value;
+      if (k === 'kind') { if (s.kind === 'square') s.kind = 'rect'; if ((s.kind === 'circle' || s.kind === 'diamond') && s.rows < 3) { s.rows = 9; s.cols = 9; } }
+      if (k === 'color') card.style.setProperty('--c', s.color);
+      if (k === 'kind' || k === 'rowMode') { const open = card.open; card.outerHTML = secCard(s, seat.sections.indexOf(s)); const n = document.querySelector(`.seat-sec[data-sid="${s.id}"]`); n.open = open; }
+      if (k === 'name' || k === 'zone') { const st = card.querySelector('summary strong'); if (st) st.textContent = secFull({ zone: s.zone, name: s.name }) || 'Section'; }
+      drawBoard(); if (k === 'name' || k === 'zone' || k === 'color') drawTools();
+    };
+    secs.addEventListener('input', (e) => { if (e.target.tagName !== 'SELECT') onEdit(e); });
+    secs.addEventListener('change', (e) => { if (e.target.tagName === 'SELECT' || e.target.type === 'color') onEdit(e); });
+    secs.addEventListener('focusin', (e) => { const inp = e.target.closest('[data-sk=tier]'); if (!inp) return; syncTiers(); const s = secBy(inp.closest('.seat-sec').dataset.sid); const keep = inp.value; inp.innerHTML = tierOpts(s); inp.value = keep; });
+    const sd = document.getElementById('sd');
+    sd.addEventListener('click', (e) => {
+      const a = e.target.closest('[data-sact]');
+      if (a) { const id = a.closest('.seat-sec') ? a.closest('.seat-sec').dataset.sid : seat.sel; return sectionAction(a.dataset.sact, id); }
+      const oa = e.target.closest('[data-oact]');
+      if (oa && seat.selObj) {
+        const i = seat.map.objects.findIndex((x) => x.id === seat.selObj);
+        if (oa.dataset.oact === 'del') { seat.map.objects.splice(i, 1); seat.selObj = null; }
+        else { const c = { ...seat.map.objects[i], id: newObjId() }; c.x = Math.min(MAP_W, c.x + 30); c.y = Math.min(MAP_H, c.y + 30); seat.map.objects.push(c); seat.selObj = c.id; }
+        drawBoard(); drawTools();
+      }
     });
-    sb.querySelectorAll('[data-srm]').forEach((b) => (b.onclick = () => { seat.sections.splice(Number(b.dataset.srm), 1); renderSeating(); }));
-    document.getElementById('seatAdd').onclick = () => { if (seat.sections.length >= 20) return toast('A seating chart can have up to 20 sections', true); seat.sections.push(blankSec(seat.sections.length)); renderSeating(); };
-    // click a seat in the preview to name it
-    document.getElementById('seatPreview').onclick = (e) => {
-      const b = e.target.closest('[data-seat]'); if (!b) return;
-      const [sid, key] = b.dataset.seat.split('.');
-      const s = seat.sections.find((x) => x.id === sid); if (!s) return;
-      const cur = s.seatNames[key] || '';
-      const got = prompt(`Name for ${b.title.replace(/ \(taken\)$/, '')}\n(leave empty to use the normal number)`, cur);
-      if (got === null) return;
-      const nm = got.replace(/\s+/g, ' ').trim().slice(0, 30);
-      if (nm) s.seatNames[key] = nm; else delete s.seatNames[key];
-      drawPreview();
+    document.getElementById('sdTools').addEventListener('input', (e) => {
+      const t = e.target;
+      if (t.dataset.tk && seat.sel) { const s = secBy(seat.sel); s[t.dataset.tk] = Number(t.value); if (t.dataset.tk === 'rot') t.nextElementSibling.textContent = t.value + '°'; drawBoard(); }
+      if (t.dataset.ok && seat.selObj) { const o = objBy(seat.selObj); o[t.dataset.ok] = t.type === 'range' ? Number(t.value) : t.value; drawBoard(); }
+    });
+    document.getElementById('sdTools').addEventListener('change', (e) => { const t = e.target; if (t.dataset.ok === 'shape' && seat.selObj) { objBy(seat.selObj).shape = t.value; drawBoard(); } });
+    document.getElementById('seatAdd').onclick = () => addSection('rect');
+    document.getElementById('sdAddSec').onchange = (e) => { const k = e.target.value; e.target.value = ''; if (k) addSection(k); };
+    document.getElementById('sdAddObj').onchange = (e) => {
+      const k = e.target.value; e.target.value = ''; if (!k) return;
+      if (seat.map.objects.length >= 60) return toast('The map can have up to 60 items', true);
+      const type = k === 'stage-arc' ? 'stage' : k;
+      const size = { stage: [380, 60], screen: [300, 18], bar: [180, 44], dj: [80, 50], dance: [240, 160], door: [110, 30], restroom: [120, 44], food: [150, 44], label: [180, 34], shape: [120, 120] }[type];
+      const o = { id: newObjId(), type, label: '', x: 500, y: type === 'stage' || type === 'screen' ? 48 : 312, w: size[0], h: size[1], rot: 0, shape: k === 'stage-arc' ? 'arc' : type === 'dance' || type === 'shape' ? 'round' : 'rect' };
+      seat.map.objects.push(o); select(o.id, true);
+    };
+    document.getElementById('sdGroup').onclick = () => document.getElementById('sdGroupForm').classList.toggle('hidden');
+    document.getElementById('sdGroupX').onclick = () => document.getElementById('sdGroupForm').classList.add('hidden');
+    document.getElementById('sdGroupAdd').onclick = () => { syncTiers(); const f = document.getElementById('sdGroupForm'); addGroup(Object.fromEntries([...f.querySelectorAll('[data-gk]')].map((i) => [i.dataset.gk, i.value]))); };
+    document.getElementById('sdDraw').onclick = () => { seat.mode = seat.mode === 'draw' ? '' : 'draw'; seat.draft = []; seat.sel = seat.selObj = null; drawBoard(); drawTools(); hint(); bar(); };
+    document.getElementById('sdWand').onclick = () => { if (!seat.map.bg) return; seat.mode = seat.mode === 'wand' ? '' : 'wand'; seat.draft = []; drawBoard(); hint(); bar(); };
+    document.getElementById('sdFull').onclick = () => { seat.full = !seat.full; document.getElementById('sd').classList.toggle('sd-fullscreen', seat.full); document.body.classList.toggle('seat-open', seat.full); document.getElementById('sdFull').textContent = seat.full ? '✕ Close full screen' : '⤢ Full screen'; };
+    document.getElementById('sdBgFile').onchange = (e) => {
+      const file = e.target.files[0]; if (!file) return;
+      if (file.size > 8 * 1024 * 1024) return toast('The picture must be 8MB or smaller', true);
+      const reader = new FileReader();
+      reader.onload = async () => {
+        try {
+          toast('Uploading venue picture…');
+          const data = await optimizeHero(reader.result, file.type);
+          const { url } = await api('/api/upload', { method: 'POST', body: { dataUrl: data } });
+          seat.map.bg = url; renderSeating(); toast('Venue picture added. Now trace your sections on it.');
+        } catch (err) { toast(err.message, true); }
+      };
+      reader.readAsDataURL(file);
+    };
+    const op = document.getElementById('sdBgOp'); if (op) op.oninput = () => { seat.map.bgOpacity = Number(op.value); drawBoard(); };
+    const rm = document.getElementById('sdBgRm'); if (rm) rm.onclick = () => { seat.map.bg = ''; if (seat.mode === 'wand') seat.mode = ''; renderSeating(); };
+    bindBoard();
+  };
+  const addSection = (k) => {
+    if (seat.sections.length >= 40) return toast('A seating chart can have up to 40 sections', true);
+    const s = blankSec(seat.sections.length, k === 'square' ? 'rect' : k);
+    if (k === 'square') { s.rows = 8; s.cols = 8; }
+    seat.sections.push(s); seat.sel = s.id; seat.selObj = null;
+    renderSeating();
+    const card = document.querySelector(`.seat-sec[data-sid="${s.id}"]`); if (card) card.open = true;
+  };
+  // dragging on the board: sections, map items, corners of drawn sections, item size
+  const bindBoard = () => {
+    const board = document.getElementById('sdBoard');
+    const svgPt = (e) => { const svg = board.querySelector('svg'); const p = svg.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; const m = svg.getScreenCTM(); return m ? p.matrixTransform(m.inverse()) : { x: 0, y: 0 }; };
+    let drag = null;
+    board.onpointerdown = (e) => {
+      if (e.button !== undefined && e.button > 0) return;
+      const p = svgPt(e);
+      if (seat.mode) { drag = { kind: 'mode', x0: p.x, y0: p.y }; return; }
+      const vh = e.target.closest('[data-vh]'), rz = e.target.closest('[data-rz]'), ob = e.target.closest('[data-obj]'), blk = e.target.closest('[data-blk]');
+      const el = vh || rz ? null : ob || blk;
+      if (!vh && !rz && !el) { drag = { kind: 'none', x0: p.x, y0: p.y }; return; }
+      e.preventDefault();
+      board.setPointerCapture(e.pointerId);
+      if (vh) drag = { kind: 'vh', i: Number(vh.dataset.vh), x0: p.x, y0: p.y };
+      else if (rz) { const o = objBy(rz.dataset.rz); drag = { kind: 'rz', id: o.id, x0: p.x, y0: p.y, w: o.w, h: o.h }; }
+      else drag = { kind: ob ? 'obj' : 'sec', id: ob ? ob.dataset.obj : blk.dataset.blk, el, tf: el.getAttribute('transform') || '', x0: p.x, y0: p.y, moved: false };
+    };
+    board.onpointermove = (e) => {
+      if (!drag || drag.kind === 'mode' || drag.kind === 'none') return;
+      const p = svgPt(e), dx = p.x - drag.x0, dy = p.y - drag.y0;
+      if (Math.hypot(dx, dy) > 3) drag.moved = true;
+      if (drag.kind === 'sec' || drag.kind === 'obj') drag.el.setAttribute('transform', `translate(${dx} ${dy}) ${drag.tf}`);
+      else if (drag.kind === 'rz') { const o = objBy(drag.id); o.w = Math.max(10, Math.min(MAP_W, drag.w + dx * 2)); o.h = Math.max(10, Math.min(MAP_H, drag.h + dy * 2)); drawBoard(); }
+      else if (drag.kind === 'vh') { const s = secBy(seat.sel); if (s && s.poly) { s.poly[drag.i] = [Math.max(0, Math.min(MAP_W, Math.round(p.x * 10) / 10)), Math.max(0, Math.min(MAP_H, Math.round(p.y * 10) / 10))]; drawBoard(); } }
+    };
+    board.onpointerup = async (e) => {
+      const d = drag; drag = null; if (!d) return;
+      const p = svgPt(e), dx = p.x - d.x0, dy = p.y - d.y0;
+      if (d.kind === 'mode') {
+        if (Math.hypot(dx, dy) > 6) return;
+        if (seat.mode === 'draw') {
+          const f = seat.draft[0];
+          if (f && seat.draft.length > 2 && Math.hypot(p.x - f[0], p.y - f[1]) < 14) return finishDraw();
+          if (seat.draft.length >= 80) return toast('A drawn section can have up to 80 corners', true);
+          seat.draft.push([Math.max(0, Math.min(MAP_W, p.x)), Math.max(0, Math.min(MAP_H, p.y))]); drawBoard(); hint(); return;
+        }
+        if (seat.mode === 'wand') {
+          try { board.classList.add('sd-busy'); const poly = await seatWand(seat.map.bg, p.x, p.y, seat.tol); addPolySection(poly); seat.mode = 'wand'; drawBoard(); hint(); bar(); }
+          catch (err) { toast(err.message, true); }
+          finally { board.classList.remove('sd-busy'); }
+        }
+        return;
+      }
+      if (d.kind === 'none') { if (seat.sel || seat.selObj) select(null); return; }
+      if (d.kind === 'sec' || d.kind === 'obj') {
+        if (!d.moved) return select(d.id, d.kind === 'obj');
+        if (d.kind === 'obj') { const o = objBy(d.id); o.x = Math.max(0, Math.min(MAP_W, Math.round((o.x + dx) * 10) / 10)); o.y = Math.max(0, Math.min(MAP_H, Math.round((o.y + dy) * 10) / 10)); seat.selObj = d.id; seat.sel = null; }
+        else {
+          const s = secBy(d.id);
+          if (s.poly) s.poly = s.poly.map(([x, y]) => [Math.max(0, Math.min(MAP_W, Math.round((x + dx) * 10) / 10)), Math.max(0, Math.min(MAP_H, Math.round((y + dy) * 10) / 10))]);
+          s.x = Math.max(0, Math.min(MAP_W, Math.round((s.x + dx) * 10) / 10)); s.y = Math.max(0, Math.min(MAP_H, Math.round((s.y + dy) * 10) / 10));
+          seat.sel = d.id; seat.selObj = null;
+          document.querySelectorAll('#sdSecs .seat-sec').forEach((x) => { if (x.dataset.sid === d.id) x.open = true; });
+        }
+        drawBoard(); drawTools();
+      }
+    };
+    board.onkeydown = (e) => {
+      const k = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      if (!k || !(seat.sel || seat.selObj)) { if (e.key === 'Escape' && seat.mode) { seat.mode = ''; seat.draft = []; drawBoard(); hint(); bar(); } return; }
+      e.preventDefault();
+      const step = e.shiftKey ? 20 : 4;
+      if (seat.selObj) { const o = objBy(seat.selObj); o.x = Math.max(0, Math.min(MAP_W, o.x + k[0] * step)); o.y = Math.max(0, Math.min(MAP_H, o.y + k[1] * step)); }
+      else { const s = secBy(seat.sel); s.x = Math.max(0, Math.min(MAP_W, s.x + k[0] * step)); s.y = Math.max(0, Math.min(MAP_H, s.y + k[1] * step)); if (s.poly) s.poly = s.poly.map(([x, y]) => [x + k[0] * step, y + k[1] * step]); }
+      drawBoard();
     };
   };
   document.querySelectorAll('#evForm [name=seatMode]').forEach((r) => r.addEventListener('change', () => {
@@ -3413,17 +4044,25 @@ async function pageEventForm(id) {
     if (seat.on && !seat.sections.length) {
       syncTiers();
       const s = blankSec(0);
-      // start with as many seats as tickets for sale
-      s.count = Math.max(1, Math.min(2000, tiers.reduce((a, t) => a + (Number(t.quantity) || 0), 0) || 50));
+      // start with about as many seats as tickets for sale
+      const want = Math.max(1, Math.min(2000, tiers.reduce((a, t) => a + (Number(t.quantity) || 0), 0) || 50));
+      s.cols = Math.min(30, Math.max(1, Math.ceil(Math.sqrt(want * 2)))); s.rows = Math.min(80, Math.max(1, Math.ceil(want / s.cols)));
+      s.x = 500; s.y = 120 + (s.rows * 16) / 2;
       seat.sections.push(s);
+      if (!seat.map.objects.length) seat.map.objects = defaultObjects();
     }
     renderSeating();
   }));
   renderSeating();
+  // Admin → Seating opens the designer straight away
+  if (ev && sessionStorage.getItem('tj_seat_open') === ev.id) {
+    sessionStorage.removeItem('tj_seat_open');
+    setTimeout(() => { const st = document.querySelector('.ev-steps [data-step="2"]'); if (st) st.click(); const r = document.querySelector('#evForm [name=seatMode][value=seats]'); if (r && !r.checked && (document.querySelector('#evForm [name=format]:checked') || {}).value !== 'virtual') { r.checked = true; r.dispatchEvent(new Event('change')); } const sec = document.querySelector('.ev-seat'); if (sec) sec.scrollIntoView({ block: 'start' }); }, 80);
+  }
   const seatPayload = () => {
     const online = (document.querySelector('#evForm [name=format]:checked') || {}).value === 'virtual';
     if (!seat.on || online) return { enabled: false };
-    return { enabled: true, sections: seat.sections.map((s) => { const o = secOut(s); delete o.tierId; const ti = s.tier ? tiers.indexOf(s.tier) : -1; if (ti >= 0) o.tierRef = ti; return o; }) };
+    return { enabled: true, map: mapOut(), sections: seat.sections.map((s) => { const o = secOut(s); delete o.tierId; const ti = s.tier ? tiers.indexOf(s.tier) : -1; if (ti >= 0) o.tierRef = ti; return o; }) };
   };
 
   document.getElementById('evForm').onsubmit = async (e) => {
@@ -4932,6 +5571,7 @@ const ADMIN_MENU = [
   ['venues', '📍', 'Venues', 'Venue pages, photos and maps'],
   ['cities', '🏙️', 'Cities', 'Popular cities on the home page'],
   ['events', '🎪', 'Events', 'Every event on the site'],
+  ['seating', '🪑', 'Seating', 'Seat maps: sections, rows, chairs and tables'],
   ['orders', '🧾', 'Orders', 'Ticket orders and refunds'],
   ['reports', '📈', 'Reports', 'Sales reports and downloads'],
   ['campaigns', '✉️', 'Email campaigns', 'Emails to attendees and organizers'],
@@ -5018,6 +5658,7 @@ async function pageAdmin(tab, sub, params) {
   if (tab === 'organizers') return adminOrganizers(body, params, reload);
   if (tab === 'venues') return adminVenues(body, params, reload);
   if (tab === 'cities') return adminCities(body, params, reload);
+  if (tab === 'seating') return adminSeating(body, params, reload);
 
   if (tab === 'events') {
     const q = params.get('q') || '', status = params.get('status') || '';
@@ -5097,6 +5738,7 @@ async function pageAdmin(tab, sub, params) {
       ${clockSettingsHtml(settings)}
       ${pageSectionsSettingsHtml(settings)}
       ${sliderSettingsHtml(settings)}
+      ${pastSlideSettingsHtml(settings)}
       ${preloaderSettingsHtml(settings)}
       ${securitySettingsHtml(settings)}
       ${notifSettingsHtml(settings)}
@@ -5120,6 +5762,7 @@ async function pageAdmin(tab, sub, params) {
     bindClockSettings(settings);
     bindPageSectionsSettings();
     bindSliderSettings();
+    bindPastSlideSettings();
     bindContactsSettings();
     bindSecuritySettings(settings);
     return;
@@ -5660,7 +6303,7 @@ const PRE_ANIM_LIST = [['spin', '🔄 Spin'], ['pulse', '💓 Pulse (grow & shri
 const PRE_SPEED_LIST = [['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']];
 const PRE_BG_LIST = [['page', 'Cover the page while it loads'], ['dim', 'See-through dim'], ['clear', 'Icon only (no background)']];
 // ---------- Flyer slider (bottom of every event page; Admin → Settings → Flyer slider) ----------
-const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured Events', limit: 12, fit: 'auto', height: 520, width: 100 };
+const SLIDER_DEFAULTS = { enabled: true, source: 'featured', seconds: 5, autoplay: true, playButton: true, arrows: true, dots: true, showInfo: true, title: 'Featured Events', limit: 12, fit: 'auto', height: 520, width: 100, pastCount: 4 };
 // fit: auto = full width, height follows the flyer (nothing cut off) · fill = fills the slider edge to edge · whole = whole flyer in the middle, blurred sides
 const sliderLook = (cfg) => {
   const fit = ['auto', 'fill', 'whole'].includes(cfg.fit) ? cfg.fit : 'auto';
@@ -5854,7 +6497,6 @@ function wireEvStyle(root, grid) {
   }));
 }
 // Events that already ended, most recent first: flyer, date, venue, who presented it and what it was about. No ticket sales.
-const PE_STEP = 4;   // 2 rows of 2
 const peDate = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'long', day: 'numeric', year: 'numeric' });
 function pastEventCard(e) {
   const href = e.url || '#/event/' + e.id;
@@ -5872,37 +6514,42 @@ function pastEventCard(e) {
     </div>
   </article>`;
 }
-/** Fills `el` with the Expired events section (removed when there are none). */
-async function mountPastEvents(el, title) {
+/** How many expired events scroll in the home page band (Admin → Settings → Expired events slider). */
+const pastCount = (n) => { const v = Number(n || (typeof META !== 'undefined' && META && META.slider && META.slider.pastCount) || 4); return Math.min(10, Math.max(2, Number.isInteger(v) ? v : 4)); };
+/** Fills `el` with the Expired events section: the most recent ones slide left to right in an endless loop (removed when there are none). */
+async function mountPastEvents(el, title, count) {
   if (!el) return;
   let events = [];
   try { ({ events } = await api('/api/past-events')); } catch { el.remove(); return; }
   if (!el.isConnected) return;
   if (!events.length) { el.remove(); return; }
-  let shown = 0;
+  const list = events.slice(0, pastCount(count));
   el.innerHTML = `<section class="pe" aria-label="Expired events">
-    <div class="section-head"><h2>${esc(title || pageSection('home', 'past').title)}</h2><span class="muted small">${events.length} event${events.length === 1 ? '' : 's'} that already happened</span></div>
-    <div class="pe-grid"></div>
-    <div class="pe-foot"><button type="button" class="btn btn-ghost pe-load">Show more expired events</button></div>
+    <div class="section-head"><h2>${esc(title || pageSection('home', 'past').title)}</h2><span class="muted small">${list.length} recent event${list.length === 1 ? '' : 's'} that already happened</span></div>
+    <div class="pe-marquee" tabindex="0" aria-label="Expired events, moving. Hover or focus to pause."><div class="pe-track"></div></div>
   </section>`;
-  const grid = el.querySelector('.pe-grid'), more = el.querySelector('.pe-load');
-  const add = () => {
-    grid.insertAdjacentHTML('beforeend', events.slice(shown, shown + PE_STEP).map(pastEventCard).join(''));
-    shown = Math.min(events.length, shown + PE_STEP);
-    more.parentElement.hidden = shown >= events.length;
-    if (typeof tjFixLinks === 'function') tjFixLinks(grid);
-    requestAnimationFrame(peMoreButtons);
+  const box = el.querySelector('.pe-marquee'), track = el.querySelector('.pe-track');
+  const set = list.map(pastEventCard).join('');
+  // enough copies to always fill the row, then the whole thing twice so it can loop without a jump
+  const build = () => {
+    const w = Math.max(box.clientWidth, 320);
+    track.innerHTML = '<div class="pe-group">' + set + '</div>';
+    const g = track.firstChild;
+    const reps = Math.max(1, Math.ceil(w / Math.max(1, g.scrollWidth)));
+    g.innerHTML = set.repeat(reps);
+    track.insertAdjacentHTML('beforeend', '<div class="pe-group" aria-hidden="true">' + g.innerHTML + '</div>');
+    track.lastChild.querySelectorAll('a, button').forEach((x) => x.setAttribute('tabindex', '-1'));
+    g.querySelectorAll('.pe-card').forEach((c, i) => { if (i >= list.length) { c.setAttribute('aria-hidden', 'true'); c.querySelectorAll('a, button').forEach((x) => x.setAttribute('tabindex', '-1')); } });
+    // same speed whatever the number of cards: about 60 px a second
+    track.style.setProperty('--pe-dur', Math.max(12, Math.round(g.scrollWidth / 60)) + 's');
+    if (typeof tjFixLinks === 'function') tjFixLinks(track);
+    track.querySelectorAll('.pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.remove(); });
   };
-  // "Read more" only where the text is cut off
-  const peMoreButtons = () => grid.querySelectorAll('.pe-card:not(.open) .pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });
-  window.addEventListener('resize', () => { if (el.isConnected) peMoreButtons(); }, { passive: true });
-  more.onclick = add;
-  grid.addEventListener('click', (ev) => {
-    const b = ev.target.closest('.pe-more'); if (!b) return;
-    const card = b.closest('.pe-card'); const open = card.classList.toggle('open');
-    b.textContent = open ? 'Show less' : 'Read more';
-  });
-  add();
+  build();
+  let lastW = box.clientWidth, t = null;
+  window.addEventListener('resize', () => { if (!el.isConnected) return; clearTimeout(t); t = setTimeout(() => { if (Math.abs(box.clientWidth - lastW) > 40) { lastW = box.clientWidth; build(); } }, 300); }, { passive: true });
+  // images change the card widths once they load
+  track.querySelectorAll('img').forEach((im) => { if (!im.complete) im.addEventListener('load', () => { clearTimeout(t); t = setTimeout(() => { const d = track.firstChild; if (d) track.style.setProperty('--pe-dur', Math.max(12, Math.round(d.scrollWidth / 60)) + 's'); }, 200); }, { once: true }); });
 }
 // ---------- Venues (Admin → Venues · "Venues" section on the home page · #/venue/<id>) ----------
 const VENUE_SOCIALS = [['instagram', 'Instagram', 'https://instagram.com/'], ['facebook', 'Facebook', 'https://facebook.com/'], ['x', 'X (Twitter)', 'https://x.com/'], ['tiktok', 'TikTok', 'https://www.tiktok.com/@'], ['youtube', 'YouTube', 'https://www.youtube.com/@']];
@@ -6053,6 +6700,43 @@ async function pageCity(id) {
     </div>`;
   $app.querySelectorAll('.pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });
   $app.querySelector('.ct-page').addEventListener('click', (ev) => { const b = ev.target.closest('.pe-more'); if (!b) return; const k = b.closest('.pe-card'); b.textContent = k.classList.toggle('open') ? 'Show less' : 'Read more'; });
+}
+// ---------- Admin · Seating (seat maps of every event; opens the seat map designer) ----------
+async function adminSeating(body, params) {
+  const { events } = await api('/api/admin/events');
+  const showPast = params.get('past') === '1';
+  const now = Date.now();
+  const list = events.filter((e) => e.status !== 'cancelled' && (showPast || new Date(e.endsAt || e.startsAt).getTime() > now))
+    .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+  const seatsTxt = (e) => {
+    if (e.format === 'virtual') return '<span class="muted">🖥️ Virtual (no seats)</span>';
+    if (!e.seating) return '<span class="muted">🎟️ General admission</span>';
+    const secs = e.seating.sections || [], sold = (e.seating.taken || []).length;
+    const zones = [...new Set(secs.map((s) => s.zone).filter(Boolean))];
+    return `<strong>🪑 ${Number(e.seating.total || 0).toLocaleString()} seats</strong><div class="muted small">${secs.length} section${secs.length === 1 ? '' : 's'}${zones.length ? ' · ' + zones.map(esc).join(', ') : ''} · ${sold} sold${e.seating.map && e.seating.map.bg ? ' · 🖼️ venue picture' : ''}</div>`;
+  };
+  body.innerHTML = `
+    <div class="form-card" style="max-width:none">
+      <h3>🪑 Seating charts</h3>
+      <p class="muted">Build the seat map for any in-person event. Organizers see the same designer in step 3 of <strong>Create Event</strong>.</p>
+      <ul class="sd-how muted small">
+        <li><strong>🖼️ Upload venue map:</strong> put your floor plan behind the seats.</li>
+        <li><strong>🪄 Magic select:</strong> click inside an outlined area of the plan (like "Stage left") and it is filled with seats.</li>
+        <li><strong>✏️ Draw a section:</strong> click the corners of any shape: curves, circles, diamonds.</li>
+        <li><strong>＋ Add a section:</strong> straight or curved rows, circle, square, diamond, tables or a number of seats. <strong>＋ Group of sections</strong> makes e.g. VIP Front, Middle and Back at once.</li>
+        <li>Drag sections, the stage, bars and doors to move them. Turn them, change seat size, colours and chair styles, name single seats or mark them not for sale.</li>
+        <li>Buyers see the map, tap a section, it pops out, and they pick their seats.</li>
+      </ul>
+    </div>
+    <div class="toolbar" style="margin-top:14px"><label class="check"><input type="checkbox" id="seatPast" ${showPast ? 'checked' : ''} /> <span>Show past events too</span></label><span class="muted small" style="margin-left:auto">${list.length} event${list.length === 1 ? '' : 's'}</span></div>
+    ${list.length ? `<div class="table-wrap"><table class="seat-admin"><thead><tr><th>Event</th><th>When</th><th>Seating</th><th></th></tr></thead><tbody>${list.map((e) => `<tr>
+      <td><a href="#/event/${esc(e.id)}"><strong>${esc(e.title)}</strong></a><div class="muted small">${esc([e.venue, e.city].filter(Boolean).join(', '))}${e.status === 'draft' ? ' · <span class="badge draft">Draft</span>' : ''}</div></td>
+      <td class="small">${esc(fmtShort(e.startsAt))}</td>
+      <td>${seatsTxt(e)}</td>
+      <td style="text-align:right">${e.format === 'virtual' ? '' : `<button type="button" class="btn ${e.seating ? 'btn-blue' : 'btn-green'} btn-sm" data-seatdesign="${esc(e.id)}">${e.seating ? '🗺️ Open seat map designer' : '＋ Add a seat map'}</button>`}</td></tr>`).join('')}</tbody></table></div>`
+      : '<div class="empty"><div class="big">🪑</div><h3>No upcoming events</h3></div>'}`;
+  document.getElementById('seatPast').onchange = (e) => go('#/admin/seating' + (e.target.checked ? '?past=1' : ''));
+  body.querySelectorAll('[data-seatdesign]').forEach((b) => (b.onclick = () => { sessionStorage.setItem('tj_seat_open', b.dataset.seatdesign); go('#/edit/' + b.dataset.seatdesign); }));
 }
 // ---------- Admin · Cities ----------
 async function adminCities(body, params, reload) {
@@ -6348,6 +7032,33 @@ function bindSliderSettings() {
     e.preventDefault();
     try { const r = await api('/api/admin/slider', { method: 'PUT', body: val() }); META.slider = r.settings.slider; toast('Flyer slider saved'); }
     catch (err) { showErr('sldErr', err.message); }
+  };
+}
+
+// ---------- Expired events slider (home page; Admin → Settings → Expired events slider) ----------
+function pastSlideSettingsHtml(settings) {
+  const n = pastCount((settings.slider || {}).pastCount);
+  return `
+  <div class="form-card" style="max-width:820px;margin-top:20px" id="pastSlideCard">
+    <h3>⏮️ Expired events slider</h3>
+    <p class="muted small">The Expired Events cards on the home page slide from left to right and keep looping. Choose how many of the most recent expired events go round. Visitors can hover over (or tap) the row to pause it.</p>
+    ${errBox('pesErr')}
+    <form id="pesForm">
+      <div class="field"><label>Events scrolling across: <strong id="pesOut">${n}</strong></label>
+        <input type="range" name="pastCount" min="2" max="10" step="1" value="${n}" aria-label="Number of expired events scrolling" />
+        <div class="pes-scale muted small"><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div></div>
+      <button class="btn btn-primary" type="submit">Save expired events slider</button>
+    </form>
+  </div>`;
+}
+function bindPastSlideSettings() {
+  const f = document.getElementById('pesForm');
+  if (!f) return;
+  f.pastCount.oninput = () => { document.getElementById('pesOut').textContent = f.pastCount.value; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    try { const r = await api('/api/admin/slider', { method: 'PUT', body: { pastCount: Number(f.pastCount.value) } }); META.slider = r.settings.slider; toast('Expired events slider saved: ' + f.pastCount.value + ' events'); }
+    catch (err) { showErr('pesErr', err.message); }
   };
 }
 

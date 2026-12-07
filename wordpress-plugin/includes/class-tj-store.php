@@ -118,7 +118,7 @@ class TJ_Store {
       'security' => array('sessionHours' => 720, 'adminSessionHours' => 720, 'idleMinutes' => 0, 'maxAttempts' => 5, 'lockMinutes' => 15, 'allowReset' => true, 'resetMinutes' => 60, 'minPassword' => 8),
       'preloader' => array('enabled' => true, 'icon' => 'logo', 'customUrl' => '', 'size' => 56, 'animation' => 'pulse', 'speed' => 'normal', 'background' => 'page'),
       'clock' => array('style' => 'classic', 'seconds' => true),
-      'slider' => array('enabled' => true, 'source' => 'featured', 'seconds' => 5, 'autoplay' => true, 'playButton' => true, 'arrows' => true, 'dots' => true, 'showInfo' => true, 'title' => 'Featured Events', 'limit' => 12, 'fit' => 'auto', 'height' => 520, 'width' => 100),
+      'slider' => array('enabled' => true, 'source' => 'featured', 'seconds' => 5, 'autoplay' => true, 'playButton' => true, 'arrows' => true, 'dots' => true, 'showInfo' => true, 'title' => 'Featured Events', 'limit' => 12, 'fit' => 'auto', 'height' => 520, 'width' => 100, 'pastCount' => 4),
       'hero' => array('enabled' => true, 'images' => array(), 'effect' => 'fade', 'seconds' => 6, 'speed' => 1.2, 'order' => 'inOrder', 'tint' => 'brand', 'tintStrength' => 45, 'dots' => true, 'pauseOnHover' => false),
       'campaigns' => array('autoSuggest' => false, 'autoMatch' => 'either', 'autoDelayHours' => 1, 'autoSince' => ''),
     );

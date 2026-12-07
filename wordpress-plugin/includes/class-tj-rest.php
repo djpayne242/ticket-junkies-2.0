@@ -2991,6 +2991,7 @@ class TJ_Rest {
     if (self::has($b, 'fit')) { if (!in_array($b['fit'], array('auto', 'fill', 'whole'), true)) self::fail(400, 'Pick how the flyers fit the slider'); $k['fit'] = $b['fit']; }
     if (self::has($b, 'height')) { $v = $b['height']; if (!is_numeric($v) || $v < 250 || $v > 900) self::fail(400, 'The slider height can be 250 to 900 pixels'); $k['height'] = (int) (round($v / 10) * 10); }
     if (self::has($b, 'width')) { $v = $b['width']; if (!is_numeric($v) || $v < 50 || $v > 100) self::fail(400, 'The slider width can be 50% to 100%'); $k['width'] = (int) round($v); }
+    if (self::has($b, 'pastCount')) { $v = $b['pastCount']; if (!is_numeric($v) || (int) $v != $v || $v < 2 || $v > 10) self::fail(400, 'Scroll between 2 and 10 expired events'); $k['pastCount'] = (int) $v; }
     $s['slider'] = $k;
     TJ_Store::save_settings($s);
     do_action('litespeed_purge_all');

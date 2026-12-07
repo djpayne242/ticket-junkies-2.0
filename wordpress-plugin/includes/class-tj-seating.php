@@ -12,7 +12,12 @@
 if (!defined('ABSPATH')) exit;
 
 class TJ_Seating {
-  const MAX_SECTIONS = 20, MAX_COUNT = 2000, MAX_ROWS = 60, MAX_COLS = 60, MAX_TABLES = 150, MAX_PER_TABLE = 20, MAX_TOTAL = 5000, MAX_NAME = 40;
+  const MAX_SECTIONS = 40, MAX_COUNT = 2000, MAX_ROWS = 80, MAX_COLS = 80, MAX_TABLES = 150, MAX_PER_TABLE = 20, MAX_TOTAL = 5000, MAX_NAME = 40, MAX_POLY = 80, MAX_OBJECTS = 60;
+  // the seat map is drawn on a 1000 × 625 board (16:10)
+  const MAP_W = 1000, MAP_H = 625;
+  public static $FORMS = array('rect', 'arc', 'circle', 'diamond', 'poly');
+  public static $OBJECTS = array('stage', 'screen', 'bar', 'dj', 'dance', 'door', 'restroom', 'food', 'label', 'shape');
+  public static $OBJ_SHAPES = array('rect', 'round', 'diamond', 'arc');
   public static $LAYOUTS = array('count', 'rows', 'tables');
   public static $LOOKS = array('chair', 'lounge', 'stool', 'accessible');
   public static $SHAPES = array('round', 'square', 'long');
@@ -27,6 +32,15 @@ class TJ_Seating {
     return function_exists('mb_substr') ? mb_substr($s, 0, $max) : substr($s, 0, $max);
   }
   private static function g($a, $k, $d = null) { return is_array($a) && array_key_exists($k, $a) ? $a[$k] : $d; }
+  /** Seats in one row (rows can be shorter than the widest row, e.g. curved, round or drawn sections). */
+  public static function row_len($sec, $r) { return isset($sec['rowSeats'][$r - 1]) && (int) $sec['rowSeats'][$r - 1] > 0 ? (int) $sec['rowSeats'][$r - 1] : (int) $sec['cols']; }
+  /** A number kept inside lo..hi (rounded to $dp decimals); $def when it is not a number. */
+  private static function num($v, $lo, $hi, $def, $dp = 0) {
+    if ($v === '' || $v === null || !is_numeric($v)) return $def;
+    $n = round(min($hi, max($lo, (float) $v)), $dp);
+    return $dp ? $n : (int) $n;
+  }
+  private static function hex($v) { return is_string($v) && preg_match('/^#[0-9a-f]{6}$/i', $v) ? strtolower($v) : ''; }
 
   /** Every seat of a chart, in "best seat first" order (section order, then row/table order). */
   public static function expand($seating) {
@@ -35,16 +49,19 @@ class TJ_Seating {
     foreach ($seating['sections'] as $sec) {
       $names = is_array(self::g($sec, 'seatNames')) ? $sec['seatNames'] : array();
       $tier = (string) self::g($sec, 'tierId', '');
-      $push = function ($key, $group, $n) use (&$out, $sec, $names, $tier) {
+      $blocked = is_array(self::g($sec, 'blocked')) ? array_flip($sec['blocked']) : array();
+      $zone = (string) self::g($sec, 'zone', '');
+      $push = function ($key, $group, $n) use (&$out, $sec, $names, $tier, $blocked, $zone) {
+        if (isset($blocked[$key])) return;   // not for sale (house seats, camera spots …)
         $seatName = isset($names[$key]) && $names[$key] !== '' ? $names[$key] : 'Seat ' . $n;
-        $out[] = array('id' => $sec['id'] . '.' . $key, 'sectionId' => $sec['id'], 'tierId' => $tier, 'label' => implode(' · ', array_filter(array($sec['name'], $group, $seatName), 'strlen')));
+        $out[] = array('id' => $sec['id'] . '.' . $key, 'sectionId' => $sec['id'], 'tierId' => $tier, 'label' => implode(' · ', array_filter(array($zone, $sec['name'], $group, $seatName), 'strlen')));
       };
       $layout = self::g($sec, 'layout', 'count');
       if ($layout === 'rows') {
         $rn = is_array(self::g($sec, 'rowNames')) ? $sec['rowNames'] : array();
         for ($r = 1; $r <= (int) $sec['rows']; $r++) {
           $row = isset($rn[$r - 1]) && $rn[$r - 1] !== '' ? $rn[$r - 1] : self::row_letter($r);
-          for ($c = 1; $c <= (int) $sec['cols']; $c++) $push('r' . $r . 'c' . $c, 'Row ' . $row, $c);
+          for ($c = 1; $c <= self::row_len($sec, $r); $c++) $push('r' . $r . 'c' . $c, 'Row ' . $row, $c);
         }
       } elseif ($layout === 'tables') {
         $tn = is_array(self::g($sec, 'tableNames')) ? $sec['tableNames'] : array();
@@ -60,7 +77,7 @@ class TJ_Seating {
   }
 
   private static function key_ok($sec, $key) {
-    if ($sec['layout'] === 'rows') return (bool) preg_match('/^r(\d+)c(\d+)$/', $key, $m) && $m[1] >= 1 && $m[1] <= $sec['rows'] && $m[2] >= 1 && $m[2] <= $sec['cols'];
+    if ($sec['layout'] === 'rows') return (bool) preg_match('/^r(\d+)c(\d+)$/', $key, $m) && $m[1] >= 1 && $m[1] <= $sec['rows'] && $m[2] >= 1 && $m[2] <= self::row_len($sec, (int) $m[1]);
     if ($sec['layout'] === 'tables') return (bool) preg_match('/^t(\d+)s(\d+)$/', $key, $m) && $m[1] >= 1 && $m[1] <= $sec['tables'] && $m[2] >= 1 && $m[2] <= $sec['perTable'];
     return (bool) preg_match('/^s(\d+)$/', $key, $m) && $m[1] >= 1 && $m[1] <= $sec['count'];
   }
@@ -88,8 +105,10 @@ class TJ_Seating {
       if (!is_array($s)) $s = array();
       $name = self::clip(self::g($s, 'name'), self::MAX_NAME);
       if ($name === '') TJ_Rest::fail(400, 'Seating section #' . ($i + 1) . ' needs a name');
-      $lk = function_exists('mb_strtolower') ? mb_strtolower($name) : strtolower($name);
-      if (isset($seen[$lk])) TJ_Rest::fail(400, 'Two seating sections are called "' . $name . '". Give each section its own name.');
+      $zone = self::clip(self::g($s, 'zone'), self::MAX_NAME);
+      $full = $zone !== '' ? $zone . ' · ' . $name : $name;
+      $lk = function_exists('mb_strtolower') ? mb_strtolower($full) : strtolower($full);
+      if (isset($seen[$lk])) TJ_Rest::fail(400, 'Two seating sections are called "' . $full . '". Give each section its own name.');
       $seen[$lk] = true;
       $id = is_scalar(self::g($s, 'id')) ? (string) $s['id'] : '';
       if (!preg_match('/^sec_[a-z0-9]{4,20}$/', $id) || isset($ids[$id])) $id = 'sec_' . strtolower(substr(bin2hex(random_bytes(5)), 0, 8));
@@ -106,12 +125,27 @@ class TJ_Seating {
       $layout = in_array(self::g($s, 'layout'), self::$LAYOUTS, true) ? $s['layout'] : 'count';
       $look = in_array(self::g($s, 'look'), self::$LOOKS, true) ? $s['look'] : 'chair';
       $sec = array('id' => $id, 'name' => $name, 'tierId' => $tierId, 'layout' => $layout, 'look' => $look);
+      if ($zone !== '') $sec['zone'] = $zone;
       if ($layout === 'rows') {
         $sec['rows'] = self::int_in(self::g($s, 'rows'), 1, self::MAX_ROWS, '"' . $name . '": number of rows');
         $sec['cols'] = self::int_in(self::g($s, 'cols'), 1, self::MAX_COLS, '"' . $name . '": seats per row');
         $rn = array();
         foreach (array_slice(is_array(self::g($s, 'rowNames')) ? array_values($s['rowNames']) : array(), 0, $sec['rows']) as $x) $rn[] = self::clip($x, 12);
         if (array_filter($rn, 'strlen')) $sec['rowNames'] = $rn;
+        if (is_array(self::g($s, 'rowSeats'))) {
+          $src = array_values($s['rowSeats']); $rs = array(); $diff = false;
+          for ($k = 0; $k < $sec['rows']; $k++) { $v = isset($src[$k]) && is_numeric($src[$k]) && (int) $src[$k] == $src[$k] && $src[$k] >= 1 && $src[$k] <= $sec['cols'] ? (int) $src[$k] : $sec['cols']; $rs[] = $v; if ($v !== $sec['cols']) $diff = true; }
+          if ($diff) $sec['rowSeats'] = $rs;
+        }
+        $form = in_array(self::g($s, 'form'), self::$FORMS, true) ? $s['form'] : 'rect';
+        if ($form !== 'rect') $sec['form'] = $form;
+        if ($form === 'arc') $sec['curve'] = self::num(self::g($s, 'curve'), 10, 300, 90);
+        if ($form === 'poly') {
+          $pts = array();
+          foreach (array_slice(is_array(self::g($s, 'poly')) ? array_values($s['poly']) : array(), 0, self::MAX_POLY) as $p) if (is_array($p) && count($p) >= 2) { $p = array_values($p); $pts[] = array(self::num($p[0], 0, self::MAP_W, 0, 1), self::num($p[1], 0, self::MAP_H, 0, 1)); }
+          if (count($pts) < 3) TJ_Rest::fail(400, '"' . $name . '": draw at least 3 corners for its shape');
+          $sec['poly'] = $pts;
+        }
       } elseif ($layout === 'tables') {
         $sec['tables'] = self::int_in(self::g($s, 'tables'), 1, self::MAX_TABLES, '"' . $name . '": number of tables');
         $sec['perTable'] = self::int_in(self::g($s, 'perTable'), 1, self::MAX_PER_TABLE, '"' . $name . '": seats per table');
@@ -122,6 +156,17 @@ class TJ_Seating {
       } else {
         $sec['count'] = self::int_in(self::g($s, 'count'), 1, self::MAX_COUNT, '"' . $name . '": number of seats');
       }
+      // where it sits on the seat map and how it looks there
+      if (self::g($s, 'x') !== null && self::g($s, 'y') !== null) { $sec['x'] = self::num($s['x'], 0, self::MAP_W, self::MAP_W / 2, 1); $sec['y'] = self::num($s['y'], 0, self::MAP_H, self::MAP_H / 2, 1); }
+      $rot = self::num(self::g($s, 'rot'), -180, 180, 0); if ($rot) $sec['rot'] = $rot;
+      if (self::g($s, 'gap') !== null) $sec['gap'] = self::num($s['gap'], 6, 60, 16, 1);
+      if (self::hex(self::g($s, 'color')) !== '') $sec['color'] = self::hex($s['color']);
+      $lks = array();
+      if (is_array(self::g($s, 'seatLooks'))) foreach (array_slice($s['seatLooks'], 0, self::MAX_TOTAL, true) as $k => $v) if (in_array($v, self::$LOOKS, true) && $v !== $look && self::key_ok($sec, (string) $k)) $lks[(string) $k] = $v;
+      if ($lks) $sec['seatLooks'] = $lks;
+      $bl = array();
+      if (is_array(self::g($s, 'blocked'))) foreach ($s['blocked'] as $k) if (is_scalar($k) && self::key_ok($sec, (string) $k) && !in_array((string) $k, $bl, true) && count($bl) < self::MAX_TOTAL) $bl[] = (string) $k;
+      if ($bl) $sec['blocked'] = $bl;
       $sn = array();
       if (is_array(self::g($s, 'seatNames'))) {
         foreach (array_slice($s['seatNames'], 0, self::MAX_TOTAL, true) as $k => $v) { $nm = self::clip($v, 30); if ($nm !== '' && self::key_ok($sec, (string) $k)) $sn[(string) $k] = $nm; }
@@ -130,12 +175,39 @@ class TJ_Seating {
       $sections[] = $sec;
     }
     $seating = array('sections' => $sections);
+    $map = self::clean_map(self::g($raw, 'map'));
+    if ($map) $seating['map'] = $map;
     $seats = self::expand($seating);
+    if (!$seats) TJ_Rest::fail(400, 'The seating chart needs at least one seat for sale');
     if (count($seats) > self::MAX_TOTAL) TJ_Rest::fail(400, 'A seating chart can have up to ' . number_format(self::MAX_TOTAL) . ' seats (this one has ' . number_format(count($seats)) . ')');
     $have = array();
     foreach ($seats as $x) $have[$x['id']] = true;
-    foreach (array_keys($taken) as $id) if (!isset($have[$id])) { $p = explode('.', $id); TJ_Rest::fail(400, 'A seat that is already sold (' . (isset($p[1]) ? $p[1] : $id) . ') would be removed from the chart. Sold seats must stay.'); }
+    foreach (array_keys($taken) as $id) if (!isset($have[$id])) { $p = explode('.', $id); TJ_Rest::fail(400, 'A seat that is already sold (' . (isset($p[1]) ? $p[1] : $id) . ') would be removed from the chart or marked not for sale. Sold seats must stay.'); }
     return $seating;
+  }
+
+  /** The seat map board: the venue picture behind it and the things drawn on it (stage, bar, doors, labels …). */
+  private static function clean_map($raw) {
+    if (!is_array($raw)) return null;
+    $out = array();
+    $bg = trim(substr(is_scalar(self::g($raw, 'bg')) ? (string) $raw['bg'] : '', 0, 500));
+    if ($bg !== '') {
+      if (!preg_match('~^(/uploads/[\w.-]+|https?://[^\s"\'()\\\\<>]+)$~', $bg)) TJ_Rest::fail(400, 'The venue map picture link is not valid');
+      $out['bg'] = $bg; $out['bgOpacity'] = self::num(self::g($raw, 'bgOpacity'), 0.1, 1, 0.6, 2);
+    }
+    $ids = array(); $objs = array();
+    foreach (array_slice(is_array(self::g($raw, 'objects')) ? array_values($raw['objects']) : array(), 0, self::MAX_OBJECTS) as $o) {
+      if (!is_array($o) || !in_array(self::g($o, 'type'), self::$OBJECTS, true)) continue;
+      $id = is_scalar(self::g($o, 'id')) ? (string) $o['id'] : '';
+      if (!preg_match('/^ob_[a-z0-9]{4,20}$/', $id) || isset($ids[$id])) $id = 'ob_' . strtolower(substr(bin2hex(random_bytes(5)), 0, 8));
+      $ids[$id] = true;
+      $x = array('id' => $id, 'type' => $o['type'], 'label' => self::clip(self::g($o, 'label'), 30), 'x' => self::num(self::g($o, 'x'), 0, self::MAP_W, self::MAP_W / 2, 1), 'y' => self::num(self::g($o, 'y'), 0, self::MAP_H, self::MAP_H / 2, 1),
+        'w' => self::num(self::g($o, 'w'), 10, self::MAP_W, 120, 1), 'h' => self::num(self::g($o, 'h'), 10, self::MAP_H, 50, 1), 'rot' => self::num(self::g($o, 'rot'), -180, 180, 0), 'shape' => in_array(self::g($o, 'shape'), self::$OBJ_SHAPES, true) ? $o['shape'] : 'rect');
+      if (self::hex(self::g($o, 'color')) !== '') $x['color'] = self::hex($o['color']);
+      $objs[] = $x;
+    }
+    if ($objs) $out['objects'] = $objs;
+    return $out ? $out : null;
   }
 
   /** Seat ids already sold for an event, as a set (refunded orders free their seats again). */
@@ -189,7 +261,9 @@ class TJ_Seating {
   public static function public_seating($ev) {
     $seating = self::g($ev, 'seating');
     if (!is_array($seating) || empty($seating['sections'])) return null;
-    return array('sections' => $seating['sections'], 'taken' => array_keys(self::taken($ev['id'])), 'total' => count(self::expand($seating)));
+    $out = array('sections' => $seating['sections'], 'taken' => array_keys(self::taken($ev['id'])), 'total' => count(self::expand($seating)));
+    if (!empty($seating['map'])) $out['map'] = $seating['map'];
+    return $out;
   }
   /** Free seats per ticket type id ('' = seats every ticket type can use are counted for each). */
   public static function caps($ev) {

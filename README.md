@@ -22,6 +22,23 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.99 — Seat map designer (draw, magic select, drag, groups) and a looping Expired Events slider
+
+**Seat map designer (Admin → Seating, and step 3 of Create Event).** Seating charts are now drawn on a map:
+- **Upload your venue plan** and it sits behind the seats (with a strength slider).
+- **🪄 Magic select:** click inside an outlined area of the plan (like "Stage left" or a curved balcony) and it finds the outline and fills it with seats.
+- **✏️ Draw a section:** click the corners of any shape (curves, diamonds, odd corners) and the seats fill it.
+- **＋ Add a section:** straight rows, curved rows, circle, square, diamond, tables or a number of seats.
+- **＋ Group of sections:** e.g. VIP with Front, Middle and Back (rows and seats per row for each), side by side or one behind the other.
+- **Drag** sections, the stage, bar, DJ booth, dance floor, entrance, restrooms, food and text labels anywhere. Turn them, resize map items, change seat size, curve, colours.
+- **Single seats:** name a seat, give it its own style (chair, lounge, bar stool, wheelchair space) or mark it **not for sale**.
+- Rows can have different numbers of seats.
+- **Admin → Seating** lists every upcoming event with its seat count and opens the designer.
+
+**Buyers:** the seat picker shows the whole map; tapping a section makes it pop out zoomed in, and they tap their seats. Labels read like "VIP · Front · Row B · Seat 2". Not-for-sale seats can never be bought.
+
+**Expired events slider.** The Expired Events cards on the home page now slide from left to right in an endless loop (they pause when you hover or tap). **Admin → Settings → Expired events slider** sets how many recent expired events go round: 2 to 10.
+
 ## What's new in 2.0.98 — In person or Virtual events, assigned seating charts and seat picking
 
 **Create Event: In person or Virtual.** Step 2 now asks whether the event is in person or virtual. Virtual events hide the venue, address, map and weather and take an online link (Zoom, YouTube Live, Teams…). The link is only shown to the organizer, admins and people holding a ticket: on the event page ("Join online") and in My Tickets. Virtual events stay out of the venue/city directory.
