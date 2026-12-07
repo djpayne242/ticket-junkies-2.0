@@ -10,6 +10,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { qrPng, qrSvg, qrMatrix } from './qr.mjs';
 import { geocodePlace, forecast, validLatLng, publicHolidays } from './geo.mjs';
+import { cleanSeating, takenSeats, assignSeats, publicSeating, seatCapFor } from './seating.mjs';
 import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf, jpegInfo, printSheetPdf } from './exporters.mjs';
 import { createNotifier, emailLayout, detailTable, escHtml as h, normalizePhone, ticketEmailBlock, TICKET_DESIGNS } from './notify.mjs';
 
@@ -319,9 +320,16 @@ function seriesDates(ev, viewer) {
 function publicEvent(ev, viewer) {
   const organizer = db.users.find((u) => u.id === ev.organizerId);
   const mine = boughtBy(viewer, ev.id);
+  const own = !!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin');
+  const seatCache = {};
+  const seatCap = (t) => seatCapFor(ev, t, db.orders, seatCache);
   return {
     id: ev.id, title: ev.title, category: ev.category, description: ev.description,
     startsAt: ev.startsAt, endsAt: ev.endsAt, venue: ev.venue, address: ev.address, city: ev.city,
+    format: ev.format === 'virtual' ? 'virtual' : 'in_person',
+    // the join link is only for the organizer and people with tickets
+    onlineUrl: ev.format === 'virtual' && (own || Object.values(mine).some((n) => n > 0)) ? ev.onlineUrl || '' : '',
+    seating: publicSeating(ev, db.orders),
     imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
@@ -333,7 +341,7 @@ function publicEvent(ev, viewer) {
     // Private ticket types (comps, guest list, staff…) are only visible to the event's organizer and admins.
     // Cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown.
     tiers: ev.tiers.filter((t) => !t.deleted && (isPublicTier(t) || (!!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))))
-      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, t.quantity - t.sold), fee: ticketFee(t.price), addons: publicAddons(t), addonPick: t.addonPick === 'one' ? 'one' : 'many' })),
+      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, Math.min(t.quantity - t.sold, seatCap(t))), fee: ticketFee(t.price), addons: publicAddons(t), addonPick: t.addonPick === 'one' ? 'one' : 'many' })),
   };
 }
 // Cancelled ticket types (sales stopped) and deleted ones are never for sale; tickets already sold stay valid.
@@ -476,7 +484,7 @@ function syncDirectory(ev, user) {
   for (const n of eventOrganizers(ev)) {
     if (!db.organizers.some((o) => norm(o.name) === norm(n))) db.organizers.push({ id: newId('org'), name: n, email: '', phone: '', website: '', notes: '', userId: (user?.role === 'organizer' || user?.role === 'admin') && norm(user.organization || user.name) === norm(n) ? user.id : null, createdById: user?.id || null, createdAt: now });
   }
-  const all = [{ name: ev.venue, address: ev.address, city: ev.city, lat: ev.lat, lng: ev.lng, geoPrecision: ev.geoPrecision }, ...(ev.extraVenues || [])];
+  const all = ev.format === 'virtual' ? [] : [{ name: ev.venue, address: ev.address, city: ev.city, lat: ev.lat, lng: ev.lng, geoPrecision: ev.geoPrecision }, ...(ev.extraVenues || [])];
   for (const v of all) {
     if (!v.name) continue;
     const hit = db.venues.find((x) => norm(x.name) === norm(v.name) && (!v.city || !x.city || norm(x.city) === norm(v.city)));
@@ -527,9 +535,17 @@ function validateEvent(b, existing) {
   const extraVenues = cleanExtraVenues(b.extraVenues);
   const schedule = ['single', 'multi', 'series'].includes(b.schedule) ? b.schedule : 'single';
   const sessionLabel = str(b.sessionLabel, { name: 'Session name', max: 60 });
-  const venue = str(b.venue, { name: 'Venue', max: 120, required: true });
-  const address = str(b.address, { name: 'Address', max: 200 });
-  const city = str(b.city, { name: 'City', max: 80, required: true });
+  // In person (venue + city required) or virtual (online, with an optional join link for ticket holders)
+  const format = b.format === 'virtual' ? 'virtual' : 'in_person';
+  const online = format === 'virtual';
+  const venue = str(b.venue, { name: 'Venue', max: 120, required: !online }) || (online ? 'Online event' : '');
+  const address = online ? '' : str(b.address, { name: 'Address', max: 200 });
+  const city = online ? str(b.city, { name: 'City', max: 80 }) : str(b.city, { name: 'City', max: 80, required: true });
+  let onlineUrl = online ? str(b.onlineUrl, { name: 'Online link', max: 500 }) : '';
+  if (onlineUrl && !/^https?:\/\/[^\s"'<>]+$/i.test(onlineUrl)) {
+    if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(onlineUrl)) onlineUrl = 'https://' + onlineUrl;
+    else fail(400, 'The online link must be a web address, like https://zoom.us/j/123456');
+  }
   const imageUrl = cleanImageUrl(b.imageUrl);
   const imageShareUrl = imageUrl ? cleanImageUrl(b.imageShareUrl) : '';
   const allowed = existing ? ['published', 'private', 'draft', 'cancelled'] : ['published', 'private', 'draft'];
@@ -590,15 +606,18 @@ function validateEvent(b, existing) {
   }
   const lat = b.lat === null || b.lat === '' || b.lat === undefined ? NaN : Number(b.lat);
   const lng = b.lng === null || b.lng === '' || b.lng === undefined ? NaN : Number(b.lng);
-  const geo = validLatLng(lat, lng)
+  // Assigned seating (in-person events only): sold seats must stay in the chart
+  const taken = existing ? takenSeats(db.orders, existing.id) : new Set();
+  const seating = online ? (taken.size ? fail(400, 'Seats are already sold for this event, so it can\'t be changed to virtual') : null) : cleanSeating(b.seating, tiers, taken, fail);
+  const geo = online ? { lat: null, lng: null, geoPrecision: null } : validLatLng(lat, lng)
     ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, geoPrecision: b.geoPrecision === 'pin' ? 'pin' : (['venue', 'address', 'city'].includes(b.geoPrecision) ? b.geoPrecision : 'pin') }
     : { lat: null, lng: null, geoPrecision: null };
-  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, imageUrl, imageShareUrl, status, tiers, ...geo };
+  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating, imageUrl, imageShareUrl, status, tiers, ...geo };
 }
 
 // Looks up map coordinates for an event that has none (never overrides an organizer's pin).
 async function ensureGeo(ev) {
-  if (validLatLng(ev.lat, ev.lng)) return;
+  if (ev.format === 'virtual' || validLatLng(ev.lat, ev.lng)) return;
   const hit = await geocodePlace({ venue: ev.venue, address: ev.address, city: ev.city, country: db.settings.maps.country });
   const live = db.events.find((e) => e.id === ev.id);
   if (hit && live && !validLatLng(live.lat, live.lng)) {
@@ -640,7 +659,8 @@ function orderView(o) {
   const { cardFingerprint, ...rest } = o;
   return {
     ...rest,
-    event: ev ? { id: ev.id, title: ev.title, startsAt: ev.startsAt, venue: ev.venue, address: ev.address, city: ev.city, imageUrl: ev.imageUrl, category: ev.category, status: ev.status } : null,
+    event: ev ? { id: ev.id, title: ev.title, startsAt: ev.startsAt, venue: ev.venue, address: ev.address, city: ev.city, imageUrl: ev.imageUrl, category: ev.category, status: ev.status,
+      format: ev.format === 'virtual' ? 'virtual' : 'in_person', onlineUrl: ev.format === 'virtual' && o.status !== 'refunded' ? ev.onlineUrl || '' : '' } : null,
   };
 }
 
@@ -1519,6 +1539,10 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
   if (!buyerPhone) fail(400, 'Enter a valid mobile number so we can text your tickets');
 
   const holders = ticketHolders(body.attendees, lines.reduce((a, l) => a + l.qty, 0));
+  // assigned seating: each attendee's picked seat (or the best free seat if none was picked)
+  const tierOfTicket = lines.flatMap((l) => Array(l.qty).fill(l.tier.id));
+  const wantSeat = (Array.isArray(body.attendees) ? body.attendees : []).map((a) => (a && typeof a === 'object' ? String(a.seatId || '') : ''));
+  const seats = assignSeats(ev, db.orders, tierOfTicket, wantSeat, { strict: true, fail });
 
   // a coupon comes off the ticket price; the service fee stays. subtotal = what the organizer earns.
   const gross = round2(lines.reduce((a, l) => a + l.unit * l.qty, 0));
@@ -1541,7 +1565,7 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
   for (const l of lines) {
     l.tier.sold += l.qty;
     for (let i = 0; i < l.qty; i++) {
-      tickets.push({ code: 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(), tierId: l.tier.id, tierName: l.tier.name, price: l.unit, checkedIn: false, ...holders[tickets.length] });
+      tickets.push({ code: 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(), tierId: l.tier.id, tierName: l.tier.name, price: l.unit, checkedIn: false, ...holders[tickets.length], ...(seats[tickets.length] || {}) });
     }
   }
   const order = {
@@ -1573,9 +1597,10 @@ route('POST', '/api/events/:id/comp', ({ req, body, params }) => {
   const buyerPhone = body.phone ? (normalizePhone(body.phone) || fail(400, 'Enter a valid mobile number, or leave it blank')) : '';
   const compNote = str(body.note, { name: 'Message', max: 300 });
   const guest = db.users.find((u) => u.email.toLowerCase() === buyerEmail.toLowerCase());
+  const compSeats = assignSeats(ev, db.orders, Array(qty).fill(tier.id), [], { strict: false, fail });
   tier.sold += qty;
   tier.comped = (tier.comped || 0) + qty;
-  const tickets = Array.from({ length: qty }, () => ({ code: 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(), tierId: tier.id, tierName: tier.name, price: 0, checkedIn: false }));
+  const tickets = Array.from({ length: qty }, (_, i) => ({ code: 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(), tierId: tier.id, tierName: tier.name, price: 0, checkedIn: false, ...(compSeats[i] || {}) }));
   const order = {
     id: newId('ord'), userId: guest ? guest.id : null, eventId: ev.id, comp: true, compNote, issuedBy: user.organization || user.name, issuedById: user.id,
     items: [{ tierId: tier.id, tierName: tier.name, price: 0, qty }],
@@ -1626,7 +1651,7 @@ route('GET', '/api/organizer/events/:id/attendees', ({ req, params }) => {
   const attendees = [];
   for (const o of db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded')) {
     for (const t of o.tickets) {
-      attendees.push({ code: t.code, tierName: t.tierName, price: t.price, checkedIn: t.checkedIn, checkedInAt: t.checkedInAt || null, holderName: t.holderName || '', holderEmail: t.holderEmail || '', holderPhone: t.holderPhone || '', buyerName: o.buyerName, ...splitName(o), buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '', orderId: o.id, purchasedAt: o.createdAt, test: !!o.test, comp: !!o.comp, compNote: o.compNote || '', issuedBy: o.issuedBy || '', ...lastUndo(t) });
+      attendees.push({ code: t.code, tierName: t.tierName, price: t.price, ...(t.seatId ? { seat: t.seat || '', seatId: t.seatId } : {}), checkedIn: t.checkedIn, checkedInAt: t.checkedInAt || null, holderName: t.holderName || '', holderEmail: t.holderEmail || '', holderPhone: t.holderPhone || '', buyerName: o.buyerName, ...splitName(o), buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '', orderId: o.id, purchasedAt: o.createdAt, test: !!o.test, comp: !!o.comp, compNote: o.compNote || '', issuedBy: o.issuedBy || '', ...lastUndo(t) });
     }
   }
   const extras = db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded' && (x.extras || []).length)
@@ -1648,7 +1673,7 @@ route('POST', '/api/organizer/checkin', ({ req, body }) => {
     t.checkedInAt = new Date().toISOString();
     if (user.role === 'scanner') t.checkedInBy = user.name;
     saveDb();
-    return { ok: true, ticket: { code, tierName: t.tierName, buyerName: t.holderName || o.buyerName } };
+    return { ok: true, ticket: { code, tierName: t.tierName, buyerName: t.holderName || o.buyerName, seat: t.seatId ? t.seat || '' : '' } };
   }
   fail(404, `No ticket ${code} for this event`);
 });
@@ -3460,6 +3485,12 @@ route('POST', '/api/pos/sales', ({ req, body }) => {
   const used = new Set(db.orders.flatMap((o) => o.tickets.map((t) => t.code)));
   const code = () => { let c; do c = 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(); while (used.has(c)); used.add(c); return c; };
   const ratio = subtotal > 0 ? (subtotal - discAmt) / subtotal : 0;
+  const posSeats = new Map();
+  for (const [eid] of evNeed) {
+    const ev = db.events.find((e) => e.id === eid);
+    const tl = lines.filter((l) => l.kind === 'ticket' && l.eventId === eid).flatMap((l) => Array(l.qty).fill(l.tierId));
+    posSeats.set(eid, assignSeats(ev, db.orders, tl, [], { strict: false, fail }));
+  }
   const made = [];
   for (const [eid] of evNeed) {
     const ev = db.events.find((e) => e.id === eid);
@@ -3469,7 +3500,7 @@ route('POST', '/api/pos/sales', ({ req, body }) => {
       const t = ev.tiers.find((x) => x.id === l.tierId);
       t.sold += l.qty;
       const each = posR2(l.price * ratio);
-      for (let i = 0; i < l.qty; i++) tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: each, checkedIn: false, holderName: customer.name || 'Door sale' });
+      for (let i = 0; i < l.qty; i++) tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: each, checkedIn: false, holderName: customer.name || 'Door sale', ...(posSeats.get(eid)[tickets.length] || {}) });
       items.push({ tierId: t.id, tierName: t.name, price: each, qty: l.qty });
     }
     const sum = posR2(items.reduce((a, i) => a + i.price * i.qty, 0));
@@ -3478,7 +3509,7 @@ route('POST', '/api/pos/sales', ({ req, body }) => {
       ...(card || { cardLast4: '', cardBrand: '', cardHolder: '', cardFingerprint: '' }), paymentMethod: sale.payments.map((p) => p.method).join('+') || 'cash', status: 'paid', key: crypto.randomBytes(12).toString('hex'), createdAt: sale.createdAt };
     db.orders.push(order);
     sale.orderIds.push(order.id);
-    for (const t of tickets) sale.tickets.push({ code: t.code, eventId: ev.id, eventTitle: ev.title, startsAt: ev.startsAt, venue: [ev.venue, ev.city].filter(Boolean).join(', '), tierName: t.tierName, price: t.price });
+    for (const t of tickets) sale.tickets.push({ code: t.code, eventId: ev.id, eventTitle: ev.title, startsAt: ev.startsAt, venue: [ev.venue, ev.city].filter(Boolean).join(', '), tierName: t.tierName, price: t.price, ...(t.seat ? { seat: t.seat } : {}) });
     made.push([order, ev]);
   }
   for (const [pid, n] of prodNeed) { const p = db.posProducts.find((x) => x.id === pid); if (p.track) { p.stock -= n; p.updatedAt = sale.createdAt; } }

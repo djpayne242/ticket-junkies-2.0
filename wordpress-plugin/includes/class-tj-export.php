@@ -857,6 +857,7 @@ final class TJ_Export {
 			}
 			$tier = self::g($t, 'tierName');
 			$center($y - 14, self::upper(self::jstr(self::truthy($tier) ? $tier : 'Admission')), $minimal ? 11 : 14, true, $C['tier'], $cx, $cw); $y -= 26;
+			if (self::g($t, 'seat') && self::g($t, 'seatId')) { $center($y - 10, function_exists('mb_substr') ? mb_substr('SEAT: ' . $t['seat'], 0, 70) : substr('SEAT: ' . $t['seat'], 0, 70), 12, true, $C['title'], $cx, $cw); $y -= 20; }
 			$ev_title = self::g($ev, 'title');
 			foreach (self::wrap(self::truthy($ev_title) ? $ev_title : 'Event', $cw - 60, 24, true, 2) as $l) {
 				// $l is already WinAnsi bytes; re-encode as UTF-8 latin1 so win_ansi() maps it back to the same bytes

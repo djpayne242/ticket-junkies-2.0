@@ -109,7 +109,8 @@ export function ticketEmailBlock(t, ev, { design = 'classic', flyerUrl = '', qrU
   const img = (w, radius) => `<img src="${e(flyerUrl)}" alt="${title}" width="${w}" style="display:block;width:100%;max-width:${w}px;height:auto;border:0;border-radius:${radius};margin:0 auto">`;
   const qr = (w) => `<img src="${e(qrUrl)}" width="${w}" height="${w}" alt="QR code ${e(t.code)}" style="display:block;width:${w}px;height:${w}px;border:0">`;
   const mono = 'font-family:Menlo,Consolas,monospace;font-weight:800;letter-spacing:1px';
-  const holder = (color) => (t.holderName ? `<div style="font-size:13px;font-weight:700;margin-top:6px;color:${color}">👤 ${e(t.holderName)}</div>` : '');
+  const holder = (color) => (t.holderName ? `<div style="font-size:13px;font-weight:700;margin-top:6px;color:${color}">👤 ${e(t.holderName)}</div>` : '')
+    + (t.seat && t.seatId ? `<div style="font-size:13px;font-weight:700;margin-top:4px;color:${color}">🪑 ${e(t.seat)}</div>` : '');
   const where = e([ev.venue, ev.city].filter(Boolean).join(', '));
   if (design === 'flyer') {
     return `
@@ -159,7 +160,7 @@ export function ticketEmailBlock(t, ev, { design = 'classic', flyerUrl = '', qrU
           <div style="font-size:17px;font-weight:800;margin:4px 0">${title}</div>
           <div style="font-size:13px;color:#6b7280">${e(whenText)}<br>${e(ev.venue)}, ${e(ev.city)}</div>
           <div style="font-family:Menlo,Consolas,monospace;font-size:18px;font-weight:800;color:#376eb8;margin-top:8px;letter-spacing:1px">${e(t.code)}</div>
-          ${t.holderName ? `<div style="font-size:13px;font-weight:700;margin-top:6px">👤 ${e(t.holderName)}</div>` : ''}
+          ${holder('#1b1f2a')}
         </td></tr></table>`;
 }
 

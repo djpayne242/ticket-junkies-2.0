@@ -481,6 +481,7 @@ export function ticketsPdf(order, ev, qrMatrix, { site = '', design = 'classic',
     }
     // tier
     center(y - 14, String(t.tierName || 'Admission').toUpperCase(), minimal ? 11 : 14, true, C.tier, cx, cw); y -= 26;
+    if (t.seat && t.seatId) { center(y - 10, ('SEAT: ' + t.seat).slice(0, 70), 12, true, C.title, cx, cw); y -= 20; }
     // title (wrapped, max 2 lines)
     for (const l of wrap(ev.title || 'Event', cw - 60, 24, true, 2)) { center(y - 22, l.toString('latin1'), 24, true, C.title, cx, cw); y -= 30; }
     center(y - 24, fmtWhen(ev.startsAt), 12.5, false, C.when, cx, cw); y -= 18;

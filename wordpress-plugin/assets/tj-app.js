@@ -285,7 +285,7 @@ const card = (ev, o) => { const co = o && typeof o === 'object' ? o : {}; return
     <div class="card-body">
       <div class="card-date">${esc(cardWhen(ev))}${ev.moreDates ? ` <span class="more-dates">+${ev.moreDates} more date${ev.moreDates > 1 ? 's' : ''}</span>` : ''}</div>
       <h3>${esc(ev.title)}</h3>
-      <div class="muted small card-venue">${esc(ev.venue)} · ${esc(ev.city)}${(ev.extraVenues || []).length ? ` <span class="more-dates">+${ev.extraVenues.length} venue${ev.extraVenues.length > 1 ? 's' : ''}</span>` : ''}</div>
+      <div class="muted small card-venue">${ev.format === 'virtual' ? '🖥️ Online event' : `${esc(ev.venue)} · ${esc(ev.city)}`}${(ev.extraVenues || []).length ? ` <span class="more-dates">+${ev.extraVenues.length} venue${ev.extraVenues.length > 1 ? 's' : ''}</span>` : ''}</div>
       <div class="muted small card-org">By ${esc(ev.organizer)}</div>
       <div class="card-cd">${countdownHtml(ev, 'card')}</div>
       <div class="card-buy"><span class="price">${priceFrom(ev)}</span>${lowestTier(ev) ? `<span class="btn btn-primary btn-sm card-get">${esc(co.btnText || 'Get tickets →')}</span>` : `<span class="btn btn-ghost btn-sm card-get off">${esc(co.viewText || 'View event')}</span>`}</div>
@@ -1340,11 +1340,11 @@ async function pageEvent(id) {
   const evSecs = pageSections('event');
   const evOn = (k) => evSecs.find((s) => s.k === k).on;
   const evParts = {
-    weather: () => '<div class="panel wx-card" id="eventWx"></div>',
+    weather: () => (ev.format === 'virtual' ? '' : '<div class="panel wx-card" id="eventWx"></div>'),
     about: (s, prev) => `<h2${prev && prev.k === 'venue' ? ' style="margin-top:28px"' : ''}>${esc(s.title)}</h2>
         <div class="desc">${esc(ev.description)}</div>`,
-    organizers: (s) => orgVenueHtml(ev, s, mapUrl),
-    venue: (s) => `<h2 style="margin-top:28px" id="venue">${esc(s.title)}</h2>
+    organizers: (s) => orgVenueHtml(ev.format === 'virtual' ? { ...ev, venue: '' } : ev, s, mapUrl),
+    venue: (s) => ev.format === 'virtual' ? '' : `<h2 style="margin-top:28px" id="venue">${esc(s.title)}</h2>
         <div class="panel venue-map" id="venueMap"></div>`,
   };
   $app.innerHTML = `
@@ -1366,7 +1366,9 @@ async function pageEvent(id) {
             : `<strong>${esc(fmtLong(ev.startsAt))}</strong><div class="muted small">Ends ${esc(fmtShort(ev.endsAt))}</div>`}</div></div>
           ${(ev.series || []).length > 1 ? `<div class="meta-row"><div class="meta-ico">🔁</div><div style="flex:1"><strong>${ev.series.length} shows available</strong> <span class="muted small">Pick the day and time you want. Each show has its own tickets.</span>
             <div class="date-chips">${ev.series.map((x) => `<a class="date-chip ${x.id === ev.id ? 'on' : ''} ${x.soldOut || x.status !== 'published' || new Date(x.endsAt) < new Date() ? 'off' : ''}" href="#/event/${esc(x.id)}"><strong>${esc(fmtDay(x.startsAt))}</strong><span>${esc(new Date(x.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}${x.sessionLabel ? ' · ' + esc(x.sessionLabel) : ''}</span>${x.soldOut ? '<em>Sold out</em>' : x.status === 'cancelled' ? '<em>Cancelled</em>' : x.status === 'draft' ? '<em>Draft</em>' : new Date(x.endsAt) < new Date() ? '<em>Ended</em>' : ''}</a>`).join('')}</div></div></div>` : ''}
-          <div class="meta-row"><div class="meta-ico">📍</div><div><strong>${ev.venueId ? `<a href="#/venue/${esc(ev.venueId)}" title="About this venue">${esc(ev.venue)}</a>` : esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))}${evOn('venue') ? ' · <a href="#venue" id="toMap">View map</a>' : ''} · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
+          ${ev.format === 'virtual' ? `<div class="meta-row"><div class="meta-ico">🖥️</div><div><strong>Online event</strong><div class="muted small">${ev.onlineUrl ? `<a href="${esc(ev.onlineUrl)}" target="_blank" rel="noopener">Join online →</a>` : 'Join from anywhere. The link to join shows here and in My Tickets once you have a ticket.'}</div></div></div>` : ''}
+          ${ev.seating ? `<div class="meta-row"><div class="meta-ico">🪑</div><div><strong>Assigned seating</strong><div class="muted small">${ev.seating.total} seats · pick your own seats when you choose your tickets</div></div></div>` : ''}
+          <div class="meta-row${ev.format === 'virtual' ? ' hidden' : ''}"><div class="meta-ico">📍</div><div><strong>${ev.venueId ? `<a href="#/venue/${esc(ev.venueId)}" title="About this venue">${esc(ev.venue)}</a>` : esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))}${evOn('venue') ? ' · <a href="#venue" id="toMap">View map</a>' : ''} · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
         </div>
         ${evSecs.filter((s) => s.on && evParts[s.k]).map((s, i, a) => evParts[s.k](s, a[i - 1])).join('\n        ')}
       </div>
@@ -1395,6 +1397,82 @@ async function pageEvent(id) {
   if (toMap) toMap.onclick = (e) => { e.preventDefault(); document.getElementById('venue').scrollIntoView({ behavior: 'smooth' }); };
 
   const panel = document.getElementById('buyPanel');
+  // ---- assigned seating: every ticket gets a seat, picked on the seat map ----
+  const SEATS = ev.seating ? seatList(ev.seating) : [];
+  const seatById = new Map(SEATS.map((x) => [x.id, x]));
+  const seatTaken = new Set((ev.seating && ev.seating.taken) || []);
+  const seatRows = () => ev.tiers.flatMap((t) => (att[t.id] || []).slice(0, qty[t.id] || 0).map((a) => ({ t, a })));
+  const seatFits = (s, t) => !s.tierId || s.tierId === t.id;
+  const seatMissing = () => (ev.seating ? seatRows().filter((r) => !r.a.seat).length : 0);
+  const seatBest = () => {
+    const used = new Set(seatRows().map((r) => r.a.seat).filter(Boolean));
+    let none = 0;
+    for (const r of seatRows()) {
+      if (r.a.seat) continue;
+      const s = SEATS.find((x) => seatFits(x, r.t) && !seatTaken.has(x.id) && !used.has(x.id));
+      if (s) { r.a.seat = s.id; r.a.seatLabel = s.label; used.add(s.id); } else none++;
+    }
+    if (none) toast(`No free seats left for ${none} of your tickets`, true);
+  };
+  const seatSumHtml = (tt) => {
+    if (!ev.seating || !tt.count || !buyable) return '';
+    const rows = seatRows(), miss = rows.filter((r) => !r.a.seat).length;
+    return `<div class="seat-sum" id="seatSum">
+        <h3>🪑 Your seats</h3>
+        <p class="muted small" style="margin-top:-4px">${miss ? `Pick a seat for each ticket. <strong>${rows.length - miss} of ${rows.length}</strong> picked.` : 'Every ticket has a seat. ✓'}</p>
+        ${rows.some((r) => r.a.seat) ? `<ul class="seat-picked">${rows.filter((r) => r.a.seat).map((r) => `<li><span class="st mine lk-${esc((seatById.get(r.a.seat) || { sec: {} }).sec.look || 'chair')}"></span>${esc(r.a.seatLabel || (seatById.get(r.a.seat) || {}).label || '')}<span class="muted small"> · ${esc(r.t.name)}</span></li>`).join('')}</ul>` : ''}
+        <button type="button" class="btn ${miss ? 'btn-green' : 'btn-ghost'} btn-block" id="seatOpen">${miss ? '🪑 Choose seats on the map' : '🪑 Change seats'}</button>
+        ${miss ? '<button type="button" class="seat-auto" id="seatAuto">or pick the best seats for me</button>' : ''}
+      </div>`;
+  };
+  function openSeatPicker() {
+    const box = document.createElement('div');
+    box.className = 'tj-root seat-host';
+    const tname = (id) => (ev.tiers.find((t) => t.id === id) || {}).name || '';
+    const draw = () => {
+      const old = box.querySelector('.seat-modal-map');
+      const keep = old ? [old.scrollLeft, old.scrollTop] : null;
+      const rows = seatRows();
+      const mine = new Set(rows.map((r) => r.a.seat).filter(Boolean));
+      const picked = rows.filter((r) => r.a.seat).length;
+      const needs = ev.tiers.filter((t) => (qty[t.id] || 0) > 0).map((t) => { const rs = rows.filter((r) => r.t === t); const n = rs.filter((r) => r.a.seat).length; return `<span class="seat-need${n === rs.length ? ' ok' : ''}">${esc(t.name)}: <b>${n} of ${rs.length}</b></span>`; }).join('');
+      box.innerHTML = `<div class="seat-modal"><div class="seat-modal-box" role="dialog" aria-modal="true" aria-label="Choose your seats">
+        <div class="seat-modal-head"><div><h2>🪑 Choose your seats</h2><div class="seat-needs">${needs}</div></div><button type="button" class="seat-x" data-close aria-label="Close">×</button></div>
+        ${seatLegendHtml(true)}
+        <p class="muted small seat-tip">Tap a free seat to take it for your next ticket. Tap your seat again to free it.</p>
+        <div class="seat-modal-map">${seatMapHtml(ev.seating, { tierName: tname, state: (s) => (mine.has(s.id) ? 'mine' : seatTaken.has(s.id) ? 'taken' : rows.some((r) => seatFits(s, r.t)) ? '' : 'na') })}</div>
+        <div class="seat-modal-foot"><span class="small"><b>${picked} of ${rows.length}</b> seats picked</span><span class="seat-modal-btns"><button type="button" class="btn btn-ghost" id="smBest">Pick the best seats for me</button><button type="button" class="btn btn-primary" data-close>${picked === rows.length ? 'Done ✓' : 'Done'}</button></span></div>
+      </div></div>`;
+      const map = box.querySelector('.seat-modal-map');
+      if (keep) { map.scrollLeft = keep[0]; map.scrollTop = keep[1]; }
+    };
+    const close = () => { box.remove(); document.removeEventListener('keydown', onKey); document.body.classList.remove('seat-open'); renderPicker(); };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    box.addEventListener('click', (e) => {
+      if (e.target.classList.contains('seat-modal') || e.target.closest('[data-close]')) return close();
+      if (e.target.closest('#smBest')) { seatBest(); return draw(); }
+      const b = e.target.closest('[data-seat]');
+      if (!b || b.disabled) return;
+      const s = seatById.get(b.dataset.seat); if (!s) return;
+      const rows = seatRows();
+      const have = rows.find((r) => r.a.seat === s.id);
+      if (have) { have.a.seat = ''; have.a.seatLabel = ''; return draw(); }
+      const free = rows.find((r) => !r.a.seat && seatFits(s, r.t));
+      if (!free) {
+        const fits = rows.filter((r) => seatFits(s, r.t));
+        toast(fits.length ? 'All your tickets have a seat. Tap one of your seats to free it first.' : `This seat is for ${s.tierId ? `"${tname(s.tierId)}"` : 'other'} tickets`, true);
+        return;
+      }
+      free.a.seat = s.id; free.a.seatLabel = s.label;
+      draw();
+    });
+    document.addEventListener('keydown', onKey);
+    document.body.appendChild(box);
+    document.body.classList.add('seat-open');
+    draw();
+    box.querySelector('[data-close]').focus();
+  }
+
   // donation tickets: amount per ticket chosen by the buyer (starts at the suggested amount or the minimum)
   const amt = {};
   for (const t of ev.tiers) if (tierKindOf(t) === 'donation') amt[t.id] = t.suggested ?? t.price;
@@ -1479,6 +1557,7 @@ async function pageEvent(id) {
         <div class="total"><span>Total</span><span>${money(tt.total)}</span></div>
       </div>
       ${!buyable ? '' : `
+      ${seatSumHtml(tt)}
       ${tt.count ? `<div class="att-section" id="attSection">
         <h3>👥 Attendee information</h3>
         <p class="muted small" style="margin-top:-4px">Enter the details for each ticket. <strong>All fields are required.</strong> Each person gets their own QR ticket by email.</p>
@@ -1521,16 +1600,20 @@ async function pageEvent(id) {
     const hint = document.getElementById('attHint');
     const refresh = () => {
       const miss = ev.tiers.flatMap((t) => att[t.id] || []).reduce((a, r) => a + attMissing(r), 0);
-      const ready = !!(tt.count && tt.ok && !miss);
+      const smiss = seatMissing();
+      const ready = !!(tt.count && tt.ok && !miss && !smiss);
       if (gcBtn && tt.count && tt.ok) { gcBtn.classList.toggle('is-disabled', !ready); gcBtn.setAttribute('aria-disabled', ready ? 'false' : 'true'); }
-      if (hint) hint.textContent = tt.count && !tt.xok ? 'Choose an option (like the size) for each product you added' : tt.count && miss ? `Fill in ${miss} more required field${miss === 1 ? '' : 's'} to continue` : '';
+      if (hint) hint.textContent = tt.count && smiss ? `Pick ${smiss} more seat${smiss === 1 ? '' : 's'} on the seat map to continue` : tt.count && !tt.xok ? 'Choose an option (like the size) for each product you added' : tt.count && miss ? `Fill in ${miss} more required field${miss === 1 ? '' : 's'} to continue` : '';
       return ready;
     };
     const binder = bindAttInputs(panel, (key) => { const [, tid, i] = key.split('|'); return att[tid] && att[tid][Number(i)]; }, refresh);
     refresh();
+    const sOpen = document.getElementById('seatOpen'), sAuto = document.getElementById('seatAuto');
+    if (sOpen) sOpen.onclick = () => openSeatPicker();
+    if (sAuto) sAuto.onclick = () => { seatBest(); renderPicker(); };
     // Step 3: Go to Cart
     if (gcBtn) gcBtn.onclick = () => {
-      if (!refresh()) { binder.showAll(); toast('Please fill in every attendee field', true); return; }
+      if (!refresh()) { if (seatMissing()) { openSeatPicker(); return; } binder.showAll(); toast('Please fill in every attendee field', true); return; }
       cartPut(ev, qty, amt, att, ext);
       inCart = true;
       toast('🛒 Added to your cart');
@@ -1549,6 +1632,8 @@ async function pageEvent(id) {
   let ext = {};
   if (inCart && cartLoad()[ev.id].ext) { try { ext = JSON.parse(JSON.stringify(cartLoad()[ev.id].ext)) || {}; } catch {} }
   if (inCart && cartLoad()[ev.id].att) { try { att = JSON.parse(JSON.stringify(cartLoad()[ev.id].att)); } catch {} }
+  // seats picked earlier that someone else has bought since (or that left the chart) are freed
+  for (const list of Object.values(att)) for (const a of list || []) if (a && a.seat && (!ev.seating || seatTaken.has(a.seat) || !seatById.has(a.seat))) { a.seat = ''; a.seatLabel = ''; }
   if (inCart) { const c = cartLoad()[ev.id]; for (const t of ev.tiers) if (c.qty[t.id]) { qty[t.id] = Math.min(Number(c.qty[t.id]) || 0, tierCap(t)); if (c.amt && c.amt[t.id] !== undefined && tierKindOf(t) === 'donation') amt[t.id] = c.amt[t.id]; } }
   // restore cart after login redirect
   try {
@@ -1600,12 +1685,12 @@ function fitAtt(att, qty, tiers) {
 }
 const attPayload = (a) => {
   const f = String(a.first || '').trim(), l = String(a.last || '').trim();
-  return { firstName: f, lastName: l, name: `${f} ${l}`.trim(), email: String(a.email || '').trim(), phone: String(a.phone || '').trim() };
+  return { firstName: f, lastName: l, name: `${f} ${l}`.trim(), email: String(a.email || '').trim(), phone: String(a.phone || '').trim(), ...(a.seat ? { seatId: String(a.seat) } : {}) };
 };
 // One attendee block; key = "eventId|tierId|index"
 function attBlockHtml(key, a, n, tierName, removable) {
   return `<div class="att-card" data-att-card="${esc(key)}">
-    <div class="att-card-head"><span class="att-num">Ticket ${n}</span><span class="att-tier">${esc(tierName)}</span>${removable ? `<button type="button" class="att-rm" data-att-rm="${esc(key)}" aria-label="Remove ticket ${n}">✕ Remove</button>` : ''}</div>
+    <div class="att-card-head"><span class="att-num">Ticket ${n}</span><span class="att-tier">${esc(tierName)}</span>${a && a.seat && a.seatLabel ? `<span class="att-seat">🪑 ${esc(a.seatLabel)}</span>` : ''}${removable ? `<button type="button" class="att-rm" data-att-rm="${esc(key)}" aria-label="Remove ticket ${n}">✕ Remove</button>` : ''}</div>
     <div class="att-grid">${ATT_FIELDS.map(([k, label, ac, type, max]) => `<label class="att-f"><span>${label} <span class="req">*</span></span><input data-att="${esc(key)}" data-k="${k}" type="${type}" autocomplete="${ac}" maxlength="${max}"${k === 'phone' ? ' inputmode="tel" placeholder="242-555-1234"' : k === 'email' ? ' placeholder="name@example.com"' : ''} value="${esc(a[k] || '')}" required aria-required="true" /><em class="att-err" hidden></em></label>`).join('')}</div>
   </div>`;
 }
@@ -1670,7 +1755,7 @@ function cartPut(ev, qty, amt, att, ext) {
   for (const [k, v] of Object.entries(qty)) if (Number(v) > 0) {
     q[k] = Number(v);
     if (amt && amt[k] !== undefined) a[k] = amt[k];
-    if (att && Array.isArray(att[k])) at[k] = att[k].slice(0, q[k]).map((r) => ({ first: r.first || '', last: r.last || '', email: r.email || '', phone: r.phone || '' }));
+    if (att && Array.isArray(att[k])) at[k] = att[k].slice(0, q[k]).map((r) => ({ first: r.first || '', last: r.last || '', email: r.email || '', phone: r.phone || '', ...(r.seat ? { seat: r.seat, seatLabel: r.seatLabel || '' } : {}) }));
     if (ext && ext[k]) { const e = {}; for (const [aid, list] of Object.entries(ext[k])) if (Array.isArray(list) && list.length) e[aid] = list.slice(0, 50).map((x) => String(x || '')); if (Object.keys(e).length) ex[k] = e; }
   }
   if (Object.keys(q).length) c[ev.id] = { qty: q, amt: a, att: at, ext: ex, title: ev.title, addedAt: Date.now() }; else delete c[ev.id];
@@ -2290,6 +2375,7 @@ const stub = (t, ev) => `
     <div class="stub-right">
       <div class="muted small">${esc(ev?.title || '')}</div>
       <div class="code">${esc(t.code)}</div>
+      ${t.seat && t.seatId ? `<div class="stub-seat">🪑 ${esc(t.seat)}</div>` : ''}
       ${t.checkedIn ? '<div class="checked">✓ Checked in</div>' : ''}
     </div>
     <a class="stub-qr-link" href="${TJ.rest}qr/${esc(t.code)}.png" download="${esc(t.code)}.png" title="Download this QR code as an image"><img class="stub-qr" loading="lazy" decoding="async" src="${TJ.rest}qr/${esc(t.code)}.svg" alt="QR code ${esc(t.code)}" /><span>⬇ QR</span></a>
@@ -2303,7 +2389,8 @@ function orderBlock(o) {
       <div style="flex:1">
         <div class="card-date">${ev.startsAt ? esc(fmtLong(ev.startsAt)) : ''}</div>
         <h3 style="margin:2px 0">${esc(ev.title)}</h3>
-        <div class="muted small">${esc([ev.venue, ev.city].filter(Boolean).join(' · '))}</div>
+        <div class="muted small">${ev.format === 'virtual' ? '🖥️ Online event' : esc([ev.venue, ev.city].filter(Boolean).join(' · '))}</div>
+        ${ev.format === 'virtual' && ev.onlineUrl && o.status !== 'refunded' && ev.status !== 'cancelled' ? `<a class="btn btn-green btn-sm join-btn" href="${esc(ev.onlineUrl)}" target="_blank" rel="noopener">🖥️ Join online</a>` : ''}
         ${ev.status === 'cancelled' ? '<span class="badge cancelled">Event cancelled</span>' : ''}
         ${o.status === 'refunded' ? '<span class="badge cancelled">Refunded — tickets void</span>' : ''}
       </div>
@@ -2517,6 +2604,72 @@ async function pageDashboard() {
 }
 
 // ---------- event page: "Register now" card and "Add to calendar" ----------
+// ---------- assigned seating: seat list + seat map (same seat ids and labels as seating.mjs / class-tj-seating.php) ----------
+const SEAT_LOOKS = [['chair', 'Chairs'], ['lounge', 'Lounge / sofa'], ['stool', 'Bar stools'], ['accessible', 'Wheelchair spaces']];
+const TABLE_SHAPES = [['round', 'Round'], ['square', 'Square'], ['long', 'Long (banquet)']];
+function seatRowLetter(i) { let s = ''; for (let n = i; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; }
+const seatRowName = (sec, r) => (sec.rowNames && sec.rowNames[r - 1]) || seatRowLetter(r);
+const seatTableName = (sec, t) => (sec.tableNames && sec.tableNames[t - 1]) || `Table ${t}`;
+// every seat in "best seat first" order: { id, key, sec, label, short }
+function seatList(seating) {
+  const out = [];
+  for (const sec of (seating && seating.sections) || []) {
+    const names = sec.seatNames || {};
+    const push = (key, group, n) => out.push({ id: `${sec.id}.${key}`, key, sec, tierId: sec.tierId || '', short: names[key] || String(n), label: [sec.name, group, names[key] || `Seat ${n}`].filter(Boolean).join(' · ') });
+    if (sec.layout === 'rows') { for (let r = 1; r <= sec.rows; r++) for (let c = 1; c <= sec.cols; c++) push(`r${r}c${c}`, `Row ${seatRowName(sec, r)}`, c); }
+    else if (sec.layout === 'tables') { for (let t = 1; t <= sec.tables; t++) for (let s = 1; s <= sec.perTable; s++) push(`t${t}s${s}`, seatTableName(sec, t), s); }
+    else for (let s = 1; s <= sec.count; s++) push(`s${s}`, '', s);
+  }
+  return out;
+}
+// o: { state(seat) → '' | 'taken' | 'mine' | 'na', tierName(id), note(sec) }
+function seatMapHtml(seating, o = {}) {
+  const all = seatList(seating);
+  const bySec = new Map();
+  for (const s of all) { if (!bySec.has(s.sec.id)) bySec.set(s.sec.id, []); bySec.get(s.sec.id).push(s); }
+  const btn = (s) => {
+    const st = o.state ? o.state(s) : '';
+    const short = s.short.length > 4 ? s.short.slice(0, 3) + '…' : s.short;
+    return `<button type="button" class="st lk-${esc(s.sec.look || 'chair')}${st ? ' ' + st : ''}${s.sec.seatNames && s.sec.seatNames[s.key] ? ' named' : ''}" data-seat="${esc(s.id)}" title="${esc(s.label)}${st === 'taken' ? ' (taken)' : ''}" aria-label="${esc(s.label)}${st === 'taken' ? ', taken' : st === 'mine' ? ', your seat' : ''}"${st === 'taken' || st === 'na' ? ' disabled' : ''}${st === 'mine' ? ' aria-pressed="true"' : ''}>${esc(short)}</button>`;
+  };
+  const table = (sec, t, seats) => {
+    const n = seats.length, shape = sec.shape || 'round';
+    let w, h, tw, th, pos;
+    if (shape === 'long') {
+      const k = Math.ceil(n / 2); w = Math.max(132, k * 32 + 24); h = 116; tw = w - 20; th = 44;
+      pos = (i) => (i < k ? [12 + i * 32 + (w - 24 - k * 32) / 2, 4] : [12 + (i - k) * 32 + (w - 24 - (n - k) * 32) / 2, h - 32]);
+    } else {
+      w = h = Math.max(128, 56 + n * 11);
+      const R = w / 2 - 15;
+      tw = th = shape === 'square' ? Math.round(R * 1.15) : Math.round(R * 1.2);
+      pos = (i) => {
+        if (shape === 'square') {
+          const per = 4, side = Math.floor(i / Math.ceil(n / per)), k = Math.ceil(n / per), j = i % k, f = (j + 1) / (k + 1), a = 4, b = w - 30;
+          return [[a + f * (b - a), 2], [b + 2, a + f * (b - a)], [b - f * (b - a), b + 2], [2, b - f * (b - a)]][Math.min(side, 3)];
+        }
+        const ang = (i / n) * Math.PI * 2 - Math.PI / 2;
+        return [w / 2 + R * Math.cos(ang) - 13, h / 2 + R * Math.sin(ang) - 13];
+      };
+    }
+    return `<div class="smap-tbl tb-${esc(shape)}" style="width:${w}px;height:${h}px">
+      <div class="smap-top" style="width:${tw}px;height:${th}px"><span>${esc(seatTableName(sec, t))}</span></div>
+      ${seats.map((s, i) => { const [x, y] = pos(i); return `<span class="smap-at" style="left:${Math.round(x)}px;top:${Math.round(y)}px">${btn(s)}</span>`; }).join('')}
+    </div>`;
+  };
+  const secHtml = (sec) => {
+    const seats = bySec.get(sec.id) || [];
+    let body = '';
+    if (sec.layout === 'rows') {
+      body = `<div class="smap-rows">${Array.from({ length: sec.rows }, (_, r) => `<div class="smap-row"><span class="smap-rl">${esc(seatRowName(sec, r + 1))}</span>${seats.slice(r * sec.cols, (r + 1) * sec.cols).map(btn).join('')}<span class="smap-rl">${esc(seatRowName(sec, r + 1))}</span></div>`).join('')}</div>`;
+    } else if (sec.layout === 'tables') {
+      body = `<div class="smap-tables">${Array.from({ length: sec.tables }, (_, t) => table(sec, t + 1, seats.slice(t * sec.perTable, (t + 1) * sec.perTable))).join('')}</div>`;
+    } else body = `<div class="smap-free">${seats.map(btn).join('')}</div>`;
+    const tn = sec.tierId && o.tierName ? o.tierName(sec.tierId) : '';
+    return `<div class="smap-sec"><div class="smap-sec-h"><strong>${esc(sec.name)}</strong><span class="muted small">${tn ? esc(tn) + ' tickets · ' : ''}${seats.length} seat${seats.length === 1 ? '' : 's'}${o.note ? o.note(sec, seats) : ''}</span></div>${body}</div>`;
+  };
+  return `<div class="smap"><div class="smap-stage">STAGE</div>${((seating && seating.sections) || []).map(secHtml).join('')}</div>`;
+}
+const seatLegendHtml = (mine = true) => `<div class="smap-legend"><span><i class="st"></i>Available</span>${mine ? '<span><i class="st mine"></i>Your seat</span>' : ''}<span><i class="st taken"></i>Taken</span><span><i class="st lk-lounge"></i>Lounge</span><span><i class="st lk-stool"></i>Bar stool</span><span><i class="st lk-accessible"></i>Wheelchair</span></div>`;
 function registerCardHtml(ev) {
   const next = encodeURIComponent('#/event/' + ev.id);
   return `<div class="panel side-reg">
@@ -2574,11 +2727,12 @@ function evSteps(form, editing) {
   const parts = [
     [up(q('[name=title]'), '.field'), up(q('#orgPick'), '.field'), up(q('[name=category]'), '.field'), q('.ev-flyer'), q('.ev-desc')],
     [up(q('[name=startsAt]'), '.form-section'), up(q('[name=venue]'), '.form-section')],
-    [up(q('#tiers'), '.form-section'), q('.ev-status')],
+    [up(q('#tiers'), '.form-section'), q('.ev-seat'), q('.ev-status')],
   ].map((a) => a.filter(Boolean));
   // step 3 reads tickets first, then the status (publish)
   const tk = up(q('#tiers'), '.form-section'), stx = q('.ev-status');
   if (tk && stx) tk.after(stx);
+  const sse = q('.ev-seat'); if (tk && sse) tk.after(sse);
   const names = ['Event details', 'Date & place', 'Tickets & publish'];
   const bar = document.createElement('ol');
   bar.className = 'ev-steps';
@@ -2720,7 +2874,17 @@ async function pageEventForm(id) {
           <div class="sched-summary" id="schedSummary"></div>
           <input type="hidden" name="startsAt" value="${toLocalInput(v.startsAt)}" /><input type="hidden" name="endsAt" value="${toLocalInput(v.endsAt)}" />`}
         </div>
-        <div class="form-section"><h3>📍 Location</h3>
+        <div class="form-section"><h3>📍 Where is it?</h3>
+          <div class="field ev-format"><label>Is this event in person or virtual? <span class="req">*</span></label>
+            <div class="fmt-pick" role="radiogroup" aria-label="In person or virtual">
+              <label class="fmt-opt"><input type="radio" name="format" value="in_person" ${v.format !== 'virtual' ? 'checked' : ''} /><span><b>📍 In person</b><small>At a venue</small></span></label>
+              <label class="fmt-opt"><input type="radio" name="format" value="virtual" ${v.format === 'virtual' ? 'checked' : ''} /><span><b>🖥️ Virtual</b><small>Online, join from anywhere</small></span></label>
+            </div></div>
+          <div class="ev-online hidden">
+            <div class="field"><label>Online link <span class="muted small">(optional, you can add it later)</span></label><input name="onlineUrl" maxlength="500" value="${esc(v.onlineUrl || '')}" placeholder="e.g. https://zoom.us/j/123456789 or a YouTube Live link" />
+              <span class="muted small">Only people with tickets see this link: on the event page and in My Tickets.</span></div>
+          </div>
+          <div class="ev-inperson">
           ${dir.venues.length ? `<div class="field"><label>Choose a saved venue</label><select id="venueSaved"><option value="">— Pick a saved venue to fill in the details —</option>${dir.venues.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.city ? ' · ' + esc(x.city) : ''}</option>`).join('')}</select></div>` : ''}
           <div class="field"><label>Main venue name <span class="req">*</span></label><input name="venue" list="venueList" required value="${esc(v.venue)}" placeholder="e.g. Club Velocity" /></div>
           <div class="row">
@@ -2738,6 +2902,7 @@ async function pageEventForm(id) {
               ${dir.venues.length ? `<select id="xvSaved"><option value="">Add a saved venue…</option>${dir.venues.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}${x.city ? ' · ' + esc(x.city) : ''}</option>`).join('')}</select>` : ''}
               <button type="button" class="btn btn-ghost btn-sm" id="xvAdd">+ Add another venue</button>
             </div>
+          </div>
           </div>
         </div>
         <div class="form-section ev-desc">
@@ -2757,6 +2922,17 @@ async function pageEventForm(id) {
           <p class="muted small" style="margin-top:-8px">Buyers pay a service fee of ${(META.feePercent * 100).toFixed(1)}% + ${money(META.feeFixed)} per paid ticket on top of your price. Use price 0 for free tickets. Set a ticket type to <strong>🔒 Private</strong> to hide it from the public (e.g. "Complimentary", "Guest list", "Staff") and send those tickets yourself from the Attendees page.</p>
           <div id="tiers"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="addTier">+ Add ticket type</button>
+        </div>
+        <div class="form-section ev-seat"><h3>🪑 Seating</h3>
+          <div class="notice ev-seat-virtual hidden">Seating charts are for in-person events. This event is virtual, so its tickets have no seats.</div>
+          <div class="ev-seat-body">
+            <p class="muted small" style="margin-top:-8px">Sell tickets without seats, or let buyers pick their own seat on your seating chart.</p>
+            <div class="fmt-pick">
+              <label class="fmt-opt"><input type="radio" name="seatMode" value="ga" /><span><b>🎟️ General admission</b><small>No assigned seats</small></span></label>
+              <label class="fmt-opt"><input type="radio" name="seatMode" value="seats" /><span><b>🪑 Assigned seating</b><small>Buyers choose their seat</small></span></label>
+            </div>
+            <div id="seatBuilder" class="seat-builder hidden"></div>
+          </div>
         </div>
 
         <div style="display:flex;gap:10px;margin-top:26px;flex-wrap:wrap;justify-content:center">
@@ -3178,6 +3354,154 @@ async function pageEventForm(id) {
     renderSlots(); applyMode();
   }
 
+  // ---- in person or virtual ----
+  const fmtSync = () => {
+    const online = (document.querySelector('#evForm [name=format]:checked') || {}).value === 'virtual';
+    const inp = document.querySelector('#evForm .ev-inperson'), onl = document.querySelector('#evForm .ev-online');
+    inp.classList.toggle('hidden', online); onl.classList.toggle('hidden', !online);
+    inp.querySelectorAll('input,select,textarea,button').forEach((x) => { x.disabled = online; });
+    onl.querySelectorAll('input').forEach((x) => { x.disabled = !online; });
+    document.querySelector('#evForm .ev-seat-virtual').classList.toggle('hidden', !online);
+    document.querySelector('#evForm .ev-seat-body').classList.toggle('hidden', online);
+    if (!online) setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+  };
+  document.querySelectorAll('#evForm [name=format]').forEach((r) => r.addEventListener('change', fmtSync));
+  fmtSync();
+
+  // ---- assigned seating: sections of seats (number of seats, rows × columns, or tables) ----
+  const seatSold = new Set((v.seating && v.seating.taken) || []);
+  const newSecId = () => 'sec_' + Math.random().toString(36).slice(2, 10);
+  const rowModeOf = (s) => (!s.rowNames || !s.rowNames.length ? 'letters' : s.rowNames.every((x, i) => String(x) === String(i + 1)) ? 'numbers' : 'custom');
+  const seat = {
+    on: !!(v.seating && (v.seating.sections || []).length),
+    sections: ((v.seating && v.seating.sections) || []).map((s) => ({
+      id: s.id, name: s.name, tier: tiers.find((t) => t.id === s.tierId) || null, layout: s.layout || 'count', look: s.look || 'chair',
+      count: s.count || 50, rows: s.rows || 5, cols: s.cols || 10, rowMode: rowModeOf(s), rowNamesText: (s.rowNames || []).join(', '),
+      tables: s.tables || 10, perTable: s.perTable || 8, shape: s.shape || 'round', tableNamesText: (s.tableNames || []).join(', '), seatNames: { ...(s.seatNames || {}) },
+    })),
+  };
+  const blankSec = (n) => ({ id: newSecId(), name: n ? `Section ${n + 1}` : 'Main floor', tier: null, layout: 'count', look: 'chair', count: 50, rows: 5, cols: 10, rowMode: 'letters', rowNamesText: '',
+    tables: 10, perTable: 8, shape: 'round', tableNamesText: '', seatNames: {} });
+  const tierKey = (t) => t.id || '__t' + tiers.indexOf(t);
+  const splitNames = (txt) => String(txt || '').split(',').map((x) => x.trim());
+  const secOut = (s) => {
+    const o = { id: s.id, name: String(s.name || '').trim(), tierId: s.tier && tiers.includes(s.tier) ? tierKey(s.tier) : '', layout: s.layout, look: s.look };
+    if (s.layout === 'rows') {
+      o.rows = Number(s.rows); o.cols = Number(s.cols);
+      if (s.rowMode === 'numbers') o.rowNames = Array.from({ length: Math.min(60, o.rows || 0) }, (_, i) => String(i + 1));
+      else if (s.rowMode === 'custom') o.rowNames = splitNames(s.rowNamesText).slice(0, o.rows);
+    } else if (s.layout === 'tables') {
+      o.tables = Number(s.tables); o.perTable = Number(s.perTable); o.shape = s.shape;
+      const tn = splitNames(s.tableNamesText).slice(0, o.tables); if (tn.some(Boolean)) o.tableNames = tn;
+    } else o.count = Number(s.count);
+    const sn = {}; for (const [k, val] of Object.entries(s.seatNames || {})) if (val) sn[k] = val; if (Object.keys(sn).length) o.seatNames = sn;
+    return o;
+  };
+  // the chart as the preview and the server see it (sizes kept inside the limits so the preview never runs away)
+  const clampN = (x, lo, hi) => Math.max(lo, Math.min(hi, Math.floor(Number(x)) || lo));
+  const previewChart = () => ({ sections: seat.sections.map((s) => { const o = secOut(s); o.name = o.name || 'Section';
+    if (o.layout === 'rows') { o.rows = clampN(o.rows, 1, 60); o.cols = clampN(o.cols, 1, 60); } else if (o.layout === 'tables') { o.tables = clampN(o.tables, 1, 150); o.perTable = clampN(o.perTable, 1, 20); } else o.count = clampN(o.count, 1, 2000);
+    return o; }) });
+  const tierLabel = (t, i) => (String(t.name || '').trim() || `Ticket type ${i + 1}`);
+  const tierOpts = (s) => `<option value="">All ticket types</option>${tiers.map((t, i) => `<option value="${i}" ${s.tier === t ? 'selected' : ''}>${esc(tierLabel(t, i))}</option>`).join('')}`;
+  const $sb = () => document.getElementById('seatBuilder');
+  const drawPreview = () => {
+    const chart = previewChart();
+    const list = seatList(chart);
+    const per = new Map();
+    for (const x of list) per.set(x.tierId, (per.get(x.tierId) || 0) + 1);
+    const tierBits = tiers.map((t, i) => { const n = (per.get(tierKey(t)) || 0) + (per.get('') || 0); return `<span>${esc(tierLabel(t, i))}: <b>${n}</b> seat${n === 1 ? '' : 's'}</span>`; });
+    document.getElementById('seatTotal').innerHTML = `🪑 <strong>${list.length.toLocaleString()} seat${list.length === 1 ? '' : 's'}</strong> for sale${list.length > 5000 ? ' <span class="req">(the most is 5,000)</span>' : ''}<div class="seat-tierbits">${tierBits.join('')}</div>`;
+    const named = Object.values(seat.sections).reduce((a, s) => a + Object.keys(s.seatNames || {}).length, 0);
+    document.getElementById('seatPreview').innerHTML = seatLegendHtml(false).replace('<span><i class="st taken"></i>Taken</span>', seatSold.size ? '<span><i class="st taken"></i>Sold</span>' : '') + seatMapHtml(chart, {
+      state: (x) => (seatSold.has(x.id) ? 'sold' : ''),
+      tierName: (id) => { const i = tiers.findIndex((t) => tierKey(t) === id); return i >= 0 ? tierLabel(tiers[i], i) : ''; },
+    }) + (named ? `<p class="muted small" style="margin:8px 0 0">${named} seat${named === 1 ? ' has' : 's have'} its own name. <button type="button" class="linkish" id="seatNamesClear">Clear all seat names</button></p>` : '');
+    const clr = document.getElementById('seatNamesClear');
+    if (clr) clr.onclick = () => { if (confirm('Remove the names you gave to single seats?')) { seat.sections.forEach((s) => { s.seatNames = {}; }); drawPreview(); } };
+  };
+  const field = (label, html, hint) => `<label class="seat-f"><span>${label}</span>${html}${hint ? `<small class="muted">${hint}</small>` : ''}</label>`;
+  const num = (k, s, lo, hi) => `<input type="number" data-sk="${k}" min="${lo}" max="${hi}" step="1" value="${esc(s[k])}" required />`;
+  const secCard = (s, i) => `<div class="seat-sec" data-si="${i}">
+      <div class="seat-sec-head"><strong>Section ${i + 1}</strong><button type="button" class="btn btn-ghost btn-sm" data-srm="${i}" ${seat.sections.length < 2 ? 'disabled' : ''} title="Remove this section">✕ Remove</button></div>
+      <div class="seat-grid">
+        ${field('Section name <span class="req">*</span>', `<input data-sk="name" maxlength="40" required value="${esc(s.name)}" placeholder="e.g. VIP Lounge, Balcony, Floor" />`)}
+        ${field('Ticket type', `<select data-sk="tier">${tierOpts(s)}</select>`, 'Which tickets can sit here')}
+        ${field('Layout', `<select data-sk="layout"><option value="count" ${s.layout === 'count' ? 'selected' : ''}>Number of seats</option><option value="rows" ${s.layout === 'rows' ? 'selected' : ''}>Rows &amp; columns</option><option value="tables" ${s.layout === 'tables' ? 'selected' : ''}>Tables</option></select>`)}
+        ${field('Seat style', `<select data-sk="look">${SEAT_LOOKS.map(([k, l]) => `<option value="${k}" ${s.look === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+        ${s.layout === 'rows' ? `
+          ${field('Rows <span class="req">*</span>', num('rows', s, 1, 60))}
+          ${field('Seats per row <span class="req">*</span>', num('cols', s, 1, 60))}
+          ${field('Row names', `<select data-sk="rowMode"><option value="letters" ${s.rowMode === 'letters' ? 'selected' : ''}>Letters: A, B, C…</option><option value="numbers" ${s.rowMode === 'numbers' ? 'selected' : ''}>Numbers: 1, 2, 3…</option><option value="custom" ${s.rowMode === 'custom' ? 'selected' : ''}>My own names</option></select>`)}
+          ${s.rowMode === 'custom' ? field('Your row names', `<input data-sk="rowNamesText" maxlength="600" value="${esc(s.rowNamesText)}" placeholder="e.g. AA, BB, CC" />`, 'Separate with commas, front row first') : ''}`
+        : s.layout === 'tables' ? `
+          ${field('Tables <span class="req">*</span>', num('tables', s, 1, 150))}
+          ${field('Seats per table <span class="req">*</span>', num('perTable', s, 1, 20))}
+          ${field('Table shape', `<select data-sk="shape">${TABLE_SHAPES.map(([k, l]) => `<option value="${k}" ${s.shape === k ? 'selected' : ''}>${l}</option>`).join('')}</select>`)}
+          ${field('Table names', `<input data-sk="tableNamesText" maxlength="2000" value="${esc(s.tableNamesText)}" placeholder="e.g. VIP 1, VIP 2, Birthday table" />`, 'Optional. Separate with commas. Blank = Table 1, Table 2…')}`
+        : field('Number of seats <span class="req">*</span>', num('count', s, 1, 2000))}
+      </div>
+    </div>`;
+  const renderSeating = () => {
+    document.querySelectorAll('#evForm [name=seatMode]').forEach((r) => { r.checked = (r.value === 'seats') === seat.on; });
+    const sb = $sb();
+    sb.classList.toggle('hidden', !seat.on);
+    if (!seat.on) { sb.innerHTML = ''; return; }
+    sb.innerHTML = `
+      ${seatSold.size ? `<div class="notice">🪑 ${seatSold.size} seat${seatSold.size === 1 ? ' is' : 's are'} already sold. Sold seats can't be removed from the chart.</div>` : ''}
+      <div class="seat-total" id="seatTotal"></div>
+      ${seat.sections.map(secCard).join('')}
+      <button type="button" class="btn btn-ghost btn-sm" id="seatAdd">+ Add a section</button>
+      <span class="muted small">Sections are your own areas, like VIP tables, a balcony or the main floor. Each can have its own layout, seat style and ticket type.</span>
+      <div class="seat-prev-wrap"><h4>Preview</h4><p class="muted small" style="margin-top:-6px">This is what buyers see. <strong>Click any seat to give it its own name</strong> (like "Window seat" or "Booth 3").</p>
+        <div class="seat-prev" id="seatPreview"></div></div>`;
+    drawPreview();
+    sb.querySelectorAll('.seat-sec').forEach((card) => {
+      const s = seat.sections[Number(card.dataset.si)];
+      card.querySelectorAll('[data-sk]').forEach((inp) => {
+        const k = inp.dataset.sk;
+        if (k === 'tier') inp.onfocus = inp.onmousedown = () => { syncTiers(); const keep = inp.value; inp.innerHTML = tierOpts(s); inp.value = keep; };
+        const set = () => {
+          if (k === 'tier') s.tier = inp.value === '' ? null : tiers[Number(inp.value)] || null;
+          else s[k] = inp.value;
+          if (k === 'layout' || k === 'rowMode') renderSeating(); else drawPreview();
+        };
+        inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', set);
+      });
+    });
+    sb.querySelectorAll('[data-srm]').forEach((b) => (b.onclick = () => { seat.sections.splice(Number(b.dataset.srm), 1); renderSeating(); }));
+    document.getElementById('seatAdd').onclick = () => { if (seat.sections.length >= 20) return toast('A seating chart can have up to 20 sections', true); seat.sections.push(blankSec(seat.sections.length)); renderSeating(); };
+    // click a seat in the preview to name it
+    document.getElementById('seatPreview').onclick = (e) => {
+      const b = e.target.closest('[data-seat]'); if (!b) return;
+      const [sid, key] = b.dataset.seat.split('.');
+      const s = seat.sections.find((x) => x.id === sid); if (!s) return;
+      const cur = s.seatNames[key] || '';
+      const got = prompt(`Name for ${b.title.replace(/ \(taken\)$/, '')}\n(leave empty to use the normal number)`, cur);
+      if (got === null) return;
+      const nm = got.replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (nm) s.seatNames[key] = nm; else delete s.seatNames[key];
+      drawPreview();
+    };
+  };
+  document.querySelectorAll('#evForm [name=seatMode]').forEach((r) => r.addEventListener('change', () => {
+    seat.on = r.value === 'seats' && r.checked;
+    if (seat.on && !seat.sections.length) {
+      syncTiers();
+      const s = blankSec(0);
+      // start with as many seats as tickets for sale
+      s.count = Math.max(1, Math.min(2000, tiers.reduce((a, t) => a + (Number(t.quantity) || 0), 0) || 50));
+      seat.sections.push(s);
+    }
+    renderSeating();
+  }));
+  renderSeating();
+  const seatPayload = () => {
+    const online = (document.querySelector('#evForm [name=format]:checked') || {}).value === 'virtual';
+    if (!seat.on || online) return { enabled: false };
+    return { enabled: true, sections: seat.sections.map((s) => { const o = secOut(s); delete o.tierId; const ti = s.tier ? tiers.indexOf(s.tier) : -1; if (ti >= 0) o.tierRef = ti; return o; }) };
+  };
+
   document.getElementById('evForm').onsubmit = async (e) => {
     e.preventDefault(); syncTiers(); readXv();
     { const bad = tiers.find((t) => (t.ssTime && !t.ssDate) || (t.seTime && !t.seDate)); if (bad) { toast(`"${bad.name || 'Ticket'}": pick a date for the sales ${bad.ssTime && !bad.ssDate ? 'start' : 'end'} time`, true); return; } }
@@ -3201,6 +3525,7 @@ async function pageEventForm(id) {
     const body = {
       ...f, ...extra, imageUrl, imageShareUrl, lat: geo.lat, lng: geo.lng, geoPrecision: geo.geoPrecision,
       startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString(),
+      seating: seatPayload(),
       tiers: tiers.map((t) => ({ id: t.id, name: t.name, kind: t.kind || 'paid', price: t.kind === 'free' ? 0 : Number(t.price), suggested: t.kind === 'donation' && t.suggested !== '' && t.suggested !== null && t.suggested !== undefined ? Number(t.suggested) : null,
         salesStart: joinLocal(t.ssDate, t.ssTime, '00:00'), salesEnd: joinLocal(t.seDate, t.seTime, '23:59'), maxPerPerson: t.maxPerPerson !== '' && t.maxPerPerson !== null && t.maxPerPerson !== undefined ? Number(t.maxPerPerson) : null, quantity: Number(t.quantity), description: t.description || '',
         addons: (t.addons || []).map((a) => ({ id: a.id, name: a.name, price: a.price === '' || a.price === null || a.price === undefined ? '' : Number(a.price), choiceLabel: a.choiceLabel || '', choices: String(a.choicesText || '').split(',').map((x) => x.trim()).filter(Boolean) })),
@@ -3264,11 +3589,11 @@ async function pageAttendees(id) {
       </tbody></table></div>
     </div>` : ''}
     ${attendees.length ? `<div class="table-wrap"><table><thead><tr><th>Attendee</th><th>Ticket</th><th>Code</th><th>Purchased</th><th>Status</th></tr></thead><tbody>
-      ${attendees.map((a) => `<tr><td><strong>${esc(a.holderName || a.buyerName)}</strong>${a.comp ? ' <span class="badge comp">🎁 Comp</span>' : ''}<div class="muted small">${esc(a.holderEmail || a.buyerEmail)}${a.holderPhone ? ` · ${esc(a.holderPhone)}` : ""}</div>${a.holderName && a.holderName !== a.buyerName ? `<div class="muted small">Bought by ${esc(a.buyerName)}</div>` : ''}${a.comp && a.compNote ? `<div class="muted small">“${esc(a.compNote)}”</div>` : ''}</td><td>${esc(a.tierName)}</td><td class="code" style="font-size:.9rem">${esc(a.code)}</td><td class="small">${esc(fmtShort(a.purchasedAt))}</td>
+      ${attendees.map((a) => `<tr><td><strong>${esc(a.holderName || a.buyerName)}</strong>${a.seat && a.seatId ? ` <span class="badge seat">🪑 ${esc(a.seat)}</span>` : ''}${a.comp ? ' <span class="badge comp">🎁 Comp</span>' : ''}<div class="muted small">${esc(a.holderEmail || a.buyerEmail)}${a.holderPhone ? ` · ${esc(a.holderPhone)}` : ""}</div>${a.holderName && a.holderName !== a.buyerName ? `<div class="muted small">Bought by ${esc(a.buyerName)}</div>` : ''}${a.comp && a.compNote ? `<div class="muted small">“${esc(a.compNote)}”</div>` : ''}</td><td>${esc(a.tierName)}</td><td class="code" style="font-size:.9rem">${esc(a.code)}</td><td class="small">${esc(fmtShort(a.purchasedAt))}</td>
       <td>${a.checkedIn ? `<span class="checked">✓ In at ${esc(fmtTime(a.checkedInAt))}</span> <button class="btn btn-ghost btn-sm" data-unci="${esc(a.code)}">↩ Undo</button>` : `<button class="btn btn-ghost btn-sm" data-ci="${esc(a.code)}">Check in</button>${undoNote(a)}`}</td></tr>`).join('')}
       </tbody></table></div>` : '<div class="empty"><div class="big">🧾</div><h3>No tickets sold yet</h3><p class="muted">Share your event link to start selling.</p></div>'}`;
   const checkin = async (code) => {
-    try { const r = await api('/api/organizer/checkin', { method: 'POST', body: { code, eventId: ev.id } }); toast(`✓ ${r.ticket.buyerName} — ${r.ticket.tierName}`); pageAttendees(id); }
+    try { const r = await api('/api/organizer/checkin', { method: 'POST', body: { code, eventId: ev.id } }); toast(`✓ ${r.ticket.buyerName} — ${r.ticket.tierName}${r.ticket.seat ? ' · 🪑 ' + r.ticket.seat : ''}`); pageAttendees(id); }
     catch (e) { toast(e.message, true); }
   };
   $app.querySelectorAll('[data-unci]').forEach((b) => (b.onclick = async () => {
@@ -9198,7 +9523,7 @@ async function pageScan(eventId) {
     try {
       const r = await api('/api/organizer/checkin', { method: 'POST', body: { code, eventId: ev.id } });
       markIn('t:' + code);
-      show('ok', 'Admit ' + r.ticket.buyerName, r.ticket.tierName + ' · ' + code);
+      show('ok', 'Admit ' + r.ticket.buyerName, r.ticket.tierName + (r.ticket.seat ? ' · 🪑 ' + r.ticket.seat : '') + ' · ' + code);
       addLog('ok', code, r.ticket.buyerName + ' — ' + r.ticket.tierName);
       scanFeedback('ok', soundOn);
     } catch (e) {

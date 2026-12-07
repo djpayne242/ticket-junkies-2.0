@@ -287,6 +287,12 @@ class TJ_Pos {
       if ($card) $sale['card'] = $card;
       // issue tickets: one order per event
       $made = array();
+      $posSeats = array();
+      if ($evNeed && class_exists('TJ_Seating')) foreach ($evNeed as $eid => $m) {
+        $tl = array();
+        foreach ($lines as $l) if ($l['kind'] === 'ticket' && $l['eventId'] === $eid) for ($i = 0; $i < $l['qty']; $i++) $tl[] = $l['tierId'];
+        $posSeats[$eid] = TJ_Seating::assign($events[$eid], $tl, array(), false);
+      }
       if ($evNeed) {
         $used = array();
         foreach (TJ_Store::orders() as $o) foreach ($o['tickets'] as $t) $used[$t['code']] = 1;
@@ -301,7 +307,8 @@ class TJ_Pos {
             for ($i = 0; $i < $l['qty']; $i++) {
               do { $code = 'TJ-' . strtoupper(bin2hex(random_bytes(4))); } while (isset($used[$code]));
               $used[$code] = 1;
-              $tickets[] = array('code' => $code, 'tierId' => $l['tierId'], 'tierName' => $l['name'], 'price' => $each, 'checkedIn' => false, 'holderName' => $customer['name'] !== '' ? $customer['name'] : 'Door sale');
+              $sn = count($tickets);
+              $tickets[] = array_merge(array('code' => $code, 'tierId' => $l['tierId'], 'tierName' => $l['name'], 'price' => $each, 'checkedIn' => false, 'holderName' => $customer['name'] !== '' ? $customer['name'] : 'Door sale'), !empty($posSeats[$eid][$sn]) ? $posSeats[$eid][$sn] : array());
             }
             $items[] = array('tierId' => $l['tierId'], 'tierName' => $l['name'], 'price' => $each, 'qty' => $l['qty']);
           }

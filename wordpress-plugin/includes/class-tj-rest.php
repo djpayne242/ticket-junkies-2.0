@@ -568,16 +568,21 @@ class TJ_Rest {
     $org = TJ_Store::user_by_id($ev['organizerId']);
     $mine = self::bought_by($viewer, $ev['id']);
     $own = $viewer && ($viewer['id'] === (int) $ev['organizerId'] || $viewer['role'] === 'admin');
+    $caps = class_exists('TJ_Seating') ? TJ_Seating::caps($ev) : null;
     $tiers = array();
     foreach ($ev['tiers'] as $t) {
       // cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown
       if (!empty($t['deleted']) || (!self::is_public_tier($t) && !$own)) continue;
       $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'description' => (string) self::g($t, 'description', ''), 'visibility' => self::g($t, 'visibility') === 'private' || !empty($t['cancelled']) ? 'private' : 'public', 'cancelled' => !empty($t['cancelled']),
-        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, $t['quantity'] - $t['sold']), 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
+        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, min($t['quantity'] - $t['sold'], $caps !== null && isset($caps[$t['id']]) ? $caps[$t['id']] : PHP_INT_MAX)), 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
     }
     return array(
       'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'description' => $ev['description'],
       'startsAt' => $ev['startsAt'], 'endsAt' => $ev['endsAt'], 'venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'],
+      'format' => self::g($ev, 'format') === 'virtual' ? 'virtual' : 'in_person',
+      // the join link is only for the organizer and people with tickets
+      'onlineUrl' => self::g($ev, 'format') === 'virtual' && ($own || array_sum(array_map('intval', $mine)) > 0) ? (string) self::g($ev, 'onlineUrl', '') : '',
+      'seating' => class_exists('TJ_Seating') ? TJ_Seating::public_seating($ev) : null,
       'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
@@ -650,9 +655,18 @@ class TJ_Rest {
     }
     $schedule = in_array(self::g($b, 'schedule'), array('single', 'multi', 'series'), true) ? $b['schedule'] : 'single';
     $sessionLabel = self::str(self::g($b, 'sessionLabel'), 'Session name', 60);
-    $venue = self::str(self::g($b, 'venue'), 'Venue', 120, true);
-    $address = self::str(self::g($b, 'address'), 'Address', 200);
-    $city = self::str(self::g($b, 'city'), 'City', 80, true);
+    // In person (venue + city required) or virtual (online, with an optional join link for ticket holders)
+    $format = self::g($b, 'format') === 'virtual' ? 'virtual' : 'in_person';
+    $online = $format === 'virtual';
+    $venue = self::str(self::g($b, 'venue'), 'Venue', 120, !$online);
+    if ($online && $venue === '') $venue = 'Online event';
+    $address = $online ? '' : self::str(self::g($b, 'address'), 'Address', 200);
+    $city = self::str(self::g($b, 'city'), 'City', 80, !$online);
+    $onlineUrl = $online ? self::str(self::g($b, 'onlineUrl'), 'Online link', 500) : '';
+    if ($onlineUrl !== '' && !preg_match('~^https?://[^\s"\'<>]+$~i', $onlineUrl)) {
+      if (preg_match('~^[\w-]+(\.[\w-]+)+(/\S*)?$~', $onlineUrl)) $onlineUrl = 'https://' . $onlineUrl;
+      else self::fail(400, 'The online link must be a web address, like https://zoom.us/j/123456');
+    }
     $imageUrl = self::clean_image_url(self::g($b, 'imageUrl'));
     $imageShareUrl = $imageUrl ? self::clean_image_url(self::g($b, 'imageShareUrl')) : '';
     $allowed = $existing ? array('published', 'private', 'draft', 'cancelled') : array('published', 'private', 'draft');
@@ -727,7 +741,11 @@ class TJ_Rest {
         if (!$kept) $tiers[] = array_merge($o, array('cancelled' => true, 'deleted' => true, 'deletedAt' => self::g($o, 'deletedAt') ? $o['deletedAt'] : TJ_Store::now_iso()));
       }
     }
-    $bl = self::g($b, 'lat'); $bg = self::g($b, 'lng');
+    // Assigned seating (in-person events only): sold seats must stay in the chart
+    $taken = $existing && class_exists('TJ_Seating') ? TJ_Seating::taken($existing['id']) : array();
+    if ($online && $taken) self::fail(400, 'Seats are already sold for this event, so it can\'t be changed to virtual');
+    $seating = $online || !class_exists('TJ_Seating') ? null : TJ_Seating::clean(self::g($b, 'seating'), $tiers, $taken);
+    $bl = $online ? null : self::g($b, 'lat'); $bg = $online ? null : self::g($b, 'lng');
     $lat = $bl === null || $bl === '' ? NAN : self::num($bl);
     $lng = $bg === null || $bg === '' ? NAN : self::num($bg);
     if (TJ_Geo::valid_lat_lng($lat, $lng)) {
@@ -736,13 +754,13 @@ class TJ_Rest {
     } else $geo = array('lat' => null, 'lng' => null, 'geoPrecision' => null);
     return array_merge(array(
       'title' => $title, 'category' => $category, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
-      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'status' => $status, 'tiers' => $tiers,
+      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'status' => $status, 'tiers' => $tiers,
     ), $geo);
   }
 
   /** Looks up map coordinates for an event that has none (never overrides an organizer's pin). */
   public static function ensure_geo($ev, $budget = 10) {
-    if (TJ_Geo::valid_lat_lng(self::g($ev, 'lat'), self::g($ev, 'lng'))) return $ev;
+    if (self::g($ev, 'format') === 'virtual' || TJ_Geo::valid_lat_lng(self::g($ev, 'lat'), self::g($ev, 'lng'))) return $ev;
     $s = self::settings();
     $hit = TJ_Geo::geocode_place(array('venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'], 'country' => $s['maps']['country']), $budget ? microtime(true) + $budget : null);
     TJ_Store::flush_cache();
@@ -797,7 +815,8 @@ class TJ_Rest {
   public static function order_view($o) {
     $ev = TJ_Store::get_event($o['eventId']);
     unset($o['cardFingerprint']);
-    $o['event'] = $ev ? array('id' => $ev['id'], 'title' => $ev['title'], 'startsAt' => $ev['startsAt'], 'venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'], 'imageUrl' => self::g($ev, 'imageUrl', ''), 'category' => $ev['category'], 'status' => $ev['status']) : null;
+    $o['event'] = $ev ? array('id' => $ev['id'], 'title' => $ev['title'], 'startsAt' => $ev['startsAt'], 'venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'], 'imageUrl' => self::g($ev, 'imageUrl', ''), 'category' => $ev['category'], 'status' => $ev['status'],
+      'format' => self::g($ev, 'format') === 'virtual' ? 'virtual' : 'in_person', 'onlineUrl' => self::g($ev, 'format') === 'virtual' && $o['status'] !== 'refunded' ? (string) self::g($ev, 'onlineUrl', '') : '') : null;
     return $o;
   }
 
@@ -1453,6 +1472,10 @@ class TJ_Rest {
     if (!$buyerPhone) self::fail(400, 'Enter a valid mobile number so we can text your tickets');
     $tcount = 0; foreach ($lines as $l) $tcount += $l['qty'];
     $holders = self::ticket_holders(self::g($body, 'attendees'), $tcount, $force);
+    $tierOfTicket = array(); foreach ($lines as $l) for ($i = 0; $i < $l['qty']; $i++) $tierOfTicket[] = $ev['tiers'][$l['ti']]['id'];
+    $wantSeat = array();
+    foreach ((is_array(self::g($body, 'attendees')) ? array_values($body['attendees']) : array()) as $a) $wantSeat[] = is_array($a) && is_scalar(self::g($a, 'seatId')) ? (string) $a['seatId'] : '';
+    $seats = class_exists('TJ_Seating') ? TJ_Seating::assign($ev, $tierOfTicket, $wantSeat, !$force) : array();
 
     $subtotal = 0; $fees = 0;
     foreach ($lines as $l) { $subtotal += $l['unit'] * $l['qty']; $fees += self::ticket_fee($l['unit']) * $l['qty']; }
@@ -1483,7 +1506,7 @@ class TJ_Rest {
     foreach ($lines as $l) {
       $ev['tiers'][$l['ti']]['sold'] += $l['qty'];
       $t = $ev['tiers'][$l['ti']];
-      for ($i = 0; $i < $l['qty']; $i++) $tickets[] = array_merge(array('code' => self::ticket_code(), 'tierId' => $t['id'], 'tierName' => $t['name'], 'price' => self::n($l['unit']), 'checkedIn' => false), $holders[count($tickets)]);
+      for ($i = 0; $i < $l['qty']; $i++) { $n = count($tickets); $tickets[] = array_merge(array('code' => self::ticket_code(), 'tierId' => $t['id'], 'tierName' => $t['name'], 'price' => self::n($l['unit']), 'checkedIn' => false), $holders[$n], !empty($seats[$n]) ? $seats[$n] : array()); }
       $item = array('tierId' => $t['id'], 'tierName' => $t['name'], 'price' => self::n($l['unit']), 'qty' => $l['qty']);
       if ($l['donation']) $item['donation'] = true;
       $oitems[] = $item;
@@ -1597,10 +1620,11 @@ class TJ_Rest {
       if (self::g($body, 'phone')) { $buyerPhone = TJ_Notify::normalize_phone($body['phone']); if (!$buyerPhone) self::fail(400, 'Enter a valid mobile number, or leave it blank'); }
       $compNote = self::str(self::g($body, 'note'), 'Message', 300);
       $guest = TJ_Store::user_by_email($buyerEmail);
+      $compSeats = class_exists('TJ_Seating') ? TJ_Seating::assign($ev, array_fill(0, $qty, $tier['id']), array(), false) : array();
       $ev['tiers'][$ti]['sold'] += $qty;
       $ev['tiers'][$ti]['comped'] = (int) self::g($tier, 'comped', 0) + $qty;
       $tickets = array();
-      for ($i = 0; $i < $qty; $i++) $tickets[] = array('code' => self::ticket_code(), 'tierId' => $tier['id'], 'tierName' => $tier['name'], 'price' => 0, 'checkedIn' => false);
+      for ($i = 0; $i < $qty; $i++) $tickets[] = array_merge(array('code' => self::ticket_code(), 'tierId' => $tier['id'], 'tierName' => $tier['name'], 'price' => 0, 'checkedIn' => false), !empty($compSeats[$i]) ? $compSeats[$i] : array());
       $order = array(
         'id' => TJ_Store::new_id('ord'), 'userId' => $guest ? $guest['id'] : null, 'eventId' => $ev['id'], 'comp' => true, 'compNote' => $compNote,
         'issuedBy' => $user['organization'] ? $user['organization'] : $user['name'], 'issuedById' => $user['id'],
@@ -1736,7 +1760,7 @@ class TJ_Rest {
     foreach (TJ_Store::orders() as $o) {
       if ($o['eventId'] !== $ev['id'] || $o['status'] === 'refunded') continue;
       foreach ($o['tickets'] as $t) {
-        $att[] = array_merge(array('code' => $t['code'], 'tierName' => $t['tierName'], 'price' => $t['price'], 'checkedIn' => !empty($t['checkedIn']), 'checkedInAt' => self::g($t, 'checkedInAt') ? $t['checkedInAt'] : null, 'holderName' => (string) self::g($t, 'holderName', ''), 'holderEmail' => (string) self::g($t, 'holderEmail', ''), 'holderPhone' => (string) self::g($t, 'holderPhone', ''), 'buyerName' => $o['buyerName']),
+        $att[] = array_merge(array('code' => $t['code'], 'tierName' => $t['tierName'], 'price' => $t['price'], 'seat' => !empty($t['seatId']) ? (string) self::g($t, 'seat', '') : '', 'seatId' => (string) self::g($t, 'seatId', ''), 'checkedIn' => !empty($t['checkedIn']), 'checkedInAt' => self::g($t, 'checkedInAt') ? $t['checkedInAt'] : null, 'holderName' => (string) self::g($t, 'holderName', ''), 'holderEmail' => (string) self::g($t, 'holderEmail', ''), 'holderPhone' => (string) self::g($t, 'holderPhone', ''), 'buyerName' => $o['buyerName']),
           self::split_name($o),
           array('buyerEmail' => $o['buyerEmail'], 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'orderId' => $o['id'], 'purchasedAt' => $o['createdAt'], 'test' => !empty($o['test']), 'comp' => !empty($o['comp']), 'compNote' => (string) self::g($o, 'compNote', ''), 'issuedBy' => (string) self::g($o, 'issuedBy', '')),
           self::last_undo($t));
@@ -1770,7 +1794,7 @@ class TJ_Rest {
         $o['tickets'][$k]['checkedInAt'] = TJ_Store::now_iso();
         if ($user['role'] === 'scanner') $o['tickets'][$k]['checkedInBy'] = $user['name'];
         TJ_Store::save_order($o);
-        return array('ok' => true, 'ticket' => array('code' => $code, 'tierName' => $t['tierName'], 'buyerName' => self::g($t, 'holderName') ? $t['holderName'] : $o['buyerName']));
+        return array('ok' => true, 'ticket' => array('code' => $code, 'tierName' => $t['tierName'], 'buyerName' => self::g($t, 'holderName') ? $t['holderName'] : $o['buyerName'], 'seat' => self::g($t, 'seatId') ? (string) self::g($t, 'seat', '') : ''));
       }
     }
     self::fail(404, 'No ticket ' . $code . ' for this event');

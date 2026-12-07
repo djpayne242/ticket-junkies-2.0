@@ -125,7 +125,9 @@ class TJ_Notify {
     $qr = function ($w) use ($e, $qrUrl, $t) { return '<img src="' . $e($qrUrl) . '" width="' . $w . '" height="' . $w . '" alt="QR code ' . $e($t['code']) . '" style="display:block;width:' . $w . 'px;height:' . $w . 'px;border:0">'; };
     $mono = 'font-family:Menlo,Consolas,monospace;font-weight:800;letter-spacing:1px';
     $hn = !empty($t['holderName']) ? $t['holderName'] : '';
-    $holder = function ($color) use ($e, $hn) { return $hn !== '' ? '<div style="font-size:13px;font-weight:700;margin-top:6px;color:' . $color . '">👤 ' . $e($hn) . '</div>' : ''; };
+    $seatTxt = !empty($t['seat']) && !empty($t['seatId']) ? (string) $t['seat'] : '';
+    $holder = function ($color) use ($e, $hn, $seatTxt) { return ($hn !== '' ? '<div style="font-size:13px;font-weight:700;margin-top:6px;color:' . $color . '">👤 ' . $e($hn) . '</div>' : '')
+      . ($seatTxt !== '' ? '<div style="font-size:13px;font-weight:700;margin-top:4px;color:' . $color . '">🪑 ' . $e($seatTxt) . '</div>' : ''); };
     $where = $e(implode(', ', array_filter(array(isset($ev['venue']) ? $ev['venue'] : '', isset($ev['city']) ? $ev['city'] : ''))));
     $tier = $e(isset($t['tierName']) ? $t['tierName'] : '');
     $code = $e($t['code']);
@@ -177,7 +179,7 @@ class TJ_Notify {
           <div style="font-size:17px;font-weight:800;margin:4px 0">' . $title . '</div>
           <div style="font-size:13px;color:#6b7280">' . $e($whenText) . '<br>' . $e(isset($ev['venue']) ? $ev['venue'] : '') . ', ' . $e(isset($ev['city']) ? $ev['city'] : '') . '</div>
           <div style="font-family:Menlo,Consolas,monospace;font-size:18px;font-weight:800;color:#376eb8;margin-top:8px;letter-spacing:1px">' . $code . '</div>
-          ' . ($hn !== '' ? '<div style="font-size:13px;font-weight:700;margin-top:6px">👤 ' . $e($hn) . '</div>' : '') . '
+          ' . $holder('#1b1f2a') . '
         </td></tr></table>';
   }
   public static function ticket_link($o) { return self::route('#/t/' . $o['id'] . '/' . $o['key']); }

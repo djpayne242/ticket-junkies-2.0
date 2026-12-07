@@ -86,6 +86,7 @@ final class TJ_Directory {
     }
     $all = array(array('name' => isset($ev['venue']) ? $ev['venue'] : '', 'address' => isset($ev['address']) ? $ev['address'] : '', 'city' => isset($ev['city']) ? $ev['city'] : '', 'lat' => isset($ev['lat']) ? $ev['lat'] : null, 'lng' => isset($ev['lng']) ? $ev['lng'] : null, 'geoPrecision' => isset($ev['geoPrecision']) ? $ev['geoPrecision'] : null));
     if (!empty($ev['extraVenues']) && is_array($ev['extraVenues'])) foreach ($ev['extraVenues'] as $x) $all[] = $x;
+    if (isset($ev['format']) && $ev['format'] === 'virtual') $all = array();
     foreach ($all as $v) {
       if (empty($v['name'])) continue;
       $city = isset($v['city']) ? $v['city'] : '';

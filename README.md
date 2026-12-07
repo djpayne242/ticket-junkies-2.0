@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.98 — In person or Virtual events, assigned seating charts and seat picking
+
+**Create Event: In person or Virtual.** Step 2 now asks whether the event is in person or virtual. Virtual events hide the venue, address, map and weather and take an online link (Zoom, YouTube Live, Teams…). The link is only shown to the organizer, admins and people holding a ticket: on the event page ("Join online") and in My Tickets. Virtual events stay out of the venue/city directory.
+
+**Assigned seating.** Step 3 has a new Seating choice: General admission or Assigned seating. Organizers build the chart from sections (VIP tables, balcony, bar…). Each section has:
+- a name and the ticket type that can sit there (or all ticket types);
+- a layout: a number of seats, rows × seats per row, or tables × seats per table;
+- a seat style (chairs, lounge seats, bar stools, wheelchair spaces) and a table shape (round, square, long banquet);
+- optional names for rows (letters, numbers or your own), tables (e.g. Gold, Silver) and single seats (click any seat in the preview).
+
+The total number of seats for sale is shown as you build, and ticket stock never goes above the free seats. Buyers pick their seats on a map (with "Pick the best seats for me"); taken seats are greyed out and the same seat can never be sold twice. Complimentary tickets and POS sales get the best free seats automatically. The seat is printed on PDF tickets, shown in ticket emails, My Tickets, the cart, the attendee list and the scanner. Sold seats can't be removed from the chart, and seating can't be switched off once seats are sold; refunds free the seat again.
+
 ## What's new in 2.0.97 — Blog cards that can't break, full-width blog posts, Add to calendar box
 
 **Blog cards that can't break, full-width blog posts, and a clear Add to calendar box**
