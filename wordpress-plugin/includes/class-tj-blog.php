@@ -36,11 +36,11 @@ class TJ_Blog {
     return max(1, (int) ceil($w / 200)) . ' min read';
   }
   private static function cover($id, $size) {
-    if (has_post_thumbnail($id)) return '<span class="tj-blog-img">' . get_the_post_thumbnail($id, $size, array('loading' => 'lazy')) . '</span>';
+    if (has_post_thumbnail($id)) return '<div class="tj-blog-img">' . get_the_post_thumbnail($id, $size, array('loading' => 'lazy')) . '</div>';
     $url = self::photo_url($id);
-    if ($url) return '<span class="tj-blog-img"><img src="' . esc_url($url) . '" alt="" loading="lazy" decoding="async" width="1600" height="900"></span>';
+    if ($url) return '<div class="tj-blog-img"><img src="' . esc_url($url) . '" alt="" loading="lazy" decoding="async" width="1600" height="900"></div>';
     $hue = (int) (abs(crc32((string) $id)) % 4);
-    return '<span class="tj-blog-img tj-blog-art g' . $hue . '"><i aria-hidden="true">' . esc_html(self::emoji($id)) . '</i></span>';
+    return '<div class="tj-blog-img tj-blog-art g' . $hue . '"><div class="tj-blog-emoji" aria-hidden="true">' . esc_html(self::emoji($id)) . '</div></div>';
   }
   /** Shipped photo for a post with no featured image: its own (starter posts) or the general events photo. */
   public static function photo_file($id) {
@@ -77,13 +77,46 @@ class TJ_Blog {
     }
     return $done;
   }
+  /** Paragraph text of a post (headings, buttons and shortcodes left out). */
+  private static function body_text($p) {
+    $html = strip_shortcodes((string) $p->post_content);
+    $txt = preg_match_all('#<p[^>]*>(.*?)</p>#si', $html, $m) ? implode(' ', $m[1]) : $html;
+    return trim(preg_replace('/\s+/', ' ', html_entity_decode(wp_strip_all_tags($txt), ENT_QUOTES, 'UTF-8')));
+  }
+  /** Card text: the excerpt, then the start of the post itself, up to $n words. */
+  public static function summary($p, $n) {
+    $ex = has_excerpt($p->ID) ? trim(wp_strip_all_tags(get_the_excerpt($p))) : '';
+    $body = self::body_text($p);
+    if ($ex === '') return wp_trim_words($body, $n);
+    $left = $n - str_word_count($ex);
+    if ($left < 8 || $body === '') return $ex;
+    $lead = implode(' ', array_slice(preg_split('/\s+/', $ex), 0, 5));
+    if ($lead !== '' && stripos($body, $lead) === 0) return wp_trim_words($body, $n);
+    return $ex . ' ' . wp_trim_words($body, $left);
+  }
+  /** The post's section headings (H2), for the "In this post" list. */
+  public static function headings($p, $max = 0) {
+    if (!preg_match_all('#<h2[^>]*>(.*?)</h2>#si', (string) $p->post_content, $m)) return array();
+    $h = array_values(array_filter(array_map(function ($x) { return trim(html_entity_decode(wp_strip_all_tags($x), ENT_QUOTES, 'UTF-8')); }, $m[1])));
+    return $max ? array_slice($h, 0, $max) : $h;
+  }
+  /** One blog card. Only block elements and no line breaks, so WordPress's auto-paragraphs (wpautop) can't break it apart. */
   private static function card($p, $big = false) {
     $cat = array_values(array_filter(get_the_category($p->ID), function ($c) { return (int) $c->term_id !== (int) get_option('default_category'); }));
-    $c = '<span class="tj-blog-cat">' . ($cat ? esc_html($cat[0]->name) : '') . '</span>';
-    $ex = has_excerpt($p->ID) ? get_the_excerpt($p) : wp_trim_words(wp_strip_all_tags(strip_shortcodes($p->post_content)), $big ? 40 : 22);
-    return '<article class="tj-blog-card' . ($big ? ' big' : '') . '"><a href="' . esc_url(get_permalink($p)) . '" class="tj-blog-link">' . self::cover($p->ID, $big ? 'large' : 'medium_large')
-      . '<span class="tj-blog-body">' . $c . '<h3>' . esc_html(get_the_title($p)) . '</h3><span class="tj-blog-ex">' . esc_html($ex) . '</span>'
-      . '<span class="tj-blog-meta">' . esc_html(get_the_date('', $p)) . ' · ' . esc_html(self::read_time($p->ID)) . '</span><span class="tj-blog-more">Read more →</span></span></a></article>';
+    $url = esc_url(get_permalink($p));
+    $toc = self::headings($p, $big ? 5 : 3);
+    $list = '';
+    if ($toc) {
+      $list = '<div class="tj-blog-toc"><div class="tj-blog-toc-h">In this post</div><ul>';
+      foreach ($toc as $h) $list .= '<li>' . esc_html($h) . '</li>';
+      $list .= '</ul></div>';
+    }
+    return '<article class="tj-blog-card' . ($big ? ' big' : '') . '">' . self::cover($p->ID, $big ? 'large' : 'medium_large')
+      . '<div class="tj-blog-body"><div class="tj-blog-cat">' . ($cat ? esc_html($cat[0]->name) : '') . '</div>'
+      . '<h3 class="tj-blog-title"><a href="' . $url . '">' . esc_html(get_the_title($p)) . '</a></h3>'
+      . '<div class="tj-blog-ex">' . esc_html(self::summary($p, $big ? 75 : 38)) . '</div>' . $list
+      . '<div class="tj-blog-foot"><div class="tj-blog-meta">' . esc_html(get_the_date('', $p)) . ' · ' . esc_html(self::read_time($p->ID)) . '</div>'
+      . '<div class="tj-blog-more" aria-hidden="true">Read more →</div></div></div></article>';
   }
   public static function shortcode($atts = array()) {
     $page = isset($_GET['bp']) ? max(1, (int) $_GET['bp']) : 1;
@@ -119,6 +152,73 @@ class TJ_Blog {
     }
     wp_reset_postdata();
     return $o . '</div>';
+  }
+
+  /**
+   * A single blog post laid out like the other site pages: full-width banner with the post's photo,
+   * then the post next to a side column (In this post, More from the blog, Topics), then older/newer posts.
+   * Called by the TicketJunkies theme's single.php inside the loop.
+   */
+  public static function single_page() {
+    $p = get_post();
+    if (!$p) return;
+    $id = $p->ID;
+    $cats = array_values(array_filter(get_the_category($id), function ($c) { return (int) $c->term_id !== (int) get_option('default_category'); }));
+    $photo = has_post_thumbnail($id) ? get_the_post_thumbnail_url($id, 'full') : self::photo_url($id);
+    $blog = self::blog_url();
+    $content = apply_filters('the_content', get_the_content());
+    $toc = array();
+    $content = preg_replace_callback('#<h2([^>]*)>(.*?)</h2>#si', function ($m) use (&$toc) {
+      $t = trim(html_entity_decode(wp_strip_all_tags($m[2]), ENT_QUOTES, 'UTF-8'));
+      if ($t === '') return $m[0];
+      if (preg_match('/\sid=["\']([^"\']+)/', $m[1], $x)) $hid = $x[1];
+      else { $hid = 'tj-' . sanitize_title($t) . '-' . (count($toc) + 1); $m[1] .= ' id="' . esc_attr($hid) . '"'; }
+      $toc[] = array($hid, $t);
+      return '<h2' . $m[1] . '>' . $m[2] . '</h2>';
+    }, $content);
+    ob_start();
+    if (comments_open() || get_comments_number()) comments_template();
+    $comments = ob_get_clean();
+    $more = get_posts(array('numberposts' => 3, 'post__not_in' => array($id), 'category' => $cats ? $cats[0]->term_id : 0, 'post_status' => 'publish'));
+    if (count($more) < 3) $more = array_merge($more, get_posts(array('numberposts' => 3 - count($more), 'post__not_in' => array_merge(array($id), wp_list_pluck($more, 'ID')), 'post_status' => 'publish')));
+    $o = '<div class="tj-info-page tj-post-page">';
+    $o .= '<div class="tj-info-hero tj-post-hero' . ($photo ? ' tj-hero-photo' : '') . '"' . ($photo ? ' style="--tj-ban:url(\'' . esc_url($photo) . '\')"' : '') . '>';
+    $o .= '<div class="tj-post-kickers">' . ($blog ? '<a class="tj-info-kicker" href="' . esc_url($blog) . '">← Blog</a>' : '') . ($cats ? '<a class="tj-info-kicker" href="' . esc_url(add_query_arg('topic', $cats[0]->slug, $blog ?: home_url('/'))) . '">' . esc_html($cats[0]->name) . '</a>' : '') . '</div>';
+    $o .= '<h1>' . esc_html(get_the_title($p)) . '</h1>';
+    if (has_excerpt($id)) $o .= '<p>' . esc_html(get_the_excerpt($p)) . '</p>';
+    $o .= '<div class="tj-post-facts"><span>📅 ' . esc_html(get_the_date('', $p)) . '</span><span>⏱️ ' . esc_html(self::read_time($id)) . '</span>' . ($toc ? '<span>📑 ' . count($toc) . ' sections</span>' : '') . '</div></div>';
+    $o .= '<div class="tj-post-layout"><article id="post-' . (int) $id . '" class="' . esc_attr(implode(' ', get_post_class('tj-post-main', $id))) . '">' . $content . wp_link_pages(array('echo' => 0));
+    $tags = get_the_tag_list('<p class="tj-post-tags">🏷️ ', ', ', '</p>', $id);
+    if ($tags && !is_wp_error($tags)) $o .= $tags;
+    $o .= $comments . '</article><aside class="tj-post-side">';
+    if ($toc) {
+      $o .= '<div class="tj-post-box"><h3>In this post</h3><ul class="tj-post-toc">';
+      foreach ($toc as $t) $o .= '<li><a href="#' . esc_attr($t[0]) . '">' . esc_html($t[1]) . '</a></li>';
+      $o .= '</ul></div>';
+    }
+    if ($more) {
+      $o .= '<div class="tj-post-box"><h3>More from the blog</h3>';
+      foreach ($more as $m) {
+        $img = has_post_thumbnail($m->ID) ? get_the_post_thumbnail_url($m->ID, 'medium') : self::photo_url($m->ID);
+        $o .= '<a class="tj-post-mini" href="' . esc_url(get_permalink($m)) . '">' . ($img ? '<img src="' . esc_url($img) . '" alt="" loading="lazy">' : '<span class="tj-post-mini-ph"></span>') . '<span><strong>' . esc_html(get_the_title($m)) . '</strong><small>' . esc_html(get_the_date('', $m)) . ' · ' . esc_html(self::read_time($m->ID)) . '</small></span></a>';
+      }
+      $o .= '</div>';
+    }
+    $all = get_categories(array('hide_empty' => true, 'exclude' => array((int) get_option('default_category'))));
+    if ($all && $blog) {
+      $o .= '<div class="tj-post-box"><h3>Topics</h3><div class="tj-post-topics">';
+      foreach ($all as $c) $o .= '<a href="' . esc_url(add_query_arg('topic', $c->slug, $blog)) . '">' . esc_html($c->name) . '</a>';
+      $o .= '</div></div>';
+    }
+    $o .= '</aside></div>';
+    $prev = get_previous_post(); $next = get_next_post();
+    if ($prev || $next) {
+      $o .= '<nav class="tj-post-nav" aria-label="More posts">';
+      $o .= $prev ? '<a class="prev" href="' . esc_url(get_permalink($prev)) . '"><small>← Older post</small><strong>' . esc_html(get_the_title($prev)) . '</strong></a>' : '<span></span>';
+      $o .= $next ? '<a class="next" href="' . esc_url(get_permalink($next)) . '"><small>Newer post →</small><strong>' . esc_html(get_the_title($next)) . '</strong></a>' : '<span></span>';
+      $o .= '</nav>';
+    }
+    echo $o . '</div>';
   }
 
   /** At the end of every blog post: a small "find your next event / sell tickets" box. */

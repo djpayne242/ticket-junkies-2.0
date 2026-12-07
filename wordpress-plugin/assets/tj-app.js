@@ -1376,8 +1376,8 @@ async function pageEvent(id) {
         ${ev.status !== 'draft' ? `<div class="panel side-share">
           <button class="btn btn-blue btn-block" id="shareBtn2">${SHARE_ICON} Share this event</button>
           <div class="quick-share" style="justify-content:center">${quickShareHtml(ev)}</div>
-          ${ev.status !== 'cancelled' && new Date(ev.endsAt || ev.startsAt) > new Date() ? addCalHtml(ev) : ''}
         </div>` : ''}
+        ${ev.status !== 'draft' && ev.status !== 'cancelled' && new Date(ev.endsAt || ev.startsAt) > new Date() ? addCalHtml(ev) : ''}
       </div>
     </div>
     ${evSecs.find((s) => s.k === 'slider').on ? '<div id="evSlider" class="fs-wrap"></div>' : ''}
@@ -2538,15 +2538,16 @@ function addCalHtml(ev) {
   const c = calInfo(ev);
   const google = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: c.title, dates: calStamp(c.start) + '/' + calStamp(c.end), details: c.details, location: c.where }).toString();
   const outlook = 'https://outlook.live.com/calendar/0/deeplink/compose?' + new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: c.title, startdt: new Date(c.start).toISOString(), enddt: new Date(c.end).toISOString(), body: c.details, location: c.where }).toString();
-  return `<div class="add-cal">
-            <button type="button" class="btn btn-ghost btn-block add-cal-btn" id="calBtn" aria-expanded="false" aria-controls="calMenu">📅 Add to calendar</button>
-            <div class="add-cal-menu hidden" id="calMenu" role="menu">
-              <a role="menuitem" href="${esc(google)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#4285f4">G</span>Google Calendar</a>
-              <a role="menuitem" href="#" data-ics="1"><span class="add-cal-ico" style="--c:#6b7280">A</span>Apple Calendar</a>
-              <a role="menuitem" href="#" data-ics="1"><span class="add-cal-ico" style="--c:#0a64d6">O</span>Outlook (desktop)</a>
-              <a role="menuitem" href="${esc(outlook)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#0f78d4">O</span>Outlook.com</a>
-            </div>
-          </div>`;
+  return `<div class="panel side-cal add-cal" id="addCal">
+          <div class="side-cal-h"><span class="side-cal-ico" aria-hidden="true">📅</span><div><h3>Add to calendar</h3>
+          <p class="muted small">${esc(fmtLong(c.start))}. Save it so you don't miss it.</p></div></div>
+          <div class="add-cal-grid" id="calMenu">
+            <a href="${esc(google)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#4285f4">G</span>Google</a>
+            <a href="#" data-ics="1"><span class="add-cal-ico" style="--c:#6b7280">A</span>Apple</a>
+            <a href="#" data-ics="1"><span class="add-cal-ico" style="--c:#0a64d6">O</span>Outlook</a>
+            <a href="${esc(outlook)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#0f78d4">O</span>Outlook.com</a>
+          </div>
+        </div>`;
 }
 function downloadIcs(ev) {
   const c = calInfo(ev);
@@ -2561,13 +2562,9 @@ function downloadIcs(ev) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 function bindAddCal(ev) {
-  const btn = document.getElementById('calBtn'), menu = document.getElementById('calMenu');
-  if (!btn || !menu) return;
-  const close = () => { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); };
-  btn.onclick = (e) => { e.stopPropagation(); const open = menu.classList.toggle('hidden') === false; btn.setAttribute('aria-expanded', String(open)); };
-  menu.querySelectorAll('[data-ics]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); downloadIcs(ev); close(); toast('Calendar file downloaded. Open it to add the event 📅'); }));
-  menu.querySelectorAll('a[target]').forEach((a) => a.addEventListener('click', close));
-  document.addEventListener('click', (e) => { if (!menu.contains(e.target) && e.target !== btn) close(); });
+  const menu = document.getElementById('calMenu');
+  if (!menu) return;
+  menu.querySelectorAll('[data-ics]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); downloadIcs(ev); toast('Calendar file downloaded. Open it to add the event 📅'); }));
 }
 
 // ---------- event form in steps: 1 details · 2 date & place · 3 tickets & publish ----------

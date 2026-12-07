@@ -2,7 +2,10 @@
 if (!defined('ABSPATH')) exit;
 get_header();
 while (have_posts()) : the_post();
-  if (tjt_is_elementor_page()) { the_content(); continue; } ?>
+  if (tjt_is_elementor_page()) { the_content(); continue; }
+  if (is_singular('post') && class_exists('TJ_Blog') && method_exists('TJ_Blog', 'single_page')) { ?>
+  <div class="tjt-content"><div class="tjt-container"><?php TJ_Blog::single_page(); ?></div></div>
+  <?php continue; } ?>
   <div class="tjt-content">
     <div class="tjt-container tjt-narrow">
       <article id="post-<?php the_ID(); ?>" <?php post_class('tjt-entry'); ?>>

@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.97 — Blog cards that can't break, full-width blog posts, Add to calendar box
+
+**Blog cards that can't break, full-width blog posts, and a clear Add to calendar box**
+
+- **Blog cards fixed for good:** on pages built in Elementor, WordPress's automatic paragraphs were splitting the cards apart (the description, date and Read more dropped under the photo). The cards are now built so WordPress can't split them, and the photo, topic, title, text and date line up in every card.
+- **More from each post on the blog page:** every card now shows more of the post (its intro plus the start of the post) and an **In this post** list of the post's sections. The featured post at the top shows up to 5 sections.
+- **Blog posts fill the page like the other pages:** each post now opens with a full-width banner (its photo under the blue-to-orange colours, the topic, title, intro, date, read time and number of sections). The post sits next to a side column with **In this post** (jump links), **More from the blog** (with photos) and **Topics**, and older/newer post links at the bottom. On phones the side column moves under the post.
+- **Add to calendar is its own box:** on every event page it now sits in its own box under **Share this event**, with the date and four buttons always showing: **Google**, **Apple**, **Outlook** and **Outlook.com**. No extra click to open a menu. It shows on events that haven't ended yet (not on cancelled or finished events).
+
 ## What's new in 2.0.96 — Blog page with real photos and cards that line up
 
 **Blog page with real photos and cards that line up**

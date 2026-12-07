@@ -2970,8 +2970,14 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .side-reg-h p { margin: 0; }
 .tj-root .side-reg-ico { flex: 0 0 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(132, 214, 95, .18); font-size: 1.2rem; }
 .tj-root .side-reg-login { text-align: center; margin: 10px 0 0; }
-.tj-root .add-cal { position: relative; margin-top: 12px; }
-.tj-root .add-cal-btn { font-weight: 700; }
+.tj-root .side-cal { padding: 16px; border-top: 3px solid var(--blue, #376eb8); }
+.tj-root .side-cal-h { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+.tj-root .side-cal-h h3 { margin: 0 0 2px; font-size: 1.05rem; }
+.tj-root .side-cal-h p { margin: 0; }
+.tj-root .side-cal-ico { flex: 0 0 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: rgba(55, 110, 184, .14); font-size: 1.15rem; }
+.tj-root .add-cal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tj-root .add-cal-grid a { display: flex; align-items: center; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-weight: 700; font-size: .92rem; text-decoration: none; background: var(--card); min-width: 0; }
+.tj-root .add-cal-grid a:hover { border-color: var(--blue, #376eb8); background: rgba(55, 110, 184, .08); text-decoration: none; }
 .tj-root .add-cal-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; display: grid; }
 .tj-root .add-cal-menu a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; color: var(--ink); font-weight: 600; text-decoration: none; }
 .tj-root .add-cal-menu a:hover { background: rgba(55, 110, 184, .1); text-decoration: none; }

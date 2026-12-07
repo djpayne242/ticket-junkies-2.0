@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.97 =
+* Blog posts now use the full page width like the other pages (banner with the post photo, the post next to a side column). Needs TicketJunkies plugin 2.0.97.
+
 = 2.0.96 =
 * Version number matches the TicketJunkies plugin 2.0.96 (blog photos and card alignment). No theme changes.
 
