@@ -1371,10 +1371,12 @@ async function pageEvent(id) {
         ${evSecs.filter((s) => s.on && evParts[s.k]).map((s, i, a) => evParts[s.k](s, a[i - 1])).join('\n        ')}
       </div>
       <div class="sticky side-col">
+        ${!me && ev.status !== 'draft' && ev.status !== 'cancelled' ? registerCardHtml(ev) : ''}
         <aside class="panel" id="buyPanel"></aside>
         ${ev.status !== 'draft' ? `<div class="panel side-share">
           <button class="btn btn-blue btn-block" id="shareBtn2">${SHARE_ICON} Share this event</button>
           <div class="quick-share" style="justify-content:center">${quickShareHtml(ev)}</div>
+          ${ev.status !== 'cancelled' && new Date(ev.endsAt || ev.startsAt) > new Date() ? addCalHtml(ev) : ''}
         </div>` : ''}
       </div>
     </div>
@@ -1384,6 +1386,7 @@ async function pageEvent(id) {
 
   ['shareBtn', 'shareBtn2', 'fabShare'].forEach((id) => { const b = document.getElementById(id); if (b) b.onclick = () => openShare(ev); });
   bindQuickShare($app, ev);
+  bindAddCal(ev);
   if (document.getElementById('venueMap')) TJGeo.venueMap(document.getElementById('venueMap'), ev);
   if (document.getElementById('eventWx')) TJGeo.eventWeather(document.getElementById('eventWx'), ev);
   mountFlyerSlider(document.getElementById('evSlider'), ev.id);
@@ -1883,7 +1886,7 @@ async function pageCart() {
           <div><span class="muted">Service fees</span><span>${money(t.fees)}</span></div>
           <div class="total"><span>Total</span><span>${money(t.total)}</span></div>
         </div>
-        ${t.count && !problems && me && META.captcha?.checkout ? '<div class="captcha-box" id="cartCaptcha" style="margin-top:12px"></div>' : ''}
+        ${t.count && !problems && me && META.captcha?.checkout && !(payProvider() === 'woocommerce' && t.total > 0) ? '<div class="captcha-box" id="cartCaptcha" style="margin-top:12px"></div>' : ''}
         ${errBox('cartErr')}
         <button class="btn btn-primary btn-block btn-lg" id="cartGo" style="margin-top:12px" ${t.count && !problems ? '' : 'disabled'}>🔒 Checkout · ${t.count} ticket${t.count === 1 ? '' : 's'}</button>
         <div class="att-hint" id="cartHint" aria-live="polite"></div>
@@ -2513,6 +2516,122 @@ async function pageDashboard() {
   }));
 }
 
+// ---------- event page: "Register now" card and "Add to calendar" ----------
+function registerCardHtml(ev) {
+  const next = encodeURIComponent('#/event/' + ev.id);
+  return `<div class="panel side-reg">
+          <div class="side-reg-h"><span class="side-reg-ico" aria-hidden="true">👤</span><div><h3>Register now</h3>
+          <p class="muted small">Create your free TicketJunkies account. Check out faster, keep all your tickets in My Tickets and never miss an event like this one.</p></div></div>
+          <a class="btn btn-green btn-block" id="regNowBtn" href="#/register?role=user&next=${next}">Register now. It's free</a>
+          <p class="muted small side-reg-login">Already have an account? <a href="#/login?next=${next}">Log in</a></p>
+        </div>`;
+}
+function calStamp(iso) { return new Date(iso).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+function calInfo(ev) {
+  const start = ev.startsAt, end = ev.endsAt && new Date(ev.endsAt) > new Date(ev.startsAt) ? ev.endsAt : new Date(new Date(ev.startsAt).getTime() + 3 * 3600000).toISOString();
+  const where = [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
+  const url = shareUrl(ev);
+  const details = `Tickets and event details: ${url}`;
+  return { start, end, where, url, details, title: ev.title };
+}
+function addCalHtml(ev) {
+  const c = calInfo(ev);
+  const google = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: c.title, dates: calStamp(c.start) + '/' + calStamp(c.end), details: c.details, location: c.where }).toString();
+  const outlook = 'https://outlook.live.com/calendar/0/deeplink/compose?' + new URLSearchParams({ path: '/calendar/action/compose', rru: 'addevent', subject: c.title, startdt: new Date(c.start).toISOString(), enddt: new Date(c.end).toISOString(), body: c.details, location: c.where }).toString();
+  return `<div class="add-cal">
+            <button type="button" class="btn btn-ghost btn-block add-cal-btn" id="calBtn" aria-expanded="false" aria-controls="calMenu">📅 Add to calendar</button>
+            <div class="add-cal-menu hidden" id="calMenu" role="menu">
+              <a role="menuitem" href="${esc(google)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#4285f4">G</span>Google Calendar</a>
+              <a role="menuitem" href="#" data-ics="1"><span class="add-cal-ico" style="--c:#1b1f2a"></span>Apple Calendar</a>
+              <a role="menuitem" href="#" data-ics="1"><span class="add-cal-ico" style="--c:#0a64d6">O</span>Outlook (desktop)</a>
+              <a role="menuitem" href="${esc(outlook)}" target="_blank" rel="noopener"><span class="add-cal-ico" style="--c:#0f78d4">O</span>Outlook.com</a>
+            </div>
+          </div>`;
+}
+function downloadIcs(ev) {
+  const c = calInfo(ev);
+  const x = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/[,;]/g, (m) => '\\' + m).replace(/\r?\n/g, '\\n');
+  const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//TicketJunkies//Event//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    'UID:' + ev.id + '@ticketjunkies', 'DTSTAMP:' + calStamp(new Date().toISOString()), 'DTSTART:' + calStamp(c.start), 'DTEND:' + calStamp(c.end),
+    'SUMMARY:' + x(c.title), 'DESCRIPTION:' + x(c.details), 'LOCATION:' + x(c.where), 'URL:' + c.url, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+  a.download = (ev.title || 'event').replace(/[^\w\- ]+/g, '').trim().replace(/\s+/g, '-').slice(0, 60) + '.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+function bindAddCal(ev) {
+  const btn = document.getElementById('calBtn'), menu = document.getElementById('calMenu');
+  if (!btn || !menu) return;
+  const close = () => { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); };
+  btn.onclick = (e) => { e.stopPropagation(); const open = menu.classList.toggle('hidden') === false; btn.setAttribute('aria-expanded', String(open)); };
+  menu.querySelectorAll('[data-ics]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); downloadIcs(ev); close(); toast('Calendar file downloaded. Open it to add the event 📅'); }));
+  menu.querySelectorAll('a[target]').forEach((a) => a.addEventListener('click', close));
+  document.addEventListener('click', (e) => { if (!menu.contains(e.target) && e.target !== btn) close(); });
+}
+
+// ---------- event form in steps: 1 details · 2 date & place · 3 tickets & publish ----------
+function evSteps(form, editing) {
+  const q = (sel) => form.querySelector(sel);
+  const up = (el, sel) => (el ? el.closest(sel) : null);
+  const parts = [
+    [up(q('[name=title]'), '.field'), up(q('#orgPick'), '.field'), up(q('[name=category]'), '.field'), q('.ev-flyer'), q('.ev-desc')],
+    [up(q('[name=startsAt]'), '.form-section'), up(q('[name=venue]'), '.form-section')],
+    [up(q('#tiers'), '.form-section'), q('.ev-status')],
+  ].map((a) => a.filter(Boolean));
+  // step 3 reads tickets first, then the status (publish)
+  const tk = up(q('#tiers'), '.form-section'), stx = q('.ev-status');
+  if (tk && stx) tk.after(stx);
+  const names = ['Event details', 'Date & place', 'Tickets & publish'];
+  const bar = document.createElement('ol');
+  bar.className = 'ev-steps';
+  bar.setAttribute('aria-label', 'Steps');
+  bar.innerHTML = names.map((n, i) => `<li><button type="button" data-step="${i}"><span class="ev-step-n">${i + 1}</span><span class="ev-step-t"><small>Step ${i + 1}</small>${esc(n)}</span></button></li>`).join('');
+  form.prepend(bar);
+  const saveRow = q('#saveBtn').parentElement;
+  const nav = document.createElement('div');
+  nav.className = 'ev-step-nav';
+  nav.innerHTML = '<button type="button" class="btn btn-ghost" id="evBack">← Back</button><span class="muted small" id="evStepOf"></span><button type="button" class="btn btn-blue" id="evNext">Next →</button>';
+  saveRow.before(nav);
+  let cur = 0, seen = editing ? 2 : 0;
+  const show = (n, scroll) => {
+    cur = n; seen = Math.max(seen, n);
+    parts.forEach((els, i) => els.forEach((el) => el.classList.toggle('ev-step-hide', i !== n)));
+    bar.querySelectorAll('li').forEach((li, i) => { li.className = i === n ? 'on' : i <= seen ? 'done' : ''; li.querySelector('button').disabled = i > seen; li.querySelector('button').setAttribute('aria-current', i === n ? 'step' : 'false'); });
+    nav.querySelector('#evBack').style.visibility = n ? 'visible' : 'hidden';
+    nav.querySelector('#evNext').classList.toggle('hidden', n === 2);
+    nav.querySelector('#evStepOf').textContent = `Step ${n + 1} of 3`;
+    saveRow.classList.toggle('hidden', !editing && n !== 2);
+    if (n === 1) setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
+    if (scroll) bar.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  const valid = (n) => {
+    for (const el of parts[n]) for (const i of el.querySelectorAll('input,select,textarea')) {
+      if (i.type === 'hidden' || i.disabled || i.offsetParent === null) continue;
+      if (!i.checkValidity()) { i.reportValidity(); return false; }
+    }
+    if (n === 0 && !form.querySelector('#orgTags .tag-chip')) { toast('Add at least one organizer to continue', true); q('#orgInput')?.focus(); return false; }
+    return true;
+  };
+  nav.querySelector('#evNext').onclick = () => { if (valid(cur)) show(cur + 1, true); };
+  nav.querySelector('#evBack').onclick = () => show(Math.max(0, cur - 1), true);
+  bar.querySelectorAll('[data-step]').forEach((b) => (b.onclick = () => { const t = Number(b.dataset.step); if (t > cur && !valid(cur)) return; show(t, true); }));
+  // a field the browser refuses on submit may sit on another step: open that step first
+  let jumped = false;
+  form.addEventListener('invalid', (e) => {
+    if (jumped) return;
+    const i = parts.findIndex((els) => els.some((el) => el.contains(e.target)));
+    if (i >= 0 && i !== cur) { jumped = true; show(i, false); setTimeout(() => { jumped = false; }, 0); }
+  }, true);
+  // Enter in a box moves on instead of creating the event early
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || editing || cur === 2 || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'BUTTON' || e.target.id === 'orgInput') return;
+    e.preventDefault();
+    if (valid(cur)) show(cur + 1, true);
+  });
+  show(0);
+}
+
 async function pageEventForm(id) {
   let ev = null;
   if (id) { loading(); ev = (await api('/api/organizer/events/' + encodeURIComponent(id))).event; }
@@ -2649,6 +2768,8 @@ async function pageEventForm(id) {
         </div>
       </form>
     </div></div>`;
+
+  evSteps(document.getElementById('evForm'), !!ev);
 
   // ---- map pin ----
   let geo = { lat: Number.isFinite(v.lat) ? v.lat : null, lng: Number.isFinite(v.lng) ? v.lng : null, geoPrecision: v.geoPrecision || null };

@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.95 — Checkout robot check, Create Event in steps, FAQ page, banner photos, Register now and Add to calendar
+
+**Checkout robot check, Create Event in steps, a new FAQ page, banner photos, Register now and Add to calendar**
+
+- **reCAPTCHA on the secure checkout page:** the Google "I'm not a robot" box is now on the WooCommerce checkout page itself, just above **Place order** (classic and block checkout). The order is refused until it is ticked. Paid carts no longer ask on the cart page, so buyers tick it once. It uses the keys and the "protect checkout" switch in **TicketJunkies → Settings**.
+- **Create Event in 3 steps:** **1 · Event details**, **2 · Date & place**, **3 · Tickets & publish**, with a step bar, **Back** / **Next** buttons and a check that each step is filled in before moving on. When editing an event, every step is open and **Save changes** is always there.
+- **FAQ page:** a new FAQ page with questions and answers about every part of the site: buying tickets, secure checkout, your tickets, refunds, selling as an organizer, creating an event, printed tickets, scanning and POS, and your account. Each question is a card in the theme colours (green, blue, orange). It is built once, the first time an admin opens the dashboard after updating. An existing FAQ page is backed up first, then rebuilt (in Elementor on sites that use the Elementor pages).
+- **Photos in the page banners:** About Us, Contact Us, Privacy Policy, Terms & Conditions, Refund Policy, Blogs and FAQ each show their own photo behind the blue-to-orange banner.
+- **Event page:** a **Register now** card above the tickets for visitors who aren't logged in (free attendee account, then straight back to the event), and an **Add to calendar** button under the share buttons (Google Calendar, Apple Calendar, Outlook and Outlook.com).
+
 ## What's new in 2.0.94 — Info pages as wide as the home page
 
 **Info pages as wide as the home page**

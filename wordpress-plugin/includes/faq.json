@@ -1,0 +1,100 @@
+[
+  {
+    "id": "faq-buying",
+    "title": "Buying tickets",
+    "items": [
+      ["How do I buy tickets?", "Find your event on the {home} or with the search bar, then open it. In the <strong>Tickets</strong> box, choose how many of each ticket type you want, fill in the name, email and mobile number for each ticket, then go to your cart and check out."],
+      ["Do I need an account to buy tickets?", "Yes. A free TicketJunkies account keeps all your tickets in one place. You can {signup} from any event page with <strong>Register now</strong>, or during checkout. It only takes a minute."],
+      ["Can I buy tickets for my friends?", "Yes. Every ticket has its own attendee name, email and mobile number, so each person gets their own QR ticket by email and text message."],
+      ["Is there a limit on how many tickets I can buy?", "Some organizers set a maximum per person for a ticket type. If there is a limit, the ticket picker won't let you choose more."],
+      ["What is the service fee?", "Paid tickets have a small service fee on top of the ticket price. It is shown next to each price and in your total before you pay, so there are no surprises. Free tickets have no fee."],
+      ["How long are tickets held in my cart?", "Once you add tickets to your cart they are held for you for a short time. The timer in your cart shows how long you have left. When it runs out, the tickets go back on sale."],
+      ["Can I add a T-shirt or other products to my ticket?", "If the organizer sells products with a ticket, such as a T-shirt or a hat, you can add them, with a size or style, when you pick that ticket."],
+      ["I have a coupon code. Where do I use it?", "Enter it in your cart before you check out. The discount is shown in your total straight away."]
+    ]
+  },
+  {
+    "id": "faq-checkout",
+    "title": "Secure checkout & payment",
+    "items": [
+      ["Is it safe to pay on TicketJunkies?", "Yes. Payments go through our secure checkout and its payment provider, over an encrypted connection. We accept Visa, Mastercard and American Express."],
+      ["Why do I have to tick \"I'm not a robot\"?", "The Google reCAPTCHA check on the secure checkout page stops automated fraud and ticket bots, so real fans get the tickets."],
+      ["Why was I sent a verification code at checkout?", "To protect your order, checkout may ask you to confirm your email address or mobile number with a short code. Enter the code we send you and continue."],
+      ["My payment didn't go through. What should I do?", "Check your card details and try again, or use another card. If you were charged but didn't get your tickets, {contact} with your order details and we'll sort it out."]
+    ]
+  },
+  {
+    "id": "faq-tickets",
+    "title": "Your tickets",
+    "items": [
+      ["Where are my tickets?", "Each attendee gets their QR ticket by email (and by text message when a mobile number is given). All your tickets are also saved in {tickets}, where you can open them on your phone or download a PDF."],
+      ["I didn't get my ticket email.", "Check your spam or promotions folder first. You can also open the order in {tickets} and use <strong>Resend email</strong>, or simply show the ticket from your dashboard."],
+      ["Do I need to print my ticket?", "No. Just show the QR code on your phone at the door. You can also download and print the PDF if you prefer paper."],
+      ["Can I share or copy my ticket?", "Please don't. Every QR code scans in only once. If a copy of your ticket is scanned first, the real ticket will show <strong>Already checked in</strong> at the door."]
+    ]
+  },
+  {
+    "id": "faq-refunds",
+    "title": "Refunds, changes & cancellations",
+    "items": [
+      ["Can I get a refund?", "You can ask for a refund up to 48 hours before the event starts. Each request is reviewed with the organizer. Once an event has started or passed, tickets can't be refunded. Read the full {refund}."],
+      ["What happens if an event is cancelled?", "You don't need to do anything. If an event is cancelled and not rescheduled, you get your money back automatically, including the service fee, and we let you know by email and text message."],
+      ["What if the event is postponed?", "Your tickets stay valid for the new date. If you can't make the new date, ask for a refund within 14 days of the announcement."],
+      ["What about bad weather?", "Most events go ahead rain or shine. If an event is cancelled because of bad weather, such as a tropical storm or hurricane, you get a full refund."]
+    ]
+  },
+  {
+    "id": "faq-organizers",
+    "title": "Selling tickets as an organizer",
+    "items": [
+      ["How do I start selling tickets?", "{sell}. Then click <strong>+ Create Event</strong>, fill in the steps and publish. Your event page is ready to share straight away."],
+      ["What does it cost to sell tickets?", "Creating an organizer account and events is free. Buyers pay a small service fee per paid ticket on top of your price. Free events have no fees."],
+      ["Can more than one organizer run an event?", "Yes. Add one or more organizers to an event. They are shown on the event page with their logo and contact details, and on tickets, emails and reports."],
+      ["How do I get paid?", "Open your organizer dashboard and use <strong>Request a payout</strong> for your ticket sales. Add your payout details once and we take care of the rest."],
+      ["Can I message my guests?", "Yes. You can email the guests of your events from your organizer tools, for example with updates, reminders or your next event."]
+    ]
+  },
+  {
+    "id": "faq-create",
+    "title": "Creating an event",
+    "items": [
+      ["What do I need to create an event?", "The event form takes you through three steps: <strong>1 · Event details</strong> (title, organizers, category, flyer and description), <strong>2 · Date &amp; place</strong> (dates, times and venue with a map pin) and <strong>3 · Tickets &amp; publish</strong> (your ticket types and status)."],
+      ["What kinds of tickets can I sell?", "Paid, free or donation tickets. For each type you set the price, how many are for sale, a maximum per person and, if you like, a sales start and end date. You can also make a ticket type private, for example for a guest list or complimentary tickets."],
+      ["Can my event run on more than one day?", "Yes. Run it once, on several days with the same times, or set different days and times for each show. Every show gets its own tickets and guest list."],
+      ["Can I sell products with tickets?", "Yes. Add products such as T-shirts or hats to a ticket type, with sizes or styles, and buyers add them when they pick that ticket."],
+      ["Can I change my event after it's published?", "Yes. Open the event from <strong>My Events</strong> and click <strong>Edit event</strong>. Tickets that are already sold stay valid."],
+      ["Can I sell on paper only?", "Yes. Set the event status to <strong>Private</strong>. It won't be listed or sold online, and you can sell it with printed tickets."]
+    ]
+  },
+  {
+    "id": "faq-printed",
+    "title": "Printed (physical) tickets",
+    "items": [
+      ["Can I sell paper tickets as well as online tickets?", "Yes. On the <strong>Printed Tickets</strong> page pick your event and how many of each ticket type you want, design your tickets, check the live preview, choose pickup or delivery and pay. Sell online, on paper, or both."],
+      ["How do I design my printed tickets?", "Use <strong>Simple</strong> to pick a colour theme and upload your graphic, or open the <strong>Designer</strong> for full control. Download a PDF proof before you order."],
+      ["Are printed tickets secure?", "Yes. Every printed ticket is a real TicketJunkies ticket with its own QR code that scans in only once at the door, so copies are caught."],
+      ["Are printed tickets numbered?", "Yes. Each ticket has its own number. When you order more for the same event, the numbers can continue from your last batch or start again at No. 0001."],
+      ["How much do printed tickets cost?", "The price per ticket is shown on the Printed Tickets page, and it gets lower the more tickets you order. The page also shows the smallest order."]
+    ]
+  },
+  {
+    "id": "faq-door",
+    "title": "At the door: scanning & POS",
+    "items": [
+      ["How do I check guests in?", "Open the <strong>Ticket Scanner</strong> on any phone, pick your event and tap <strong>Start scanning</strong>. Point the camera at the QR code, or type the ticket code. Online and printed tickets scan the same way."],
+      ["What do the scanner colours mean?", "Green means admit: the ticket is valid and is now checked in. Amber means the ticket was <strong>already checked in</strong>. The live counter shows how many guests are in."],
+      ["Can my door staff scan without seeing my sales?", "Yes. Invite door staff to scanner-only accounts. They can check guests in, and nothing else."],
+      ["Can I check someone in by name?", "Yes. The guest list next to the scanner lets you search by name, email or ticket code and check guests in by hand. You can also undo a check-in."],
+      ["Can I sell tickets at the door?", "Yes. The <strong>POS</strong> lets you sell tickets and products in person, by cash or card. Every ticket sold at the door gets its own QR code, and you can print receipts and tickets."]
+    ]
+  },
+  {
+    "id": "faq-account",
+    "title": "Your account",
+    "items": [
+      ["How do I create an account?", "Click <strong>Sign Up</strong> at the top of the site, or <strong>Register now</strong> on any event page. Choose an organizer account if you want to sell tickets."],
+      ["I forgot my password.", "On the Log In page, click <strong>Forgot your password?</strong> and follow the link we email you."],
+      ["How do I contact TicketJunkies?", "Send us a message on our {contact}. We usually reply within 2 business days."]
+    ]
+  }
+]

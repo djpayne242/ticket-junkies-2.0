@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.95 =
+* Version number matches the TicketJunkies plugin 2.0.95 (checkout robot check, Create Event in steps, FAQ page, banner photos, Register now and Add to calendar). No theme changes.
+
 = 2.0.94 =
 * Version number matches the TicketJunkies plugin 2.0.94 (info pages as wide as the home page). No theme changes.
 

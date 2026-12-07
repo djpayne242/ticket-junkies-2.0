@@ -1,0 +1,129 @@
+<?php
+/**
+ * Google reCAPTCHA ("I'm not a robot") on the WooCommerce secure checkout page.
+ * Uses the keys and the "protect checkout" switch from TicketJunkies → Settings → Robot check.
+ * Classic checkout ([woocommerce_checkout]): the box sits under the billing details (outside the order
+ * summary that WooCommerce reloads). Block checkout: the box is placed just above "Place order" and its
+ * answer travels with the order as Store API extension data (namespace tj-captcha).
+ * Either way the order is refused on the server until the box is ticked.
+ */
+if (!defined('ABSPATH')) exit;
+
+class TJ_Checkout_Captcha {
+  public static function init() {
+    if (!class_exists('WooCommerce')) { add_action('woocommerce_loaded', array(__CLASS__, 'hooks')); return; }
+    self::hooks();
+  }
+  public static function hooks() {
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    add_action('woocommerce_checkout_after_customer_details', array(__CLASS__, 'box'), 30);
+    add_action('woocommerce_after_checkout_validation', array(__CLASS__, 'validate'), 20, 2);
+    // block checkout
+    add_filter('render_block_woocommerce/checkout', array(__CLASS__, 'block_box'), 20);
+    add_action('woocommerce_blocks_loaded', array(__CLASS__, 'store_api'));
+    if (did_action('woocommerce_blocks_loaded')) self::store_api();
+    add_action('woocommerce_store_api_checkout_update_order_from_request', array(__CLASS__, 'validate_block'), 5, 2);
+  }
+  public static function store_api() {
+    static $done = false;
+    if ($done || !function_exists('woocommerce_store_api_register_endpoint_data') || !class_exists('Automattic\WooCommerce\StoreApi\Schemas\V1\CheckoutSchema')) return;
+    $done = true;
+    woocommerce_store_api_register_endpoint_data(array(
+      'endpoint' => \Automattic\WooCommerce\StoreApi\Schemas\V1\CheckoutSchema::IDENTIFIER,
+      'namespace' => 'tj-captcha',
+      'schema_callback' => function () { return array('token' => array('description' => 'reCAPTCHA answer', 'type' => array('string', 'null'), 'context' => array('view', 'edit'))); },
+      'schema_type' => ARRAY_A,
+    ));
+  }
+  public static function validate_block($order, $request) {
+    if (self::site_key() === '') return;
+    $ext = (array) $request->get_param('extensions');
+    $token = isset($ext['tj-captcha']['token']) && is_string($ext['tj-captcha']['token']) ? $ext['tj-captcha']['token'] : '';
+    $msg = TJ_REST::captcha_check($token);
+    if ($msg === '') return;
+    if (class_exists('Automattic\WooCommerce\StoreApi\Exceptions\RouteException')) throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException('tj_captcha', $msg, 400);
+    throw new \Exception($msg);
+  }
+  /** Block checkout: our box goes after the checkout block in the page, then moves itself above "Place order". */
+  public static function block_box($html) {
+    $key = self::site_key();
+    if ($key === '' || is_admin()) return $html;
+    ob_start(); ?>
+<div class="tj-wcap tj-wcap-block" id="tjWcap"><h3 class="tj-wcap-h">🛡️ Security check</h3><p class="tj-wcap-p">Tick the box to show you're a real person, then place your order.</p><div id="tjWcapBox" class="tj-wcap-box"></div></div>
+<style>.tj-wcap{margin:18px 0;padding:16px 18px;border:1px solid rgba(127,127,127,.28);border-radius:12px}.tj-wcap-h{margin:0 0 4px;font-size:1.05rem}.tj-wcap-p{margin:0 0 12px;font-size:.92rem;opacity:.85}.tj-wcap-box{min-height:78px}.tj-wcap-box iframe{width:304px!important;height:78px!important;max-width:none!important}.tj-wcap.tj-wcap-err{border-color:#d63638;box-shadow:0 0 0 2px rgba(214,54,56,.15)}</style>
+<script>
+(function () {
+  var key = <?php echo wp_json_encode($key); ?>, id = null, box = document.getElementById('tjWcap');
+  var setTok = function (t) { try { var d = window.wp && wp.data && wp.data.dispatch('wc/store/checkout'); if (!d) return; (d.setExtensionData || d.__internalSetExtensionData).call(d, 'tj-captcha', { token: t || '' }); } catch (e) {} };
+  // move the box just above the Place order button once WooCommerce has drawn the checkout
+  var place = function () {
+    var act = document.querySelector('.wc-block-checkout__actions');
+    if (act && act.parentNode && box.nextElementSibling !== act) { act.parentNode.insertBefore(box, act); return true; }
+    return !!act;
+  };
+  var render = function () {
+    if (id !== null || !window.grecaptcha || !grecaptcha.render) return;
+    id = grecaptcha.render('tjWcapBox', { sitekey: key, theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
+      callback: function (t) { box.classList.remove('tj-wcap-err'); setTok(t); }, 'expired-callback': function () { setTok(''); } });
+  };
+  var tries = 0, t = setInterval(function () { if (place() || ++tries > 60) { clearInterval(t); window.tjWcapReady = render; var s = document.createElement('script'); s.src = 'https://www.google.com/recaptcha/api.js?onload=tjWcapReady&render=explicit'; s.async = true; document.head.appendChild(s); } }, 250);
+  // after a refused order the answer is used up: ask for a fresh tick
+  var wasBusy = false;
+  var watch = function () {
+    if (!window.wp || !wp.data || !wp.data.subscribe) return setTimeout(watch, 500);
+    wp.data.subscribe(function () {
+      var sel = wp.data.select('wc/store/checkout'); if (!sel) return;
+      var busy = sel.isProcessing() || sel.isBeforeProcessing();
+      if (wasBusy && !busy && !sel.isComplete() && id !== null) { grecaptcha.reset(id); setTok(''); if (sel.hasError()) box.classList.add('tj-wcap-err'); }
+      wasBusy = busy;
+    });
+  };
+  watch();
+})();
+</script>
+<?php
+    return $html . ob_get_clean();
+  }
+  /** Site key when the robot check protects checkout, else ''. */
+  public static function site_key() {
+    if (!class_exists('TJ_REST') || !method_exists('TJ_REST', 'captcha_public')) return '';
+    $c = TJ_REST::captcha_public();
+    return !empty($c['checkout']) && !empty($c['siteKey']) ? (string) $c['siteKey'] : '';
+  }
+  public static function box() {
+    $key = self::site_key();
+    if ($key === '') return;
+    echo '<div class="tj-wcap" id="tjWcap"><h3 class="tj-wcap-h">🛡️ Security check</h3><p class="tj-wcap-p">Tick the box to show you\'re a real person, then place your order.</p><div id="tjWcapBox" class="tj-wcap-box"></div></div>';
+    echo '<style>.tj-wcap{margin:22px 0 6px;padding:16px 18px;border:1px solid rgba(127,127,127,.28);border-radius:12px}.tj-wcap-h{margin:0 0 4px;font-size:1.05rem}.tj-wcap-p{margin:0 0 12px;font-size:.92rem;opacity:.85}.tj-wcap-box{min-height:78px}.tj-wcap-box iframe{width:304px!important;height:78px!important;max-width:none!important}.tj-wcap.tj-wcap-err{border-color:#d63638;box-shadow:0 0 0 2px rgba(214,54,56,.15)}</style>';
+    ?>
+<script>
+(function () {
+  var key = <?php echo wp_json_encode($key); ?>, id = null;
+  var dark = function () { return document.documentElement.getAttribute('data-theme') === 'dark'; };
+  window.tjWcapReady = function () {
+    var el = document.getElementById('tjWcapBox');
+    if (!el || id !== null || !window.grecaptcha) return;
+    id = grecaptcha.render(el, { sitekey: key, theme: dark() ? 'dark' : 'light', callback: function () { var b = document.getElementById('tjWcap'); if (b) b.classList.remove('tj-wcap-err'); } });
+  };
+  var s = document.createElement('script');
+  s.src = 'https://www.google.com/recaptcha/api.js?onload=tjWcapReady&render=explicit';
+  s.async = true; s.defer = true;
+  document.head.appendChild(s);
+  // A refused order leaves the used answer behind: ask for a fresh tick.
+  if (window.jQuery) jQuery(document.body).on('checkout_error', function () {
+    if (id !== null && window.grecaptcha) { grecaptcha.reset(id); }
+    var b = document.getElementById('tjWcap'); if (b) b.classList.add('tj-wcap-err');
+  });
+})();
+</script>
+<?php
+  }
+  public static function validate($data, $errors) {
+    if (self::site_key() === '') return;
+    $token = isset($_POST['g-recaptcha-response']) ? (string) wp_unslash($_POST['g-recaptcha-response']) : '';
+    $msg = TJ_REST::captcha_check($token);
+    if ($msg !== '') $errors->add('tj_captcha', $msg);
+  }
+}

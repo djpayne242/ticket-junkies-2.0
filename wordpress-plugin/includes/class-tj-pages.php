@@ -25,6 +25,8 @@ class TJ_Pages {
     });
     add_action('wp_head', array(__CLASS__, 'styles'), 30);
     add_action('admin_init', array(__CLASS__, 'fill_once'));
+    add_action('admin_init', array(__CLASS__, 'faq_once'), 9);
+    add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
     add_action('manage_' . self::CPT . '_posts_custom_column', array(__CLASS__, 'column'), 10, 2);
@@ -224,6 +226,8 @@ class TJ_Pages {
     if (!is_singular()) return;
     $p = get_post();
     if (!$p || (strpos($p->post_content, 'tj-info-page') === false && !has_shortcode($p->post_content, 'tj_contact') && !has_shortcode($p->post_content, 'tj_blog') && !is_singular('post') && !get_post_meta($p->ID, '_tj_el_native', true))) return;
+    $ban = self::banner_url(self::banner_key());
+    if ($ban !== '') echo '<style id="tj-ban">.tj-has-ban{--tj-ban:url("' . esc_url($ban) . '")}</style>' . "\n";
     echo '<style id="tj-info-pages">
 .tj-info-page{--ti-ink:var(--tjt-ink,#1b1f2a);--ti-muted:var(--tjt-muted,#5b6475);--ti-card:var(--tjt-card,#fff);--ti-line:var(--tjt-line,#e5e7eb);--ti-orange:var(--tjt-primary,#eb742a);--ti-blue:var(--tjt-secondary,#376eb8);
   max-width:1620px;margin:0 auto;padding:clamp(20px,4vw,40px) 10px 56px;color:var(--ti-ink);font-size:1.04rem;line-height:1.7;box-sizing:border-box}
@@ -240,6 +244,34 @@ class TJ_Pages {
 .tj-info-hero{border-radius:22px;padding:clamp(28px,5vw,56px);color:#fff;background:linear-gradient(120deg,#376eb8 0%,#7a6b8f 55%,#eb742a 100%);margin-bottom:28px}
 .tj-info-hero h1{font-family:Anton,Impact,"Arial Narrow",sans-serif;font-weight:400;text-transform:uppercase;letter-spacing:.5px;font-size:clamp(2.2rem,6vw,3.6rem);line-height:1.02;margin:.15em 0 .3em;color:#fff}
 .tj-info-hero p{font-size:clamp(1rem,1.6vw,1.15rem);max-width:none;margin:0;color:rgba(255,255,255,.95)}
+.tj-has-ban .tj-info-hero,.tj-has-ban .tj-el-hero.e-con{background-image:linear-gradient(120deg,rgba(55,110,184,.86) 0%,rgba(96,94,140,.66) 50%,rgba(235,116,42,.84) 100%),var(--tj-ban)!important;background-size:cover!important;background-position:center 40%!important;background-repeat:no-repeat!important}
+.tj-has-ban .tj-info-hero h1,.tj-has-ban .tj-info-hero p,.tj-has-ban .tj-el-hero .elementor-heading-title,.tj-has-ban .tj-el-hero .elementor-widget-text-editor{text-shadow:0 2px 14px rgba(10,14,25,.35)}
+.tj-faq-list{display:grid;gap:12px;margin:0 0 8px}
+.tj-faq{--fc:#376eb8;background:var(--ti-card);border:1px solid var(--ti-line);border-left:6px solid var(--fc);border-radius:14px;overflow:hidden;transition:box-shadow .2s}
+.tj-faq:nth-child(3n+1){--fc:#84d65f}.tj-faq:nth-child(3n+2){--fc:#376eb8}.tj-faq:nth-child(3n){--fc:#eb742a}
+.tj-faq[open]{box-shadow:0 10px 26px rgba(10,14,25,.1)}
+.tj-faq summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:12px;padding:16px 18px;font-weight:700;font-size:1.05rem;color:var(--ti-ink)}
+.tj-faq summary::-webkit-details-marker{display:none}
+.tj-faq summary::before{content:"?";flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--fc);color:#fff;font-weight:900;font-size:.95rem}
+.tj-faq summary::after{content:"+";margin-left:auto;font-size:1.4rem;font-weight:400;line-height:1;color:var(--fc);transition:transform .2s}
+.tj-faq[open] summary::after{transform:rotate(45deg)}
+.tj-faq[open] summary{background:color-mix(in srgb,var(--fc) 12%,transparent)}
+.tj-faq-a{padding:4px 20px 16px 60px;color:var(--ti-ink)}
+.tj-faq-a p{margin:0}
+.tj-faq-a a{color:var(--ti-blue);font-weight:600}
+.tj-el-faq .elementor-toggle{display:grid;gap:12px}
+.tj-el-faq .elementor-toggle-item{--fc:#376eb8;background:var(--ti-card,#fff);border:1px solid var(--ti-line,#e5e7eb);border-left:6px solid var(--fc);border-radius:14px;overflow:hidden;margin:0!important}
+.tj-el-faq .elementor-toggle-item:nth-child(3n+1){--fc:#84d65f}.tj-el-faq .elementor-toggle-item:nth-child(3n+2){--fc:#376eb8}.tj-el-faq .elementor-toggle-item:nth-child(3n){--fc:#eb742a}
+.tj-el-faq .elementor-tab-title{display:flex;align-items:center;gap:12px;padding:16px 18px!important;border:0!important;font-weight:700;font-size:1.05rem}
+.tj-el-faq .elementor-tab-title::before{content:"?";flex:0 0 30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--fc);color:#fff;font-weight:900;font-size:.95rem;order:-1}
+.tj-el-faq .elementor-tab-title .elementor-toggle-title,.tj-el-faq .elementor-tab-title a{color:var(--ti-ink,#1b1f2a)!important}
+.tj-el-faq .elementor-toggle-icon{order:2;margin-left:auto;color:var(--fc)!important;float:none!important}
+.tj-el-faq .elementor-toggle-icon svg{fill:var(--fc)!important}
+.tj-el-faq .elementor-tab-title.elementor-active{background:color-mix(in srgb,var(--fc) 12%,transparent)}
+.tj-el-faq .elementor-tab-content{border:0!important;padding:4px 20px 16px 60px!important;color:var(--ti-ink,#1b1f2a)}
+.tj-el-faq .elementor-tab-content p{margin:0}
+.tj-el-faq .elementor-tab-content a{color:var(--ti-blue,#376eb8);font-weight:600}
+@media (max-width:640px){.tj-faq-a,.tj-el-faq .elementor-tab-content{padding-left:20px!important}}
 .tj-info-kicker{display:inline-block;font-size:.78rem;font-weight:800;letter-spacing:1.4px;text-transform:uppercase;background:rgba(255,255,255,.18);padding:5px 12px;border-radius:999px}
 .tj-info-updated{margin-top:14px!important;font-size:.9rem!important;opacity:.85}
 .tj-info-cta{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
@@ -347,7 +379,7 @@ class TJ_Pages {
       if ($what === 'tickets') return tj_route_url('#/tickets');
     }
     $p = self::find_page($what);
-    return $p ? get_permalink($p) : home_url('/' . (array('about' => 'about', 'contact' => 'contact-us', 'terms' => 'terms-conditions', 'privacy' => 'privacy-policy', 'refund' => 'refund-policy')[$what] ?? '') . '/');
+    return $p ? get_permalink($p) : home_url('/' . (array('about' => 'about', 'contact' => 'contact-us', 'terms' => 'terms-conditions', 'privacy' => 'privacy-policy', 'refund' => 'refund-policy', 'faq' => 'faq')[$what] ?? '') . '/');
   }
   private static function slugs() {
     return array(
@@ -357,6 +389,7 @@ class TJ_Pages {
       'privacy' => array('title' => 'Privacy Policy', 'slugs' => array('privacy-policy', 'privacy')),
       'refund' => array('title' => 'Refund Policy', 'slugs' => array('refund-policy', 'refunds-policy', 'refund', 'refunds', 'refund-and-returns-policy', 'refund-returns', 'refund_returns', 'return-policy', 'returns-policy')),
       'blog' => array('title' => 'Blogs', 'slugs' => array('blogs', 'blog')),
+      'faq' => array('title' => 'FAQ', 'slugs' => array('faq', 'faqs', 'frequently-asked-questions', 'faq-page')),
     );
   }
   public static function find_page($what) {
@@ -401,6 +434,63 @@ class TJ_Pages {
     do_action('litespeed_purge_all');
     return $out;
   }
+  /** Banner photo per page: body class tj-pg-<page> + tj-has-ban, and --tj-ban set to the page's photo. */
+  public static function banner_key() {
+    if (!is_page()) return '';
+    $id = get_queried_object_id();
+    foreach (array_keys(self::slugs()) as $w) { $p = self::find_page($w); if ($p && (int) $p->ID === (int) $id) return $w; }
+    return '';
+  }
+  public static function body_class($c) {
+    $k = self::banner_key();
+    if ($k === '') return $c;
+    $c[] = 'tj-pg-' . $k;
+    if (self::banner_url($k) !== '') $c[] = 'tj-has-ban';
+    return $c;
+  }
+  public static function banner_url($k) {
+    if ($k === '' || !apply_filters('tj_banner_photo', true, $k) || !file_exists(TJ_DIR . 'assets/img/banners/' . $k . '.jpg')) return '';
+    return TJ_URL . 'assets/img/banners/' . $k . '.jpg?v=' . TJ_VERSION;
+  }
+  /** FAQ page: questions grouped by the part of the site they are about (text in includes/faq.json). */
+  private static function faq_content($u) {
+    $groups = json_decode((string) file_get_contents(TJ_DIR . 'includes/faq.json'), true);
+    if (!is_array($groups)) $groups = array();
+    $links = array('{home}' => '<a href="' . $u['home'] . '">home page</a>', '{signup}' => '<a href="' . $u['signup'] . '">create one</a>', '{tickets}' => '<a href="' . $u['tickets'] . '">My Tickets</a>',
+      '{refund}' => '<a href="' . $u['refund'] . '">Refund Policy</a>', '{contact}' => '<a href="' . $u['contact'] . '">Contact Us page</a>', '{sell}' => '<a href="' . $u['sell'] . '">Create a free organizer account</a>');
+    $toc = array();
+    foreach ($groups as $g) $toc[$g['id']] = esc_html($g['title']);
+    $o = self::hero('Help', 'Frequently asked questions', 'Everything about buying, selling, printing and scanning tickets on TicketJunkies, in one place. Tap a question to see the answer.')
+      . self::toc($toc);
+    foreach ($groups as $g) {
+      $o .= self::h2(esc_html($g['title']), $g['id']);
+      $list = '<div class="tj-faq-list">';
+      foreach ($g['items'] as $it) $list .= '<details class="tj-faq"><summary>' . esc_html($it[0]) . '</summary><div class="tj-faq-a"><p>' . strtr($it[1], $links) . '</p></div></details>';
+      $o .= self::html($list . '</div>');
+    }
+    $o .= self::html('<div class="tj-info-band"><p><strong>Still have a question?</strong> We\'re happy to help.</p><div class="tj-info-cta"><a class="tj-info-btn" href="' . $u['contact'] . '">Contact us</a></div></div>');
+    return self::wrap($o);
+  }
+  /** Once: builds the FAQ page (an existing FAQ page is backed up first, in post meta _tj_faq_backup) and, on sites using the Elementor pages, rebuilds it in Elementor. */
+  public static function faq_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_page_v1')) return;
+    $p = self::find_page('faq');
+    if (!$p) { $byt = get_posts(array('post_type' => 'page', 'post_status' => array('publish', 'draft', 'private'), 'title' => 'FAQ', 'numberposts' => 1)); $p = $byt ? $byt[0] : null; }
+    $html = self::content('faq');
+    if ($p) {
+      if (!get_post_meta($p->ID, '_tj_faq_backup', true)) update_post_meta($p->ID, '_tj_faq_backup', wp_slash(wp_json_encode(array('content' => $p->post_content, 'title' => $p->post_title, 'mode' => get_post_meta($p->ID, '_elementor_edit_mode', true), 'data' => get_post_meta($p->ID, '_elementor_data', true), 'tpl' => get_post_meta($p->ID, '_wp_page_template', true)))));
+      delete_post_meta($p->ID, '_elementor_edit_mode');
+      delete_post_meta($p->ID, '_elementor_data');
+      wp_update_post(array('ID' => $p->ID, 'post_content' => $html, 'post_status' => 'publish'));
+      $id = $p->ID; $r = 'rebuilt';
+    } else {
+      $id = wp_insert_post(array('post_type' => 'page', 'post_status' => 'publish', 'post_title' => 'FAQ', 'post_name' => 'faq', 'post_content' => $html));
+      $r = $id && !is_wp_error($id) ? 'created' : 'failed';
+    }
+    if ($id && !is_wp_error($id) && get_option('tj_el_native_v1') && class_exists('TJ_ElNative') && method_exists('TJ_ElNative', 'convert_one')) { TJ_ElNative::convert_one(get_post($id)); $r .= ' (Elementor)'; }
+    update_option('tj_faq_page_v1', $r, false);
+    do_action('litespeed_purge_all');
+  }
   public static function fill_once() {
     if (!current_user_can('manage_options')) return;
     if (!get_option('tj_refund_page_v1')) update_option('tj_refund_page_v1', self::fill(false, array('refund')), false);
@@ -415,13 +505,13 @@ class TJ_Pages {
   }
   /** Box on TicketJunkies → Start here. */
   public static function admin_box() {
-    echo '<h2 style="margin-top:28px">About, Contact, Terms, Privacy, Refund Policy and Blog pages</h2>';
+    echo '<h2 style="margin-top:28px">About, Contact, Terms, Privacy, Refund Policy, Blog and FAQ pages</h2>';
     if (isset($_GET['tj_pages'])) echo '<div class="notice notice-success inline"><p>Done. The TicketJunkies text is on your pages.</p></div>';
     echo '<p>These pages are filled with TicketJunkies text automatically when they are empty. Edit them like any page (Pages → All Pages). Messages sent from the contact form are saved under <a href="' . esc_url(admin_url('edit.php?post_type=' . self::CPT)) . '">TicketJunkies → Contact messages</a> and emailed to you.</p><ul style="list-style:disc;padding-left:20px">';
-    foreach (array('about', 'contact', 'terms', 'privacy', 'refund', 'blog') as $w) { $p = self::find_page($w); if ($p) echo '<li><a href="' . esc_url(get_permalink($p)) . '" target="_blank">' . esc_html(get_the_title($p)) . '</a> · <a href="' . esc_url(get_edit_post_link($p->ID)) . '">Edit</a></li>'; }
+    foreach (array('about', 'contact', 'terms', 'privacy', 'refund', 'blog', 'faq') as $w) { $p = self::find_page($w); if ($p) echo '<li><a href="' . esc_url(get_permalink($p)) . '" target="_blank">' . esc_html(get_the_title($p)) . '</a> · <a href="' . esc_url(get_edit_post_link($p->ID)) . '">Edit</a></li>'; }
     echo '</ul><form method="post" action="' . esc_url(admin_url('admin-post.php')) . '">';
     wp_nonce_field('tj_fill_pages');
-    echo '<input type="hidden" name="action" value="tj_fill_pages" /><button class="button" onclick="return confirm(\'Put the TicketJunkies text back on the About Us, Contact Us, Terms & Conditions, Privacy Policy, Refund Policy and Blogs pages? Any changes you made to those pages will be replaced.\')">Put the TicketJunkies text back on these pages</button></form>';
+    echo '<input type="hidden" name="action" value="tj_fill_pages" /><button class="button" onclick="return confirm(\'Put the TicketJunkies text back on the About Us, Contact Us, Terms & Conditions, Privacy Policy, Refund Policy, Blogs and FAQ pages? Any changes you made to those pages will be replaced.\')">Put the TicketJunkies text back on these pages</button></form>';
     echo '<form method="post" action="' . esc_url(admin_url('admin-post.php')) . '" style="margin-top:8px">';
     wp_nonce_field('tj_fill_pages');
     echo '<input type="hidden" name="action" value="tj_fill_pages" /><input type="hidden" name="tj_only" value="refund" /><button class="button" onclick="return confirm(\'Put the TicketJunkies refund policy on your Refund Policy page? Any text already on that page will be replaced.\')">Put the TicketJunkies text on the Refund Policy page only</button></form>';
@@ -458,6 +548,7 @@ class TJ_Pages {
     $u = array('home' => esc_url(self::url('home')), 'sell' => esc_url(self::url('sell')), 'signup' => esc_url(self::url('signup')), 'tickets' => esc_url(self::url('tickets')),
       'contact' => esc_url(self::url('contact')), 'terms' => esc_url(self::url('terms')), 'privacy' => esc_url(self::url('privacy')), 'refund' => esc_url(self::url('refund')));
     $a = function ($k, $t) use ($u) { return '<a href="' . $u[$k] . '">' . $t . '</a>'; };
+    if ($what === 'faq') return self::faq_content($u);
     $date = self::UPDATED;
     if ($what === 'about') return self::wrap(
       self::hero('About TicketJunkies', 'Get your ticket fix.',

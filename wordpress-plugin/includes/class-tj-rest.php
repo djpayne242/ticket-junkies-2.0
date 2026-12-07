@@ -420,8 +420,13 @@ class TJ_Rest {
   private static function require_captcha($body, $where) {
     $pub = self::captcha_public();
     if (empty($pub[$where])) return;
-    $token = isset($body['captcha']) && is_string($body['captcha']) ? $body['captcha'] : '';
-    if ($token === '' || strlen($token) > 4000) self::fail(400, 'Please tick "I\'m not a robot" to continue');
+    $msg = self::captcha_check(isset($body['captcha']) && is_string($body['captcha']) ? $body['captcha'] : '');
+    if ($msg !== '') self::fail(400, $msg);
+  }
+  /** Asks Google about one "I'm not a robot" answer. Returns '' when it passes (or Google can't be reached), else the message for the visitor. */
+  public static function captcha_check($token) {
+    $token = (string) $token;
+    if ($token === '' || strlen($token) > 4000) return 'Please tick "I\'m not a robot" to continue';
     $res = wp_remote_post('https://www.google.com/recaptcha/api/siteverify', array(
       'timeout' => 8,
       'body' => array('secret' => self::settings()['captcha']['secretKey'], 'response' => $token, 'remoteip' => self::client_ip()),
@@ -429,15 +434,16 @@ class TJ_Rest {
     if (is_wp_error($res)) {
       // If Google can't be reached, don't block real customers — log it and continue.
       error_log('[tj captcha] verification service unreachable, allowing request: ' . $res->get_error_message());
-      return;
+      return '';
     }
     $result = json_decode(wp_remote_retrieve_body($res), true);
-    if (!is_array($result)) { error_log('[tj captcha] unreadable response, allowing request'); return; }
+    if (!is_array($result)) { error_log('[tj captcha] unreadable response, allowing request'); return ''; }
     if (empty($result['success'])) {
       $codes = isset($result['error-codes']) ? (array) $result['error-codes'] : array();
       if (in_array('invalid-input-secret', $codes, true)) error_log('[tj captcha] secret key rejected by Google — check Admin → Settings');
-      self::fail(400, in_array('timeout-or-duplicate', $codes, true) ? 'The robot check expired. Please tick "I\'m not a robot" again.' : 'Robot check failed. Please try again.');
+      return in_array('timeout-or-duplicate', $codes, true) ? 'The robot check expired. Please tick "I\'m not a robot" again.' : 'Robot check failed. Please try again.';
     }
+    return '';
   }
 
   // ---------- events ----------
@@ -1547,7 +1553,7 @@ class TJ_Rest {
     $ids = array();
     foreach ($carts as $x) $ids[] = is_scalar(self::g($x, 'eventId')) ? (string) $x['eventId'] : '';
     if (count(array_unique($ids)) !== count($ids)) self::fail(400, 'Each event can only be in your cart once');
-    self::require_captcha($b, 'checkout');
+    // the robot check is on the WooCommerce secure checkout page itself (TJ_Checkout_Captcha), not here
     $shared = array();
     foreach (array('buyerFirstName', 'buyerLastName', 'buyerName', 'buyerEmail', 'buyerPhone') as $k) if (array_key_exists($k, $b)) $shared[$k] = $b[$k];
     $groups = array();

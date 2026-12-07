@@ -16,7 +16,7 @@ class TJ_ElNative {
   const OPT = 'tj_el_native_v1';
   const META = '_tj_el_native';
   const BACKUP = '_tj_el_native_backup';
-  const PAGES = ['about', 'contact', 'terms', 'privacy', 'refund', 'blog'];
+  const PAGES = ['about', 'contact', 'terms', 'privacy', 'refund', 'blog', 'faq'];
   public static $report = [];
   /** Side margin on tablets / phones: the same as the page had before (40 px with the theme's page template, 20 px with Elementor Canvas). */
   public static $side = 40;
@@ -119,6 +119,14 @@ class TJ_ElNative {
           'grid_columns_grid_tablet' => ['unit' => 'fr', 'size' => 2, 'sizes' => []], 'grid_columns_grid_mobile' => ['unit' => 'fr', 'size' => 1, 'sizes' => []],
           'grid_rows_grid' => ['unit' => 'custom', 'size' => 'auto', 'sizes' => []], 'grid_rows_grid_tablet' => ['unit' => 'custom', 'size' => 'auto', 'sizes' => []], 'grid_rows_grid_mobile' => ['unit' => 'custom', 'size' => 'auto', 'sizes' => []],
           'grid_gaps' => ['unit' => 'px', 'column' => '16', 'row' => '16', 'isLinked' => true], 'padding' => self::pad(0), 'css_classes' => 'tj-el-grid']);
+      } elseif (self::has_class($el, 'tj-faq-list')) {
+        $tabs = [];
+        foreach (self::kids($el) as $q) {
+          $sum = ''; $ans = '';
+          foreach (self::kids($q) as $x) { if ($x->tagName === 'summary') $sum = trim($x->textContent); else $ans = self::inner_html($x); }
+          if ($sum !== '') $tabs[] = ['_id' => self::eid(), 'tab_title' => $sum, 'tab_content' => $ans];
+        }
+        $out[] = self::w('toggle', ['tabs' => $tabs, '_css_classes' => 'tj-el-faq', 'faq_schema' => 'yes']);
       } elseif (self::has_class($el, 'tj-info-band')) {
         $name = $name ?: 'Call to Action';
         $k = [];
@@ -347,6 +355,19 @@ class TJ_ElNative {
   private static function elementor_on() { return did_action('elementor/loaded') || defined('ELEMENTOR_VERSION'); }
 
   /** The whole conversion. Returns a report (what was converted, what still depends on code). */
+  /** Rebuilds one TicketJunkies block page in Elementor (used for the FAQ page added later). */
+  public static function convert_one($p) {
+    if (!$p || !self::elementor_on()) return false;
+    self::$side = get_post_meta($p->ID, '_wp_page_template', true) === 'elementor_canvas' ? 20 : 40;
+    list($data) = self::from_blocks($p->post_content, get_the_title($p));
+    if (!$data) return false;
+    self::backup($p->ID);
+    self::save_data($p->ID, $data);
+    update_post_meta($p->ID, '_wp_page_template', 'elementor_header_footer');
+    self::describe($p->ID, $data);
+    if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+    return true;
+  }
   public static function convert() {
     $r = ['pages' => [], 'kept' => [], 'notes' => [], 'header' => '', 'footer' => ''];
     if (!self::elementor_on()) { $r['notes'][] = 'Elementor is not active: nothing converted.'; return $r; }

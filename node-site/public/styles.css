@@ -2947,3 +2947,39 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 .prt-admin-box { margin-top: 14px; padding: 12px; border: 2px dashed #84d65f; border-radius: 14px; background: rgba(132, 214, 95, .08); display: grid; gap: 8px; }
 .prt-admin-h { font-weight: 800; font-size: .85rem; letter-spacing: .02em; }
 .prt-admin-box .btn { width: 100%; justify-content: center; }
+
+/* event form in steps */
+.ev-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; list-style: none; padding: 0; margin: 18px 0 22px; counter-reset: none; }
+.ev-steps li { margin: 0; }
+.ev-steps button { width: 100%; height: 100%; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 14px; border: 2px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; text-align: left; font: inherit; transition: border-color .15s, box-shadow .15s; }
+.ev-steps button:hover:not(:disabled) { border-color: var(--blue); }
+.ev-steps button:disabled { cursor: default; opacity: .55; }
+.ev-step-n { flex: 0 0 34px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--line); color: var(--ink); }
+.ev-step-t { font-weight: 700; line-height: 1.2; }
+.ev-step-t small { display: block; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.ev-steps li.on button { border-color: var(--orange); box-shadow: 0 6px 18px rgba(235, 116, 42, .18); }
+.ev-steps li.on .ev-step-n { background: var(--orange); color: #fff; }
+.ev-steps li.done:not(.on) .ev-step-n { background: var(--green); color: #fff; }
+.ev-steps li.done:not(.on) .ev-step-n { font-size: 0; }
+.ev-steps li.done:not(.on) .ev-step-n::after { content: "✓"; font-size: 1rem; }
+.ev-step-hide { display: none !important; }
+.ev-step-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--line); }
+@media (max-width: 640px) {
+  .ev-steps { gap: 6px; }
+  .ev-steps button { flex-direction: column; text-align: center; gap: 4px; padding: 8px 6px; font-size: .8rem; }
+  .ev-step-t small { display: none; }
+  .ev-step-n { flex-basis: 28px; width: 28px; height: 28px; }
+}
+/* event page: Register now + Add to calendar */
+.side-reg { padding: 18px; margin-bottom: 16px; border-top: 4px solid var(--green); }
+.side-reg-h { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+.side-reg-h h3 { margin: 0 0 4px; font-size: 1.15rem; }
+.side-reg-h p { margin: 0; }
+.side-reg-ico { flex: 0 0 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: rgba(132, 214, 95, .18); font-size: 1.2rem; }
+.side-reg-login { text-align: center; margin: 10px 0 0; }
+.add-cal { position: relative; margin-top: 12px; }
+.add-cal-btn { font-weight: 700; }
+.add-cal-menu { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 30; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: 6px; display: grid; }
+.add-cal-menu a { display: flex; align-items: center; gap: 10px; padding: 9px 10px; border-radius: 8px; color: var(--ink); font-weight: 600; text-decoration: none; }
+.add-cal-menu a:hover { background: rgba(55, 110, 184, .1); text-decoration: none; }
+.add-cal-ico { flex: 0 0 24px; height: 24px; border-radius: 6px; display: grid; place-items: center; background: var(--c); color: #fff; font-size: .8rem; font-weight: 800; }
