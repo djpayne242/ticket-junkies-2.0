@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.109 — Shuffled venues & cities, ON/OFF switches
+
+- **Venues and Popular cities shuffle on every visit.** The home page (and the Venues / Popular cities widgets) show them in a new random order each time, so every venue and city gets its turn at the top. "Load more" carries on through the same order, so nothing repeats. The shuffle happens in the visitor's browser, so page caching can't freeze one order.
+- **ON/OFF switches in the Admin Panel.** Every on/off box is now a switch with ON or OFF written on it: solid green when on, grey when off. Speed & Security, SSL and Cookies switches got the same look, and a dark-mode bug that kept those switches grey even when on is fixed. On phones the switches line up in one column.
+- **Install the app on iPhone:** step 1 now says "Open this page in your browser" instead of "Safari".
+
 ## What's new in 2.0.108 — Categories now save on every database
 
 - **Fixed:** new or changed categories were not kept on websites whose database can't store emoji (many WordPress sites set up before 2015 use "utf8" tables). The database quietly refused the whole list because of the category icons, so the page still showed the old 8 categories. Categories are now stored as plain text that every database accepts, and the icons still show as emoji.

@@ -7747,12 +7747,15 @@ function venueCard(v) {
 }
 const VN_STEP = 3;
 /** Fills `el` with the Venues section (removed when no venues are shown on the site). */
+/** New random order every time (Fisher–Yates). Runs in the visitor's browser, so page caching can't freeze one order. */
+function shuffledCopy(list) { const a = list.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
 async function mountVenues(el, title) {
   if (!el) return;
   let venues = [];
   try { ({ venues } = await api('/api/venues')); } catch { el.remove(); return; }
   if (!el.isConnected) return;
   if (!venues.length) { el.remove(); return; }
+  venues = shuffledCopy(venues); // a different order on every visit
   let shown = 0;
   el.innerHTML = `<section class="vn" aria-label="Venues">
     <div class="section-head"><h2>${esc(title || pageSection('home', 'venues').title)}</h2><span class="muted small">${venues.length} venue${venues.length === 1 ? '' : 's'}</span></div>
@@ -7832,6 +7835,7 @@ async function mountCities(el, title) {
   try { ({ cities } = await api('/api/cities')); } catch { el.remove(); return; }
   if (!el.isConnected) return;
   if (!cities.length) { el.remove(); return; }
+  cities = shuffledCopy(cities); // a different order on every visit
   let shown = 0;
   el.innerHTML = `<section class="ct" aria-label="Popular cities">
     <div class="section-head"><h2>${esc(title || pageSection('home', 'cities').title)}</h2><span class="muted small">Find events near you</span></div>
@@ -8685,7 +8689,7 @@ function installHelpHtml(kind) {
   const name = kind === 'scanner' ? 'TJ Scanner' : 'TicketJunkies';
   if (isStandalone()) return `<p>✅ You're already using the ${esc(name)} app.</p>`;
   if (IS_IOS) return `<ol class="install-steps">
-      <li>Open this page in <strong>Safari</strong>${kind === 'scanner' ? ' (stay on the scanner screen)' : ''}.</li>
+      <li>Open this page in your <strong>browser</strong>${kind === 'scanner' ? ' (stay on the scanner screen)' : ''}.</li>
       <li>Tap the <strong>Share</strong> button <span class="ios-share" aria-hidden="true">⬆︎</span> at the bottom (or top) of the screen.</li>
       <li>Scroll down and tap <strong>Add to Home Screen</strong>, then <strong>Add</strong>.</li>
     </ol><p class="muted small">The ${esc(name)} icon appears on your home screen and opens full-screen like any app.</p>`;

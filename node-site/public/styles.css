@@ -2225,14 +2225,18 @@ code.cpn-code { font-size: 15px; font-weight: 700; letter-spacing: .04em; backgr
 .pf-row:hover { border-color: var(--blue); }
 .pf-row > span:last-child { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .pf-row .small { line-height: 1.45; }
-.pf-sw { position: relative; flex: none; width: 46px; height: 26px; margin-top: 2px; }
+.pf-sw { position: relative; flex: none; width: 62px; height: 28px; margin-top: 2px; }
 .pf-sw input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; z-index: 1; }
 .pf-sw i { position: absolute; inset: 0; border-radius: 99px; background: #c9ced8; transition: background .15s; }
-.pf-sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+.pf-sw i::before { content: "OFF"; position: absolute; top: 0; bottom: 0; right: 9px; display: flex; align-items: center; font: 800 .68rem/1 system-ui, -apple-system, sans-serif; letter-spacing: .04em; color: #5b6372; }
+.pf-sw input:checked + i::before { content: "ON"; right: auto; left: 11px; color: #fff; }
+.pf-sw input:disabled + i { opacity: .5; }
+.pf-sw i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
 .pf-sw input:checked + i { background: #2ea043; }
-.pf-sw input:checked + i::after { transform: translateX(20px); }
+.pf-sw input:checked + i::after { transform: translateX(34px); }
 .pf-sw input:focus-visible + i { outline: 3px solid rgba(55, 110, 184, .5); outline-offset: 2px; }
-:root[data-theme="dark"] .pf-sw i { background: #4a5163; }
+:root[data-theme="dark"] .pf-sw input:not(:checked) + i { background: #4a5163; }
+:root[data-theme="dark"] .pf-sw input:not(:checked) + i::before { color: #c3c8d2; }
 .pf-save { display: flex; align-items: center; gap: 12px; margin: 18px 0 6px; }
 .pf-total { display: flex; align-items: baseline; gap: 10px; margin-bottom: 10px; }
 .pf-big { font-size: 2.2rem; font-weight: 800; color: var(--orange, #eb742a); }
@@ -3441,3 +3445,17 @@ body.seat-open { overflow: hidden; }
 .ip-own { display: inline-flex; align-items: center; gap: 8px; font-size: .86rem; margin-left: auto; }
 .ip-ownin { width: 70px !important; height: 38px; text-align: center; font-size: 1.3rem; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 0; }
 @media (max-width: 600px) { .ip-ov { align-items: flex-end; padding: 0; } .ip-box { border-radius: 18px 18px 0 0; max-height: 92vh; } .ip-own { margin-left: 0; } }
+
+/* ---------- On/Off switches: every on/off checkbox in the Admin Panel (green ON, grey OFF) ---------- */
+#adminBody label.check input[type="checkbox"] { -webkit-appearance: none; appearance: none; position: relative; flex: none; box-sizing: border-box; width: 62px !important; height: 28px !important; min-width: 62px; margin: 0; padding: 0; border: 0; border-radius: 99px; background: #c9ced8; cursor: pointer; vertical-align: middle; transition: background .15s; }
+#adminBody label.check input[type="checkbox"]::before { content: "OFF"; position: absolute; top: 0; bottom: 0; right: 9px; display: flex; align-items: center; font: 800 .68rem/1 system-ui, -apple-system, sans-serif; letter-spacing: .04em; color: #5b6372; }
+#adminBody label.check input[type="checkbox"]::after { content: ""; position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .3); transition: transform .15s; }
+#adminBody label.check input[type="checkbox"]:checked { background: #2ea043; }
+#adminBody label.check input[type="checkbox"]:checked::before { content: "ON"; right: auto; left: 11px; color: #fff; }
+#adminBody label.check input[type="checkbox"]:checked::after { transform: translateX(34px); }
+#adminBody label.check input[type="checkbox"]:focus-visible { outline: 3px solid rgba(55, 110, 184, .5); outline-offset: 2px; }
+#adminBody label.check input[type="checkbox"]:disabled { opacity: .5; cursor: not-allowed; }
+:root[data-theme="dark"] #adminBody label.check input[type="checkbox"]:not(:checked) { background: #4a5163; }
+:root[data-theme="dark"] #adminBody label.check input[type="checkbox"]:not(:checked)::before { color: #c3c8d2; }
+@media (prefers-reduced-motion: reduce) { #adminBody label.check input[type="checkbox"], #adminBody label.check input[type="checkbox"]::after, .pf-sw i, .pf-sw i::after { transition: none; } }
+@media (max-width: 600px) { #adminBody .checks { flex-direction: column; align-items: flex-start; gap: 12px; } #adminBody .checks label.check { justify-content: flex-start; } }
