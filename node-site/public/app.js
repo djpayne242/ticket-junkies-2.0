@@ -5632,7 +5632,7 @@ const ADMIN_MENU = [
   ['print', '🖨️', 'Printed Tickets', 'Paper ticket orders, print files and prices'],
   ['messages', '📨', 'Emails & Texts', 'Every email and text the site sent'],
   ['settings', '⚙️', 'Settings', 'Fees, emails, maps, pages and more'],
-];
+].sort((x, y) => x[2].localeCompare(y[2], 'en', { sensitivity: 'base' })); // shown A–Z by name
 function adminShell(tab, inner) {
   $app.innerHTML = `
     <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div></div>

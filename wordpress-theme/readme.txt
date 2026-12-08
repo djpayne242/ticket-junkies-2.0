@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.102 =
+* Version number matches the TicketJunkies plugin 2.0.102 (Admin Panel menu sorted A–Z). No theme changes.
+
 = 2.0.101 =
 * Version number matches the TicketJunkies plugin 2.0.101 (seated events section, seating FAQ, event tags). No theme changes.
 
