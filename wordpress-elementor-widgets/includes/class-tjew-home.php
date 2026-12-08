@@ -101,6 +101,7 @@ class TJEW_Home {
       $tg = class_exists('TJ_ElNative') ? TJ_ElNative::ticketgen(['title' => $txt('ticketgen', 'title', ''), 'text' => $txt('ticketgen', 'text', ''), 'button' => $txt('ticketgen', 'button', '')]) : self::w('tj_ticketgen');
       $els[] = $tg;
     }
+    if ($on('seating')) $els[] = class_exists('TJ_ElNative') && method_exists('TJ_ElNative', 'seating') ? TJ_ElNative::seating(['title' => $txt('seating', 'title', ''), 'text' => $txt('seating', 'text', ''), 'button' => $txt('seating', 'button', '')]) : self::w('tj_seating');
     $more = [];
     if ($on('slider')) $more[] = self::w('tj_slider', ['_title' => 'Flyer slider']);
     if ($on('past')) $more[] = self::w('tj_past', ['_title' => 'Expired events']);

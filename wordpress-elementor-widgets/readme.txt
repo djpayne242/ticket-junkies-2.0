@@ -1,7 +1,7 @@
 === Ticket Junkies Elementor Widgets ===
 Requires at least: 6.0
 Requires PHP: 7.4
-Stable tag: 2.0.90
+Stable tag: 2.0.101
 License: GPL-2.0-or-later
 
 Elementor widgets for the Ticket Junkies home page, with real Content and Style settings.

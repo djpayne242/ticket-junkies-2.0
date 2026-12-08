@@ -1266,6 +1266,7 @@ async function pageHome(params) {
     events: (s) => `<div class="section-head ev-head"><h2>${searchActive(sv) ? 'Search results' : esc(s.title)}</h2><div class="ev-head-r"><span class="muted small" id="count"></span>${evStyleHtml()}</div></div>
     <div class="grid ev-view-${evStyle()}" id="grid"><div class="loading">Loading events…</div></div>`,
     ticketgen: (s) => `<div class="tg-wrap">${ticketGenHtml(s)}</div>`,
+    seating: (s) => `<div class="seatp-wrap">${seatPromoHtml(s)}</div>`,
     slider: () => '<div id="homeSlider" class="fs-wrap"></div>',
     past: () => '<div id="homePast" class="pe-wrap"></div>',
     venues: () => '<div id="homeVenues" class="vn-wrap"></div>',
@@ -1365,6 +1366,7 @@ async function pageEvent(id) {
         <div class="card-date">${esc(cardWhen(ev))}${ev.sessionLabel ? ' · ' + esc(ev.sessionLabel) : ''}</div>
         <div class="title-row"><h1 style="font-size:2.3rem">${esc(ev.title)}</h1>${ev.status !== 'draft' ? `<button class="btn btn-primary share-btn" id="shareBtn">${SHARE_ICON} Share</button>` : ''}</div>
         ${ev.status !== 'draft' ? `<div class="quick-share">${quickShareHtml(ev)}</div>` : ''}
+        ${(ev.tags || []).length ? `<div class="ev-tags" aria-label="Tags">${ev.tags.map((t) => `<a class="ev-tag" href="#/?q=${encodeURIComponent(t)}" title="Find more events tagged ${esc(t)}">#${esc(t)}</a>`).join('')}</div>` : ''}
         <div class="muted">Presented by <strong>${esc(ev.organizer)}</strong> · <span class="tag">${esc(ev.category)}</span>${ev.status !== 'draft' ? ` · <span class="ev-views" id="evViews" title="How many times this event page has been viewed">👁️ ${viewsText(ev.views)}</span>` : ''}</div>
         ${ev.status !== 'cancelled' ? countdownHtml(ev, true) : ''}
         <div class="event-meta">
@@ -3019,12 +3021,42 @@ function bindAddCal(ev) {
   menu.querySelectorAll('[data-ics]').forEach((a) => (a.onclick = (e) => { e.preventDefault(); downloadIcs(ev); toast('Calendar file downloaded. Open it to add the event 📅'); }));
 }
 
+// Event form "Tags" box: chips you add with Enter or a comma and remove with ×; kept in the hidden "tags" field as "a, b, c"
+function wireTagBox(form) {
+  const box = form.querySelector('#tagBox'), inp = form.querySelector('#tagIn'), val = form.querySelector('#tagsVal'), chips = form.querySelector('#tagChips');
+  if (!box || !inp || !val) return () => {};
+  let tags = val.value.split(',').map((t) => t.trim()).filter(Boolean);
+  const draw = () => {
+    val.value = tags.join(', ');
+    chips.innerHTML = tags.map((t, i) => `<span class="tag-chip">#${esc(t)}<button type="button" data-rm="${i}" aria-label="Remove tag ${esc(t)}">×</button></span>`).join('');
+    inp.placeholder = tags.length >= 10 ? 'That\'s 10 tags (the most)' : tags.length ? 'Add another tag' : 'Type a tag, then press Enter';
+    inp.disabled = tags.length >= 10;
+  };
+  const add = (text) => {
+    for (const part of String(text || '').split(',')) {
+      const t = part.replace(/^#+/, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (!t || tags.length >= 10 || tags.some((x) => x.toLowerCase() === t.toLowerCase())) continue;
+      tags.push(t);
+    }
+    draw();
+  };
+  inp.addEventListener('keydown', (e) => {
+    if ((e.key === 'Enter' || e.key === ',') && !e.isComposing) { e.preventDefault(); add(inp.value); inp.value = ''; }
+    else if (e.key === 'Backspace' && !inp.value && tags.length) { tags.pop(); draw(); }
+  });
+  inp.addEventListener('input', () => { if (inp.value.includes(',')) { add(inp.value); inp.value = ''; } });
+  inp.addEventListener('blur', () => { if (inp.value.trim()) { add(inp.value); inp.value = ''; } });
+  chips.addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (!b) return; tags.splice(Number(b.dataset.rm), 1); draw(); inp.focus(); });
+  box.addEventListener('click', (e) => { if (e.target === box || e.target === chips) inp.focus(); });
+  draw();
+  return () => { if (inp.value.trim()) { add(inp.value); inp.value = ''; } };
+}
 // ---------- event form in steps: 1 details · 2 date & place · 3 tickets & publish ----------
 function evSteps(form, editing) {
   const q = (sel) => form.querySelector(sel);
   const up = (el, sel) => (el ? el.closest(sel) : null);
   const parts = [
-    [up(q('[name=title]'), '.field'), up(q('#orgPick'), '.field'), up(q('[name=category]'), '.field'), q('.ev-flyer'), q('.ev-desc')],
+    [up(q('[name=title]'), '.field'), up(q('#orgPick'), '.field'), up(q('[name=category]'), '.field'), q('.ev-tags-field'), q('.ev-flyer'), q('.ev-desc')],
     [up(q('[name=startsAt]'), '.form-section'), up(q('[name=venue]'), '.form-section')],
     [up(q('#tiers'), '.form-section'), q('.ev-seat'), q('.ev-status')],
   ].map((a) => a.filter(Boolean));
@@ -3123,6 +3155,10 @@ async function pageEventForm(id) {
           </div>
           <span class="muted small">Pick a saved organizer or create a new one. Organizers are shown on the event page with their logo and contact details, and in tickets, emails and reports.</span></div>
         <div class="field"><label>Category</label><select name="category">${META.categories.map((c) => `<option ${c === v.category ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div>
+        <div class="field ev-tags-field"><label for="tagIn">Tags <span class="muted small">(optional)</span></label>
+          <div class="tag-box" id="tagBox"><span class="tag-chips" id="tagChips"></span><input id="tagIn" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="Type a tag, then press Enter" /></div>
+          <input type="hidden" name="tags" id="tagsVal" value="${esc((Array.isArray(v.tags) ? v.tags : []).join(', '))}" />
+          <span class="muted small">Up to 10 words people might search for, like <em>reggae</em>, <em>rooftop</em> or <em>21+</em>. Tags show on your event page and help people find it.</span></div>
         <div class="form-section ev-flyer"><h3>🖼️ Event flyer / image</h3>
           <label class="img-drop" for="imgFile"><strong>Click to upload</strong> <span class="muted">PNG, JPG or WEBP, up to 5MB. Wide images (16:9) look best.</span></label>
           <input type="file" id="imgFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
@@ -3241,6 +3277,7 @@ async function pageEventForm(id) {
       </form>
     </div></div>`;
 
+  const addTag = wireTagBox(document.getElementById('evForm'));
   evSteps(document.getElementById('evForm'), !!ev);
 
   // ---- map pin ----
@@ -4156,6 +4193,7 @@ async function pageEventForm(id) {
     const xvClean = extraVenues.filter((x) => x.name || x.address || x.city);
     const xvBad = xvClean.findIndex((x) => !x.name);
     if (xvBad >= 0) return showErr('evErr', `Venue #${xvBad + 2} needs a name (or remove that row)`);
+    addTag(); // a tag still being typed counts too
     const f = { ...Object.fromEntries(new FormData(e.target)), organizers: orgs, organizerName: orgs.join(' & '), extraVenues: xvClean };
     let extra = {};
     if (!ev) {
@@ -6559,6 +6597,40 @@ function ticketGenHtml(s, o) {
     </div>` : ''}
   </section>`;
 }
+// Seated events (home page, under the Ticket Generator): organizers can sell rows, tables, booths and skyboxes
+const seatPromoImg = () => (typeof TJ !== 'undefined' && TJ.assets ? TJ.assets + 'img/' : '/') + 'seating/seat-map.jpg';
+const SEAT_PROMO_POINTS = [['🪑', 'Rows & sections', 'Straight, curved or round rows, grouped into areas like VIP Front, Middle and Back.'],
+  ['🍾', 'Tables & booths', 'Tables with chairs around them and bottle-service booths, each with its own name.'],
+  ['🏟️', 'Skyboxes & special areas', 'Draw any shape, give it its own ticket type and price, or hold seats back.'],
+  ['📱', 'Guests pick their seat', 'They tap a section, it pops out, they choose. The seat is printed on their ticket.']];
+// o (optional, from the "TJ Seated Events" Elementor widget): kicker, title, text, points [{i,t,d}], button, link, note, img, badge, showKicker / showNote / showBadge / showArt
+function seatPromoHtml(s, o) {
+  s = s || pageSection('home', 'seating');
+  o = o || {};
+  const pick = (k, d) => (typeof o[k] === 'string' && o[k].trim() ? o[k] : d);
+  const def = (PAGE_SECTIONS.home || []).find((d) => d.k === 'seating') || {};
+  const sec = (k) => (typeof o[k] === 'string' && o[k].trim() && o[k] !== def[k] ? o[k] : s[k]);
+  const pts = Array.isArray(o.points) && (o.points.length || o.noPoints) ? o.points.map((p) => [p.i || '', p.t || '', p.d || '']).filter((p) => p[1] || p[2]) : SEAT_PROMO_POINTS;
+  const kicker = o.showKicker === false ? '' : pick('kicker', 'Rows · Tables · Booths · Skyboxes');
+  const note = o.showNote === false ? '' : pick('note', 'Free to set up. Choose Assigned seating in step 3 of Create Event.');
+  const badge = o.showBadge === false ? '' : pick('badge', '💺 Guests pick their exact seat');
+  const org = typeof me !== 'undefined' && me && (me.role === 'organizer' || me.role === 'admin');
+  const href = pick('link', org ? '#/create' : '#/register?role=organizer');
+  const art = o.showArt !== false;
+  return `<section class="tg tg-seat${art ? '' : ' tg-noart'}" aria-labelledby="seatpTitle">
+    ${art ? `<div class="tg-art tg-seat-art" aria-hidden="true">
+      <img class="tg-map" src="${esc(pick('img', seatPromoImg()))}" alt="" loading="lazy" decoding="async" width="1400" height="875" />
+      ${badge ? `<span class="tg-badge">${esc(badge)}</span>` : ''}
+    </div>` : ''}
+    <div class="tg-copy">
+      ${kicker ? `<span class="tg-kicker">${esc(kicker)}</span>` : ''}
+      <h2 id="seatpTitle">${esc(sec('title'))}</h2>
+      <p class="tg-lead">${esc(sec('text'))}</p>
+      ${pts.length ? `<ul class="tg-pts">${pts.map(([i, t, d]) => `<li>${i ? `<span class="tg-ico" aria-hidden="true">${esc(i)}</span>` : ''}<div><strong>${esc(t)}</strong><span>${esc(d)}</span></div></li>`).join('')}</ul>` : ''}
+      <div class="tg-cta"><a class="btn btn-primary tg-btn" href="${esc(href)}">${esc(sec('button'))}</a>${note ? `<span class="tg-note">${esc(note)}</span>` : ''}</div>
+    </div>
+  </section>`;
+}
 // Upcoming Events style switch (home page): Grid · Large · List, remembered in this browser
 const EV_STYLES = [['grid', 'Grid', '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>'],
   ['large', 'Large', '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="18" height="11" rx="1.8"/><rect x="3" y="16.5" width="18" height="4.5" rx="1.5"/></svg>'],
@@ -6947,6 +7019,7 @@ const PAGE_SECTIONS = {
     { k: 'calendar', label: '📅 Calendar', title: '📅 Calendar of Events' },
     { k: 'events', label: '🎟️ Upcoming events', title: 'Upcoming Events' },
     { k: 'ticketgen', label: '🖨️ Ticket Generator', title: '🎟️ Ticket Generator', text: "Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.", button: '🖨️ Order printed tickets' },
+    { k: 'seating', label: '💺 Seated events', title: '💺 Sell Seated Events', text: "Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue's floor plan and fill it with seats.", button: '💺 Create a seated event' },
     { k: 'slider', label: '🎞️ Flyer slider', note: 'Its title and look are set in the Flyer slider card.' },
     { k: 'past', label: '⏮️ Expired events', title: '⏮️ Expired Events' },
     { k: 'venues', label: '🏛️ Venues', title: '📍 Venues' },
@@ -10443,6 +10516,8 @@ const tjGoSearch = (p) => { if (TJ_EDITING) return; const s = p.toString(); loca
 const TJ_WIDGETS = {
   // "TJ Ticket Generator" Elementor widget: every word, point, picture and colour set in Elementor
   ticketgen(el, o) { el.innerHTML = `<div class="tg-wrap">${ticketGenHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
+  // "TJ Seated Events" Elementor widget: seat maps, tables, booths and skyboxes (wording, points and picture set in Elementor)
+  seating(el, o) { el.innerHTML = `<div class="seatp-wrap">${seatPromoHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
   // [tj_flyer_slider] shortcode / "TJ Flyer Slider" Elementor widget
   slider(el, o) { return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget'); },
   // Full routed screens (event page, checkout, dashboards, admin …)
@@ -10723,7 +10798,7 @@ function tjArrangeHome() {
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
-    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg,
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, seating: q('[data-tj-widget="seating"]'),
     slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};

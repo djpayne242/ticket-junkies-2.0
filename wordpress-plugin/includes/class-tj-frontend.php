@@ -435,6 +435,7 @@ final class TJ_Frontend {
       self::w('tj_calendar', []),
       self::w('tj_grid', ['show_ticketgen' => '', 'show_slider' => '', 'show_past' => '', 'show_venues' => '', 'show_cities' => '']),
       self::w('tj_ticketgen', []),
+      self::w('tj_seating', []),
       self::w('tj_slider', []),
       self::w('tj_past', []),
       self::w('tj_venues', []),

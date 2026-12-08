@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.101 =
+* Version number matches the TicketJunkies plugin 2.0.101 (seated events section, seating FAQ, event tags). No theme changes.
+
 = 2.0.100 =
 * Phone menu: new "Add to Home Screen" card so visitors can open TicketJunkies like an app (needs the TicketJunkies plugin 2.0.100).
 

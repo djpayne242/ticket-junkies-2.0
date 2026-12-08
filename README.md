@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.101 — Seated events on the home page, seating FAQ, event tags
+
+- **Seated events section on the home page**, right under the Ticket Generator (same dark box, seat map picture on the left): tells organizers they can sell rows and sections, tables and booths, skyboxes and special areas, and that guests pick their exact seat. Button: **💺 Create a seated event**. It can be hidden, retitled and moved in **Admin → Settings → Page sections**; WordPress also gets a **TJ Seated Events** Elementor widget. Existing Elementor home pages get it added under the Ticket Generator once (the page before is kept in `_tj_before_seating`).
+- **FAQ: Assigned seating & seat maps**: 8 new questions after "Creating an event", plus a link in **On this page**. Added once to the existing FAQ page (the page before is kept in `_tj_faq_before_seating`).
+- **Tags on events**: new **Tags** box in Create Event step 1 (type a tag and press Enter or a comma; up to 10 tags, 30 characters each). Tags show on the event page as links, and the event search finds events by their tags.
+
 ## What's new in 2.0.100 — Add to Home Screen in the phone menu
 
 - **Add to Home Screen** in the phone menu (WordPress theme mobile menu and the stand-alone site's ☰ menu). Android/Chrome shows the install prompt; iPhone shows the Safari Share → Add to Home Screen steps. Hidden once TicketJunkies is already open from the home screen, and for door-scanner logins.

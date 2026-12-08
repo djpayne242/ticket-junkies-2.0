@@ -276,6 +276,22 @@ class TJ_Rest {
   // helpers
   // =====================================================================
   public static function fail($status, $msg) { throw new TJ_Fail($status, $msg); }
+  /** Event tags: a list or "a, b, c". Leading # removed, spaces tidied, no repeats (any case); up to 10 tags of up to 30 characters. */
+  public static function clean_tags($v) {
+    $raw = is_array($v) ? $v : (is_string($v) ? explode(',', $v) : array());
+    $out = array(); $seen = array();
+    foreach ($raw as $x) {
+      if (!is_scalar($x)) continue;
+      $t = trim(preg_replace('/\s+/u', ' ', str_replace(array('<', '>'), '', ltrim((string) $x, '#'))));
+      if ($t === '') continue;
+      if (mb_strlen($t) > 30) self::fail(400, 'The tag "' . mb_substr($t, 0, 30) . '…" is too long. Tags can be up to 30 characters.');
+      $k = mb_strtolower($t);
+      if (isset($seen[$k])) continue;
+      $seen[$k] = 1; $out[] = $t;
+    }
+    if (count($out) > 10) self::fail(400, 'Add up to 10 tags');
+    return $out;
+  }
 
   private static function len($s) { return function_exists('mb_strlen') ? mb_strlen($s, 'UTF-8') : strlen($s); }
 
@@ -577,7 +593,7 @@ class TJ_Rest {
         'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, min($t['quantity'] - $t['sold'], $caps !== null && isset($caps[$t['id']]) ? $caps[$t['id']] : PHP_INT_MAX)), 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
     }
     return array(
-      'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'description' => $ev['description'],
+      'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'tags' => array_values(array_filter((array) self::g($ev, 'tags', array()), 'is_string')), 'description' => $ev['description'],
       'startsAt' => $ev['startsAt'], 'endsAt' => $ev['endsAt'], 'venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'],
       'format' => self::g($ev, 'format') === 'virtual' ? 'virtual' : 'in_person',
       // the join link is only for the organizer and people with tickets
@@ -622,6 +638,7 @@ class TJ_Rest {
     $title = self::str(self::g($b, 'title'), 'Title', 120, true);
     $category = self::g($b, 'category');
     if (!is_string($category) || !in_array($category, TJ_Store::$CATEGORIES, true)) self::fail(400, 'Choose a valid category');
+    $tags = self::clean_tags(self::g($b, 'tags'));
     $description = self::str(self::g($b, 'description'), 'Description', 5000, true);
     $start = TJ_Store::ts_ms(self::g($b, 'startsAt'));
     if (is_nan($start)) self::fail(400, 'Start date/time is required');
@@ -753,7 +770,7 @@ class TJ_Rest {
       $geo = array('lat' => round($lat * 1e6) / 1e6, 'lng' => round($lng * 1e6) / 1e6, 'geoPrecision' => $gp === 'pin' ? 'pin' : (in_array($gp, array('venue', 'address', 'city'), true) ? $gp : 'pin'));
     } else $geo = array('lat' => null, 'lng' => null, 'geoPrecision' => null);
     return array_merge(array(
-      'title' => $title, 'category' => $category, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
+      'title' => $title, 'category' => $category, 'tags' => $tags, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
       'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'status' => $status, 'tiers' => $tiers,
     ), $geo);
   }
@@ -1049,7 +1066,7 @@ class TJ_Rest {
       if ($city !== '' && strpos(strtolower($e['city']), $city) === false) continue;
       if ($q !== '') {
         $p = TJ_Store::user_by_id($e['organizerId']);
-        $hay = strtolower(implode(' ', array($e['title'], $e['description'], implode(' ', TJ_Directory::event_venue_names($e)), $e['city'], $e['category'], isset($e['organizerName']) ? $e['organizerName'] : '', $p ? $p['organization'] : '', $p ? $p['name'] : '')));
+        $hay = strtolower(implode(' ', array($e['title'], $e['description'], implode(' ', TJ_Directory::event_venue_names($e)), $e['city'], $e['category'], implode(' ', array_filter((array) self::g($e, 'tags', array()), 'is_string')), isset($e['organizerName']) ? $e['organizerName'] : '', $p ? $p['organization'] : '', $p ? $p['name'] : '')));
         if (strpos($hay, $q) === false) continue;
       }
       $list[] = $e;
@@ -3252,7 +3269,7 @@ class TJ_Rest {
     return array('ok' => true);
   }
   // ---------- page sections (Admin → Settings → Page sections) ----------
-  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'ticketgen', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'organizers', 'venue', 'slider', 'similar'));
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'organizers', 'venue', 'slider', 'similar'));
   public static function clean_page_sections($kind, $list) {
     if (!is_array($list)) self::fail(400, 'Page sections must be a list');
     $out = array(); $seen = array();

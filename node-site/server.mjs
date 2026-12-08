@@ -324,7 +324,7 @@ function publicEvent(ev, viewer) {
   const seatCache = {};
   const seatCap = (t) => seatCapFor(ev, t, db.orders, seatCache);
   return {
-    id: ev.id, title: ev.title, category: ev.category, description: ev.description,
+    id: ev.id, title: ev.title, category: ev.category, tags: Array.isArray(ev.tags) ? ev.tags : [], description: ev.description,
     startsAt: ev.startsAt, endsAt: ev.endsAt, venue: ev.venue, address: ev.address, city: ev.city,
     format: ev.format === 'virtual' ? 'virtual' : 'in_person',
     // the join link is only for the organizer and people with tickets
@@ -521,9 +521,24 @@ function assignedMail(ev, to, from, admin) {
     if (u && u.email && u.id !== admin.id) mail(u.email, `Event ${u === to ? 'assigned to you' : 'moved'}: ${ev.title}`, { tag: 'organizer.eventAssigned', heading: u === to ? 'An event was assigned to you' : 'An event was moved', preheader: msg, body: `<p>${h(msg)}</p>`, cta: { label: 'Open dashboard', url: `${site()}/#/dashboard` } });
   }
 }
+/** Event tags: a list or "a, b, c". Leading # removed, spaces tidied, no repeats (any case); up to 10 tags of up to 30 characters. */
+function cleanTags(v) {
+  const raw = Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : [];
+  const out = [], seen = new Set();
+  for (const x of raw) {
+    const t = String(x ?? '').replace(/^#+/, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim();
+    if (!t) continue;
+    if (t.length > 30) fail(400, `The tag "${t.slice(0, 30)}…" is too long. Tags can be up to 30 characters.`);
+    if (seen.has(t.toLowerCase())) continue;
+    seen.add(t.toLowerCase()); out.push(t);
+  }
+  if (out.length > 10) fail(400, 'Add up to 10 tags');
+  return out;
+}
 function validateEvent(b, existing) {
   const title = str(b.title, { name: 'Title', max: 120, required: true });
   const category = CATEGORIES.includes(b.category) ? b.category : fail(400, 'Choose a valid category');
+  const tags = cleanTags(b.tags);
   const description = str(b.description, { name: 'Description', max: 5000, required: true });
   const start = new Date(b.startsAt);
   if (isNaN(start)) fail(400, 'Start date/time is required');
@@ -612,7 +627,7 @@ function validateEvent(b, existing) {
   const geo = online ? { lat: null, lng: null, geoPrecision: null } : validLatLng(lat, lng)
     ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, geoPrecision: b.geoPrecision === 'pin' ? 'pin' : (['venue', 'address', 'city'].includes(b.geoPrecision) ? b.geoPrecision : 'pin') }
     : { lat: null, lng: null, geoPrecision: null };
-  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating, imageUrl, imageShareUrl, status, tiers, ...geo };
+  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating, imageUrl, imageShareUrl, status, tiers, ...geo };
 }
 
 // Looks up map coordinates for an event that has none (never overrides an organizer's pin).
@@ -1302,7 +1317,7 @@ route('GET', '/api/events', ({ req, query }) => {
     .filter((e) => {
       if (!q) return true;
       const p = db.users.find((u) => u.id === e.organizerId);
-      return [e.title, e.description, e.venue, ...eventVenueNames(e), e.city, e.category, e.organizerName, p?.organization, p?.name].join(' ').toLowerCase().includes(q);
+      return [e.title, e.description, e.venue, ...eventVenueNames(e), e.city, e.category, ...(e.tags || []), e.organizerName, p?.organization, p?.name].join(' ').toLowerCase().includes(q);
     })
     .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
   const seen = new Map();
@@ -4153,7 +4168,7 @@ route('GET', '/api/venues/:id', ({ req, params }) => {
 
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'ticketgen', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');

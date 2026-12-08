@@ -2865,6 +2865,15 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 @media (max-width: 1000px) { .tj-root .nav-dd { flex-direction: column; align-items: stretch; } .tj-root .nav-dd-btn { display: none; } .tj-root .nav-dd-menu { display: flex; position: static; box-shadow: none; border: 0; padding: 0 0 0 14px; min-width: 0; background: none; } }
 /* Ticket Generator without the ticket pictures */
 .tj-root .tg.tg-noart { grid-template-columns: 1fr; }
+/* Home: Seated events (under the Ticket Generator), same look with the seat map on the left */
+.tj-root .seatp-wrap { margin-top: 28px; }
+.tj-root .tg.tg-seat { grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); background: radial-gradient(120% 140% at 0% 0%, rgba(132,214,95,.26), transparent 55%), radial-gradient(90% 120% at 100% 100%, rgba(235,116,42,.36), transparent 60%), #10141d; }
+.tj-root .tg.tg-seat.tg-noart { grid-template-columns: 1fr; }
+.tj-root .tg-seat .tg-art { min-height: 0; padding-bottom: 14px; }
+.tj-root .tg-map { display: block; width: 100%; height: auto; border-radius: 16px; border: 3px solid rgba(255,255,255,.9); background: #f3f4f8; box-shadow: 0 18px 40px rgba(0,0,0,.5); transform: rotate(-1.5deg); transition: transform .35s ease; }
+.tj-root .tg-seat:hover .tg-map { transform: rotate(0deg) translateY(-4px); }
+.tj-root .tg-seat .tg-badge { left: auto; right: 6%; background: #84d65f; color: #10141d; }
+@media (max-width: 900px) { .tj-root .tg.tg-seat { grid-template-columns: 1fr; } .tj-root .tg-seat .tg-badge { right: 12px; } .tj-root .tg-map { transform: none !important; } }
 
 /* POS card checkout (Card → Complete sale) */
 .tj-root .pos-ck-modal { max-width: 460px; }
@@ -3214,6 +3223,18 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .nav.open .nav-a2hs { display: block; margin-top: 6px; padding: 12px 14px; border: 2px dashed var(--orange); border-radius: 12px; color: var(--orange); text-align: left; font-weight: 700; }
 .tj-root .nav.open .nav-a2hs:hover { background: color-mix(in srgb, var(--orange) 10%, transparent); }
 @media (display-mode: standalone) { .tj-root .nav-a2hs, .tj-root .tjt-mm-install { display: none !important; } }
+
+/* Event tags (v2.0.101): the Tags box in Create Event and the #tags on the event page */
+.tj-root .tag-box { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 46px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); cursor: text; }
+.tj-root .tag-box:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 18%, transparent); }
+.tj-root .tag-chips { display: contents; }
+.tj-root .tag-chip { display: inline-flex; align-items: center; gap: 4px; padding: 4px 4px 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 12%, transparent); color: var(--blue); font-weight: 700; font-size: .85rem; line-height: 1.2; }
+.tj-root .tag-chip button { width: 22px; height: 22px; border: 0; border-radius: 50%; background: none; color: inherit; font-size: 1rem; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0; }
+.tj-root .tag-chip button:hover { background: color-mix(in srgb, var(--blue) 22%, transparent); }
+.tj-root .tag-box input#tagIn { flex: 1 1 160px; min-width: 120px; border: 0 !important; outline: 0; box-shadow: none !important; background: transparent; padding: 6px 4px; margin: 0; font: inherit; color: var(--ink); }
+.tj-root .ev-tags { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.tj-root .ev-tag { display: inline-block; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); font-weight: 700; font-size: .85rem; text-decoration: none; }
+.tj-root .ev-tag:hover { background: var(--blue); color: #fff; text-decoration: none; }
 
 
 /* =========================================================

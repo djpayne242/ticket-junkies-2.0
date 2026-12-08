@@ -26,6 +26,7 @@ class TJ_Pages {
     add_action('wp_head', array(__CLASS__, 'styles'), 30);
     add_action('admin_init', array(__CLASS__, 'fill_once'));
     add_action('admin_init', array(__CLASS__, 'faq_once'), 9);
+    add_action('admin_init', array(__CLASS__, 'faq_seating_once'), 10);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -547,6 +548,67 @@ class TJ_Pages {
     if ($id && !is_wp_error($id) && get_option('tj_el_native_v1') && class_exists('TJ_ElNative') && method_exists('TJ_ElNative', 'convert_one')) { TJ_ElNative::convert_one(get_post($id)); $r .= ' (Elementor)'; }
     update_option('tj_faq_page_v1', $r, false);
     do_action('litespeed_purge_all');
+  }
+  /** Once (v2.0.101): adds the "Assigned seating & seat maps" questions to an FAQ page built by an earlier version, after "Creating an event"
+   *  (Elementor or block page; nothing else on the page changes). The page before is kept in post meta _tj_faq_before_seating. */
+  public static function faq_seating_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_seating_v1') || !get_option('tj_faq_page_v1')) return;
+    update_option('tj_faq_seating_v1', self::faq_add_seating(), false);
+  }
+  public static function faq_add_seating() {
+    $p = self::find_page('faq');
+    if (!$p) return 'no FAQ page';
+    $full = self::content('faq');
+    if (!preg_match('~<!-- wp:heading \{"anchor":"faq-seating"\}.*?(?=<!-- wp:heading|<!-- wp:html -->\s*<div class="tj-info-band")~s', $full, $m)) return 'no seating questions';
+    $chunk = $m[0];
+    $title = 'Assigned seating &amp; seat maps';
+    $li = '<li><a href="#faq-seating">' . $title . '</a></li>';
+    $add_toc = function ($html) use ($li) {
+      if (strpos($html, '#faq-seating') !== false) return $html;
+      $n = 0; $out = preg_replace('~(<a href="#faq-create">[^<]*</a></li>)~', '$1' . $li, $html, 1, $n);
+      if (!$n) $out = preg_replace('~</ol>~', $li . '</ol>', $html, 1, $n);
+      return $out;
+    };
+    $raw = get_post_meta($p->ID, '_elementor_data', true);
+    if (get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder' && is_string($raw) && $raw !== '') {
+      if (strpos($raw, 'faq-seating') !== false) return 'already there';
+      $data = json_decode($raw, true);
+      if (!is_array($data) || !class_exists('TJ_ElNative')) return 'unreadable';
+      $built = TJ_ElNative::from_blocks($chunk, 'FAQ');
+      if (empty($built[0][0])) return 'no seating questions';
+      $sec = $built[0][0];
+      $sec['settings']['css_classes'] = 'tj-el-page tj-el-sec';
+      $at = null;
+      foreach ($data as $i => $top) if (strpos(wp_json_encode($top), '"faq-create"') !== false) $at = $i + 1;
+      if ($at === null) foreach ($data as $i => $top) if (strpos(wp_json_encode($top), '"faq-printed"') !== false) { $at = $i; break; }
+      if ($at === null) $at = max(0, count($data) - 1);
+      array_splice($data, $at, 0, array($sec));
+      $fix = function (array $els) use (&$fix, $add_toc) {
+        foreach ($els as &$e) {
+          if (($e['widgetType'] ?? '') === 'text-editor' && strpos((string) ($e['settings']['_css_classes'] ?? ''), 'tj-el-toc-list') !== false) $e['settings']['editor'] = $add_toc((string) ($e['settings']['editor'] ?? ''));
+          if (!empty($e['elements']) && is_array($e['elements'])) $e['elements'] = $fix($e['elements']);
+        }
+        unset($e);
+        return $els;
+      };
+      $data = $fix($data);
+      if (!get_post_meta($p->ID, '_tj_faq_before_seating', true)) update_post_meta($p->ID, '_tj_faq_before_seating', wp_slash($raw));
+      update_post_meta($p->ID, '_elementor_data', wp_slash(wp_json_encode($data)));
+      delete_post_meta($p->ID, '_elementor_css'); delete_post_meta($p->ID, '_elementor_element_cache');
+      if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+      do_action('litespeed_purge_all');
+      return 'added (Elementor)';
+    }
+    $c = (string) $p->post_content;
+    if (strpos($c, 'faq-seating') !== false) return 'already there';
+    $pos = strpos($c, '<!-- wp:heading {"anchor":"faq-printed"}');
+    if ($pos === false) { $pos = strpos($c, '<div class="tj-info-band"'); if ($pos !== false) $pos = strrpos(substr($c, 0, $pos), '<!-- wp:html -->'); }
+    if ($pos === false) return 'place not found';
+    $new = $add_toc(substr($c, 0, $pos)) . $chunk . substr($c, $pos);
+    if (!get_post_meta($p->ID, '_tj_faq_before_seating', true)) update_post_meta($p->ID, '_tj_faq_before_seating', wp_slash(wp_json_encode(array('content' => $c))));
+    wp_update_post(array('ID' => $p->ID, 'post_content' => wp_slash($new)));
+    do_action('litespeed_purge_all');
+    return 'added';
   }
   public static function fill_once() {
     if (!current_user_can('manage_options')) return;

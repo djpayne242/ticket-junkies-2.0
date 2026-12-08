@@ -24,6 +24,7 @@ class TJ_ElNative {
   public static function init() {
     add_action('admin_init', [__CLASS__, 'run_once'], 34);
     add_action('admin_init', [__CLASS__, 'widen_once'], 35);
+    add_action('admin_init', [__CLASS__, 'seating_once'], 36);
     add_action('admin_post_tj_el_native', [__CLASS__, 'action']);
     add_action('wp_head', [__CLASS__, 'css'], 31);
     add_filter('body_class', [__CLASS__, 'body_class']);
@@ -293,6 +294,82 @@ class TJ_ElNative {
     return self::c('Ticket Generator', [$copy, $art], ['flex_direction' => 'row', 'flex_direction_tablet' => 'column', 'flex_wrap' => 'nowrap', 'flex_align_items' => 'center',
       'flex_gap' => self::gap(40), 'padding' => self::pad(46), 'padding_tablet' => self::pad(30), 'padding_mobile' => self::pad(22), 'css_classes' => 'tj-el-tg', '_element_id' => 'ticket-generator']);
   }
+  const SEAT_POINTS = [['🪑', 'Rows & sections', 'Straight, curved or round rows, grouped into areas like VIP Front, Middle and Back.'],
+      ['🍾', 'Tables & booths', 'Tables with chairs around them and bottle-service booths, each with its own name.'],
+      ['🏟️', 'Skyboxes & special areas', 'Draw any shape, give it its own ticket type and price, or hold seats back.'],
+      ['📱', 'Guests pick their seat', 'They tap a section, it pops out, they choose. The seat is printed on their ticket.']];
+  /** v2.0.101: "Sell seated events" section, as native widgets (seat map picture on the left, wording, four points, button), same look as the Ticket Generator. */
+  public static function seating(array $o = []) {
+    $sec = self::section_setting('home', 'seating');
+    $pick = function ($k, $d) use ($o) { return isset($o[$k]) && is_string($o[$k]) && trim($o[$k]) !== '' ? $o[$k] : $d; };
+    $title = $pick('title', !empty($sec['title']) ? $sec['title'] : '💺 Sell Seated Events');
+    $text = $pick('text', !empty($sec['text']) ? $sec['text'] : 'Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue\'s floor plan and fill it with seats.');
+    $btn = $pick('button', !empty($sec['button']) ? $sec['button'] : '💺 Create a seated event');
+    $points = [];
+    foreach (self::SEAT_POINTS as $p) {
+      $points[] = self::c('Point: ' . $p[1], [
+        self::heading(esc_html($p[0]), 'div', 'tj-el-tg-ico'),
+        self::c('Point text', [self::heading(esc_html($p[1]), 'div', 'tj-el-tg-pt-title'), self::text('<p>' . esc_html($p[2]) . '</p>', 'tj-el-tg-pt-text')], ['flex_gap' => self::gap(2), 'padding' => self::pad(0), 'width' => ['unit' => '%', 'size' => 100, 'sizes' => []]]),
+      ], ['flex_direction' => 'row', 'flex_wrap' => 'nowrap', 'flex_align_items' => 'flex-start', 'flex_gap' => self::gap(10), 'padding' => self::pad(0)]);
+    }
+    $href = $pick('link', function_exists('tj_route_url') ? tj_route_url('#/create') : home_url('/'));
+    $copy = self::c('Seated events text', [
+      self::heading(esc_html($pick('kicker', 'Rows · Tables · Booths · Skyboxes')), 'div', 'tj-el-tg-kicker'),
+      self::heading(esc_html($title), 'h2', 'tj-el-tg-h2'),
+      self::text('<p>' . esc_html($text) . '</p>', 'tj-el-tg-lead'),
+      self::c('Points', $points, ['container_type' => 'grid', 'grid_columns_grid' => ['unit' => 'fr', 'size' => 2, 'sizes' => []], 'grid_columns_grid_mobile' => ['unit' => 'fr', 'size' => 1, 'sizes' => []],
+        'grid_rows_grid' => ['unit' => 'custom', 'size' => 'auto', 'sizes' => []], 'grid_rows_grid_mobile' => ['unit' => 'custom', 'size' => 'auto', 'sizes' => []],
+        'grid_gaps' => ['unit' => 'px', 'column' => '18', 'row' => '12', 'isLinked' => false], 'padding' => self::pad(0), 'css_classes' => 'tj-el-tg-pts']),
+      self::c('Button & note', [self::button($btn, $href, 'tj-el-btn tj-el-tg-btn'), self::text('<p>' . esc_html($pick('note', 'Free to set up. Choose Assigned seating in step 3 of Create Event.')) . '</p>', 'tj-el-tg-note')],
+        ['flex_direction' => 'row', 'flex_wrap' => 'wrap', 'flex_align_items' => 'center', 'flex_gap' => self::gap(14), 'padding' => self::pad(0)]),
+    ], ['flex_gap' => self::gap(0), 'padding' => self::pad(0), 'css_classes' => 'tj-el-tg-copy']);
+    $url = !empty($o['img']) ? $o['img'] : TJ_URL . 'assets/img/seating/seat-map.jpg';
+    $art = self::c('Seat map picture', [
+      self::w('image', ['image' => ['url' => $url, 'id' => '', 'alt' => 'Example TicketJunkies seat map with VIP rows, tables, booths and a skybox'], 'image_size' => 'full', '_css_classes' => 'tj-el-seat-map']),
+      self::heading(esc_html($pick('badge', '💺 Guests pick their exact seat')), 'span', 'tj-el-tg-badge tj-el-seat-badge'),
+    ], ['padding' => self::pad(0), 'css_classes' => 'tj-el-tg-art tj-el-seat-art']);
+    return self::c('Seated events', [$art, $copy], ['flex_direction' => 'row', 'flex_direction_tablet' => 'column', 'flex_wrap' => 'nowrap', 'flex_align_items' => 'center',
+      'flex_gap' => self::gap(40), 'padding' => self::pad(46), 'padding_tablet' => self::pad(30), 'padding_mobile' => self::pad(22), 'css_classes' => 'tj-el-tg tj-el-seat', '_element_id' => 'seated-events']);
+  }
+  /** Once (v2.0.101): puts the Seated events section right under the Ticket Generator on the home page. The page before is kept in _tj_before_seating. */
+  public static function seating_once() {
+    if (get_option('tj_home_seating_v1') || !current_user_can('manage_options')) return;
+    $pg = get_option('tj_pages', []);
+    $ids = array_unique(array_filter([(int) get_option('page_on_front'), is_array($pg) ? (int) ($pg['home'] ?? 0) : 0]));
+    $r = [];
+    foreach ($ids as $id) $r[$id] = self::add_seating($id);
+    update_option('tj_home_seating_v1', $r ?: 'no home page', false);
+    if (in_array('added', $r, true)) {
+      if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+      do_action('litespeed_purge_all');
+    }
+  }
+  public static function add_seating($id) {
+    $raw = get_post_meta($id, '_elementor_data', true);
+    if (!$raw || !is_string($raw)) return 'not Elementor';
+    if (strpos($raw, 'tj-el-seat') !== false || strpos($raw, '"tj_seating"') !== false) return 'already there';
+    $data = json_decode($raw, true);
+    if (!is_array($data)) return 'unreadable';
+    $done = false;
+    $walk = function (array $els) use (&$walk, &$done) {
+      $out = [];
+      foreach ($els as $e) {
+        if (!$done && !empty($e['elements']) && is_array($e['elements'])) $e['elements'] = $walk($e['elements']);
+        $out[] = $e;
+        if ($done) continue;
+        $cls = ' ' . (string) ($e['settings']['css_classes'] ?? '') . ' ';
+        if (($e['elType'] ?? '') === 'container' && strpos($cls, ' tj-el-tg ') !== false) { $out[] = self::seating(); $done = true; }
+        elseif (($e['widgetType'] ?? '') === 'tj_ticketgen') { $out[] = self::w('tj_seating', []); $done = true; }
+      }
+      return $out;
+    };
+    $data = $walk($data);
+    if (!$done) return 'no Ticket Generator';
+    if (!get_post_meta($id, '_tj_before_seating', true)) update_post_meta($id, '_tj_before_seating', wp_slash($raw));
+    update_post_meta($id, '_elementor_data', wp_slash(wp_json_encode($data)));
+    delete_post_meta($id, '_elementor_css'); delete_post_meta($id, '_elementor_element_cache');
+    return 'added';
+  }
   /** Names the home page containers in the Navigator and swaps the two code widgets for native ones. */
   public static function home_data(array $data, &$changed) {
     $name = function (array &$e, $t) use (&$changed) { if (($e['settings']['_title'] ?? '') === '') { $e['settings'] = (array) $e['settings']; $e['settings']['_title'] = $t; $changed = true; } };
@@ -302,6 +379,7 @@ class TJ_ElNative {
       foreach ($els as $e) {
         $e['settings'] = (array) ($e['settings'] ?? []);
         if (($e['widgetType'] ?? '') === 'tj_cta') { $out[] = self::hero_cta($e['settings']); $changed = true; continue; }
+        if (($e['widgetType'] ?? '') === 'tj_seating') { $out[] = self::seating(); $changed = true; continue; }
         if (($e['widgetType'] ?? '') === 'tj_ticketgen') { $out[] = self::ticketgen(['title' => $e['settings']['title'] ?? '', 'text' => $e['settings']['text'] ?? '', 'button' => $e['settings']['button'] ?? '']); $changed = true; continue; }
         if (($e['elType'] ?? '') === 'container') {
           if ($depth === 0) $name($e, 'Home page');
@@ -617,6 +695,15 @@ body.tj-role-organizer .tj-el-hide-org,body:not(.tj-role-organizer) .tj-el-org-o
 .tj-el-tg-badge .elementor-heading-title{display:inline-block;background:#eb742a;color:#fff;font-weight:800;font-size:.8rem;padding:7px 12px;border-radius:999px;box-shadow:0 8px 20px rgba(0,0,0,.35);line-height:1.3}
 @media (max-width:1024px){.tj-el-tg>.e-con-inner>.tj-el-tg-copy,.tj-el-tg>.tj-el-tg-copy,.tj-el-tg>.e-con-inner>.tj-el-tg-art,.tj-el-tg>.tj-el-tg-art{flex:none;width:100%}
   .tj-el-tg-art{order:-1;min-height:0;display:grid;gap:12px;padding-bottom:18px}.tj-el-tg-t{position:static;width:100%;transform:none!important}.tj-el-tg-badge{left:12px}}
+/* home: Seated events (v2.0.101), same box as the Ticket Generator with the seat map on the left */
+.tj-el-seat{margin-top:28px;background:radial-gradient(120% 140% at 0% 0%,rgba(132,214,95,.26),transparent 55%),radial-gradient(90% 120% at 100% 100%,rgba(235,116,42,.36),transparent 60%),#10141d}
+.tj-el-tg-art.tj-el-seat-art{min-height:0;padding-bottom:14px}
+.tj-el-seat-map{width:100%}
+.tj-el-seat-map img{display:block;width:100%;height:auto;border-radius:16px;border:3px solid rgba(255,255,255,.9);background:#f3f4f8;box-shadow:0 18px 40px rgba(0,0,0,.5);transform:rotate(-1.5deg);transition:transform .35s ease}
+.tj-el-seat:hover .tj-el-seat-map img{transform:rotate(0) translateY(-4px)}
+.tj-el-tg-badge.tj-el-seat-badge{left:auto;right:6%}
+.tj-el-seat-badge .elementor-heading-title{background:#84d65f;color:#10141d}
+@media (max-width:1024px){.tj-el-tg-badge.tj-el-seat-badge{right:12px;left:auto}.tj-el-seat-map img{transform:none!important}}
 @media (max-width:560px){.tj-el-tg-kicker .elementor-heading-title{font-size:.64rem;letter-spacing:.6px}.tj-el-tg-btn,.tj-el-tg-btn .elementor-button{width:100%;justify-content:center}.tj-el-tg-note,.tj-el-tg-note p{max-width:none}}
 </style>' . "\n";
   }

@@ -74,6 +74,7 @@ trait TJ_Sections_Controls {
     return [
       'home' => ['bar' => ['🕒 Clock & weather bar'], 'hero' => ['🔎 Big search box', 'Get your ticket fix.', 'Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.'],
         'chips' => ['🏷️ Category buttons'], 'map' => ['🗺️ Events map', '🗺️ Live Events on the Map'], 'calendar' => ['📅 Calendar', '📅 Calendar of Events'], 'events' => ['🎟️ Upcoming events', 'Upcoming Events'], 'ticketgen' => ['🖨️ Ticket Generator', '🎟️ Ticket Generator', 'Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.'],
+        'seating' => ['💺 Seated events', '💺 Sell Seated Events', 'Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue\'s floor plan and fill it with seats.', '💺 Create a seated event'],
         'slider' => ['🎞️ Flyer slider'], 'past' => ['⏮️ Expired events', '⏮️ Expired Events'], 'venues' => ['🏛️ Venues', '📍 Venues'], 'cities' => ['🏙️ Popular cities', '🏙️ Popular Cities'], 'promo' => ['📣 "Sell tickets here" band', 'Throw events? Sell tickets here.', 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', "Start selling — it's free"]],
       'event' => ['weather' => ['🌤️ Weather forecast'], 'about' => ['📝 About this event', 'About This Event'], 'organizers' => ['🎤 Organizers', 'Organizers'], 'venue' => ['📍 Venue map', '📍 Venue & Directions'], 'slider' => ['🎞️ Flyer slider (always at the bottom)'], 'similar' => ['🔁 Similar events (always last)', 'Similar Events']],
     ];
@@ -88,8 +89,8 @@ trait TJ_Sections_Controls {
     $rep->add_control('k', ['label' => 'Section', 'type' => Controls_Manager::SELECT, 'options' => $opts, 'default' => array_key_first($opts)]);
     $rep->add_control('on', ['label' => 'Show', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
     $rep->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'description' => 'Empty = the original title. Not used by sections without a title.']);
-    $rep->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'default' => '', 'rows' => 2, 'condition' => ['k' => ['hero', 'promo', 'ticketgen']]]);
-    $rep->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '', 'condition' => ['k' => ['promo', 'ticketgen']]]);
+    $rep->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'default' => '', 'rows' => 2, 'condition' => ['k' => ['hero', 'promo', 'ticketgen', 'seating']]]);
+    $rep->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '', 'condition' => ['k' => ['promo', 'ticketgen', 'seating']]]);
     $rows = []; foreach ($defs as $k => $d) $rows[] = ['k' => $k, 'on' => 'yes', 'title' => '', 'text' => '', 'button' => ''];
     $this->add_control('sections', ['label' => 'Sections (drag to change the order)', 'type' => Controls_Manager::REPEATER, 'fields' => $rep->get_controls(), 'default' => $rows,
       'title_field' => '{{{ ({' . implode(',', array_map(function ($k, $d) { return wp_json_encode($k) . ':' . wp_json_encode($d[0]); }, array_keys($defs), $defs)) . '})[k] || k }}}{{{ on === "yes" ? "" : " (hidden)" }}}',
@@ -438,6 +439,40 @@ class TJ_W_TicketGen extends TJ_Widget_Base { protected $tj_type = 'ticketgen';
   }
 }
 
+/** v2.0.101: "Sell seated events" section (seat maps, tables, booths, skyboxes), every word, point and the picture editable. */
+class TJ_W_Seating extends TJ_Widget_Base { protected $tj_type = 'seating';
+  public function get_name() { return 'tj_seating'; } public function get_title() { return 'TJ Seated Events (seat maps)'; } public function get_icon() { return 'eicon-gallery-grid'; }
+  public function get_keywords() { return ['seat', 'seating', 'seat map', 'table', 'booth', 'skybox', 'vip', 'ticketjunkies']; }
+  protected function tj_content_controls() {
+    $this->add_control('show_kicker', ['label' => 'Small label above the title', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $this->add_control('kicker', ['label' => 'Label text', 'type' => Controls_Manager::TEXT, 'default' => 'Rows · Tables · Booths · Skyboxes', 'condition' => ['show_kicker' => 'yes']]);
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '💺 Sell Seated Events', 'label_block' => true]);
+    $this->add_control('text', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'rows' => 4, 'default' => 'Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue\'s floor plan and fill it with seats.']);
+    $rep = new \Elementor\Repeater();
+    $rep->add_control('i', ['label' => 'Icon (an emoji)', 'type' => Controls_Manager::TEXT, 'default' => '✅']);
+    $rep->add_control('t', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => 'A point']);
+    $rep->add_control('d', ['label' => 'Text', 'type' => Controls_Manager::TEXTAREA, 'rows' => 2, 'default' => '']);
+    $pts = []; foreach (TJ_ElNative::SEAT_POINTS as $p) $pts[] = ['i' => $p[0], 't' => $p[1], 'd' => $p[2]];
+    $this->add_control('points', ['label' => 'Points', 'type' => Controls_Manager::REPEATER, 'fields' => $rep->get_controls(), 'title_field' => '{{{ i }}} {{{ t }}}', 'prevent_empty' => false, 'default' => $pts]);
+    $this->add_control('button', ['label' => 'Button text', 'type' => Controls_Manager::TEXT, 'default' => '💺 Create a seated event', 'separator' => 'before']);
+    $this->add_control('link', ['label' => 'Button link', 'type' => Controls_Manager::URL, 'placeholder' => 'Empty = Create Event (sign-up page for visitors)', 'default' => ['url' => '']]);
+    $this->add_control('show_note', ['label' => 'Note next to the button', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes']);
+    $this->add_control('note', ['label' => 'Note text', 'type' => Controls_Manager::TEXTAREA, 'rows' => 2, 'default' => 'Free to set up. Choose Assigned seating in step 3 of Create Event.', 'condition' => ['show_note' => 'yes']]);
+    $this->add_control('show_art', ['label' => 'Seat map picture', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'separator' => 'before']);
+    $this->add_control('img', ['label' => 'Picture', 'type' => Controls_Manager::MEDIA, 'default' => ['url' => TJ_URL . 'assets/img/seating/seat-map.jpg'], 'condition' => ['show_art' => 'yes']]);
+    $this->add_control('show_badge', ['label' => 'Badge on the picture', 'type' => Controls_Manager::SWITCHER, 'default' => 'yes', 'condition' => ['show_art' => 'yes']]);
+    $this->add_control('badge', ['label' => 'Badge text', 'type' => Controls_Manager::TEXT, 'default' => '💺 Guests pick their exact seat', 'condition' => ['show_art' => 'yes', 'show_badge' => 'yes']]);
+  }
+  protected function tj_opts(array $s) {
+    $y = function ($k) use ($s) { return ($s[$k] ?? 'yes') === 'yes'; };
+    $pts = [];
+    foreach ((array) ($s['points'] ?? []) as $r) if (is_array($r)) $pts[] = ['i' => (string) ($r['i'] ?? ''), 't' => (string) ($r['t'] ?? ''), 'd' => (string) ($r['d'] ?? '')];
+    return ['kicker' => (string) ($s['kicker'] ?? ''), 'showKicker' => $y('show_kicker'), 'title' => (string) ($s['title'] ?? ''), 'text' => (string) ($s['text'] ?? ''), 'points' => $pts, 'noPoints' => !$pts,
+      'button' => (string) ($s['button'] ?? ''), 'link' => (string) ($s['link']['url'] ?? ''), 'note' => (string) ($s['note'] ?? ''), 'showNote' => $y('show_note'),
+      'showArt' => $y('show_art'), 'img' => (string) ($s['img']['url'] ?? ''), 'badge' => (string) ($s['badge'] ?? ''), 'showBadge' => $y('show_badge')];
+  }
+}
+
 /** v2.0.89: Contact form as an Elementor widget (replaces the [tj_contact] shortcode on the Contact Us page). */
 class TJ_W_ContactForm extends \Elementor\Widget_Base {
   public function get_name() { return 'tj_contact_form'; }
@@ -504,5 +539,5 @@ class TJ_W_Blog extends \Elementor\Widget_Base {
 }
 
 function tj_elementor_widget_classes() {
-  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home', 'TJ_W_ContactForm', 'TJ_W_Blog'];
+  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Seating', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home', 'TJ_W_ContactForm', 'TJ_W_Blog'];
 }

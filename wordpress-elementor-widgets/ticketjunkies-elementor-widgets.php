@@ -3,7 +3,7 @@
  * Plugin Name:       Ticket Junkies Elementor Widgets
  * Plugin URI:        https://github.com/djpayne242/ticket-junkies-2.0
  * Description:       Elementor widgets for the Ticket Junkies home page (Hero Section, Event Search, Weather, Category Filters, Live Event Map, Event Grid) with real Content and Style settings, and a one-click rebuild of the home page from native Elementor containers. Uses the TicketJunkies plugin's live event data, search, maps and checkout; it stores no event data of its own.
- * Version:           2.0.90
+ * Version:           2.0.101
  * Requires at least: 6.0
  * Requires PHP:      7.4
  * Author:            TicketJunkies
@@ -13,7 +13,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-define('TJEW_VERSION', '2.0.90');
+define('TJEW_VERSION', '2.0.101');
 define('TJEW_FILE', __FILE__);
 define('TJEW_DIR', plugin_dir_path(__FILE__));
 define('TJEW_URL', plugin_dir_url(__FILE__));
