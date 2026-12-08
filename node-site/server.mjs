@@ -333,7 +333,7 @@ function publicEvent(ev, viewer) {
     onlineUrl: ev.format === 'virtual' && (own || Object.values(mine).some((n) => n > 0)) ? ev.onlineUrl || '' : '',
     seating: publicSeating(ev, db.orders),
     rsvp: rsvpPublic(ev, own),
-    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
+    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', flyers: Array.isArray(ev.flyers) ? ev.flyers : [], imageLabel: ev.imageLabel || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
     organizers: eventOrganizers(ev), organizerProfiles: organizerProfiles(ev), extraVenues: ev.extraVenues || [],
@@ -432,6 +432,20 @@ function lowestPrice(tiers) {
   return { priceFrom: best.price, priceKind: tierKind(best), soldOut: false };
 }
 
+// Extra flyers after the main one (the event page shows all of them as a slideshow). Up to 9 more, 10 in all.
+const FLYERS_MAX = 9;
+function cleanFlyers(list) {
+  const out = [];
+  for (const f of (Array.isArray(list) ? list : []).slice(0, 30)) {
+    const url = cleanImageUrl(f && typeof f === 'object' ? f.url : f);
+    if (!url || out.some((x) => x.url === url)) continue;
+    const shareUrl = f && typeof f === 'object' && f.shareUrl ? cleanImageUrl(f.shareUrl) : '';
+    const label = f && typeof f === 'object' ? String(f.label ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
+    out.push({ url, ...(shareUrl ? { shareUrl } : {}), ...(label ? { label } : {}) });
+    if (out.length > FLYERS_MAX) fail(400, 'An event can have up to 10 flyers');
+  }
+  return out;
+}
 function cleanImageUrl(v) {
   const s = str(v, { name: 'Image URL', max: 500 });
   if (!s) return '';
@@ -566,6 +580,8 @@ function validateEvent(b, existing) {
   }
   const imageUrl = cleanImageUrl(b.imageUrl);
   const imageShareUrl = imageUrl ? cleanImageUrl(b.imageShareUrl) : '';
+  const flyers = imageUrl ? cleanFlyers(b.flyers).filter((x) => x.url !== imageUrl) : [];
+  const imageLabel = imageUrl && flyers.length ? String(b.imageLabel ?? '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40) : '';
   const allowed = existing ? ['published', 'private', 'draft', 'cancelled'] : ['published', 'private', 'draft'];
   const status = allowed.includes(b.status) ? b.status : 'draft';
 
@@ -646,7 +662,7 @@ function validateEvent(b, existing) {
   const geo = online ? { lat: null, lng: null, geoPrecision: null } : validLatLng(lat, lng)
     ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, geoPrecision: b.geoPrecision === 'pin' ? 'pin' : (['venue', 'address', 'city'].includes(b.geoPrecision) ? b.geoPrecision : 'pin') }
     : { lat: null, lng: null, geoPrecision: null };
-  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating, imageUrl, imageShareUrl, status, tiers, rsvp, ...geo };
+  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating, imageUrl, imageShareUrl, imageLabel, flyers, status, tiers, rsvp, ...geo };
 }
 
 // Looks up map coordinates for an event that has none (never overrides an organizer's pin).
@@ -1403,7 +1419,8 @@ route('POST', '/api/events', async ({ req, body }) => {
       const label = `Date #${i + 1}`;
       if (!sn || isNaN(new Date(sn.startsAt))) fail(400, `${label}: start date/time is required`);
       if (!sn.endsAt || isNaN(new Date(sn.endsAt)) || new Date(sn.endsAt) <= new Date(sn.startsAt)) fail(400, `${label}: end time must be after the start time`);
-      const data = validateEvent({ ...base, startsAt: sn.startsAt, endsAt: sn.endsAt, sessionLabel: sn.label || '' }, null);
+      const own = sn.imageUrl ? { imageUrl: sn.imageUrl, imageShareUrl: sn.imageShareUrl || '', imageLabel: sn.imageLabel || '', flyers: [...(base.imageUrl ? [{ url: base.imageUrl, shareUrl: base.imageShareUrl || '', label: base.imageLabel || '' }] : []), ...(Array.isArray(base.flyers) ? base.flyers : [])] } : {};
+      const data = validateEvent({ ...base, ...own, startsAt: sn.startsAt, endsAt: sn.endsAt, sessionLabel: sn.label || '' }, null);
       return { id: newId('evt'), organizerId: user.id, ...data, seriesId, createdAt: now };
     });
     const seen = new Set();

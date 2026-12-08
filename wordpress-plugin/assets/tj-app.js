@@ -171,7 +171,20 @@ const go = (hash) => tjGo(hash);
 const loadingHtml = () => (META.preloader && META.preloader.enabled ? '<div class="loading" aria-hidden="true"></div>' : '<div class="loading">Loading…</div>');
 const loading = () => { $app.innerHTML = loadingHtml(); };
 
+// All of an event's flyers, main one first (2 or more play as a slideshow)
+const eventFlyers = (ev) => (ev && ev.imageUrl ? [{ url: ev.imageUrl, label: ev.imageLabel || '' }, ...(Array.isArray(ev.flyers) ? ev.flyers : []).filter((f) => f && f.url && f.url !== ev.imageUrl)] : []);
 function cover(ev, cls = '') {
+  const fl = eventFlyers(ev);
+  if (fl.length > 1) {
+    const big = cls === 'big', n = fl.length;
+    const first = cover({ ...ev, flyers: [], imageLabel: '' }, cls).replace(/^<div class="cover has-img [^"]*">/, '').replace(/<\/div>$/, '');
+    const slide = (f, i) => `<div class="cover-slide" aria-roledescription="slide" aria-label="${i + 1} of ${n}">${i ? `<img class="cover-img" src="${esc(f.url)}" alt="${esc(ev.title)} – flyer ${i + 1}" loading="lazy" decoding="async" />` : first}${f.label ? `<span class="cover-cap">${esc(f.label)}</span>` : ''}</div>`;
+    return `<div class="cover has-img cover-slides ${cls}" data-slides="${n}" data-at="0" aria-roledescription="carousel" aria-label="${esc(ev.title)} flyers">
+      <div class="cover-track">${fl.map(slide).join('')}</div>
+      ${big ? '<button type="button" class="cs-nav cs-prev" aria-label="Previous flyer">‹</button><button type="button" class="cs-nav cs-next" aria-label="Next flyer">›</button>' : ''}
+      <div class="cs-dots">${fl.map((_, i) => big ? `<button type="button" class="cs-dot${i ? '' : ' on'}" data-go="${i}" aria-label="Show flyer ${i + 1}"></button>` : `<span class="cs-dot${i ? '' : ' on'}"></span>`).join('')}</div>
+    </div>`;
+  }
   if (ev.imageUrl) {
     // Built-in flyers have a light 800px copy for cards; the browser picks the right size for the screen.
     const card = /^\/flyers\/[\w-]+\.jpg$/.test(ev.imageUrl) && !/-(card|share)\.jpg$/.test(ev.imageUrl) ? ev.imageUrl.replace(/\.jpg$/, '-card.jpg') : '';
@@ -182,6 +195,35 @@ function cover(ev, cls = '') {
   return `<div class="cover ${cls}" style="background:linear-gradient(135deg,${a},${b})"><span class="cover-icon">${icon}</span><span class="cover-title">${esc(ev.title)}</span></div>`;
 }
 const tierKindOf = (t) => t.kind || (t.price > 0 ? 'paid' : 'free');
+// ---- flyer slideshows: slide to the next flyer every few seconds (paused while the mouse is on it) ----
+const COVER_MS = 4500;
+const HOVER_PAUSE = window.matchMedia ? matchMedia('(hover: hover)') : { matches: true }; // phones keep sliding after a tap
+function coverGo(el, i) {
+  const n = Number(el.dataset.slides) || 1; i = ((i % n) + n) % n;
+  el.dataset.at = i;
+  const tr = el.querySelector('.cover-track'); if (tr) tr.style.transform = `translateX(-${i * 100}%)`;
+  el.querySelectorAll('.cs-dot').forEach((d, k) => d.classList.toggle('on', k === i));
+  const imgs = el.querySelectorAll('.cover-img'); [i, (i + 1) % n].forEach((k) => { if (imgs[k]) imgs[k].loading = 'eager'; });
+}
+setInterval(() => {
+  if (document.hidden) return;
+  document.querySelectorAll('.cover-slides').forEach((el) => {
+    if (el.dataset.hold || (HOVER_PAUSE.matches && el.matches(':hover'))) return;
+    const r = el.getBoundingClientRect(); if (r.bottom < 0 || r.top > innerHeight || !r.width) return;
+    coverGo(el, Number(el.dataset.at) + 1);
+  });
+}, COVER_MS);
+const coverHold = (el) => { el.dataset.hold = '1'; clearTimeout(el._holdT); el._holdT = setTimeout(() => { delete el.dataset.hold; }, 10000); };
+document.addEventListener('click', (e) => {
+  const b = e.target.closest && e.target.closest('.cover-slides .cs-nav, .cover-slides button.cs-dot'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const el = b.closest('.cover-slides'); coverHold(el);
+  coverGo(el, b.classList.contains('cs-prev') ? Number(el.dataset.at) - 1 : b.classList.contains('cs-next') ? Number(el.dataset.at) + 1 : Number(b.dataset.go));
+}, true);
+{ let sx = null, sy = 0;
+  document.addEventListener('touchstart', (e) => { const el = e.target.closest && e.target.closest('.cover-slides'); sx = el ? e.touches[0].clientX : null; sy = el ? e.touches[0].clientY : 0; }, { passive: true });
+  document.addEventListener('touchend', (e) => { if (sx === null) return; const el = e.target.closest && e.target.closest('.cover-slides'); const t = e.changedTouches[0]; const dx = t.clientX - sx, dy = t.clientY - sy; sx = null;
+    if (!el || Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy)) return; coverHold(el); coverGo(el, Number(el.dataset.at) + (dx < 0 ? 1 : -1)); }, { passive: true }); }
 // "From $25" / "Free" / "Donation · from $5" / "Pay what you want" — plain text, or null when sold out
 function priceText(kind, min, many = true) {
   if (kind === null || kind === undefined) return null;
@@ -796,7 +838,7 @@ async function routePage() {
     if (a === 't' && b && c) return await pagePublicTickets(b, c);
     if (a === 'dashboard') return needLogin('organizer') || (await pageDashboard());
     if (a === 'reports') return needLogin('organizer') || (await pageReports(null, params));
-    if (a === 'create') return needLogin('organizer') || pageEventForm(null);
+    if (a === 'create') return needLogin('organizer') || (['event', 'rsvp'].includes(params.get('type')) ? pageEventForm(null, params.get('type')) : pageCreatePick(params));
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
     if (a === 'scan') return needLogin('scan') || (await pageScan(b));
@@ -3079,7 +3121,7 @@ function evSteps(form, editing) {
   if (tk && stx) tk.after(stx);
   const sse = q('.ev-seat'); if (tk && sse) tk.after(sse);
   const rsv = q('.ev-rsvp'); if (sse && rsv) sse.after(rsv);
-  const names = ['Event details', 'Date & place', 'Tickets, RSVP & publish'];
+  const names = ['Event details', 'Date & place', form.classList.contains('rsvp-only') ? 'RSVP & publish' : 'Tickets, RSVP & publish'];
   const bar = document.createElement('ol');
   bar.className = 'ev-steps';
   bar.setAttribute('aria-label', 'Steps');
@@ -3129,19 +3171,42 @@ function evSteps(form, editing) {
   show(0);
 }
 
-async function pageEventForm(id) {
+// "+ Create Event" first asks what you're making: a ticketed event, an RSVP (free invitation) or pay-per-view.
+function pageCreatePick(params) {
+  const keep = new URLSearchParams(params); keep.delete('type');
+  const q = (t) => { const p = new URLSearchParams(keep); p.set('type', t); return '#/create?' + p.toString(); };
+  $app.innerHTML = `<div class="form-page create-pick"><div class="form-card">
+    <h1 class="display" style="font-size:2rem">What are you creating?</h1>
+    <p class="muted">Pick one to open the right form. You can change everything later.</p>
+    <div class="cp-grid">
+      <a class="cp-opt" href="${q('event')}" data-kind="event"><span class="cp-ic" aria-hidden="true">🎟️</span><b>Event</b>
+        <small>Sell tickets (or give free ones) for a concert, music night, party, art show, comedy, festival, sports, workshop or class.</small>
+        <span class="cp-go">Create an event →</span></a>
+      <a class="cp-opt" href="${q('rsvp')}" data-kind="rsvp"><span class="cp-ic" aria-hidden="true">📩</span><b>RSVP</b>
+        <small>Invite guests and collect <strong>Yes / Maybe / No</strong> replies: wedding, birthday, baby shower, reunion, launch, meeting or private party. No tickets needed.</small>
+        <span class="cp-go">Create an RSVP →</span></a>
+      <div class="cp-opt cp-soon" data-kind="ppv" aria-disabled="true"><span class="cp-ic" aria-hidden="true">📺</span><b>Pay-per-view <span class="badge">Coming soon</span></b>
+        <small>Sell access codes to watch a live stream online: a fight, concert or show. Each code works on one device.</small>
+        <span class="cp-go">Coming soon</span></div>
+    </div>
+  </div></div>`;
+}
+
+async function pageEventForm(id, kind) {
+  const rsvpOnly = !id && kind === 'rsvp';
   let ev = null;
   if (id) { loading(); ev = (await api('/api/organizer/events/' + encodeURIComponent(id))).event; }
   const def = new Date(Date.now() + 14 * 86400000); def.setHours(20, 0, 0, 0);
   const defEnd = new Date(def.getTime() + 4 * 3600000);
-  const v = ev || { title: '', category: META.categories[0], description: '', startsAt: def.toISOString(), endsAt: defEnd.toISOString(), venue: '', address: '', city: '', imageUrl: '', status: 'published', tiers: [{ name: 'General Admission', price: 25, quantity: 100, sold: 0 }] };
+  const v = ev || { title: '', category: META.categories[0], description: '', startsAt: def.toISOString(), endsAt: defEnd.toISOString(), venue: '', address: '', city: '', imageUrl: '', status: 'published', tiers: rsvpOnly ? [] : [{ name: 'General Admission', price: 25, quantity: 100, sold: 0 }], ...(rsvpOnly ? { rsvp: { on: true, maxGuests: 0, ask: {} } } : {}) };
   const isoToLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
   const splitLocal = (iso) => { const v2 = isoToLocalInput(iso); return v2 ? v2.split('T') : ['', '']; };
   let tiers = v.tiers.filter((t) => !t.deleted).map((t) => { const [ssDate, ssTime] = splitLocal(t.salesStart), [seDate, seTime] = splitLocal(t.salesEnd); return { ...t, kind: tierKindOf(t), suggested: t.suggested ?? '', ssDate, ssTime, seDate, seTime, addons: (t.addons || []).map((a) => ({ ...a, choicesText: (a.choices || []).join(', ') })) }; });
   // date + time boxes → ISO (start time defaults to 12:00 AM, end time to 11:59 PM)
   const joinLocal = (d, tm, dflt) => (d ? new Date(`${d}T${tm || dflt}`).toISOString() : null);
-  let imageUrl = v.imageUrl;
-  let imageShareUrl = v.imageShareUrl || '';
+  // flyers: [0] is the main one (sharing, tickets, emails); 2 or more play as a slideshow
+  let flyers = v.imageUrl ? [{ url: v.imageUrl, shareUrl: v.imageShareUrl || '', label: v.imageLabel || '' }, ...(Array.isArray(v.flyers) ? v.flyers : []).map((f) => ({ url: f.url, shareUrl: f.shareUrl || '', label: f.label || '' }))] : [];
+  const dayFlyers = {}; // create only: date (YYYY-MM-DD) → its own flyer
   const dir = await api('/api/directory').catch(() => ({ organizers: [], venues: [] }));
   let orgs = (v.organizers && v.organizers.length ? v.organizers : [v.organizerName || (ev ? v.organizer : (me.organization || me.name)) || '']).filter(Boolean);
   let extraVenues = (v.extraVenues || []).map((x) => ({ ...x }));
@@ -3151,12 +3216,13 @@ async function pageEventForm(id) {
     <datalist id="orgList">${dir.organizers.map((o) => `<option value="${esc(o.name)}"></option>`).join('')}</datalist>
     <datalist id="venueList">${dir.venues.map((x) => `<option value="${esc(x.name)}">${esc([x.address, x.city].filter(Boolean).join(', '))}</option>`).join('')}</datalist>
     <div class="form-page event-form"><div class="form-card">
-      <h1 class="display" style="font-size:2rem">${ev ? 'Edit event' : 'Create an event'}</h1>
-      <p class="muted">${ev ? 'Update your event details and ticket types.' : 'Fill in the details — you can edit everything later.'}</p>
+      ${ev ? '' : '<a class="small cp-back" href="#/create">← Change what you\'re creating</a>'}
+      <h1 class="display" style="font-size:2rem">${ev ? 'Edit event' : rsvpOnly ? '📩 Create an RSVP' : 'Create an event'}</h1>
+      <p class="muted">${ev ? 'Update your event details and ticket types.' : rsvpOnly ? 'Invite guests and collect Yes / Maybe / No replies. Free for up to 20 replies per event.' : 'Fill in the details — you can edit everything later.'}</p>
       ${errBox('evErr')}
-      <form id="evForm">
+      <form id="evForm"${rsvpOnly ? ' class="rsvp-only"' : ''}>
         <div class="ev-stack">
-        <div class="field"><label>Event title <span class="req">*</span></label><input name="title" maxlength="120" required value="${esc(v.title)}" placeholder="e.g. Friday Night Afrobeats Takeover" /></div>
+        <div class="field"><label>Event title <span class="req">*</span></label><input name="title" maxlength="120" required value="${esc(v.title)}" placeholder="${rsvpOnly ? 'e.g. Sarah &amp; Mike\'s Wedding' : 'e.g. Friday Night Afrobeats Takeover'}" /></div>
         <div class="field"><label>Organizers <span class="req">*</span> <span class="muted small">(add one or more)</span></label>
           <div class="tagpick" id="orgPick"><div class="tags" id="orgTags"></div>
             <div class="tag-add"><input id="orgInput" list="orgList" maxlength="100" placeholder="Type or pick an organizer, then press Add" aria-label="Add organizer" /><button type="button" class="btn btn-blue btn-sm" id="orgAdd">+ Add</button></div></div>
@@ -3174,11 +3240,13 @@ async function pageEventForm(id) {
           <div class="tag-box" id="tagBox"><span class="tag-chips" id="tagChips"></span><input id="tagIn" maxlength="30" autocomplete="off" enterkeyhint="done" placeholder="Type a tag, then press Enter" /></div>
           <input type="hidden" name="tags" id="tagsVal" value="${esc((Array.isArray(v.tags) ? v.tags : []).join(', '))}" />
           <span class="muted small">Up to 10 words people might search for, like <em>reggae</em>, <em>rooftop</em> or <em>21+</em>. Tags show on your event page and help people find it.</span></div>
-        <div class="form-section ev-flyer"><h3>🖼️ Event flyer / image</h3>
-          <label class="img-drop" for="imgFile"><strong>Click to upload</strong> <span class="muted">PNG, JPG or WEBP, up to 5MB. Wide images (16:9) look best.</span></label>
-          <input type="file" id="imgFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
-          <div class="img-preview" id="imgPreview"></div>
-          <div id="imgActions" style="margin-top:8px"></div>
+        <div class="form-section ev-flyer"><h3>🖼️ Event flyers / images</h3>
+          <p class="muted small" style="margin-top:-8px">Add one flyer, or up to 10. With 2 or more, your event page and event cards play them as a <strong>slideshow</strong>. The first one is the main flyer (used for sharing, tickets and emails).</p>
+          <div class="fly-list" id="imgPreview"></div>
+          <label class="img-drop" for="imgFile"><strong id="flyDropT">Click to upload</strong> <span class="muted">PNG, JPG or WEBP, up to 5MB each. You can pick several at once. Wide images (16:9) look best.</span></label>
+          <input type="file" id="imgFile" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden />
+          <input type="file" id="dayFile" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+          <div class="day-fly hidden" id="dayFly"></div>
         </div>
         <div class="form-section"><h3>📅 Date & time</h3>
           ${ev ? `${v.seriesId ? `<div class="notice">🔁 This is one show of a recurring event (${(v.series || []).length} shows). Changes here apply to <strong>this show only</strong>. Each show has its own tickets and guest list.${(v.series || []).length > 1 ? ` Other shows: ${v.series.filter((x) => x.id !== v.id).map((x) => `<a href="#/edit/${esc(x.id)}">${esc(fmtShort(x.startsAt))}${x.sessionLabel ? ' · ' + esc(x.sessionLabel) : ''}</a>`).join(' · ')}` : ''}</div>` : ''}
@@ -3260,7 +3328,7 @@ async function pageEventForm(id) {
         </div>
         <div class="form-section ev-status">
         <div class="field"><label>Status</label><select name="status">
-            <option value="published" ${v.status === 'published' ? 'selected' : ''}>Published — on sale now</option>
+            <option value="published" ${v.status === 'published' ? 'selected' : ''}>${rsvpOnly ? 'Published — open for RSVPs now' : 'Published — on sale now'}</option>
             <option value="private" ${v.status === 'private' ? 'selected' : ''}>Private — not listed online (printed tickets or RSVP invite link)</option>
             <option value="draft" ${v.status === 'draft' ? 'selected' : ''}>Draft — hidden</option>
             ${ev ? `<option value="cancelled" ${v.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>` : ''}
@@ -3268,7 +3336,7 @@ async function pageEventForm(id) {
         </div>
         </div>
 
-        <div class="form-section"><h3>🎟️ Tickets</h3>
+        <div class="form-section ev-tickets"><h3>🎟️ Tickets</h3>
           <p class="muted small" style="margin-top:-8px">Buyers pay a service fee of ${(META.feePercent * 100).toFixed(1)}% + ${money(META.feeFixed)} per paid ticket on top of your price. Use price 0 for free tickets. Set a ticket type to <strong>🔒 Private</strong> to hide it from the public (e.g. "Complimentary", "Guest list", "Staff") and send those tickets yourself from the Attendees page.</p>
           <div id="tiers"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="addTier">+ Add ticket type</button>
@@ -3286,7 +3354,7 @@ async function pageEventForm(id) {
         </div>
 
         <div class="form-section ev-rsvp"><h3>📩 RSVP</h3>
-          <p class="muted small" style="margin-top:-8px">Ask guests to reply <strong>Yes</strong>, <strong>Maybe</strong> or <strong>No</strong>. Use RSVP on its own (delete the ticket types) or together with tickets. Everyone who says Yes goes on your door guest list.</p>
+          <p class="muted small" style="margin-top:-8px">Ask guests to reply <strong>Yes</strong>, <strong>Maybe</strong> or <strong>No</strong>. ${rsvpOnly ? 'Choose who can reply and what the form asks.' : 'Use RSVP on its own (delete the ticket types) or together with tickets.'} Everyone who says Yes goes on your door guest list.</p>
           <label class="check rsvp-on"><input type="checkbox" id="rsvpOn" ${v.rsvp ? 'checked' : ''} /> <strong>Collect RSVPs for this event</strong></label>
           <div id="rsvpBody" class="rsvp-set${v.rsvp ? '' : ' hidden'}">
             <div class="field"><label>Who can RSVP?</label><div class="fmt-pick">
@@ -3306,7 +3374,7 @@ async function pageEventForm(id) {
         </div>
 
         <div style="display:flex;gap:10px;margin-top:26px;flex-wrap:wrap;justify-content:center">
-          <button class="btn btn-primary" id="saveBtn">${ev ? 'Save changes' : 'Create event'}</button>
+          <button class="btn btn-primary" id="saveBtn">${ev ? 'Save changes' : rsvpOnly ? 'Create RSVP' : 'Create event'}</button>
           <a class="btn btn-ghost" href="${me.role === 'admin' ? '#/admin/events' : '#/dashboard'}">Cancel</a>
         </div>
       </form>
@@ -3465,29 +3533,72 @@ async function pageEventForm(id) {
   if (xs) xs.onchange = () => { const sv = dir.venues.find((x) => x.id === xs.value); xs.value = ''; if (!sv) return; readXv(); if (extraVenues.length >= 9) return toast('An event can have up to 10 venues', true); if (extraVenues.some((x) => x.name.toLowerCase() === sv.name.toLowerCase())) return toast('That venue is already added'); extraVenues.push({ name: sv.name, address: sv.address || '', city: sv.city || '', lat: sv.lat ?? null, lng: sv.lng ?? null }); renderXv(); };
   renderXv();
 
+  const FLY_MAX = 10;
+  const readFile = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = () => rej(new Error('Could not read that file')); r.readAsDataURL(file); });
+  // uploads one picture: the optimized flyer + a small JPEG copy for link previews (WhatsApp ignores images over ~300 KB)
+  const uploadFlyer = async (file) => {
+    if (file.size > 5 * 1024 * 1024) throw new Error(`${file.name}: images must be 5MB or smaller`);
+    const data = await readFile(file);
+    const { url } = await api('/api/upload', { method: 'POST', body: { dataUrl: await optimizeFlyer(data, file.type) } });
+    let shareUrl = '';
+    try { const small = await shrinkForShare(data); if (small) shareUrl = (await api('/api/upload', { method: 'POST', body: { dataUrl: small } })).url; } catch {}
+    return { url, shareUrl, label: '' };
+  };
   const renderImg = () => {
-    document.getElementById('imgPreview').innerHTML = imageUrl ? `<img src="${esc(imageUrl)}" alt="Event image" decoding="async" />` : '';
-    document.getElementById('imgActions').innerHTML = imageUrl ? '<button type="button" class="btn btn-ghost btn-sm" id="rmImg">Remove image</button>' : '';
-    const rm = document.getElementById('rmImg'); if (rm) rm.onclick = () => { imageUrl = ''; imageShareUrl = ''; renderImg(); };
+    const box = document.getElementById('imgPreview'), many = flyers.length > 1;
+    box.innerHTML = flyers.map((f, i) => `<div class="fly-item${i ? '' : ' main'}" data-fi="${i}">
+      <div class="fly-thumb"><img src="${esc(f.url)}" alt="Flyer ${i + 1}" decoding="async" />${i ? `<span class="fly-n">${i + 1}</span>` : '<span class="fly-n fly-main">★ Main</span>'}</div>
+      <div class="fly-side">
+        ${many ? `<input class="fly-cap" data-cap="${i}" maxlength="40" value="${esc(f.label || '')}" placeholder="Caption (optional), e.g. Day ${i + 1}" aria-label="Caption for flyer ${i + 1}" />` : ''}
+        <div class="fly-btns">
+          ${many ? `<button type="button" class="btn btn-ghost btn-sm" data-fmove="${i}" data-d="-1" ${i ? '' : 'disabled'} aria-label="Move flyer ${i + 1} left" title="Move earlier">←</button><button type="button" class="btn btn-ghost btn-sm" data-fmove="${i}" data-d="1" ${i === flyers.length - 1 ? 'disabled' : ''} aria-label="Move flyer ${i + 1} right" title="Move later">→</button>` : ''}
+          ${i ? `<button type="button" class="btn btn-ghost btn-sm" data-fmain="${i}">★ Make main</button>` : ''}
+          <button type="button" class="btn btn-ghost btn-sm" data-frm="${i}" ${i ? '' : 'id="rmImg"'}>🗑 Remove</button>
+        </div>
+      </div></div>`).join('');
+    document.getElementById('flyDropT').textContent = flyers.length >= FLY_MAX ? 'You have the most flyers (10)' : flyers.length ? '+ Add more flyers' : 'Click to upload';
+    document.getElementById('imgFile').disabled = flyers.length >= FLY_MAX;
+    document.querySelector('#evForm .ev-flyer .img-drop').classList.toggle('full', flyers.length >= FLY_MAX);
+    box.querySelectorAll('[data-cap]').forEach((x) => (x.oninput = () => { flyers[Number(x.dataset.cap)].label = x.value; }));
+    box.querySelectorAll('[data-frm]').forEach((b) => (b.onclick = () => { flyers.splice(Number(b.dataset.frm), 1); renderImg(); }));
+    box.querySelectorAll('[data-fmain]').forEach((b) => (b.onclick = () => { const [f] = flyers.splice(Number(b.dataset.fmain), 1); flyers.unshift(f); renderImg(); toast('Main flyer changed'); }));
+    box.querySelectorAll('[data-fmove]').forEach((b) => (b.onclick = () => { const i = Number(b.dataset.fmove), j = i + Number(b.dataset.d); if (j < 0 || j >= flyers.length) return; [flyers[i], flyers[j]] = [flyers[j], flyers[i]]; renderImg(); }));
   };
   renderImg();
-  document.getElementById('imgFile').onchange = (e) => {
-    const file = e.target.files[0]; if (!file) return;
-    if (file.size > 5 * 1024 * 1024) return toast('Image must be 5MB or smaller', true);
-    const reader = new FileReader();
-    reader.onload = async () => {
-      try {
-        toast('Uploading image…');
-        const optimized = await optimizeFlyer(reader.result, file.type);
-        const { url } = await api('/api/upload', { method: 'POST', body: { dataUrl: optimized } });
-        // Small JPEG copy for social link previews (WhatsApp ignores images over ~300 KB)
-        let shareUrl = '';
-        try { const small = await shrinkForShare(reader.result); if (small) shareUrl = (await api('/api/upload', { method: 'POST', body: { dataUrl: small } })).url; } catch {}
-        imageUrl = url; imageShareUrl = shareUrl; renderImg(); toast('Image uploaded');
-      }
+  document.getElementById('imgFile').onchange = async (e) => {
+    const files = [...e.target.files]; e.target.value = '';
+    if (!files.length) return;
+    const room = FLY_MAX - flyers.length;
+    if (room <= 0) return toast('An event can have up to 10 flyers', true);
+    if (files.length > room) toast(`Only ${room} more flyer${room > 1 ? 's' : ''} fit (10 in all). Adding the first ${room}.`, true);
+    let ok = 0;
+    for (const [k, file] of files.slice(0, room).entries()) {
+      try { toast(files.length > 1 ? `Uploading flyer ${k + 1} of ${Math.min(files.length, room)}…` : 'Uploading image…'); flyers.push(await uploadFlyer(file)); ok++; renderImg(); }
       catch (err) { toast(err.message, true); }
-    };
-    reader.readAsDataURL(file);
+    }
+    if (ok) toast(ok > 1 ? `${ok} flyers uploaded${flyers.length > 1 ? ' — they play as a slideshow' : ''}` : flyers.length > 1 ? 'Flyer added — your flyers play as a slideshow' : 'Image uploaded');
+  };
+  // ---- a flyer for each day (create only, when the event runs on 2 or more days) ----
+  let dayPick = null;
+  const renderDayFly = () => {
+    const box = document.getElementById('dayFly'); if (!box || ev) return;
+    const dates = [...new Set(buildShows().filter((x) => x.date).map((x) => x.date))].sort();
+    box.classList.toggle('hidden', dates.length < 2);
+    if (dates.length < 2) return;
+    box.innerHTML = `<h4>📅 A flyer for each day <span class="muted small">(optional)</span></h4>
+      <p class="muted small">Each day gets its own event page. Give a day its own flyer and it shows first on that day's page, followed by the flyers above. Days without one use the flyers above.</p>
+      <div class="day-fly-rows">${dates.map((d, i) => { const f = dayFlyers[d]; return `<div class="day-fly-row">
+        <span class="day-fly-d"><b>Day ${i + 1}</b> ${esc(fmtD(d))}</span>
+        ${f ? `<img src="${esc(f.url)}" alt="Day ${i + 1} flyer" decoding="async" />` : '<span class="day-fly-none">Uses the flyers above</span>'}
+        <span class="day-fly-btns"><button type="button" class="btn btn-blue btn-sm" data-dayup="${esc(d)}">${f ? 'Change' : '+ Day ' + (i + 1) + ' flyer'}</button>${f ? `<button type="button" class="btn btn-ghost btn-sm" data-dayrm="${esc(d)}" aria-label="Remove day ${i + 1} flyer">🗑</button>` : ''}</span>
+      </div>`; }).join('')}</div>`;
+    box.querySelectorAll('[data-dayup]').forEach((b) => (b.onclick = () => { dayPick = b.dataset.dayup; document.getElementById('dayFile').click(); }));
+    box.querySelectorAll('[data-dayrm]').forEach((b) => (b.onclick = () => { delete dayFlyers[b.dataset.dayrm]; renderDayFly(); }));
+  };
+  document.getElementById('dayFile').onchange = async (e) => {
+    const file = e.target.files[0]; e.target.value = ''; const d = dayPick; if (!file || !d) return;
+    try { toast('Uploading day flyer…'); dayFlyers[d] = await uploadFlyer(file); renderDayFly(); toast('Day flyer added'); }
+    catch (err) { toast(err.message, true); }
   };
 
   const syncTiers = () => {
@@ -3648,7 +3759,7 @@ async function pageEventForm(id) {
   const toIso = (x) => {
     const st = new Date(`${x.date}T${x.start}`); let en = new Date(`${x.date}T${x.end}`);
     if (!isNaN(st) && !isNaN(en) && en <= st) en = new Date(en.getTime() + 86400000);
-    return { startsAt: isNaN(st) ? '' : st.toISOString(), endsAt: isNaN(en) ? '' : en.toISOString(), label: x.label || '' };
+    return { startsAt: isNaN(st) ? '' : st.toISOString(), endsAt: isNaN(en) ? '' : en.toISOString(), label: x.label || '', date: x.date };
   };
   const SLOT_DEFAULTS = {
     1: [{ label: '', start: tLocal(new Date(v.startsAt)), end: tLocal(new Date(v.endsAt)) }],
@@ -3675,6 +3786,7 @@ async function pageEventForm(id) {
   };
   const renderSummary = () => {
     if (ev) return;
+    renderDayFly();
     const shows = buildShows().filter((x) => x.date && x.start && x.end);
     const el = $id('schedSummary');
     if (!shows.length) { el.innerHTML = ''; return; }
@@ -4273,10 +4385,14 @@ async function pageEventForm(id) {
       for (let i = 1; i < list.length; i++) if (list[i].startsAt === list[i - 1].startsAt) return showErr('evErr', 'Two shows start at exactly the same time. Change or remove one.');
       if (list.length > 60) return showErr('evErr', 'You can create up to 60 shows at once');
       f.startsAt = list[0].startsAt; f.endsAt = list[0].endsAt;
-      extra = list.length > 1 ? { schedule: 'series', sessions: list } : { schedule: 'single', sessionLabel: list[0].label };
+      // a day with its own flyer: that flyer leads the day's page ("Day 2 · Sat, Dec 13" caption)
+      const dayNo = [...new Set(list.map((x) => x.date))].sort();
+      const withDayFlyers = list.map((x) => { const df = dayFlyers[x.date]; return df ? { ...x, imageUrl: df.url, imageShareUrl: df.shareUrl || '', imageLabel: `Day ${dayNo.indexOf(x.date) + 1} · ${fmtD(x.date)}` } : x; });
+      extra = list.length > 1 ? { schedule: 'series', sessions: withDayFlyers } : { schedule: 'single', sessionLabel: list[0].label };
     }
     const body = {
-      ...f, ...extra, imageUrl, imageShareUrl, lat: geo.lat, lng: geo.lng, geoPrecision: geo.geoPrecision,
+      ...f, ...extra, imageUrl: flyers[0] ? flyers[0].url : '', imageShareUrl: flyers[0] ? flyers[0].shareUrl || '' : '', imageLabel: flyers.length > 1 ? (flyers[0].label || '').trim() : '',
+      flyers: flyers.slice(1).map((x) => ({ url: x.url, shareUrl: x.shareUrl || '', label: (x.label || '').trim() })), lat: geo.lat, lng: geo.lng, geoPrecision: geo.geoPrecision,
       startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString(),
       seating: seatPayload(),
       rsvp: rsvpPayload(),

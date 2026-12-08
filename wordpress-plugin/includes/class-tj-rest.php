@@ -603,7 +603,7 @@ class TJ_Rest {
       'onlineUrl' => self::g($ev, 'format') === 'virtual' && ($own || array_sum(array_map('intval', $mine)) > 0) ? (string) self::g($ev, 'onlineUrl', '') : '',
       'seating' => class_exists('TJ_Seating') ? TJ_Seating::public_seating($ev) : null,
       'rsvp' => class_exists('TJ_Rsvp') ? TJ_Rsvp::public_info($ev, (bool) $own) : null,
-      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
+      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
       'organizerName' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : '')),
@@ -631,6 +631,22 @@ class TJ_Rest {
     return $out;
   }
 
+  // Extra flyers after the main one (shown as a slideshow on the event page). Up to 9 more, 10 in all.
+  private static function clean_flyers($list, $main) {
+    $out = array(); $seen = array();
+    foreach (array_slice(is_array($list) ? array_values($list) : array(), 0, 30) as $f) {
+      $url = self::clean_image_url(is_array($f) ? self::g($f, 'url') : $f);
+      if ($url === '' || $url === $main || isset($seen[$url])) continue;
+      $seen[$url] = true;
+      $share = is_array($f) && self::g($f, 'shareUrl') ? self::clean_image_url($f['shareUrl']) : '';
+      $label = is_array($f) ? trim(preg_replace('/\s+/', ' ', preg_replace('/[\x00-\x1f\x7f<>]/', ' ', (string) self::g($f, 'label', '')))) : '';
+      $label = function_exists('mb_substr') ? mb_substr($label, 0, 40) : substr($label, 0, 40);
+      $row = array('url' => $url); if ($share !== '') $row['shareUrl'] = $share; if ($label !== '') $row['label'] = $label;
+      $out[] = $row;
+      if (count($out) > 9) self::fail(400, 'An event can have up to 10 flyers');
+    }
+    return $out;
+  }
   private static function clean_image_url($v) {
     $s = self::str($v, 'Image URL', 500);
     if ($s === '') return '';
@@ -690,6 +706,9 @@ class TJ_Rest {
     }
     $imageUrl = self::clean_image_url(self::g($b, 'imageUrl'));
     $imageShareUrl = $imageUrl ? self::clean_image_url(self::g($b, 'imageShareUrl')) : '';
+    $flyers = $imageUrl ? self::clean_flyers(self::g($b, 'flyers'), $imageUrl) : array();
+    $imageLabel = $imageUrl && $flyers ? trim(preg_replace('/\s+/', ' ', preg_replace('/[\x00-\x1f\x7f<>]/', ' ', (string) self::g($b, 'imageLabel', '')))) : '';
+    $imageLabel = function_exists('mb_substr') ? mb_substr($imageLabel, 0, 40) : substr($imageLabel, 0, 40);
     $allowed = $existing ? array('published', 'private', 'draft', 'cancelled') : array('published', 'private', 'draft');
     $status = in_array(self::g($b, 'status'), $allowed, true) ? $b['status'] : 'draft';
 
@@ -797,7 +816,7 @@ class TJ_Rest {
     } else $geo = array('lat' => null, 'lng' => null, 'geoPrecision' => null);
     return array_merge(array(
       'title' => $title, 'category' => $category, 'tags' => $tags, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
-      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'rsvp' => $rsvp, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'status' => $status, 'tiers' => $tiers,
+      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'rsvp' => $rsvp, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'flyers' => $flyers, 'imageLabel' => $imageLabel, 'status' => $status, 'tiers' => $tiers,
     ), $geo);
   }
 
@@ -1264,6 +1283,11 @@ class TJ_Rest {
         if (is_nan($st)) self::fail(400, $label . ': start date/time is required');
         if (is_nan($en) || $en <= $st) self::fail(400, $label . ': end time must be after the start time');
         $b2 = $body; $b2['startsAt'] = $sn['startsAt']; $b2['endsAt'] = $sn['endsAt']; $b2['sessionLabel'] = (string) self::g($sn, 'label', '');
+        // a date can have its own flyer: it leads that date's slideshow, followed by the shared flyers
+        if (self::g($sn, 'imageUrl')) {
+          $b2['imageUrl'] = $sn['imageUrl']; $b2['imageShareUrl'] = (string) self::g($sn, 'imageShareUrl', ''); $b2['imageLabel'] = (string) self::g($sn, 'imageLabel', '');
+          $b2['flyers'] = array_merge(self::g($body, 'imageUrl') ? array(array('url' => $body['imageUrl'], 'shareUrl' => (string) self::g($body, 'imageShareUrl', ''), 'label' => (string) self::g($body, 'imageLabel', ''))) : array(), is_array(self::g($body, 'flyers')) ? $body['flyers'] : array());
+        }
         $data = self::validate_event($b2, null);
         if (isset($seen[$data['startsAt']])) self::fail(400, 'Two dates/times start at exactly the same moment. Change or remove one.');
         $seen[$data['startsAt']] = true;
