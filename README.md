@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.105 — RSVP for events
+
+- **📩 RSVP** in Create / Edit Event (step 3): guests reply **Yes**, **Maybe** or **No**. Use it on its own (an event no longer needs ticket types when RSVP is on) or together with tickets.
+- **Public or Private:** Public RSVP events are listed on the site and anyone can reply. Private ones are invite only: hidden from the site, and only people with the organizer's invite link can open the form.
+- **The RSVP form** asks first and last name, email, Yes / Maybe / No, how many extra guests (with each guest's name), and, as the organizer chooses (Don't ask / Optional / Required): phone number, dietary needs or allergies, accessibility needs and a note to the host. Optional **RSVP by** date.
+- Guests get an email confirmation and can change their reply with the same email. Everyone who says **Yes** goes on the event's door **guest list** (with their extra guests), so door staff check them in by name.
+- **📩 RSVPs** page for organizers (My Events → 📩 RSVPs): going / maybe / can't make it counts, every reply, copy the RSVP or invite link, export CSV, delete a reply.
+- **Free plan:** 20 RSVP replies per event. **Unlimited RSVP:** $30 for 30 days on all the organizer's events, paid through the store checkout (WordPress) — buying again adds 30 more days. Organizers get an email when an event reaches 20 replies.
+
 ## What's new in 2.0.104 — Ticket Cart fits phone screens
 
 - The **Ticket Cart** no longer runs off the right edge on phones. Prices, totals, **Remove event**, the **Qty** box and the attendee fields always stay on screen, even on small phones or with larger text turned on.

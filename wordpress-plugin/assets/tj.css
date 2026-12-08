@@ -3245,6 +3245,58 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .ev-tag { display: inline-block; padding: 4px 11px; border-radius: 999px; background: color-mix(in srgb, var(--blue) 10%, transparent); color: var(--blue); font-weight: 700; font-size: .85rem; text-decoration: none; }
 .tj-root .ev-tag:hover { background: var(--blue); color: #fff; text-decoration: none; }
 
+/* ---------- RSVP ---------- */
+.tj-root .rsvp-card-h { display: flex; gap: 12px; align-items: flex-start; margin-bottom: 12px; }
+.tj-root .rsvp-card-h h3 { margin: 0 0 2px; }
+.tj-root .rsvp-card-h p { margin: 0; }
+.tj-root .rsvp-card-ico { font-size: 1.7rem; line-height: 1; }
+.tj-root .side-col .rsvp-card { margin-bottom: 16px; }
+.tj-root .rsvp-on { margin: 4px 0 12px; }
+.tj-root .rsvp-set { border: 1px solid var(--line); border-radius: 14px; padding: 14px 14px 4px; background: var(--bg); }
+.tj-root .rsvp-asks { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
+.tj-root .rsvp-ask { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; background: var(--card); font-weight: 600; font-size: .9rem; }
+.tj-root .rsvp-ask select { width: auto; min-width: 120px; }
+.tj-root .rsvp-free-note { margin: 6px 0 12px; padding: 10px 12px; border-radius: 10px; background: var(--chip); font-size: .9rem; }
+.tj-root .rsvp-banner { position: relative; border-radius: 18px; overflow: hidden; margin-bottom: 22px; }
+.tj-root .rsvp-banner .cover { border-radius: 0; margin: 0; width: 100%; max-width: none; max-height: 380px; }
+.tj-root .rsvp-banner .cover .cover-title { display: none; }
+.tj-root .rsvp-banner .cover:not(.has-img) { aspect-ratio: 16 / 5; }
+.tj-root .rsvp-banner .cover.has-img { aspect-ratio: 16 / 6; }
+.tj-root .rsvp-banner-t { position: absolute; left: 0; right: 0; bottom: 0; padding: 60px clamp(16px, 3vw, 36px) 22px; color: #fff; background: linear-gradient(transparent, rgba(0, 0, 0, .78)); }
+.tj-root .rsvp-banner-t h1 { color: #fff; margin: 6px 0 4px; font-size: clamp(1.6rem, 3.4vw, 2.6rem); line-height: 1.1; }
+.tj-root .rsvp-kicker { display: inline-block; background: var(--orange); color: #fff; border-radius: 999px; padding: 4px 12px; font-weight: 800; font-size: .85rem; }
+.tj-root .rsvp-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: clamp(18px, 2.4vw, 36px); align-items: start; }
+.tj-root .rsvp-desc { max-height: 320px; overflow: auto; margin: 12px 0; }
+.tj-root .rsvp-resp { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 16px; }
+.tj-root .rsvp-opt { cursor: pointer; }
+.tj-root .rsvp-opt input { position: absolute; opacity: 0; pointer-events: none; }
+.tj-root .rsvp-opt span { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; height: 100%; border: 2px solid var(--line); border-radius: 14px; padding: 12px 8px; font-weight: 700; font-size: .92rem; background: var(--card); }
+.tj-root .rsvp-opt b { font-size: 1.5rem; }
+.tj-root .rsvp-opt input:checked + span { border-color: var(--orange); background: color-mix(in srgb, var(--orange) 10%, var(--card)); }
+.tj-root .rsvp-opt input:focus-visible + span { outline: 3px solid var(--blue, #376eb8); outline-offset: 2px; }
+.tj-root .rsvp-done { text-align: center; padding: 10px 4px; }
+.tj-root .rsvp-done .big { font-size: 3rem; }
+.tj-root .rsvp-done h2 { margin: 6px 0; }
+.tj-root .rsvp-sum { display: grid; gap: 6px; text-align: left; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-top: 12px; }
+.tj-root .rsvp-sum div { display: flex; justify-content: space-between; gap: 12px; }
+.tj-root .rsvp-sum strong { text-align: right; overflow-wrap: anywhere; }
+.tj-root .rsvp-plan { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; justify-content: space-between; border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--card); }
+.tj-root .rsvp-plan.on { border-color: #bfe3ad; }
+.tj-root .rsvp-plan.full { border-color: var(--orange); }
+.tj-root .rsvp-plan .progress { margin: 6px 0; }
+.tj-root .rsvp-link { word-break: break-all; font-weight: 700; }
+.tj-root .rsvp-badge { display: inline-block; border-radius: 999px; padding: 3px 10px; font-weight: 700; font-size: .82rem; white-space: nowrap; background: var(--chip); }
+.tj-root .rsvp-badge.yes { background: #e3f5da; color: #2f6b18; }
+.tj-root .rsvp-badge.maybe { background: #fff1d6; color: #8a5a00; }
+.tj-root .rsvp-badge.no { background: #fde3e3; color: #9b1c1c; }
+.tj-root .rsvp-table td { vertical-align: top; }
+.tj-root .rsvp-note { max-width: 260px; overflow-wrap: anywhere; }
+.tj-root .rsvp-plan-price { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 10px; }
+.tj-root .rsvp-plan-price strong { font-size: 2.2rem; }
+.tj-root .rsvp-plan-list { margin: 0 0 14px; padding-left: 20px; line-height: 1.7; }
+@media (max-width: 860px) { .tj-root .rsvp-layout { grid-template-columns: minmax(0, 1fr); } .tj-root .rsvp-main { order: -1; } }
+@media (max-width: 520px) { .tj-root .rsvp-resp { grid-template-columns: minmax(0, 1fr); } .tj-root .rsvp-opt span { flex-direction: row; justify-content: flex-start; padding: 10px 12px; } .tj-root .rsvp-banner .cover.has-img { aspect-ratio: 4 / 3; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

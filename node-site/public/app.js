@@ -703,6 +703,8 @@ async function routePage() {
     if (a === 'print') return await pagePrint(params);
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
+    if (a === 'rsvp' && b) return await pageRsvp(b, c);
+    if (a === 'rsvps' && b) return needLogin('organizer') || (await pageRsvps(b));
     if (a === 'venue' && b) return await pageVenue(b);
     if (a === 'city' && b) return await pageCity(b);
     if (a === 'checkout' && b) return await pageCheckout(b);
@@ -1287,10 +1289,10 @@ async function pageEvent(id) {
         <div class="panel venue-map" id="venueMap"></div>`,
   };
   $app.innerHTML = `
-    ${ev.isOwner ? `<div class="notice">${me?.role === 'admin' ? '⚙ Admin view.' : "You're the organizer of this event."} <a href="#/edit/${esc(ev.id)}">Edit event</a> · <a href="#/attendees/${esc(ev.id)}">View attendees</a></div>` : ''}
+    ${ev.isOwner ? `<div class="notice">${me?.role === 'admin' ? '⚙ Admin view.' : "You're the organizer of this event."} <a href="#/edit/${esc(ev.id)}">Edit event</a> · <a href="#/attendees/${esc(ev.id)}">View attendees</a>${ev.rsvp ? ` · <a href="#/rsvps/${esc(ev.id)}">RSVP replies</a>` : ''}</div>` : ''}
     ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
     ${ev.status === 'draft' ? '<div class="notice">Draft — only you can see this page. Publish it from your dashboard to start selling.</div>' : ''}
-    ${ev.status === 'private' ? `<div class="notice">🔒 Private event — it isn't listed on the site and isn't sold online. Sell it with <a href="#/print?event=${esc(ev.id)}">printed tickets</a>.</div>` : ''}
+    ${ev.status === 'private' ? (ev.rsvp ? `<div class="notice">🔒 Private event — it isn't listed on the site. Only people with your <a href="#/rsvps/${esc(ev.id)}">invite link</a> can RSVP.</div>` : `<div class="notice">🔒 Private event — it isn't listed on the site and isn't sold online. Sell it with <a href="#/print?event=${esc(ev.id)}">printed tickets</a>.</div>`) : ''}
     ${cover(ev, 'big')}
     <div class="event-layout">
       <div>
@@ -1314,7 +1316,8 @@ async function pageEvent(id) {
       </div>
       <div class="sticky side-col">
         ${!me && ev.status !== 'draft' && ev.status !== 'cancelled' ? registerCardHtml(ev) : ''}
-        <aside class="panel" id="buyPanel"></aside>
+        ${rsvpCardHtml(ev)}
+        <aside class="panel${ev.rsvp && !ev.tiers.length ? ' hidden' : ''}" id="buyPanel"></aside>
         ${ev.status !== 'draft' ? `<div class="panel side-share">
           <button class="btn btn-blue btn-block" id="shareBtn2">${SHARE_ICON} Share this event</button>
           <div class="quick-share" style="justify-content:center">${quickShareHtml(ev)}</div>
@@ -2501,6 +2504,7 @@ async function pageDashboard() {
       <td><div class="actions">
         <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+                ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
         ${e.status !== 'draft' ? `<a class="btn btn-ghost btn-sm" href="#/campaigns?event=${esc(e.id)}">✉️ Email guests</a>` : ''}
         ${e.status !== 'cancelled' ? `<a class="btn btn-ghost btn-sm" href="#/coupons?event=${esc(e.id)}">🏷️ Coupons</a>` : ''}
         ${e.status !== 'cancelled' && new Date(e.endsAt || e.startsAt) > new Date() ? `<a class="btn btn-ghost btn-sm" href="#/print?event=${esc(e.id)}">🖨️ Printed tickets</a>` : ''}
@@ -2993,13 +2997,14 @@ function evSteps(form, editing) {
   const parts = [
     [up(q('[name=title]'), '.field'), up(q('#orgPick'), '.field'), up(q('[name=category]'), '.field'), q('.ev-tags-field'), q('.ev-flyer'), q('.ev-desc')],
     [up(q('[name=startsAt]'), '.form-section'), up(q('[name=venue]'), '.form-section')],
-    [up(q('#tiers'), '.form-section'), q('.ev-seat'), q('.ev-status')],
+    [up(q('#tiers'), '.form-section'), q('.ev-seat'), q('.ev-rsvp'), q('.ev-status')],
   ].map((a) => a.filter(Boolean));
   // step 3 reads tickets first, then the status (publish)
   const tk = up(q('#tiers'), '.form-section'), stx = q('.ev-status');
   if (tk && stx) tk.after(stx);
   const sse = q('.ev-seat'); if (tk && sse) tk.after(sse);
-  const names = ['Event details', 'Date & place', 'Tickets & publish'];
+  const rsv = q('.ev-rsvp'); if (sse && rsv) sse.after(rsv);
+  const names = ['Event details', 'Date & place', 'Tickets, RSVP & publish'];
   const bar = document.createElement('ol');
   bar.className = 'ev-steps';
   bar.setAttribute('aria-label', 'Steps');
@@ -3181,7 +3186,7 @@ async function pageEventForm(id) {
         <div class="form-section ev-status">
         <div class="field"><label>Status</label><select name="status">
             <option value="published" ${v.status === 'published' ? 'selected' : ''}>Published — on sale now</option>
-            <option value="private" ${v.status === 'private' ? 'selected' : ''}>Private — not listed online (printed tickets only)</option>
+            <option value="private" ${v.status === 'private' ? 'selected' : ''}>Private — not listed online (printed tickets or RSVP invite link)</option>
             <option value="draft" ${v.status === 'draft' ? 'selected' : ''}>Draft — hidden</option>
             ${ev ? `<option value="cancelled" ${v.status === 'cancelled' ? 'selected' : ''}>Cancelled</option>` : ''}
           </select></div>
@@ -3205,6 +3210,26 @@ async function pageEventForm(id) {
           </div>
         </div>
 
+        <div class="form-section ev-rsvp"><h3>📩 RSVP</h3>
+          <p class="muted small" style="margin-top:-8px">Ask guests to reply <strong>Yes</strong>, <strong>Maybe</strong> or <strong>No</strong>. Use RSVP on its own (delete the ticket types) or together with tickets. Everyone who says Yes goes on your door guest list.</p>
+          <label class="check rsvp-on"><input type="checkbox" id="rsvpOn" ${v.rsvp ? 'checked' : ''} /> <strong>Collect RSVPs for this event</strong></label>
+          <div id="rsvpBody" class="rsvp-set${v.rsvp ? '' : ' hidden'}">
+            <div class="field"><label>Who can RSVP?</label><div class="fmt-pick">
+              <label class="fmt-opt"><input type="radio" name="rsvpAccess" value="public" ${v.status !== 'private' ? 'checked' : ''} /><span><b>🌍 Public</b><small>Listed on the site. Anyone can RSVP.</small></span></label>
+              <label class="fmt-opt"><input type="radio" name="rsvpAccess" value="private" ${v.status === 'private' ? 'checked' : ''} /><span><b>🔒 Private</b><small>Invite only: hidden from the site. Only people with your invite link can RSVP.</small></span></label>
+            </div></div>
+            <div class="row">
+              <div class="field"><label for="rsvpBy">RSVP by <span class="muted small">(optional)</span></label><input type="date" id="rsvpBy" value="${esc(v.rsvp && v.rsvp.deadline ? isoToLocalInput(v.rsvp.deadline).split('T')[0] : '')}" /><span class="muted small">Replies close at the end of this day.</span></div>
+              <div class="field"><label for="rsvpMax">Extra guests per reply</label><select id="rsvpMax">${Array.from({ length: 11 }, (_, i) => `<option value="${i}" ${(v.rsvp ? v.rsvp.maxGuests || 0 : 0) === i ? 'selected' : ''}>${i === 0 ? 'None (just the guest)' : `Up to ${i}`}</option>`).join('')}</select><span class="muted small">Guests type in the name of each person they bring.</span></div>
+            </div>
+            <div class="field"><label>Questions on the RSVP form</label>
+              <p class="muted small" style="margin:0 0 8px">Always asked: first and last name, email, and Yes / Maybe / No (plus the name of each extra guest).</p>
+              <div class="rsvp-asks">${['phone', 'dietary', 'accessibility', 'note'].map((k) => `<label class="rsvp-ask"><span>${RSVP_ASK_LABEL[k]}</span><select data-rsvpask="${k}">${[['off', "Don't ask"], ['optional', 'Optional'], ['required', 'Required']].map(([m, l]) => `<option value="${m}" ${((v.rsvp && v.rsvp.ask) || {})[k] === m || (!(v.rsvp && v.rsvp.ask && v.rsvp.ask[k]) && m === 'optional') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+            </div>
+            <div class="rsvp-free-note">🎁 The first <strong>20 replies</strong> per event are free. Need more? <strong>Unlimited RSVP</strong> is $30 for 30 days, on all your events.</div>
+          </div>
+        </div>
+
         <div style="display:flex;gap:10px;margin-top:26px;flex-wrap:wrap;justify-content:center">
           <button class="btn btn-primary" id="saveBtn">${ev ? 'Save changes' : 'Create event'}</button>
           <a class="btn btn-ghost" href="${me.role === 'admin' ? '#/admin/events' : '#/dashboard'}">Cancel</a>
@@ -3214,6 +3239,19 @@ async function pageEventForm(id) {
 
   const addTag = wireTagBox(document.getElementById('evForm'));
   evSteps(document.getElementById('evForm'), !!ev);
+  // ---- RSVP: on/off, public/private (the event's status), RSVP by, extra guests, questions ----
+  {
+    const on = document.getElementById('rsvpOn'), body = document.getElementById('rsvpBody'), st = document.querySelector('#evForm [name=status]');
+    on.onchange = () => { body.classList.toggle('hidden', !on.checked); syncTiers(); renderTiers(); };
+    document.querySelectorAll('#evForm [name=rsvpAccess]').forEach((r) => (r.onchange = () => { if (r.value === 'private') st.value = 'private'; else if (st.value === 'private') st.value = 'published'; }));
+    st.addEventListener('change', () => { const r = document.querySelector(`#evForm [name=rsvpAccess][value=${st.value === 'private' ? 'private' : 'public'}]`); if (r) r.checked = true; });
+  }
+  const rsvpPayload = () => {
+    if (!document.getElementById('rsvpOn').checked) return null;
+    const by = document.getElementById('rsvpBy').value;
+    const ask = {}; document.querySelectorAll('#evForm [data-rsvpask]').forEach((x) => (ask[x.dataset.rsvpask] = x.value));
+    return { on: true, deadline: by ? new Date(by + 'T23:59:59').toISOString() : null, maxGuests: Number(document.getElementById('rsvpMax').value) || 0, ask };
+  };
 
   // ---- map pin ----
   let geo = { lat: Number.isFinite(v.lat) ? v.lat : null, lng: Number.isFinite(v.lng) ? v.lng : null, geoPrecision: v.geoPrecision || null };
@@ -3420,7 +3458,7 @@ async function pageEventForm(id) {
           <option value="private" ${t.visibility === 'private' ? 'selected' : ''}>🔒 Private — hidden</option></select></div>
         <div class="tier-actions">
           ${t.id ? `<button type="button" class="btn btn-ghost btn-sm" data-cancel="${i}" title="${t.cancelled ? 'Put this ticket back on sale' : 'Stop selling this ticket (tickets already sold stay valid)'}">${t.cancelled ? '↺ Resume sales' : '🚫 Cancel'}</button>` : ''}
-          <button type="button" class="btn btn-danger btn-sm" data-rm="${i}" ${tiers.length === 1 ? 'disabled title="An event needs at least one ticket type"' : 'title="Delete this ticket type"'}>🗑 Delete</button>
+          <button type="button" class="btn btn-danger btn-sm" data-rm="${i}" ${tiers.length === 1 && !(document.getElementById('rsvpOn') || {}).checked ? 'disabled title="An event needs at least one ticket type (or turn on 📩 RSVP)"' : 'title="Delete this ticket type"'}>🗑 Delete</button>
         </div>
         ${t.cancelled ? '<div class="tier-cancel-note">🚫 <strong>Sales cancelled</strong> — buyers can\'t see or buy this ticket. Tickets already sold stay valid. Click <em>Resume sales</em> to sell it again.</div>' : ''}
         <div class="field tier-sale-field"><label>Ticket sales window <span class="muted small">(optional)</span></label>
@@ -4166,6 +4204,7 @@ async function pageEventForm(id) {
       ...f, ...extra, imageUrl, imageShareUrl, lat: geo.lat, lng: geo.lng, geoPrecision: geo.geoPrecision,
       startsAt: new Date(f.startsAt).toISOString(), endsAt: new Date(f.endsAt).toISOString(),
       seating: seatPayload(),
+      rsvp: rsvpPayload(),
       tiers: tiers.map((t) => ({ id: t.id, name: t.name, kind: t.kind || 'paid', price: t.kind === 'free' ? 0 : Number(t.price), suggested: t.kind === 'donation' && t.suggested !== '' && t.suggested !== null && t.suggested !== undefined ? Number(t.suggested) : null,
         salesStart: joinLocal(t.ssDate, t.ssTime, '00:00'), salesEnd: joinLocal(t.seDate, t.seTime, '23:59'), maxPerPerson: t.maxPerPerson !== '' && t.maxPerPerson !== null && t.maxPerPerson !== undefined ? Number(t.maxPerPerson) : null, quantity: Number(t.quantity), description: t.description || '',
         addons: (t.addons || []).map((a) => ({ id: a.id, name: a.name, price: a.price === '' || a.price === null || a.price === undefined ? '' : Number(a.price), choiceLabel: a.choiceLabel || '', choices: String(a.choicesText || '').split(',').map((x) => x.trim()).filter(Boolean) })),
@@ -4179,6 +4218,212 @@ async function pageEventForm(id) {
       const then = new URLSearchParams((location.hash.split('?')[1]) || '').get('then');
       go(!ev && then === 'print' ? '#/print?event=' + encodeURIComponent(event.id) : '#/event/' + event.id);
     } catch (err) { showErr('evErr', err.message); btn.disabled = false; }
+  };
+}
+
+// ---------- RSVP: guests reply Yes / Maybe / No (#/rsvp/<event>[/<invite key>]); organizers see replies at #/rsvps/<event> ----------
+const RSVP_ASK_LABEL = { phone: 'Phone number', dietary: 'Dietary needs or allergies', accessibility: 'Accessibility needs', note: 'Note to the host' };
+const RSVP_RESP = { yes: ['✅', "Yes, I'll be there"], maybe: ['🤔', 'Maybe'], no: ['❌', "No, I can't make it"] };
+const RSVP_CLOSED_MSG = { off: 'RSVP is turned off for this event.', cancelled: 'This event has been cancelled.', ended: 'This event has already ended.', deadline: 'RSVPs for this event are closed.', full: "This event isn't taking more RSVPs right now. Please contact the host." };
+// Full link to the reply form (private events add the invite key)
+function rsvpInviteUrl(ev) {
+  const hash = `#/rsvp/${ev.id}${ev.status === 'private' && ev.rsvp && ev.rsvp.key ? '/' + ev.rsvp.key : ''}`;
+  return typeof tjRouteUrl === 'function' ? tjRouteUrl(hash) : `${location.origin}/${hash}`;
+}
+// Event page card: "RSVP now" (and the organizer's links)
+function rsvpCardHtml(ev) {
+  const r = ev.rsvp;
+  if (!r) return '';
+  const closed = r.closed && !(ev.isOwner && r.closed === 'full');
+  return `<aside class="panel rsvp-card" id="rsvpCard">
+    <div class="rsvp-card-h"><span class="rsvp-card-ico" aria-hidden="true">📩</span><div><h3>RSVP</h3>
+    <p class="muted small">Let ${esc(ev.organizer)} know if you're coming.${r.deadline && !r.closed ? ` Please reply by <strong>${esc(fmtShort(r.deadline))}</strong>.` : ''}</p></div></div>
+    ${closed ? `<div class="notice" style="margin:0">${esc(RSVP_CLOSED_MSG[r.closed] || 'RSVPs are closed.')}</div>` : `<a class="btn btn-primary btn-block" href="#/rsvp/${esc(ev.id)}${ev.isOwner && ev.status === 'private' && r.key ? '/' + esc(r.key) : ''}">📩 RSVP now</a>`}
+    ${ev.isOwner ? `<a class="btn btn-ghost btn-block btn-sm" style="margin-top:8px" href="#/rsvps/${esc(ev.id)}">📋 See RSVP replies${r.replies !== undefined ? ` (${r.replies})` : ''}</a>` : ''}
+  </aside>`;
+}
+
+async function pageRsvp(id, key) {
+  loading();
+  const k = key || '';
+  const d = await api(`/api/rsvp/${encodeURIComponent(id)}${k ? '?k=' + encodeURIComponent(k) : ''}`);
+  const ev = d.event, cfg = d.rsvp;
+  const store = 'tj_rsvp_' + ev.id;
+  let saved = null; try { saved = JSON.parse(localStorage.getItem(store) || 'null'); } catch {}
+  const v = saved || { response: '', firstName: me ? String(me.name || '').split(' ')[0] : '', lastName: me ? String(me.name || '').split(' ').slice(1).join(' ') : '', email: me ? me.email || '' : '', phone: me ? me.phone || '' : '', guests: 0, guestNames: [], dietary: '', accessibility: '', note: '' };
+  const ask = cfg.ask || {};
+  const req = (k2) => ask[k2] === 'required';
+  const label = (k2) => `${RSVP_ASK_LABEL[k2]} ${req(k2) ? '<span class="req">*</span>' : '<span class="muted small">(optional)</span>'}`;
+  const where = ev.format === 'virtual' ? 'Online event' : [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
+  $app.innerHTML = `
+    <div class="rsvp-page">
+    <div class="rsvp-banner">${cover(ev, 'big')}<div class="rsvp-banner-t"><span class="rsvp-kicker">📩 You're invited${cfg.private ? ' · 🔒 Private event' : ''}</span><h1>${esc(ev.title)}</h1><div>${esc(fmtLong(ev.startsAt))}${where ? ' · ' + esc(where) : ''}</div></div></div>
+    <div class="rsvp-layout">
+      <div class="rsvp-info">
+        <div class="panel">
+          <h2 style="margin-top:0">${esc(ev.title)}</h2>
+          <div class="event-meta">
+            <div class="meta-row"><div class="meta-ico">📅</div><div><strong>${esc(fmtLong(ev.startsAt))}</strong><div class="muted small">Ends ${esc(fmtShort(ev.endsAt))}</div></div></div>
+            <div class="meta-row"><div class="meta-ico">${ev.format === 'virtual' ? '🖥️' : '📍'}</div><div><strong>${esc(ev.format === 'virtual' ? 'Online event' : ev.venue)}</strong><div class="muted small">${esc(ev.format === 'virtual' ? 'The host shares the link with guests' : [ev.address, ev.city].filter(Boolean).join(', '))}</div></div></div>
+            <div class="meta-row"><div class="meta-ico">🎤</div><div><strong>Hosted by ${esc(ev.organizer)}</strong></div></div>
+            ${cfg.deadline ? `<div class="meta-row"><div class="meta-ico">⏳</div><div><strong>Please reply by ${esc(fmtLong(cfg.deadline))}</strong></div></div>` : ''}
+          </div>
+          ${ev.description ? `<div class="desc rsvp-desc">${esc(ev.description)}</div>` : ''}
+          ${ev.status === 'published' ? `<a class="small" href="#/event/${esc(ev.id)}">View the full event page →</a>` : ''}
+        </div>
+      </div>
+      <div class="rsvp-main">
+        <div class="panel" id="rsvpBox"></div>
+      </div>
+    </div>
+    </div>`;
+  const box = document.getElementById('rsvpBox');
+  const done = (r, updated) => {
+    const [ico] = RSVP_RESP[r.response];
+    box.innerHTML = `<div class="rsvp-done">
+      <div class="big" aria-hidden="true">${r.response === 'yes' ? '🎉' : ico}</div>
+      <h2>${r.response === 'yes' ? "You're on the list!" : r.response === 'maybe' ? 'Thanks, you\'re a maybe' : 'Thanks for letting us know'}</h2>
+      <p class="muted">${r.response === 'yes' ? `You${r.guests ? ` and ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''} are on the guest list. Just give your name at the door.` : 'Your reply was saved.'} We emailed a confirmation to <strong>${esc(r.email)}</strong>.</p>
+      <div class="rsvp-sum">${[['Reply', RSVP_RESP[r.response].join(' ')], ['Name', `${r.firstName} ${r.lastName}`], r.guests ? ['Guests', r.guestNames.join(', ')] : null, r.dietary ? ['Dietary needs', r.dietary] : null, r.accessibility ? ['Accessibility', r.accessibility] : null, r.note ? ['Note', r.note] : null].filter(Boolean).map(([a, b]) => `<div><span class="muted">${esc(a)}</span><strong>${esc(b)}</strong></div>`).join('')}</div>
+      <div class="actions" style="justify-content:center;margin-top:14px"><button type="button" class="btn btn-ghost" id="rsvpEdit">✏️ Change my reply</button>${ev.status === 'published' ? `<a class="btn btn-ghost" href="#/event/${esc(ev.id)}">Event page</a>` : ''}</div>
+      ${updated ? '<p class="muted small">Your earlier reply was updated.</p>' : ''}
+    </div>`;
+    document.getElementById('rsvpEdit').onclick = () => form();
+  };
+  const form = () => {
+    if (cfg.closed) { box.innerHTML = `<div class="rsvp-done"><div class="big" aria-hidden="true">📭</div><h2>RSVP closed</h2><p class="muted">${esc(RSVP_CLOSED_MSG[cfg.closed] || 'RSVPs are closed.')}</p></div>`; return; }
+    const maxG = cfg.maxGuests || 0;
+    box.innerHTML = `<h2 style="margin-top:0">Will you be there?</h2>
+      <form id="rsvpForm" novalidate>
+        <div class="rsvp-resp" role="radiogroup" aria-label="Your reply">
+          ${Object.entries(RSVP_RESP).map(([k2, [ico, txt]]) => `<label class="rsvp-opt"><input type="radio" name="response" value="${k2}" ${v.response === k2 ? 'checked' : ''} required /><span><b aria-hidden="true">${ico}</b>${esc(txt)}</span></label>`).join('')}
+        </div>
+        <div class="row">
+          <div class="field"><label>First name <span class="req">*</span></label><input name="firstName" maxlength="60" autocomplete="given-name" required value="${esc(v.firstName)}" /></div>
+          <div class="field"><label>Last name <span class="req">*</span></label><input name="lastName" maxlength="60" autocomplete="family-name" required value="${esc(v.lastName)}" /></div>
+        </div>
+        <div class="field"><label>Email <span class="req">*</span></label><input name="email" type="email" maxlength="160" autocomplete="email" required value="${esc(v.email)}" /><span class="muted small">We send your confirmation here. Use the same email to change your reply later.</span></div>
+        ${ask.phone !== 'off' ? `<div class="field"><label>${label('phone')}</label><input name="phone" type="tel" maxlength="30" autocomplete="tel" ${req('phone') ? 'required' : ''} value="${esc(v.phone)}" /></div>` : ''}
+        <div class="rsvp-coming">
+          ${maxG ? `<div class="field"><label>How many guests are you bringing?</label><select name="guests">${Array.from({ length: maxG + 1 }, (_, i) => `<option value="${i}" ${Number(v.guests) === i ? 'selected' : ''}>${i === 0 ? 'Just me' : `${i} guest${i === 1 ? '' : 's'}`}</option>`).join('')}</select><span class="muted small">Up to ${maxG} extra guest${maxG === 1 ? '' : 's'}.</span></div><div id="rsvpGuestNames"></div>` : ''}
+          ${ask.dietary !== 'off' ? `<div class="field"><label>${label('dietary')}</label><input name="dietary" maxlength="200" placeholder="e.g. vegetarian, nut allergy" ${req('dietary') ? 'required' : ''} value="${esc(v.dietary)}" /></div>` : ''}
+          ${ask.accessibility !== 'off' ? `<div class="field"><label>${label('accessibility')}</label><input name="accessibility" maxlength="200" placeholder="e.g. wheelchair access" ${req('accessibility') ? 'required' : ''} value="${esc(v.accessibility)}" /></div>` : ''}
+        </div>
+        ${ask.note !== 'off' ? `<div class="field"><label>${label('note')}</label><textarea name="note" maxlength="500" rows="3" ${req('note') ? 'required' : ''}>${esc(v.note)}</textarea></div>` : ''}
+        ${errBox('rsvpErr')}
+        <button class="btn btn-primary btn-block btn-lg" id="rsvpGo">📩 Send my RSVP</button>
+      </form>`;
+    const f = document.getElementById('rsvpForm');
+    const namesBox = document.getElementById('rsvpGuestNames');
+    const coming = () => (f.querySelector('[name=response]:checked') || {}).value !== 'no';
+    const drawNames = () => {
+      if (!namesBox) return;
+      const cur = [...namesBox.querySelectorAll('input')].map((i) => i.value);
+      const n = coming() ? Number(f.guests.value) || 0 : 0;
+      namesBox.innerHTML = Array.from({ length: n }, (_, i) => `<div class="field"><label>Guest ${i + 1} name <span class="req">*</span></label><input data-gn="${i}" maxlength="80" required value="${esc(cur[i] ?? v.guestNames[i] ?? '')}" /></div>`).join('');
+    };
+    const sync = () => { f.querySelector('.rsvp-coming').classList.toggle('hidden', !coming()); drawNames(); };
+    f.querySelectorAll('[name=response]').forEach((x) => (x.onchange = sync));
+    if (f.guests) f.guests.onchange = drawNames;
+    sync();
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      if (!f.querySelector('[name=response]:checked')) return showErr('rsvpErr', 'Choose Yes, Maybe or No');
+      for (const i of f.querySelectorAll('input,select,textarea')) { if (i.offsetParent === null || i.type === 'radio') continue; if (!i.checkValidity()) { i.reportValidity(); return; } }
+      const body = { k, response: f.querySelector('[name=response]:checked').value, firstName: f.firstName.value, lastName: f.lastName.value, email: f.email.value,
+        phone: f.phone ? f.phone.value : '', guests: f.guests && coming() ? Number(f.guests.value) : 0, guestNames: namesBox ? [...namesBox.querySelectorAll('input')].map((i) => i.value) : [],
+        dietary: f.dietary ? f.dietary.value : '', accessibility: f.accessibility ? f.accessibility.value : '', note: f.note ? f.note.value : '' };
+      const btn = document.getElementById('rsvpGo'); btn.disabled = true; btn.textContent = 'Sending…';
+      try {
+        const r = await api(`/api/rsvp/${encodeURIComponent(ev.id)}`, { method: 'POST', body });
+        Object.assign(v, r.rsvp);
+        try { localStorage.setItem(store, JSON.stringify(r.rsvp)); } catch {}
+        done(r.rsvp, r.updated);
+        box.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      } catch (err) { showErr('rsvpErr', err.message); btn.disabled = false; btn.textContent = '📩 Send my RSVP'; }
+    };
+  };
+  if (saved && saved.response) done(saved, false); else form();
+}
+
+// Organizer: replies for one event + the Unlimited RSVP plan
+async function pageRsvps(id) {
+  loading();
+  const d = await api(`/api/organizer/events/${encodeURIComponent(id)}/rsvps`);
+  const ev = d.event, c = d.counts, plan = d.plan, rs = ev.rsvp;
+  const back = me.role === 'admin' ? '#/admin/events' : '#/dashboard';
+  const used = c.total;
+  const pct = Math.min(100, Math.round((used / plan.free) * 100));
+  const planHtml = plan.unlimited
+    ? `<div class="rsvp-plan on"><div><strong>♾️ ${plan.admin ? 'Unlimited RSVP (administrator)' : 'Unlimited RSVP is on'}</strong><div class="muted small">${plan.admin ? 'Administrator events take unlimited replies.' : `Every event takes unlimited replies until <strong>${esc(fmtLong(plan.until))}</strong>.`}</div></div>${!plan.admin && d.mine ? `<button class="btn btn-ghost btn-sm" data-buyplan>Add ${plan.days} more days · ${money(plan.price)}</button>` : ''}</div>`
+    : `<div class="rsvp-plan${used >= plan.free ? ' full' : ''}"><div style="flex:1;min-width:220px"><strong>${used >= plan.free ? '⚠️ Free RSVP limit reached' : 'Free plan'}</strong> <span class="muted small">${used} of ${plan.free} free replies used for this event</span>
+        <div class="progress"><div style="width:${pct}%"></div></div>
+        <div class="muted small">${used >= plan.free ? 'New guests can\'t RSVP until you get Unlimited RSVP.' : `Each event takes up to ${plan.free} replies free.`} Unlimited RSVP is ${money(plan.price)} for ${plan.days} days, on all your events.</div></div>
+        ${d.mine ? `<button class="btn btn-primary" data-buyplan>♾️ Get Unlimited RSVP · ${money(plan.price)}</button>` : '<span class="muted small">The event\'s organizer can get Unlimited RSVP from their account.</span>'}</div>`;
+  const respBadge = (r) => `<span class="rsvp-badge ${r}">${RSVP_RESP[r][0]} ${r === 'yes' ? 'Yes' : r === 'maybe' ? 'Maybe' : 'No'}</span>`;
+  $app.innerHTML = `
+    <div class="section-head"><div><a href="${back}" class="small">← ${me.role === 'admin' ? 'Admin · Events' : 'My Events'}</a><h1>📩 RSVPs</h1><div class="muted">${esc(ev.title)} · ${esc(fmtLong(ev.startsAt))}</div></div>
+      <div class="actions">${rs ? `<button class="btn btn-blue" id="rsvpCopy">🔗 Copy ${ev.status === 'private' ? 'invite' : 'RSVP'} link</button>` : ''}<button class="btn btn-ghost" id="rsvpCsv" ${d.rsvps.length ? '' : 'disabled'}>⬇ Export CSV</button><a class="btn btn-ghost" href="#/scan/${esc(ev.id)}">📷 Door check-in</a><a class="btn btn-ghost" href="#/edit/${esc(ev.id)}">⚙️ RSVP settings</a></div></div>
+    ${!rs ? '<div class="notice">RSVP is turned off for this event, so nobody new can reply. Turn it on in <a href="#/edit/' + esc(ev.id) + '">Edit event → 📩 RSVP</a>.</div>' : ''}
+    ${rs && ev.status === 'private' ? `<div class="notice">🔒 Private event: only people with your invite link can RSVP. <span class="rsvp-link">${esc(rsvpInviteUrl(ev))}</span></div>` : ''}
+    ${rs && ev.status === 'draft' ? '<div class="notice">This event is a draft. Publish it (or make it Private) so guests can RSVP.</div>' : ''}
+    ${planHtml}
+    <div class="stats">
+      <div class="stat"><div class="muted small">✅ Going</div><div class="num">${c.people}</div><div class="muted small">${c.yes} repl${c.yes === 1 ? 'y' : 'ies'} + guests</div></div>
+      <div class="stat"><div class="muted small">🤔 Maybe</div><div class="num">${c.maybe}</div><div class="muted small">${c.maybePeople} people</div></div>
+      <div class="stat"><div class="muted small">❌ Can't make it</div><div class="num">${c.no}</div></div>
+      <div class="stat"><div class="muted small">Replies</div><div class="num">${c.total}</div>${rs && rs.deadline ? `<div class="muted small">RSVP by ${esc(fmtShort(rs.deadline))}</div>` : ''}</div>
+    </div>
+    <div class="panel" style="padding:0;overflow:auto">
+      ${d.rsvps.length ? `<table class="table rsvp-table"><thead><tr><th>Guest</th><th>Reply</th><th>Extra guests</th><th>Contact</th><th>Dietary</th><th>Accessibility</th><th>Note</th><th>Replied</th><th></th></tr></thead><tbody>
+        ${d.rsvps.map((r) => `<tr>
+          <td><strong>${esc(r.firstName)} ${esc(r.lastName)}</strong>${r.checkedIn ? '<div class="small" style="color:#3e7f22">✓ Checked in</div>' : ''}</td>
+          <td>${respBadge(r.response)}</td>
+          <td>${r.guests ? `<strong>+${r.guests}</strong><div class="muted small">${esc(r.guestNames.join(', '))}</div>` : '<span class="muted">—</span>'}</td>
+          <td><a href="mailto:${esc(r.email)}">${esc(r.email)}</a>${r.phone ? `<div class="muted small">${esc(r.phone)}</div>` : ''}</td>
+          <td>${esc(r.dietary) || '<span class="muted">—</span>'}</td><td>${esc(r.accessibility) || '<span class="muted">—</span>'}</td><td class="rsvp-note">${esc(r.note) || '<span class="muted">—</span>'}</td>
+          <td class="muted small">${esc(fmtShort(r.updatedAt))}</td>
+          <td><button class="btn btn-ghost btn-sm" data-rsvpdel="${esc(r.id)}" title="Delete this reply" aria-label="Delete reply from ${esc(r.firstName)}">🗑</button></td></tr>`).join('')}
+      </tbody></table>` : `<div class="empty" style="padding:34px 16px"><div class="big">📭</div><h2>No replies yet</h2><p class="muted">${rs ? `Share your ${ev.status === 'private' ? 'invite' : 'RSVP'} link with your guests. Replies show here as they come in, and everyone who says Yes goes on your door guest list.` : 'Turn on RSVP to start collecting replies.'}</p></div>`}
+    </div>`;
+  const cp = document.getElementById('rsvpCopy');
+  if (cp) cp.onclick = async () => toast((await copyText(rsvpInviteUrl(ev))) ? '✓ Link copied. Paste it in a text, email or post.' : rsvpInviteUrl(ev));
+  document.getElementById('rsvpCsv').onclick = () => downloadCsv(`RSVPs-${ev.title.replace(/[^\w]+/g, '-').slice(0, 40)}.csv`,
+    ['First name', 'Last name', 'Reply', 'Extra guests', 'Guest names', 'Email', 'Phone', 'Dietary needs', 'Accessibility needs', 'Note', 'Replied at', 'Checked in'],
+    d.rsvps.map((r) => [r.firstName, r.lastName, r.response, r.guests, r.guestNames.join('; '), r.email, r.phone, r.dietary, r.accessibility, r.note, new Date(r.updatedAt).toLocaleString(), r.checkedIn ? 'yes' : '']));
+  $app.querySelectorAll('[data-rsvpdel]').forEach((b) => (b.onclick = async () => {
+    if (!confirm('Delete this reply? They are also taken off the door guest list (unless already checked in).')) return;
+    try { await api(`/api/organizer/events/${encodeURIComponent(ev.id)}/rsvps/${encodeURIComponent(b.dataset.rsvpdel)}`, { method: 'DELETE' }); toast('Reply deleted'); pageRsvps(ev.id); } catch (err) { toast(err.message, true); }
+  }));
+  $app.querySelectorAll('[data-buyplan]').forEach((b) => (b.onclick = () => openRsvpPlan(plan, () => pageRsvps(ev.id))));
+}
+
+// Unlimited RSVP: $30 for 30 days. WordPress → secure store checkout; stand-alone site → card form (demo).
+function openRsvpPlan(plan, done) {
+  const wrap = document.createElement('div');
+  wrap.id = 'rsvpPlanModal'; wrap.className = 'modal-backdrop tj-root';
+  const woo = payProvider() === 'woocommerce';
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Unlimited RSVP">
+    <div class="modal-head"><h3>♾️ Unlimited RSVP</h3><button class="modal-x" aria-label="Close">×</button></div>
+    <div class="rsvp-plan-price"><strong>${money(plan.price)}</strong><span>for ${plan.days} days</span></div>
+    <ul class="rsvp-plan-list"><li>Unlimited RSVP replies on <strong>all</strong> your events</li><li>Public and private (invite-only) RSVP events</li><li>${plan.unlimited && plan.until ? `Adds ${plan.days} days to your current plan (now until ${esc(fmtShort(plan.until))})` : `Starts now, ends ${plan.days} days from today`}</li><li>Doesn't renew by itself. Buy again to keep going.</li></ul>
+    <form id="rsvpPlanForm">
+      ${payProvider() === 'none' ? '<div class="notice">Online payment is not available right now.</div>' : woo ? `<div class="woo-pay-note"><span class="woo-pay-ic" aria-hidden="true">🔒</span><div><strong>You'll pay on our secure checkout page next.</strong><span>Unlimited RSVP starts as soon as the payment is approved. We never see or store your card number.</span></div></div>` : paymentFieldsHtml()}
+      ${errBox('rsvpPlanErr')}
+      <button class="btn btn-primary btn-block btn-lg" id="rsvpPlanGo" ${payProvider() === 'none' ? 'disabled' : ''}>${woo ? `🔒 Continue to secure payment · ${money(plan.price)}` : `🔒 Pay ${money(plan.price)}`}</button>
+    </form>
+  </div>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap || e.target.closest('.modal-x')) close(); };
+  wrap.querySelector('#rsvpPlanForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = wrap.querySelector('#rsvpPlanGo'); btn.disabled = true;
+    try {
+      const r = await api('/api/organizer/rsvp-plan', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+      if (r.url) { location.href = r.url; return; }
+      close(); toast(`♾️ Unlimited RSVP is on until ${fmtShort(r.plan.until)}`); if (done) done();
+    } catch (err) { showErr('rsvpPlanErr', err.message); btn.disabled = false; }
   };
 }
 
@@ -5757,6 +6002,7 @@ async function pageAdmin(tab, sub, params) {
         <td><div class="actions">
           <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
           <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+                  ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
           ${e.status !== 'cancelled' ? assignOrgBtn(e, e.organizerId) : ''}
           ${e.status !== 'cancelled' ? `<button class="btn btn-sm ${e.featured ? 'btn-feat on' : 'btn-ghost btn-feat'}" data-feat="${esc(e.id)}" data-on="${e.featured ? 1 : 0}" title="${e.featured ? 'Remove from the flyer slider' : 'Show this flyer in the flyer slider'}">${e.featured ? '★ Featured' : '☆ Feature'}</button>` : ''}
           ${e.status !== 'published' ? `<button class="btn btn-green btn-sm" data-st="published" data-id="${esc(e.id)}">Publish</button>` : `<button class="btn btn-ghost btn-sm" data-st="draft" data-id="${esc(e.id)}">Unpublish</button>`}

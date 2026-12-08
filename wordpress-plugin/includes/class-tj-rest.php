@@ -412,7 +412,7 @@ class TJ_Rest {
     return array('siteKey' => $on ? $c['siteKey'] : '', 'register' => (bool) ($on && !empty($c['protectRegister'])), 'checkout' => (bool) ($on && !empty($c['protectCheckout'])), 'testKeys' => $test, 'testKeysOff' => $off);
   }
   /** Simple per-visitor speed limit for forms bots like to hammer (log in, sign up, uploads, checkout). */
-  private static function rate_limit($rule, $max, $window) {
+  public static function rate_limit($rule, $max, $window) {
     $key = 'tj_rl_' . md5($rule . '|' . self::client_ip());
     $now = time();
     $hits = get_transient($key);
@@ -599,6 +599,7 @@ class TJ_Rest {
       // the join link is only for the organizer and people with tickets
       'onlineUrl' => self::g($ev, 'format') === 'virtual' && ($own || array_sum(array_map('intval', $mine)) > 0) ? (string) self::g($ev, 'onlineUrl', '') : '',
       'seating' => class_exists('TJ_Seating') ? TJ_Seating::public_seating($ev) : null,
+      'rsvp' => class_exists('TJ_Rsvp') ? TJ_Rsvp::public_info($ev, (bool) $own) : null,
       'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
@@ -689,8 +690,11 @@ class TJ_Rest {
     $allowed = $existing ? array('published', 'private', 'draft', 'cancelled') : array('published', 'private', 'draft');
     $status = in_array(self::g($b, 'status'), $allowed, true) ? $b['status'] : 'draft';
 
+    // RSVP (optional): guests reply Yes / Maybe / No. With RSVP on, an event doesn't need ticket types.
+    $rsvp = class_exists('TJ_Rsvp') ? TJ_Rsvp::clean_settings(self::g($b, 'rsvp'), $existing ? self::g($existing, 'rsvp') : null, $end) : null;
     $bt = self::g($b, 'tiers');
-    if (!is_array($bt) || !wp_is_numeric_array($bt) || count($bt) < 1) self::fail(400, 'Add at least one ticket type');
+    if ($bt === null) $bt = array();
+    if (!is_array($bt) || !wp_is_numeric_array($bt) || (count($bt) < 1 && !$rsvp)) self::fail(400, count((array) $bt) < 1 ? 'Add at least one ticket type, or turn on 📩 RSVP' : 'Add at least one ticket type');
     if (count($bt) > 10) self::fail(400, 'Maximum 10 ticket types');
     $oldTiers = $existing ? $existing['tiers'] : array();
     $tiers = array();
@@ -790,7 +794,7 @@ class TJ_Rest {
     } else $geo = array('lat' => null, 'lng' => null, 'geoPrecision' => null);
     return array_merge(array(
       'title' => $title, 'category' => $category, 'tags' => $tags, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
-      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'status' => $status, 'tiers' => $tiers,
+      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'rsvp' => $rsvp, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'status' => $status, 'tiers' => $tiers,
     ), $geo);
   }
 
@@ -1357,6 +1361,7 @@ class TJ_Rest {
     }
     TJ_Store::delete_event($ev['id']);
     delete_option('tj_guests_' . $ev['id']);
+    if (class_exists('TJ_Rsvp')) TJ_Rsvp::delete_event($ev['id']);
     TJ_Notify::event_deleted($ev, $user);
     return array('ok' => true, 'deleted' => true);
   }
@@ -2028,11 +2033,11 @@ class TJ_Rest {
   }
 
   // ---------- guest list (names the organizer types in, checked in by tapping at the door) ----------
-  private static function guests_load($event_id) {
+  public static function guests_load($event_id) {
     $g = get_option('tj_guests_' . $event_id, array());
     return is_array($g) ? array_values($g) : array();
   }
-  private static function guests_save($event_id, $list) {
+  public static function guests_save($event_id, $list) {
     update_option('tj_guests_' . $event_id, array_values($list), false);
   }
   private static function guest_out($g) {
