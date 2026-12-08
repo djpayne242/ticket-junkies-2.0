@@ -1178,10 +1178,7 @@ function mountCalendar(sec) {
 async function pageHome(params) {
   const sv = searchValues(params);
   const { q, category } = sv;
-  const chips = ['', ...META.categories].map((c) => {
-    const p = searchParams(sv, { category: c });
-    return `<a class="chip ${c === category ? 'active' : ''}" href="#/?${p}">${c ? esc(c) : 'All'}</a>`;
-  }).join('');
+  const chips = catButtonsHtml({ items: META.categories.map((c) => ({ cat: c })), active: category || '', hrefFor: (c) => '#/?' + searchParams(sv, { category: c }) });
   // Each section can be hidden, renamed and moved in Admin → Settings → Page sections
   const parts = {
     bar: () => infoBarHtml(),
@@ -1191,7 +1188,7 @@ async function pageHome(params) {
       ${searchFormHtml(sv)}
       <div class="hero-cta">${me?.role === 'organizer' ? '<a class="btn btn-green" href="#/create">+ Create an event</a>' : '<span>Hosting an event?</span><a class="link" href="#/register?role=organizer">Become an organizer →</a>'}</div>
     </section>`,
-    chips: () => `<div class="chips">${chips}</div>`,
+    chips: () => chips,
     map: (s) => `<section class="map-section">
       <div class="section-head"><h2>${searchActive(sv) ? '🗺️ These events on the map' : esc(s.title)}</h2><span class="muted small" id="mapCount">Tap a pin to see the event</span></div>
       <div class="events-map" id="eventsMap"><div class="loading">Loading map…</div></div>
@@ -1246,11 +1243,12 @@ async function pageHome(params) {
       .catch(() => { mapEl.innerHTML = '<div class="empty" style="box-shadow:none">Map could not be loaded right now.</div>'; });
   }
   const grid = document.getElementById('grid');
-  if (!grid) return;
+  if (!grid) return catNavAfterRender();
   document.getElementById('count').textContent = `${events.length} event${events.length === 1 ? '' : 's'}${where}`;
   grid.innerHTML = events.length ? events.map(card).join('')
     : all.length && where ? TJArea.emptyHtml(area)
     : `<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div><h3>No events found</h3><p class="muted">Try another search, or <a href="#/">clear the search</a>.</p></div>`;
+  catNavAfterRender();
 }
 
 // ---------- page views (single event page) ----------
@@ -5833,32 +5831,641 @@ async function renderCampaigns(el, params) {
 
 // ---------- Settings → Email contacts (the contacts database used by email campaigns) ----------
 // ---------- Admin → Settings → Event categories ----------
+// ---------- category icon library (Admin → Settings → Event categories) ----------
+// Groups of [emoji, search words]. The first good match wins when an icon is picked from a category name,
+// so the best icon for a word is listed before the others that share it.
+const CAT_ICON_GROUPS = [
+  ['⭐ Popular for events', `
+🎤|concert concerts live singer singing karaoke vocal vocals open mic gig gigs performance
+🎸|rock band bands guitar indie live music gig
+🎵|music musical song songs tunes
+🎶|music songs playlist sing along
+🎧|dj djs headphones electronic edm house techno mix mixtape rave
+🪩|nightlife club clubs clubbing disco night party
+🎉|party parties celebration celebrate fete bash
+🎊|festival festivals carnival celebration confetti
+🎪|fair fairs circus funfair festival tent
+🎭|theatre theater drama play plays musical musicals acting stage performing arts
+🎬|film films movie movies cinema screening premiere
+🎨|art arts painting paint exhibition creative artist
+😂|comedy comedian funny standup stand up laugh laughs humor humour jokes
+🏆|sports sport award awards championship championships trophy tournament competition winner
+🍹|food drink drinks cocktail cocktails bar bars happy hour mixology
+💼|business corporate professional career careers office work
+🎙️|conference conferences podcast talk talks keynote panel panels speaker speakers summit forum interview
+🧑‍🏫|seminar seminars workshop workshops class classes training lecture lectures teaching tutorial
+🎓|education graduation school university college course courses academy learning student students
+🤝|networking network meetup meetups partnership mixer meet greet
+🥁|community drums drum junkanoo parade rushout
+⛪|church worship faith gospel religious service
+🎟️|ticket tickets event events general other admission entry
+⭐|vip star stars special featured exclusive
+👑|royal pageant pageants queen king crown vip gala
+`],
+  ['🎶 Music & nightlife', `
+🎹|piano keyboard recital pianist
+🎷|jazz saxophone sax blues lounge
+🎺|trumpet brass band horns
+🎻|violin classical strings orchestra quartet
+🪕|banjo country folk bluegrass
+🪘|drums african drumming percussion
+🎼|orchestra symphony classical opera choir composer
+🪗|accordion folk polka
+📻|radio station broadcast oldies
+💿|album launch release cd record
+📀|dvd album record
+🔊|sound system soundsystem speaker loud bass
+🎚️|producer studio mixing audio
+🎛️|studio production beatmaking producer
+🕺|dance dancing disco groove dancer
+💃|dancing dance salsa latin bachata zumba ballroom tango
+🩰|ballet dance recital
+🪇|maracas latin reggaeton soca calypso caribbean
+🎆|fireworks new year night celebration
+🎇|sparkler sparklers night celebration
+🌃|night city nights nightlife late night
+🌙|night evening moonlight midnight
+🍸|martini lounge cocktail party
+🥂|toast champagne gala celebration launch party brunch
+🍾|champagne bottle service celebration vip
+🎰|casino slots gambling vegas
+🃏|cards poker casino game night
+🔥|hot lit fire bonfire trending
+💥|boom explosive hype
+✨|sparkle glam glamour special magic
+💫|stars dazzle glam
+🕶️|cool day party shades
+`],
+  ['🎭 Arts & culture', `
+🖼️|gallery exhibition exhibitions art show museum painting
+🖌️|painting paint and sip sip and paint class art
+🖍️|drawing kids art crayons
+✏️|sketch drawing design
+🗿|sculpture statue heritage
+🏛️|museum museums history culture heritage government civic
+📸|photography photo photos photographer photoshoot
+📷|camera photography photo walk
+🎥|video filmmaking production
+📽️|film festival movie projector cinema
+🎞️|film reel cinema short films
+📚|book books book club reading literature library author authors
+📖|book reading story storytelling poetry reading
+✍️|writing writers poetry poem poems spoken word
+🪶|poetry poet writing quill
+🎲|board games game night tabletop
+🧩|puzzle puzzles escape room
+🪅|pinata fiesta mexican party
+🎎|japanese culture dolls
+🏮|lantern lanterns chinese new year asian
+🪔|diwali lamp festival of lights
+🧵|sewing craft crafts textile quilting
+🧶|knitting crochet yarn craft
+🪡|sewing tailoring fashion design
+🏺|pottery ceramics clay
+🪵|woodwork woodworking carpentry
+🎙|open mic podcast talk show
+🤹|juggling circus street performance variety show
+🎠|carousel fair kids
+🎡|ferris wheel amusement funfair fair
+🎢|rollercoaster theme park amusement
+🪄|magic magician illusion
+🧙|fantasy cosplay wizard
+🦸|cosplay comic con comics superhero
+`],
+  ['🏟️ Sports & fitness', `
+⚽|football soccer futbol
+🏀|basketball hoops
+🏈|american football nfl tailgate
+⚾|baseball softball
+🥎|softball
+🎾|tennis
+🏐|volleyball beach volleyball
+🏉|rugby
+🏏|cricket
+🏑|hockey field hockey
+🏒|ice hockey hockey
+🏓|ping pong table tennis
+🏸|badminton
+⛳|golf golfing golf tournament
+🥊|boxing fight fights mma kickboxing
+🥋|martial arts karate judo taekwondo self defense
+🤼|wrestling
+🤺|fencing
+🏃|running run runs marathon race races 5k 10k fun run jog
+🚴|cycling bike ride bicycle spin
+🏊|swimming swim swim meet
+🤽|water polo
+🚣|rowing kayak canoe
+🏄|surfing surf
+🤿|diving scuba snorkeling snorkel
+⛵|sailing sail regatta yacht boat
+🚤|boat party speedboat powerboat
+🛶|kayaking canoe paddle
+🎣|fishing fish tournament angling
+🏇|horse racing derby equestrian
+🏋️|gym fitness workout bootcamp weightlifting lifting crossfit
+💪|strength fitness training muscle
+🧘|yoga meditation mindfulness wellness retreat pilates
+🤸|gymnastics cheer cheerleading acrobatics
+⛸️|skating ice skating
+🛹|skateboarding skate park
+🛼|roller skating roller derby
+🎳|bowling
+🎯|darts target archery
+🏹|archery
+⛷️|skiing ski
+🏂|snowboarding snowboard
+🧗|climbing rock climbing bouldering
+🥾|hiking hike trek trail nature walk
+🏁|racing motorsport finish line race day
+🏎️|car racing motorsport formula
+🏍️|motorcycle motorbike bike rally
+🚗|car show cars auto autos
+🛞|tyres car meet
+🥇|medal winner champions awards
+🏅|medal awards ceremony honours
+`],
+  ['🍽️ Food & drink', `
+🍽️|dining dinner dinners restaurant restaurants supper gala dinner
+🍷|wine wine tasting winery vineyard
+🍺|beer brewery brew pub craft beer oktoberfest
+🍻|cheers drinks pub crawl
+🥃|whiskey whisky rum tasting spirits
+🍶|sake
+🧉|tea mate
+☕|coffee cafe cafes espresso latte
+🍵|tea tea party high tea
+🧋|bubble tea boba
+🥤|smoothie juice soda
+🍳|breakfast brunch cooking
+🧑‍🍳|cooking cooking class chef culinary
+🍔|burger burgers street food food truck
+🍟|fries fast food
+🌭|hot dog bbq
+🍕|pizza
+🌮|taco tacos mexican
+🌯|burrito
+🥙|wrap kebab
+🍣|sushi japanese
+🍜|ramen noodles asian
+🍛|curry indian
+🥘|paella stew
+🍝|pasta italian
+🥗|salad healthy vegan vegetarian
+🥩|steak meat steakhouse
+🍗|chicken wings
+🍖|bbq barbecue grill cookout
+🦞|lobster seafood
+🦐|shrimp seafood
+🐚|conch conch fritters seafood
+🦀|crab crab boil seafood
+🐟|fish fry fish
+🥥|coconut tropical
+🍍|pineapple tropical
+🥭|mango fruit
+🍉|watermelon summer fruit
+🍓|strawberry fruit
+🍰|cake dessert desserts bakery
+🧁|cupcake cupcakes bake sale baking
+🍩|donut donuts doughnut
+🍪|cookies cookie bake sale
+🍫|chocolate tasting
+🍦|ice cream dessert
+🥞|pancakes breakfast brunch
+🥐|bakery pastry croissant
+🍞|bread bakery
+🧀|cheese tasting
+🫕|fondue
+🥂|brunch mimosa toast
+`],
+  ['💼 Business & learning', `
+📈|finance investing investment stocks money growth sales marketing
+💰|money finance fundraising wealth
+💵|cash money
+🏦|bank banking finance
+📊|data analytics report reports
+📣|marketing promotion announcement launch
+📢|announcement public notice rally
+🗣️|public speaking talk speech debate
+🎤|speech speaker
+🧠|trivia quiz brain mental health psychology
+💡|ideas innovation idea pitch
+🚀|startup startups launch innovation entrepreneur entrepreneurs
+💻|tech technology coding code developer webinar online virtual
+🖥️|computer it webinar
+📱|app mobile phone
+🤖|ai robotics robot artificial intelligence
+🔬|science lab research
+🧪|chemistry science experiment stem
+🔭|astronomy stars stargazing
+🧮|math maths accounting
+📝|exam test writing notes
+🗂️|admin organization
+🏗️|construction building
+🏠|real estate open house home homes housing
+🏢|office corporate company
+⚖️|law legal justice lawyer
+🩺|health medical doctor clinic healthcare
+💊|pharmacy medicine
+🦷|dental dentist
+🧬|biology science dna
+📜|certificate diploma history
+🧑‍💼|career careers job fair jobs recruitment hiring
+👩‍💻|coding women in tech developer
+🗳️|election vote voting politics campaign
+🌐|global international online web
+📰|news media press journalism
+✒️|signing ceremony
+`],
+  ['🙏 Faith & community', `
+🙏|prayer pray faith praise spiritual worship
+✝️|christian christ jesus cross
+⛪|church service sunday
+🕊️|peace dove memorial
+📿|rosary prayer
+🕌|mosque islam muslim eid ramadan
+🕍|synagogue jewish
+☪️|islam muslim
+✡️|jewish judaism
+🕉️|hindu om
+☸️|buddhist buddhism
+🪷|lotus meditation
+💒|wedding chapel
+🛐|worship place of worship
+👥|community group groups people meetup
+👪|family families
+👨‍👩‍👧|family families parents kids
+🧑‍🤝‍🧑|friends friendship social
+🫶|love support community
+🤲|giving charity
+💝|charity giving donation donations fundraiser gala
+🎗️|charity cause awareness cancer fundraiser
+❤️‍🩹|recovery support
+🏳️‍🌈|pride lgbtq lgbt
+✊|activism rally protest
+🎖️|veterans military memorial honour
+🇧🇸|bahamas bahamian independence national
+🏝️|island islands bahamas
+🌴|tropical caribbean island
+⚓|navy maritime harbour
+🏘️|neighbourhood neighborhood block party
+🧹|clean up cleanup volunteer
+🙋|volunteer volunteering
+👵|seniors senior elderly
+👶|baby baby shower newborn
+🧸|kids children child toys
+🎈|kids party balloons birthday
+`],
+  ['🎄 Holidays & occasions', `
+🥳|birthday birthdays party celebration
+🎂|birthday cake anniversary
+🎄|christmas xmas holiday holidays
+🎁|gift gifts present presents
+🎅|santa christmas
+⛄|winter snow
+🎃|halloween costume pumpkin
+👻|halloween spooky haunted
+🦇|halloween
+🐰|easter bunny
+🥚|easter egg hunt
+❤️|valentine valentines love romance date night
+💘|valentine love singles
+💕|love couples
+💍|wedding engagement marriage bridal
+👰|bridal bride wedding
+🤵|groom formal
+💐|bouquet flowers
+🍀|st patrick luck irish
+🕎|hanukkah chanukah
+🪔|diwali
+🧧|lunar new year chinese new year
+🎑|moon festival harvest
+🦃|thanksgiving
+🎓|graduation prom
+🌹|rose prom romance
+🎗|memorial remembrance
+🗓️|calendar date reunion
+🤗|reunion family reunion
+🏫|school homecoming alumni
+🎀|baby shower bow gift
+🍼|baby shower
+🧑‍🎄|holiday party
+`],
+  ['🏖️ Travel & outdoors', `
+🏖️|beach beaches beach party summer
+☀️|summer day daytime sunshine
+🌅|sunrise sunset morning
+🌄|mountains scenic
+⛰️|mountain hiking
+🏕️|camping camp outdoors
+🔥|bonfire campfire
+🌲|forest nature
+🌳|park parks nature
+🌸|flowers spring garden blossom
+🌺|hibiscus tropical flowers
+🌻|sunflower garden
+🌱|environment green eco sustainability garden gardening plants
+♻️|recycling sustainability eco
+🌍|earth earth day planet world
+🐾|pets animals pet adoption
+🐶|dog dogs puppy
+🐱|cat cats
+🐴|horse horses equestrian
+🦜|birds birding wildlife
+🐢|turtle conservation wildlife
+🐬|dolphin marine ocean
+🐠|reef ocean marine
+🌊|ocean sea waves water
+✈️|travel trip trips flight tour tours
+🗺️|tour tours sightseeing map
+🧳|travel luggage vacation
+🚢|cruise ship cruises
+🚌|bus tour shuttle
+🚂|train
+🏰|castle
+🗽|city tour
+🚁|helicopter aerial
+🎒|backpacking school trip
+🌈|rainbow kids colourful
+⛱️|beach umbrella resort
+`],
+  ['🎮 Games & tech', `
+🎮|gaming games video games esports gamer
+🕹️|arcade retro gaming
+👾|retro games arcade
+♟️|chess strategy
+🎲|dice board games
+🀄|mahjong
+🧩|puzzle
+🏆|esports tournament
+🖱️|pc gaming
+📺|tv watch party
+🎦|cinema screening
+💾|retro tech
+🛰️|space satellite
+🚀|space rocket launch
+🧑‍🚀|astronaut space
+🛸|sci fi ufo
+`],
+  ['💄 Fashion & beauty', `
+👗|fashion fashion show runway style boutique dress
+👠|heels fashion glam
+👜|handbags bags accessories
+👒|hat brunch derby
+🕶️|sunglasses style
+💄|beauty makeup cosmetics
+💅|nails nail salon beauty
+💇|hair hair salon beauty barber
+💈|barber barbershop
+🧖|spa self care wellness
+🛍️|shopping market pop up popup vendor vendors sale sales expo
+🏪|market markets vendors expo trade show bazaar
+🧺|picnic market farmers market
+👚|clothing apparel thrift
+👟|sneakers sneaker con
+💎|jewelry jewellery diamonds luxury
+⌚|watches luxury
+🪞|beauty pageant mirror
+🧴|skincare
+🌸|feminine women
+👩|women ladies girls
+👨|men gentlemen
+`],
+  ['💚 Health & wellness', `
+🧘|wellness meditation yoga mindfulness
+💆|massage spa relaxation
+🫀|heart health cardio
+🧠|mental health
+🩸|blood drive
+💉|vaccine vaccination clinic
+🍎|nutrition healthy eating
+🥦|vegan plant based
+🏥|hospital health fair
+🫁|breathing breathwork
+😴|sleep
+🛌|rest retreat
+`],
+  ['🔣 Shapes & symbols', `
+💚|green heart
+💙|blue heart
+💜|purple heart
+🧡|orange heart
+💛|yellow heart
+🖤|black heart
+🤍|white heart
+🔵|blue circle
+🟢|green circle
+🟠|orange circle
+🟣|purple circle
+🔴|red circle
+🟡|yellow circle
+◆|diamond shape
+▶️|play start
+✅|yes check done
+❗|important alert
+❓|question faq
+🆕|new
+🆓|free
+🔞|adults only 18 plus over 18
+🔔|reminder alert
+📍|location pin local
+🏷️|tag label deals deal
+💯|hundred perfect
+`],
+];
+// flat list [{ e, k: 'search words', g: group }]; duplicates keep their first place
+const CAT_ICONS = (() => { const seen = new Set(), out = []; for (const [g, txt] of CAT_ICON_GROUPS) for (const line of txt.trim().split('\n')) { const i = line.indexOf('|'); const e = line.slice(0, i).trim(), k = line.slice(i + 1).trim().toLowerCase(); if (!e || seen.has(e + g)) continue; seen.add(e + g); out.push({ e, k, g }); } return out; })();
+// split a name into words: "Food & Drink" -> food, drink; plurals and -ing trimmed for matching
+const catWords = (s) => String(s || '').toLowerCase().replace(/&/g, ' ').split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !['and', 'the', 'of', 'for', 'in', 'on', 'at', 'to', 'an', 'with', 'event', 'events'].includes(w));
+const catStem = (w) => w.replace(/(ies)$/, 'y').replace(/(es|s)$/, '').replace(/ing$/, '');
+// best-matching icons for a name or search text, best first
+function catIconMatches(text, limit = 40) {
+  const words = catWords(text); if (!words.length) return [];
+  const phrase = String(text).toLowerCase().replace(/&/g, ' ').replace(/\s+/g, ' ').trim();
+  const scored = [];
+  CAT_ICONS.forEach((ic, idx) => {
+    const keys = ic.k.split(' '); let score = 0;
+    if (phrase.length > 3 && (' ' + ic.k + ' ').includes(' ' + phrase + ' ')) score += 30; // whole name is a phrase in the words
+    for (const w of words) {
+      const sw = catStem(w); let best = 0;
+      for (const k of keys) {
+        const sk = catStem(k);
+        if (k === w) best = Math.max(best, 12); else if (sk === sw && sw.length > 2) best = Math.max(best, 10);
+        else if (sw.length >= 4 && sk.startsWith(sw)) best = Math.max(best, 6); else if (sk.length >= 4 && sw.startsWith(sk)) best = Math.max(best, 5);
+      }
+      score += best;
+    }
+    if (score) scored.push({ ...ic, score: score - idx / 10000 });
+  });
+  scored.sort((a, b) => b.score - a.score);
+  const seen = new Set(); return scored.filter((x) => !seen.has(x.e) && seen.add(x.e)).slice(0, limit);
+}
+const suggestCatIcon = (name) => (catIconMatches(name, 1)[0] || {}).e || '';
+
+// ---------- category buttons on the site (look + behaviour set in Admin → Settings → Event categories) ----------
+const CAT_DISPLAY_BASE = { layout: 'wrap', columns: 4, phoneColumns: 2, align: 'left', style: 'pill', size: 'md', colors: 'plain', showIcons: false, showCounts: false, showAll: true, allLabel: 'All', hover: 'outline', click: 'filter', toggle: true, arrows: true };
+const catDisplayNow = () => ({ ...CAT_DISPLAY_BASE, ...((typeof META === 'object' && META && META.categoryDisplay) || {}) });
+// items: [{ cat, label?, icon? }] (cat '' = All). hrefFor(cat) gives the link. Returns the whole bar.
+function catButtonsHtml({ items, active = '', hrefFor, display, counts, preview = false }) {
+  const d = { ...catDisplayNow(), ...(display || {}) };
+  const n = counts || (typeof META === 'object' && META && META.categoryCounts) || {};
+  const total = Object.values(n).reduce((a, b) => a + (Number(b) || 0), 0);
+  const list = [...(d.showAll ? [{ cat: '', label: d.allLabel || 'All', icon: '' }] : []), ...items.filter((x) => x.cat)];
+  const allSel = active === '' && d.showAll;
+  const btn = (x) => {
+    const st = CAT_STYLE[x.cat] || [];
+    const on = x.cat === active && (x.cat !== '' || allSel);
+    const ico = x.icon || (x.cat ? (d.showIcons || d.style === 'tile' || d.style === 'bubble' || d.style === 'card' ? st[2] || '' : '') : (d.style === 'pill' ? '' : '✨'));
+    const cnt = d.showCounts ? (x.cat ? Number(n[x.cat]) || 0 : total) : null;
+    const target = d.toggle && on && x.cat ? '' : x.cat; // clicking the chosen one again shows all events
+    const vars = x.cat && st[0] ? ` style="--c1:${esc(st[0])};--c2:${esc(st[1] || st[0])}"` : '';
+    return `<a class="chip cb-btn${on ? ' active' : ''}" href="${preview ? '#' : esc(hrefFor(target))}" data-cb-cat="${esc(x.cat)}"${on ? ' aria-current="true"' : ''}${vars}>`
+      + (ico ? `<span class="cb-ico chip-ico" aria-hidden="true">${esc(ico)}</span>` : '')
+      + `<span class="cb-txt">${esc(x.label || x.cat || 'All')}</span>`
+      + (cnt !== null ? `<span class="cb-n">${cnt}</span>` : '') + '</a>';
+  };
+  const cls = `chips catbar cb-l-${d.layout} cb-s-${d.style} cb-z-${d.size} cb-h-${d.hover} cb-c-${d.colors} cb-a-${d.align}`;
+  const bar = `<nav class="${cls}" style="--cb-cols:${d.columns};--cb-pcols:${d.phoneColumns}" aria-label="Event categories" data-cb-click="${d.click}">${list.map(btn).join('')}</nav>`;
+  if (d.layout !== 'row' || !d.arrows) return bar;
+  return `<div class="cb-rowwrap"><button type="button" class="cb-arrow cb-prev" data-cb-scroll="-1" aria-label="Scroll categories left">‹</button>${bar}<button type="button" class="cb-arrow cb-next" data-cb-scroll="1" aria-label="Scroll categories right">›</button></div>`;
+}
+// Remember what a category click should do once the filtered page has drawn: keep the scroll spot, or jump to the events
+document.addEventListener('click', (e) => {
+  const arrow = e.target.closest('[data-cb-scroll]');
+  if (arrow) { const bar = arrow.parentElement.querySelector('.catbar'); if (bar) bar.scrollBy({ left: Number(arrow.dataset.cbScroll) * Math.max(200, bar.clientWidth * 0.7), behavior: 'smooth' }); return; }
+  const a = e.target.closest('.catbar a.cb-btn');
+  if (!a || a.getAttribute('href') === '#') { if (a) e.preventDefault(); return; }
+  try { sessionStorage.setItem('tjCatNav', JSON.stringify({ mode: a.closest('.catbar').dataset.cbClick, y: window.scrollY, t: Date.now() })); } catch {}
+});
+function catNavAfterRender() {
+  let nav = null; try { nav = JSON.parse(sessionStorage.getItem('tjCatNav') || 'null'); sessionStorage.removeItem('tjCatNav'); } catch {}
+  if (!nav || Date.now() - nav.t > 15000) return;
+  let tries = 0;
+  const go = () => {
+    const list = document.querySelector('.ev-head, #grid, [data-tj-widget="grid"], [data-tj-widget="events"]');
+    if (nav.mode === 'jump') {
+      if (!list && ++tries < 30) return setTimeout(go, 100);
+      if (list) { const top = list.getBoundingClientRect().top + window.scrollY - 90; window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' }); }
+    } else {
+      if (document.documentElement.scrollHeight < (nav.y || 0) + window.innerHeight && ++tries < 30) return setTimeout(go, 100);
+      window.scrollTo({ top: nav.y || 0 });
+    }
+  };
+  setTimeout(go, 30);
+}
+
+// ---------- Admin → Settings → Event categories ----------
 function categoriesSettingsHtml() {
+  const sel = (k, label, opts) => `<div class="field"><label>${label}</label><select data-d="${k}">${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></div>`;
+  const chk = (k, label) => `<label class="check"><input type="checkbox" data-d="${k}" /> ${label}</label>`;
   return `
-  <div class="form-card" style="max-width:820px;margin-top:20px" id="catCard">
+  <div class="form-card" style="max-width:1000px;margin-top:20px" id="catCard">
     <h3>🏷️ Event categories</h3>
-    <p class="muted small">The categories organizers choose from when they create an event. They show as the category buttons on the home page, in the search and on event cards. Add new ones, pick an icon and colours, rename them (their events move with them) or change the order. A category can only be deleted when no event uses it.</p>
+    <p class="muted small">The categories organizers choose from when they create an event. Add new ones, pick an icon (tap the icon to browse) and colours, rename them (their events move with them) or change the order. A category can only be deleted when no event uses it. New categories get a matching icon automatically from their name.</p>
     ${errBox('catErr')}
     <div id="catRows" class="cat-rows"><span class="muted small">Loading categories…</span></div>
-    <div class="cat-foot">
-      <button type="button" class="btn btn-ghost btn-sm" id="catAdd">+ Add category</button>
+    <div class="cat-foot"><button type="button" class="btn btn-ghost btn-sm" id="catAdd">+ Add category</button></div>
+    <div class="cat-disp" id="catDisp">
+      <h4 class="sec-sub">🎛️ Category buttons on the site</h4>
+      <p class="muted small">How the category buttons look and behave on the home page and in the Category buttons widget. The preview below updates as you change things. Point at a button in the preview to try the hover effect.</p>
+      <div class="cat-dgrid">
+        ${sel('layout', 'Layout', [['wrap', 'Wrap onto several lines'], ['row', 'One row that scrolls sideways'], ['grid', 'Grid with columns'], ['stack', 'Stacked list (one under another)']])}
+        <div class="field cb-only-grid"><label>Columns on computers</label><input type="number" min="2" max="8" data-d="columns" /></div>
+        <div class="field cb-only-grid"><label>Columns on phones</label><input type="number" min="1" max="4" data-d="phoneColumns" /></div>
+        ${sel('style', 'Button style', [['pill', 'Pills (rounded buttons)'], ['tile', 'Tiles (big icon on top)'], ['card', 'Colour cards'], ['bubble', 'Round icons with the name under']])}
+        ${sel('size', 'Size', [['sm', 'Small'], ['md', 'Medium'], ['lg', 'Large']])}
+        ${sel('colors', 'Colours', [['plain', 'Site colours'], ['category', "Each category's own colours"]])}
+        ${sel('align', 'Line up', [['left', 'Left'], ['center', 'Centre']])}
+        ${sel('hover', 'When the mouse is over a button', [['none', 'No effect'], ['outline', 'Coloured outline'], ['lift', 'Lift up with a shadow'], ['grow', 'Grow a little bigger'], ['glow', 'Glow'], ['fill', "Fill with the category's colours"], ['shine', 'Shine sweeps across'], ['bounce', 'Little bounce']])}
+        ${sel('click', 'When a button is clicked', [['filter', 'Show only those events, stay in the same spot'], ['jump', 'Show only those events and jump down to them']])}
+        <div class="field"><label>Name of the "All" button</label><input data-d="allLabel" maxlength="24" placeholder="All" /></div>
+      </div>
+      <div class="checks">${chk('showIcons', 'Show icons on pill buttons')}${chk('showCounts', 'Show how many upcoming events each has')}${chk('showAll', 'Show the "All" button')}${chk('toggle', 'Clicking the chosen category again shows all events')}${chk('arrows', 'Arrow buttons on the scrolling row')}</div>
+      <div class="cat-prevbox"><span class="muted small">Preview</span><div id="catPreview"></div></div>
+    </div>
+    <div class="cat-savebar">
+      <span class="cat-status" id="catStatus" role="status" aria-live="polite"></span>
       <button type="button" class="btn btn-primary" id="catSave">Save categories</button>
     </div>
   </div>`;
 }
+
+// Icon browser pop-up. Resolves to the chosen emoji, 'auto' or null (closed).
+function openIconPicker(name, current) {
+  return new Promise((resolve) => {
+    // WordPress: the pop-up must sit inside .tj-root (tj-float) so the plugin styles reach it
+    const host = (typeof tjFloat === 'function' ? tjFloat() : document.getElementById('tj-float')) || document.body;
+    const ov = document.createElement('div');
+    ov.className = 'ip-ov';
+    const groups = CAT_ICON_GROUPS.map(([g]) => g);
+    ov.innerHTML = `<div class="ip-box" role="dialog" aria-modal="true" aria-labelledby="ipTitle">
+      <div class="ip-head"><h3 id="ipTitle">Choose an icon${name ? ` for “${esc(name)}”` : ''}</h3><button type="button" class="ip-x" aria-label="Close">×</button></div>
+      <input type="search" class="ip-q" placeholder="Search icons, e.g. concert, seminar, beach, gospel…" autocomplete="off" />
+      <div class="ip-tabs" role="tablist"><button type="button" class="ip-tab on" data-g="">All</button>${groups.map((g) => `<button type="button" class="ip-tab" data-g="${esc(g)}">${esc(g)}</button>`).join('')}</div>
+      <div class="ip-body"></div>
+      <div class="ip-foot">
+        <button type="button" class="btn btn-ghost btn-sm ip-auto">✨ Pick automatically from the name</button>
+        <label class="ip-own">Or type / paste any emoji <input maxlength="16" class="ip-ownin" value="" placeholder="🎟️" /></label><button type="button" class="btn btn-primary btn-sm ip-use">Use</button>
+      </div></div>`;
+    host.appendChild(ov);
+    const q = ov.querySelector('.ip-q'), body = ov.querySelector('.ip-body');
+    let group = '';
+    const cell = (ic) => `<button type="button" class="ip-ic${ic.e === current ? ' on' : ''}" data-e="${esc(ic.e)}" title="${esc(ic.k.split(' ').slice(0, 6).join(', '))}">${esc(ic.e)}</button>`;
+    const draw = () => {
+      const text = q.value.trim();
+      if (text) {
+        const hits = catIconMatches(text, 200);
+        const sub = CAT_ICONS.filter((ic) => ic.k.includes(text.toLowerCase()) && !hits.some((h) => h.e === ic.e));
+        const all = [...hits, ...sub];
+        body.innerHTML = all.length ? `<div class="ip-grid">${all.map(cell).join('')}</div>` : '<p class="muted small">No icons match. Try another word, or type your own emoji below.</p>';
+        return;
+      }
+      const sug = name ? catIconMatches(name, 16) : [];
+      const gs = CAT_ICON_GROUPS.filter(([g]) => !group || g === group);
+      body.innerHTML = (sug.length && !group ? `<h4>✨ Suggested for “${esc(name)}”</h4><div class="ip-grid">${sug.map(cell).join('')}</div>` : '')
+        + gs.map(([g]) => { const seen = new Set(); const ics = CAT_ICONS.filter((ic) => ic.g === g && !seen.has(ic.e) && seen.add(ic.e)); return `<h4>${esc(g)}</h4><div class="ip-grid">${ics.map(cell).join('')}</div>`; }).join('');
+    };
+    const done = (v) => { ov.remove(); document.removeEventListener('keydown', onKey, true); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); done(null); } };
+    document.addEventListener('keydown', onKey, true);
+    ov.addEventListener('click', (e) => {
+      if (e.target === ov || e.target.closest('.ip-x')) return done(null);
+      const ic = e.target.closest('.ip-ic'); if (ic) return done(ic.dataset.e);
+      const tab = e.target.closest('.ip-tab');
+      if (tab) { group = tab.dataset.g; q.value = ''; ov.querySelectorAll('.ip-tab').forEach((t) => t.classList.toggle('on', t === tab)); draw(); body.scrollTop = 0; return; }
+      if (e.target.closest('.ip-auto')) return done('auto');
+      if (e.target.closest('.ip-use')) { const v = ov.querySelector('.ip-ownin').value.replace(/[<>"'&\s]/g, '').slice(0, 16); if (v) done(v); else ov.querySelector('.ip-ownin').focus(); }
+    });
+    ov.querySelector('.ip-ownin').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); ov.querySelector('.ip-use').click(); } });
+    q.addEventListener('input', draw);
+    draw();
+    setTimeout(() => q.focus(), 30);
+  });
+}
+
 async function bindCategoriesSettings() {
-  const box = document.getElementById('catRows');
-  if (!box) return;
-  const toList = (cats) => cats.map((c) => ({ ...c, was: c.name }));
-  let list;
-  try { list = toList((await api('/api/admin/categories')).categories); } catch (err) { box.textContent = err.message; return; }
-  const read = () => box.querySelectorAll('.cat-row').forEach((r, i) => { for (const k of ['icon', 'name', 'from', 'to']) list[i][k] = r.querySelector(`[data-k="${k}"]`).value; });
-  const prev = (r) => { const p = r.querySelector('.cat-prev'); p.style.background = `linear-gradient(135deg,${r.querySelector('[data-k=from]').value},${r.querySelector('[data-k=to]').value})`; p.textContent = r.querySelector('[data-k=icon]').value.trim() || '🎟️'; };
+  const card = document.getElementById('catCard'), box = document.getElementById('catRows');
+  if (!card || !box || card.dataset.bound) return;
+  card.dataset.bound = '1';
+  const status = document.getElementById('catStatus');
+  const say = (msg, kind = '') => { status.textContent = msg; status.className = 'cat-status' + (kind ? ' ' + kind : ''); };
+  const toList = (cats) => cats.map((c) => ({ ...c, was: c.name, auto: false }));
+  let list, display;
+  try { const r = await api('/api/admin/categories'); list = toList(r.categories); display = { ...CAT_DISPLAY_BASE, ...(r.display || {}) }; }
+  catch (err) { box.innerHTML = `<p class="notice">Couldn't load the categories: ${esc(err.message)}. <a href="javascript:location.reload()">Reload the page</a> to try again.</p>`; return; }
+  const iconOf = (c) => c.icon || (c.auto && suggestCatIcon(c.name)) || '🎟️';
+  const read = () => box.querySelectorAll('.cat-row').forEach((r, i) => { for (const k of ['name', 'from', 'to']) list[i][k] = r.querySelector(`[data-k="${k}"]`).value; });
+  const paintRow = (r) => {
+    const c = list[Number(r.dataset.i)];
+    const b = r.querySelector('.cat-icobtn');
+    b.style.background = `linear-gradient(135deg,${c.from},${c.to})`;
+    b.querySelector('.cat-icoe').textContent = iconOf(c);
+    r.querySelector('.cat-auto').hidden = !c.auto;
+  };
   const draw = () => {
     box.innerHTML = list.map((c, i) => `<div class="cat-row" data-i="${i}">
-      <span class="cat-prev" aria-hidden="true" style="background:linear-gradient(135deg,${esc(c.from)},${esc(c.to)})">${esc(c.icon || '🎟️')}</span>
-      <label class="cat-f cat-ico"><span>Icon</span><input data-k="icon" maxlength="8" value="${esc(c.icon)}" placeholder="🎟️" /></label>
-      <label class="cat-f cat-name"><span>Name</span><input data-k="name" maxlength="40" value="${esc(c.name)}" placeholder="e.g. Festivals" /></label>
+      <button type="button" class="cat-icobtn" title="Choose an icon" aria-label="Choose an icon for ${esc(c.name || 'this category')}" style="background:linear-gradient(135deg,${esc(c.from)},${esc(c.to)})"><span class="cat-icoe">${esc(iconOf(c))}</span><span class="cat-icoedit" aria-hidden="true">✎</span></button>
+      <label class="cat-f cat-name"><span>Name <em class="cat-auto" ${c.auto ? '' : 'hidden'}>✨ icon picked for you</em></span><input data-k="name" maxlength="40" value="${esc(c.name)}" placeholder="e.g. Concerts" enterkeyhint="done" /></label>
       <label class="cat-f cat-col"><span>Colour 1</span><input type="color" data-k="from" value="${esc(c.from)}" /></label>
       <label class="cat-f cat-col"><span>Colour 2</span><input type="color" data-k="to" value="${esc(c.to)}" /></label>
       <span class="cat-count muted small">${c.was ? (c.count ? `${c.count} event${c.count === 1 ? '' : 's'}` : 'No events') : '✨ New'}</span>
@@ -5867,34 +6474,97 @@ async function bindCategoriesSettings() {
         <button type="button" class="btn btn-ghost btn-sm" data-catdown="${i}" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Move down" title="Move down">↓</button>
         <button type="button" class="btn btn-ghost btn-sm" data-catdel="${i}" ${c.count ? `disabled title="${c.count} event${c.count === 1 ? ' uses' : 's use'} this category. Move ${c.count === 1 ? 'it' : 'them'} first, or rename the category."` : 'title="Delete this category"'} aria-label="Delete ${esc(c.name || 'category')}">🗑</button>
       </span></div>`).join('');
-    box.querySelectorAll('.cat-row').forEach((r) => r.querySelectorAll('input').forEach((inp) => (inp.oninput = () => prev(r))));
-    box.querySelectorAll('[data-catup]').forEach((b) => (b.onclick = () => { read(); const i = Number(b.dataset.catup); [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); }));
-    box.querySelectorAll('[data-catdown]').forEach((b) => (b.onclick = () => { read(); const i = Number(b.dataset.catdown); [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); }));
-    box.querySelectorAll('[data-catdel]').forEach((b) => (b.onclick = () => { read(); list.splice(Number(b.dataset.catdel), 1); draw(); }));
+    drawPreview();
   };
-  draw();
-  document.getElementById('catAdd').onclick = () => {
+  // one listener for the whole card, so the controls keep working after every redraw
+  box.addEventListener('input', (e) => {
+    const r = e.target.closest('.cat-row'); if (!r) return;
+    const c = list[Number(r.dataset.i)], k = e.target.dataset.k; if (!k) return;
+    c[k] = e.target.value;
+    if (k === 'name' && c.auto) c.icon = '';
+    paintRow(r); say(''); drawPreview();
+  });
+  box.addEventListener('keydown', (e) => { if (e.key === 'Enter' && e.target.matches('input[data-k="name"]')) { e.preventDefault(); save(); } });
+  box.addEventListener('click', async (e) => {
+    const t = e.target.closest('button'); if (!t) return;
+    const r = t.closest('.cat-row'); const i = r ? Number(r.dataset.i) : -1;
+    if (t.classList.contains('cat-icobtn')) {
+      read();
+      const pick = await openIconPicker(list[i].name, iconOf(list[i]));
+      if (pick === 'auto') { list[i].auto = true; list[i].icon = ''; }
+      else if (pick) { list[i].auto = false; list[i].icon = pick; }
+      if (pick) { const row = box.querySelector(`.cat-row[data-i="${i}"]`); if (row) paintRow(row); drawPreview(); say('Icon changed. Press "Save categories" to keep it.', 'info'); }
+      return;
+    }
+    if (t.dataset.catup !== undefined) { read(); [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); return; }
+    if (t.dataset.catdown !== undefined) { read(); [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); return; }
+    if (t.dataset.catdel !== undefined) { read(); list.splice(i, 1); draw(); say('Category removed. Press "Save categories" to keep the change.', 'info'); }
+  });
+  document.getElementById('catAdd').addEventListener('click', () => {
     read();
-    if (list.length >= 40) return toast('You can have up to 40 categories', true);
-    list.push({ name: '', icon: '', from: '#376eb8', to: '#84d65f', count: 0, was: '' });
+    if (list.length >= 40) return say('You can have up to 40 categories.', 'err');
+    list.push({ name: '', icon: '', from: '#376eb8', to: '#84d65f', count: 0, was: '', auto: true });
     draw();
-    box.querySelector('.cat-row:last-child [data-k=name]').focus();
+    const inp = box.querySelector('.cat-row:last-child [data-k=name]');
+    inp.scrollIntoView({ block: 'center' }); inp.focus();
+    say('Type the new category\'s name; an icon is picked for you (tap the icon to choose another).', 'info');
+  });
+  // ----- display settings -----
+  const disp = document.getElementById('catDisp');
+  const fillDisp = () => disp.querySelectorAll('[data-d]').forEach((el) => { const v = display[el.dataset.d]; if (el.type === 'checkbox') el.checked = !!v; else el.value = v; });
+  const readDisp = () => disp.querySelectorAll('[data-d]').forEach((el) => { const k = el.dataset.d; display[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value; });
+  const drawPreview = () => {
+    const styles = Object.fromEntries(list.map((c) => [c.name, [c.from, c.to, iconOf(c)]]));
+    const saved = META.categoryStyles; META.categoryStyles = { ...(saved || {}), ...styles };
+    const items = list.filter((c) => c.name.trim()).map((c) => ({ cat: c.name.trim() }));
+    const counts = Object.fromEntries(list.map((c) => [c.name, (META.categoryCounts || {})[c.was] ?? 0]));
+    document.getElementById('catPreview').innerHTML = catButtonsHtml({ items, active: items[1] ? items[1].cat : '', hrefFor: () => '#', display, counts, preview: true });
+    META.categoryStyles = saved;
+    disp.querySelectorAll('.cb-only-grid').forEach((el) => (el.hidden = display.layout !== 'grid'));
   };
-  document.getElementById('catSave').onclick = async () => {
-    read();
-    const btn = document.getElementById('catSave'); btn.disabled = true;
+  disp.addEventListener('input', () => { readDisp(); drawPreview(); say(''); });
+  disp.addEventListener('change', () => { readDisp(); drawPreview(); });
+  fillDisp(); draw();
+  // ----- save -----
+  let busy = false;
+  async function save() {
+    if (busy) return;
+    read(); readDisp();
+    const blank = list.findIndex((c) => !c.name.trim());
+    if (blank >= 0) {
+      const inp = box.querySelector(`.cat-row[data-i="${blank}"] [data-k=name]`);
+      if (inp) { inp.scrollIntoView({ block: 'center' }); inp.focus(); inp.classList.add('cat-bad'); setTimeout(() => inp.classList.remove('cat-bad'), 2500); }
+      say(`Category #${blank + 1} needs a name.`, 'err'); toast(`Category #${blank + 1} needs a name`, true); return;
+    }
+    busy = true;
+    const btn = document.getElementById('catSave'); btn.disabled = true; btn.textContent = 'Saving…'; say('Saving…', 'info');
+    const payload = { categories: list.map((c) => ({ name: c.name, icon: iconOf(c), from: c.from, to: c.to, was: c.was })), display };
+    const withTimeout = (p) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('The server took too long to answer. Check your connection and try again.'), { status: 0 })), 20000))]);
     try {
-      const r = await api('/api/admin/categories', { method: 'PUT', body: { categories: list.map(({ name, icon, from, to, was }) => ({ name, icon, from, to, was })) } });
-      list = toList(r.categories);
+      let r;
+      try { r = await withTimeout(api('/api/admin/categories', { method: 'PUT', body: payload })); }
+      catch (err) {
+        // some hosting firewalls block PUT requests: send the same save as POST once
+        if (!err.status || [403, 404, 405, 406, 501].includes(err.status) && !/categor|event|name|twice|least|up to/i.test(err.message)) r = await withTimeout(api('/api/admin/categories', { method: 'POST', body: payload }));
+        else throw err;
+      }
+      list = toList(r.categories); display = { ...CAT_DISPLAY_BASE, ...(r.display || display) };
       META.categories = r.categories.map((c) => c.name);
       META.categoryStyles = Object.fromEntries(r.categories.map((c) => [c.name, [c.from, c.to, c.icon]]));
+      META.categoryDisplay = display;
       document.getElementById('catErr').classList.add('hidden');
-      draw();
-      toast(`✓ Categories saved${r.moved ? ` · ${r.moved} event${r.moved === 1 ? '' : 's'} moved to the new name` : ''}`);
-    } catch (err) { showErr('catErr', err.message); }
-    btn.disabled = false;
-  };
+      fillDisp(); draw();
+      const msg = `✓ Saved ${r.categories.length} categories${r.moved ? ` · ${r.moved} event${r.moved === 1 ? '' : 's'} moved to the new name` : ''}`;
+      say(msg, 'ok'); toast(msg);
+    } catch (err) {
+      const msg = err.status === 403 && /cookie|nonce/i.test(err.message) ? 'Your login has timed out. Reload the page, then save again.' : `Not saved: ${err.message || 'something went wrong'}${err.status ? ` (code ${err.status})` : ''}`;
+      say(msg, 'err'); toast(msg, true);
+    }
+    busy = false; btn.disabled = false; btn.textContent = 'Save categories';
+  }
+  document.getElementById('catSave').addEventListener('click', save);
 }
+
 function contactsSettingsHtml(settings) {
   const S = settings.campaigns || {};
   const src = S.sources || {};
@@ -6143,17 +6813,13 @@ async function pageAdmin(tab, sub, params) {
       try { const r = await api('/api/admin/settings', { method: 'PUT', body: { feePercent: Number(f.feePercent.value), feeFixed: Number(f.feeFixed.value) } }); META.feePercent = r.settings.feePercent; META.feeFixed = r.settings.feeFixed; toast('Settings saved'); }
       catch (err) { showErr('setErr', err.message); }
     };
-    bindNotifSettings();
-    bindMapsSettings();
-    bindCaptchaSettings();
-    bindPreloaderSettings(settings);
-    bindClockSettings(settings);
-    bindPageSectionsSettings();
-    bindSliderSettings();
-    bindPastSlideSettings();
-    bindContactsSettings();
-    bindCategoriesSettings();
-    bindSecuritySettings(settings);
+    // each card is wired on its own: a problem in one card never stops the others from working
+    for (const [name, fn] of [['categories', () => bindCategoriesSettings()], ['notifications', () => bindNotifSettings()], ['maps', () => bindMapsSettings()], ['captcha', () => bindCaptchaSettings()],
+      ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()],
+      ['past events', () => bindPastSlideSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
+      try { const p = fn(); if (p && typeof p.catch === 'function') p.catch((err) => console.error('[TicketJunkies] settings card "' + name + '":', err)); }
+      catch (err) { console.error('[TicketJunkies] settings card "' + name + '":', err); }
+    }
     return;
   }
 

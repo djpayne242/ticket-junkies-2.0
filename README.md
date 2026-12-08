@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.107 — Category icons and category button controls
+
+- **Fixed:** the Event categories card in Admin → Settings now always works. Before, a problem in any other settings card on that page could leave the category buttons (Add, icons, Save) doing nothing.
+- **Saving is clear:** Save shows "Saving…" and then a ✓ or the exact problem right next to the button. Enter in a name also saves. If a host's firewall blocks the save, it is sent again a second way automatically.
+- **Icon library:** tap any category's icon to browse about 400 icons in 13 groups, search them (e.g. "concert", "seminar", "gospel"), or paste any emoji.
+- **Automatic icons:** new categories get a matching icon from their name (Concerts → 🎤, Seminar → 🧑‍🏫, Conference → 🎙️, Junkanoo → 🥁…).
+- **Category buttons on the site:** choose the layout (wrap, one scrolling row with arrows, grid with 2–8 columns and 1–4 on phones, or a stacked list), style (pills, tiles, colour cards, round icons), size, colours, alignment, hover effect (outline, lift, grow, glow, fill, shine, bounce), what a click does (show only those events and stay, or jump down to them), event counts, the "All" button and click-again-to-show-all. A live preview shows every change.
+
 ## What's new in 2.0.106 — Event categories setting
 
 - New **🏷️ Event categories** card in **Admin Panel → Settings**: add new categories (up to 40), give each an icon (emoji) and two colours, rename them, change their order and delete unused ones.

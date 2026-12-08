@@ -238,6 +238,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/settings', 'r_admin_settings_put');
     self::route('GET', '/admin/categories', 'r_admin_categories');
     self::route('PUT', '/admin/categories', 'r_admin_categories_put');
+    self::route('POST', '/admin/categories', 'r_admin_categories_put'); // twin for hosts whose firewall blocks PUT
     self::route('PUT', '/admin/captcha', 'r_admin_captcha');
     self::route('PUT', '/admin/maps', 'r_admin_maps');
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
@@ -939,7 +940,7 @@ class TJ_Rest {
     $s = self::settings();
     $m = $s['maps'];
     return array(
-      'categories' => TJ_Store::$CATEGORIES, 'categoryStyles' => TJ_Store::category_styles(), 'feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'],
+      'categories' => TJ_Store::$CATEGORIES, 'categoryStyles' => TJ_Store::category_styles(), 'categoryDisplay' => self::cat_display(), 'categoryCounts' => (object) self::live_category_counts(), 'feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'],
       'maps' => array('googleMapsKey' => $m['googleMapsKey'], 'center' => array('lat' => $m['weatherLat'], 'lng' => $m['weatherLng']), 'country' => (string) self::g($m, 'country', '')),
       'captcha' => self::captcha_public(),
       'payments' => class_exists('TJ_Woo') ? TJ_Woo::meta() : array('provider' => 'none'),
@@ -2848,7 +2849,29 @@ class TJ_Rest {
     foreach (TJ_Store::category_list() as $c) $out[] = array('name' => $c['name'], 'icon' => $c['icon'], 'from' => $c['from'], 'to' => $c['to'], 'count' => isset($n[$c['name']]) ? $n[$c['name']] : 0);
     return $out;
   }
-  public static function r_admin_categories($c) { self::require_admin(); return array('categories' => self::categories_out()); }
+  // How the category buttons look and behave on the site
+  public static $CAT_DISPLAY_DEFAULT = array('layout' => 'wrap', 'columns' => 4, 'phoneColumns' => 2, 'align' => 'left', 'style' => 'pill', 'size' => 'md', 'colors' => 'plain',
+    'showIcons' => false, 'showCounts' => false, 'showAll' => true, 'allLabel' => 'All', 'hover' => 'outline', 'click' => 'filter', 'toggle' => true, 'arrows' => true);
+  public static function clean_cat_display($r) {
+    $d = self::$CAT_DISPLAY_DEFAULT; $r = is_array($r) ? $r : array();
+    $opts = array('layout' => array('wrap', 'row', 'grid', 'stack'), 'align' => array('left', 'center'), 'style' => array('pill', 'tile', 'card', 'bubble'), 'size' => array('sm', 'md', 'lg'),
+      'colors' => array('plain', 'category'), 'hover' => array('none', 'outline', 'lift', 'grow', 'glow', 'fill', 'shine', 'bounce'), 'click' => array('filter', 'jump'));
+    foreach ($opts as $k => $list) if (isset($r[$k]) && in_array($r[$k], $list, true)) $d[$k] = $r[$k];
+    foreach (array('columns' => array(2, 8), 'phoneColumns' => array(1, 4)) as $k => $lim) if (isset($r[$k]) && is_numeric($r[$k])) $d[$k] = (int) min($lim[1], max($lim[0], round((float) $r[$k])));
+    foreach (array('showIcons', 'showCounts', 'showAll', 'toggle', 'arrows') as $k) if (isset($r[$k]) && is_bool($r[$k])) $d[$k] = $r[$k];
+    if (isset($r['allLabel']) && is_string($r['allLabel'])) { $l = trim(preg_replace('/\s+/u', ' ', str_replace(array('<', '>', '"'), '', $r['allLabel']))); $d['allLabel'] = $l !== '' ? (function_exists('mb_substr') ? mb_substr($l, 0, 24) : substr($l, 0, 24)) : 'All'; }
+    return $d;
+  }
+  public static function cat_display() { return self::clean_cat_display(get_option('tj_category_display', array())); }
+  private static function live_category_counts() {
+    $n = array(); $now = self::now_ms();
+    foreach (TJ_Store::events() as $e) {
+      if (self::g($e, 'status') !== 'published' || !(TJ_Store::ts_ms($e['endsAt']) > $now)) continue;
+      $k = (string) self::g($e, 'category', ''); $n[$k] = (isset($n[$k]) ? $n[$k] : 0) + 1;
+    }
+    return $n;
+  }
+  public static function r_admin_categories($c) { self::require_admin(); return array('categories' => self::categories_out(), 'display' => self::cat_display()); }
   public static function r_admin_categories_put($c) {
     self::require_admin();
     $rows = self::g($c['body'], 'categories');
@@ -2896,7 +2919,9 @@ class TJ_Rest {
       $moved++;
     }
     TJ_Store::save_categories(array_map(function ($x) { unset($x['was']); return $x; }, $list));
-    return array('categories' => self::categories_out(), 'moved' => $moved);
+    if (array_key_exists('display', is_array($c['body']) ? $c['body'] : array())) update_option('tj_category_display', self::clean_cat_display($c['body']['display']), false);
+    if (method_exists(__CLASS__, 'bump_cache')) self::bump_cache();
+    return array('categories' => self::categories_out(), 'moved' => $moved, 'display' => self::cat_display());
   }
 
   public static function r_admin_settings_put($c) {

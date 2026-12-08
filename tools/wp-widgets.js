@@ -15,6 +15,8 @@ const tjGoSearch = (p) => { if (TJ_EDITING) return; const s = p.toString(); loca
 const TJ_WIDGETS = {
   // "TJ Ticket Generator" Elementor widget: every word, point, picture and colour set in Elementor
   ticketgen(el, o) { el.innerHTML = `<div class="tg-wrap">${ticketGenHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
+  // "TJ Seated Events" Elementor widget: seat maps, tables, booths and skyboxes (wording, points and picture set in Elementor)
+  seating(el, o) { el.innerHTML = `<div class="seatp-wrap">${seatPromoHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
   // [tj_flyer_slider] shortcode / "TJ Flyer Slider" Elementor widget
   slider(el, o) { return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget'); },
   // Full routed screens (event page, checkout, dashboards, admin …)
@@ -33,9 +35,20 @@ const TJ_WIDGETS = {
     el.innerHTML = searchFormHtml(v, o);
     wireSearchForm(el.querySelector('form'), v, tjGoSearch);
   },
+  // Look and behaviour come from Admin → Settings → Event categories → Category buttons.
+  // o (all optional, from the widget): items [{ cat, label, icon }] = which categories and in which order, allLabel, showAll:false, showIcons, layout (scroll | center, used while the site layout is the default)
   chips(el, o) {
     const sv = tjHomeQuery(); const { category } = sv;
-    el.innerHTML = `<div class="chips">${['', ...META.categories].map((c) => `<a class="chip ${c === category ? 'active' : ''}" href="${esc(tjHomeUrl({ ...sv, category: c }))}">${c ? esc(c) : esc(o.allLabel || 'All')}</a>`).join('')}</div>`;
+    const own = Array.isArray(o.items) ? o.items.filter((x) => x && x.cat && META.categories.includes(x.cat)) : [];
+    const items = own.length ? own : META.categories.map((c) => ({ cat: c }));
+    const d = catDisplayNow();
+    if (o.showAll === false) d.showAll = false;
+    if (o.allLabel) d.allLabel = o.allLabel;
+    if (o.showIcons) d.showIcons = true;
+    if (d.layout === 'wrap' && o.layout === 'scroll') d.layout = 'row';
+    if (d.align === 'left' && o.layout === 'center') d.align = 'center';
+    el.innerHTML = catButtonsHtml({ items, active: category || '', hrefFor: (c) => tjHomeUrl({ ...sv, category: c }), display: d });
+    catNavAfterRender();
   },
   async map(el, o) {
     const query = o.category ? { q: '', category: o.category } : tjHomeQuery();
@@ -43,6 +56,12 @@ const TJ_WIDGETS = {
     el.innerHTML = `<div class="area-host"></div><section class="map-section">
       ${o.showTitle === false ? '' : `<div class="section-head"><h2>${esc(filtered ? (o.titleFiltered || '🗺️ These events on the map') : (o.title || pageSection('home', 'map').title))}</h2><span class="muted small tj-map-count">Tap a pin to see the event</span></div>`}
       <div class="events-map" style="${o.height ? `height:${Number(o.height)}px` : ''}"><div class="loading">Loading map…</div></div></section>`;
+    // Elementor "TJ Live Event Map": a fixed starting place (name or latitude/longitude) instead of the visitor's area
+    const fixedCenter = async () => {
+      if (Number.isFinite(parseFloat(o.lat)) && Number.isFinite(parseFloat(o.lng))) return { lat: parseFloat(o.lat), lng: parseFloat(o.lng) };
+      if (o.place) { try { const p = await TJGeo.findPlace(String(o.place)); if (p) return { lat: p.lat, lng: p.lng }; } catch {} }
+      return null;
+    };
     const mapEl = el.querySelector('.events-map');
     try {
       const sv = searchValues(query);
@@ -53,15 +72,17 @@ const TJ_WIDGETS = {
       const pinned = events.filter((e) => Number.isFinite(e.lat));
       const c = el.querySelector('.tj-map-count');
       if (c) c.textContent = pinned.length ? `${pinned.length} event${pinned.length === 1 ? '' : 's'}${where} · tap a pin to see the event` : `No mapped events${where} yet`;
-      await TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: await TJArea.center(), allEvents: all });
+      const fc = o.centerMode === 'fixed' ? await fixedCenter() : null;
+      await TJGeo.eventsMap(mapEl, events, { googleKey: META.maps?.googleMapsKey, center: fc || await TJArea.center(), allEvents: all,
+        zoom: Number(o.zoom) || 0, fit: o.fit !== false, type: o.mapType || '', showTypes: o.showTypes, showSearch: o.showSearch, pinColor: o.pinColor || '' });
     } catch { mapEl.innerHTML = '<div class="empty" style="box-shadow:none">Map could not be loaded right now.</div>'; }
   },
   async grid(el, o) {
     const query = o.category ? { q: '', category: o.category } : tjHomeQuery();
     const filtered = !o.category && searchActive(searchValues(query));
     el.innerHTML = `<div class="area-host"></div>${o.showTitle === false ? '' : `<div class="section-head ev-head"><h2>${esc(filtered ? (o.titleFiltered || 'Search results') : (o.title || pageSection('home', 'events').title))}</h2><div class="ev-head-r">${o.showCount === false ? '' : '<span class="muted small tj-count"></span>'}${o.styleSwitch === false ? '' : evStyleHtml()}</div></div>`}
-      <div class="grid ev-view-${o.styleSwitch === false ? 'grid' : evStyle()}"${o.columns ? ` data-cols="${Number(o.columns)}"` : ''}><div class="loading">Loading events…</div></div>`;
-    { const g = el.querySelector('.grid'); setEvStyle(g, o.styleSwitch === false ? 'grid' : evStyle()); wireEvStyle(el, g); }
+      <div class="grid ev-view-${o.styleSwitch === false ? (o.view || 'grid') : evStyle()}${(Array.isArray(o.hide) ? o.hide : []).map((k) => ' tj-hide-' + String(k).replace(/[^a-z]/g, '')).join('')}"${o.columns ? ` data-cols="${Number(o.columns)}"` : ''}><div class="loading">Loading events…</div></div>`;
+    { const g = el.querySelector('.grid'); setEvStyle(g, o.styleSwitch === false ? (o.view || 'grid') : evStyle()); wireEvStyle(el, g); }
     // Ticket Generator right under the events (once per page)
     if (o.ticketgen !== false && !document.querySelector('.tg-wrap, [data-tj-widget="ticketgen"]')) {
       const tw = document.createElement('div'); tw.className = 'tg-wrap'; tw.innerHTML = ticketGenHtml(); el.appendChild(tw);
@@ -93,19 +114,39 @@ const TJ_WIDGETS = {
       let { events, searched } = await TJArea.filter(all, sv);
       TJArea.fillBar({ ...area, searched });
       const where = area.place && area.scope !== 'all' && !searched ? ' in ' + TJArea.label(area.scope, area.place) : '';
+      if (o.sort) events = tjSortEvents(events, o.sort);
       if (o.limit) events = events.slice(0, Number(o.limit));
       const c = el.querySelector('.tj-count'); if (c) c.textContent = `${events.length} event${events.length === 1 ? '' : 's'}${where}`;
-      el.querySelector('.grid').innerHTML = events.length ? events.map(card).join('')
+      // Elementor "TJ Event Grid": events per page with a "Show more" button
+      const per = Number(o.perPage) > 0 ? Number(o.perPage) : 0;
+      let shown = per && per < events.length ? per : events.length;
+      const g = el.querySelector('.grid');
+      g.innerHTML = events.length ? events.slice(0, shown).map((e) => card(e, o)).join('')
         : all.length && where ? TJArea.emptyHtml(area)
         : `<div class="empty" style="grid-column:1/-1"><div class="big">🔍</div><h3>${esc(o.emptyTitle || 'No events found')}</h3><p class="muted">${esc(o.emptyText || 'Try another search or category.')}</p></div>`;
+      const oldMore = el.querySelector(':scope > .ev-more'); if (oldMore) oldMore.remove();
+      if (shown < events.length) {
+        const more = document.createElement('div'); more.className = 'ev-more';
+        more.innerHTML = `<button type="button" class="btn btn-ghost ev-more-btn">${esc(o.moreText || 'Show more events')}</button>`;
+        g.after(more);
+        more.querySelector('button').onclick = () => {
+          const next = events.slice(shown, shown + per); shown += next.length;
+          g.insertAdjacentHTML('beforeend', next.map((e) => card(e, o)).join(''));
+          if (typeof tjFixLinks === 'function') tjFixLinks(g);
+          if (shown >= events.length) more.remove();
+        };
+      }
     } catch (e) { el.querySelector('.grid').innerHTML = `<div class="error">${esc(e.message)}</div>`; }
   },
   weather(el, o) {
     el.innerHTML = infoBarHtml(o);
-    // A fixed place set in the widget wins; otherwise the weather follows the visitor's location
-    const fixed = o.place && o.lat && o.lng ? { name: o.place, lat: Number(o.lat), lng: Number(o.lng) } : null;
-    if (o.showWeather !== false) (fixed ? Promise.resolve(fixed) : TJArea.weatherPlace()).then((pl) => { const w = el.querySelector('#homeWx'); if (pl && w) TJGeo.homeWeather(w, pl); });
-    if (o.showClock !== false) startHomeClock();
+    const bar = el.querySelector('.info-bar');
+    if (bar) { bar.classList.toggle('tj-ib-nosec', o.showSeconds === false); bar.classList.toggle('tj-ib-nodate', o.showDate === false); bar.classList.toggle('tj-ib-nozone', o.showZone === false); }
+    // A fixed place set in the widget wins (latitude/longitude, or just a town name that is looked up); otherwise the weather follows the visitor's location
+    const fixed = o.place && o.lat && o.lng ? Promise.resolve({ name: o.place, lat: Number(o.lat), lng: Number(o.lng) })
+      : o.place && o.fixedPlace ? TJGeo.findPlace(String(o.place)).then((p) => (p ? { name: String(o.place), lat: p.lat, lng: p.lng } : TJArea.weatherPlace())).catch(() => TJArea.weatherPlace()) : null;
+    if (o.showWeather !== false) (fixed || TJArea.weatherPlace()).then((pl) => { const w = el.querySelector('#homeWx'); if (pl && w) TJGeo.homeWeather(w, pl, o); });
+    if (o.showClock !== false) startHomeClock(o.clock24 === true);
   },
   // Slim clock & weather bar above the orange & blue "Get your ticket fix." box (search inside)
   hero(el, o) {
@@ -133,7 +174,7 @@ const TJ_WIDGETS = {
   // [ticketjunkies widget="past" title="Expired Events"] / "TJ Expired Events" Elementor widget
   past(el, o) {
     el.innerHTML = '<div class="pe-wrap"></div>';
-    mountPastEvents(el.firstChild, o.title);
+    mountPastEvents(el.firstChild, o.title, o.count);
   },
   // [ticketjunkies widget="venues" title="Venues"] / "TJ Venues" Elementor widget
   venues(el, o) {
@@ -227,7 +268,12 @@ function tjHeroBoxes(root) {
   const boxes = root.querySelectorAll ? [...root.querySelectorAll('.tj-hero-box')] : [];
   if (root.classList && root.classList.contains('tj-hero-box')) boxes.push(root);
   for (const b of boxes) {
-    if (b.dataset.tjHero || b.closest('.tj-root') || b.querySelector('[data-tj-widget="hero"]')) continue;
+    if (b.closest('.tj-root') || b.querySelector('[data-tj-widget="hero"]')) continue;
+    // a picture chosen in Elementor (Style → Background → Image) is used instead of the Admin Panel → Hero carousel,
+    // with a soft tint so the white text stays readable (Elementor's Box Shadow / Background Overlay settings can change it)
+    const img = /url\(/.test(getComputedStyle(b).backgroundImage || '');
+    b.classList.toggle('tj-hero-img', img);
+    if (b.dataset.tjHero || img) continue;
     b.dataset.tjHero = '1';
     mountHeroBg(b);
   }
@@ -237,6 +283,7 @@ function tjHeroBoxes(root) {
 // reorder them too (only once those settings have been saved, and never inside the Elementor editor).
 function tjArrangeHome() {
   if (TJ_EDITING || !TJ.isFront || TJ_SCREEN || !(META.pages && Array.isArray(META.pages.home) && META.pages.home.length)) return;
+  if (document.querySelector('[class*="elementor-widget-tje_"]')) return; // laid out with the Ticket Junkies Elementor Widgets: Elementor decides
   const grid = document.querySelector('[data-tj-widget="grid"]');
   const gridEl = grid && grid.closest('.elementor-element');
   const P = gridEl && gridEl.parentElement;
@@ -256,7 +303,7 @@ function tjArrangeHome() {
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
-    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg,
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, seating: q('[data-tj-widget="seating"]'),
     slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};

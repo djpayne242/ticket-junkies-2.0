@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.107 =
+* Version number matches the TicketJunkies plugin 2.0.107 (category icons and category button controls). No theme changes.
+
 = 2.0.106 =
 * Version number matches the TicketJunkies plugin 2.0.106 (Event categories setting). No theme changes.
 

@@ -1118,7 +1118,7 @@ const route = (method, pattern, handler) => {
 route('GET', '/api/meta', ({ req }) => {
   const m = db.settings.maps;
   return {
-    categories: categoryNames(), categoryStyles: categoryStyles(), feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed,
+    categories: categoryNames(), categoryStyles: categoryStyles(), categoryDisplay: catDisplay(), categoryCounts: liveCategoryCounts(), feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed,
     maps: { googleMapsKey: m.googleMapsKey, center: { lat: m.weatherLat, lng: m.weatherLng }, country: m.country || '' },
     captcha: captchaPublic(req),
     preloader: db.settings.preloader,
@@ -4830,8 +4830,26 @@ const categoryNames = () => categoryList().map((c) => c.name);
 const categoryStyles = () => Object.fromEntries(categoryList().map((c) => [c.name, [c.from, c.to, c.icon]]));
 function categoryCounts() { const n = {}; for (const e of db.events) n[e.category] = (n[e.category] || 0) + 1; return n; }
 const categoriesOut = () => { const n = categoryCounts(); return categoryList().map((c) => ({ ...c, count: n[c.name] || 0 })); };
-route('GET', '/api/admin/categories', ({ req }) => { requireAdmin(req); return { categories: categoriesOut() }; });
-route('PUT', '/api/admin/categories', ({ req, body }) => {
+// How the category buttons look and behave on the site (Admin → Settings → Event categories → Category buttons)
+const CAT_DISPLAY_DEFAULT = { layout: 'wrap', columns: 4, phoneColumns: 2, align: 'left', style: 'pill', size: 'md', colors: 'plain', showIcons: false, showCounts: false, showAll: true, allLabel: 'All', hover: 'outline', click: 'filter', toggle: true, arrows: true };
+function cleanCatDisplay(raw) {
+  const d = { ...CAT_DISPLAY_DEFAULT }, r = raw && typeof raw === 'object' ? raw : {};
+  const pick = (k, opts) => { if (opts.includes(r[k])) d[k] = r[k]; };
+  pick('layout', ['wrap', 'row', 'grid', 'stack']); pick('align', ['left', 'center']); pick('style', ['pill', 'tile', 'card', 'bubble']);
+  pick('size', ['sm', 'md', 'lg']); pick('colors', ['plain', 'category']); pick('hover', ['none', 'outline', 'lift', 'grow', 'glow', 'fill', 'shine', 'bounce']);
+  pick('click', ['filter', 'jump']);
+  const int = (k, lo, hi) => { const n = Math.round(Number(r[k])); if (Number.isFinite(n)) d[k] = Math.min(hi, Math.max(lo, n)); };
+  int('columns', 2, 8); int('phoneColumns', 1, 4);
+  for (const k of ['showIcons', 'showCounts', 'showAll', 'toggle', 'arrows']) if (typeof r[k] === 'boolean') d[k] = r[k];
+  if (typeof r.allLabel === 'string') d.allLabel = r.allLabel.replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'All';
+  return d;
+}
+const catDisplay = () => cleanCatDisplay(db.settings.categoryDisplay);
+// upcoming published events per category, for the counts on the buttons
+function liveCategoryCounts() { const n = {}; for (const e of upcomingPublished()) if (e.visibility !== 'private') n[e.category] = (n[e.category] || 0) + 1; return n; }
+route('GET', '/api/admin/categories', ({ req }) => { requireAdmin(req); return { categories: categoriesOut(), display: catDisplay() }; });
+// PUT, with POST as a twin for hosts whose firewall blocks PUT requests
+const saveCategories = ({ req, body }) => {
   requireAdmin(req);
   const rows = Array.isArray(body.categories) ? body.categories : fail(400, 'Categories are missing');
   if (rows.length < 1) fail(400, 'Keep at least one category');
@@ -4861,9 +4879,12 @@ route('PUT', '/api/admin/categories', ({ req, body }) => {
   let moved = 0;
   for (const [name, was] of renames) for (const e of db.events) if (e.category === was) { e.category = name; moved++; }
   db.settings.categories = list.map(({ was, ...c }) => c);
+  if (body.display !== undefined) db.settings.categoryDisplay = cleanCatDisplay(body.display);
   saveDb();
-  return { categories: categoriesOut(), moved };
-});
+  return { categories: categoriesOut(), moved, display: catDisplay() };
+};
+route('PUT', '/api/admin/categories', saveCategories);
+route('POST', '/api/admin/categories', saveCategories);
 
 route('PUT', '/api/admin/settings', ({ req, body }) => {
   requireAdmin(req);
