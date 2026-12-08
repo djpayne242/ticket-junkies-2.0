@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.106 — Event categories setting
+
+- New **🏷️ Event categories** card in **Admin Panel → Settings**: add new categories (up to 40), give each an icon (emoji) and two colours, rename them, change their order and delete unused ones.
+- Renaming a category moves all its events to the new name. A category that events still use can't be deleted (the card shows how many events use each one).
+- New categories appear straight away in **Create Event**, the category buttons on the home page, the search, the map pins and the event covers.
+
 ## What's new in 2.0.105 — RSVP for events
 
 - **📩 RSVP** in Create / Edit Event (step 3): guests reply **Yes**, **Maybe** or **No**. Use it on its own (an event no longer needs ticket types when RSVP is on) or together with tickets.

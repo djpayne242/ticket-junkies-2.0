@@ -7,7 +7,7 @@ const TJGeo = (() => {
     'Music': ['#376eb8', '🎵'], 'Nightlife': ['#6d28d9', '🪩'], 'Comedy': ['#eb742a', '🎤'], 'Food & Drink': ['#c0392b', '🍹'],
     'Sports': ['#1d7a46', '🏆'], 'Arts': ['#9b2c6e', '🎨'], 'Business': ['#1b2a41', '💼'], 'Community': ['#3e7f22', '🥁'],
   };
-  const catOf = (c) => CAT[c] || ['#eb742a', '🎟️'];
+  const catOf = (c) => { const s = typeof META !== 'undefined' && META && META.categoryStyles && META.categoryStyles[c]; return s ? [s[0], s[2]] : CAT[c] || ['#eb742a', '🎟️']; };
 
   // ---------- script loaders ----------
   const once = {};

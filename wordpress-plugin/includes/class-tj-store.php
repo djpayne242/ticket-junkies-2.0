@@ -9,7 +9,27 @@ class TJ_Store {
   const RECAPTCHA_TEST_SECRET = '6LeIxAcTAAAAAGG-vFI1TnRWxMZNFuojJ4WifJWe';
   const LOG_LIMIT = 300;
 
+  // The categories organizers pick from. Admin → Settings → Event categories can add, rename and reorder them (option tj_categories).
   public static $CATEGORIES = array('Music', 'Nightlife', 'Comedy', 'Food & Drink', 'Sports', 'Arts', 'Business', 'Community');
+  public static $DEFAULT_CATEGORIES = array(
+    array('name' => 'Music', 'icon' => '🎵', 'from' => '#376eb8', 'to' => '#5fa4f0'), array('name' => 'Nightlife', 'icon' => '🪩', 'from' => '#2a1b5c', 'to' => '#8a3ffc'),
+    array('name' => 'Comedy', 'icon' => '🎤', 'from' => '#eb742a', 'to' => '#f7b267'), array('name' => 'Food & Drink', 'icon' => '🍹', 'from' => '#c0392b', 'to' => '#eb742a'),
+    array('name' => 'Sports', 'icon' => '🏆', 'from' => '#1d7a46', 'to' => '#84d65f'), array('name' => 'Arts', 'icon' => '🎨', 'from' => '#9b2c6e', 'to' => '#eb742a'),
+    array('name' => 'Business', 'icon' => '💼', 'from' => '#1b2a41', 'to' => '#376eb8'), array('name' => 'Community', 'icon' => '🥁', 'from' => '#3e7f22', 'to' => '#84d65f'),
+  );
+  public static function category_list() {
+    $l = get_option('tj_categories');
+    return is_array($l) && count($l) ? array_values($l) : self::$DEFAULT_CATEGORIES;
+  }
+  public static function category_names() { return array_map(function ($c) { return (string) $c['name']; }, self::category_list()); }
+  public static function category_styles() {
+    $o = array();
+    foreach (self::category_list() as $c) $o[$c['name']] = array($c['from'], $c['to'], $c['icon']);
+    return $o;
+  }
+  /** Fills TJ_Store::$CATEGORIES with the saved list (called when the plugin loads and after saving). */
+  public static function load_categories() { self::$CATEGORIES = self::category_names(); }
+  public static function save_categories($list) { update_option('tj_categories', array_values($list), false); self::load_categories(); do_action('tj_data_changed'); }
 
   private static $events_cache = null;
   private static $orders_cache = null;

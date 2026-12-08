@@ -236,6 +236,8 @@ class TJ_Rest {
     self::route('POST', '/admin/orders/:id/refund', 'r_admin_refund');
     self::route('GET', '/admin/settings', 'r_admin_settings');
     self::route('PUT', '/admin/settings', 'r_admin_settings_put');
+    self::route('GET', '/admin/categories', 'r_admin_categories');
+    self::route('PUT', '/admin/categories', 'r_admin_categories_put');
     self::route('PUT', '/admin/captcha', 'r_admin_captcha');
     self::route('PUT', '/admin/maps', 'r_admin_maps');
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
@@ -638,7 +640,7 @@ class TJ_Rest {
   public static function validate_event($b, $existing) {
     $title = self::str(self::g($b, 'title'), 'Title', 120, true);
     $category = self::g($b, 'category');
-    if (!is_string($category) || !in_array($category, TJ_Store::$CATEGORIES, true)) self::fail(400, 'Choose a valid category');
+    if (!is_string($category) || !(in_array($category, TJ_Store::$CATEGORIES, true) || ($existing && $category === self::g($existing, 'category')))) self::fail(400, 'Choose a valid category');
     $tags = self::clean_tags(self::g($b, 'tags'));
     $description = self::str(self::g($b, 'description'), 'Description', 5000, true);
     $start = TJ_Store::ts_ms(self::g($b, 'startsAt'));
@@ -937,7 +939,7 @@ class TJ_Rest {
     $s = self::settings();
     $m = $s['maps'];
     return array(
-      'categories' => TJ_Store::$CATEGORIES, 'feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'],
+      'categories' => TJ_Store::$CATEGORIES, 'categoryStyles' => TJ_Store::category_styles(), 'feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'],
       'maps' => array('googleMapsKey' => $m['googleMapsKey'], 'center' => array('lat' => $m['weatherLat'], 'lng' => $m['weatherLng']), 'country' => (string) self::g($m, 'country', '')),
       'captcha' => self::captcha_public(),
       'payments' => class_exists('TJ_Woo') ? TJ_Woo::meta() : array('provider' => 'none'),
@@ -2833,6 +2835,69 @@ class TJ_Rest {
       'defaultAdminRecipients' => array_map(function ($u) { return $u['email']; }, TJ_Notify::active_admins()));
   }
   public static function r_admin_settings($c) { self::require_admin(); return array('settings' => self::settings_view()); }
+
+  // ---------- Admin → Settings → Event categories ----------
+  private static function category_counts() {
+    $n = array();
+    foreach (TJ_Store::events() as $e) { $k = (string) self::g($e, 'category', ''); $n[$k] = (isset($n[$k]) ? $n[$k] : 0) + 1; }
+    return $n;
+  }
+  private static function categories_out() {
+    $n = self::category_counts();
+    $out = array();
+    foreach (TJ_Store::category_list() as $c) $out[] = array('name' => $c['name'], 'icon' => $c['icon'], 'from' => $c['from'], 'to' => $c['to'], 'count' => isset($n[$c['name']]) ? $n[$c['name']] : 0);
+    return $out;
+  }
+  public static function r_admin_categories($c) { self::require_admin(); return array('categories' => self::categories_out()); }
+  public static function r_admin_categories_put($c) {
+    self::require_admin();
+    $rows = self::g($c['body'], 'categories');
+    if (!is_array($rows) || !wp_is_numeric_array($rows)) self::fail(400, 'Categories are missing');
+    if (count($rows) < 1) self::fail(400, 'Keep at least one category');
+    if (count($rows) > 40) self::fail(400, 'You can have up to 40 categories');
+    $cur = TJ_Store::category_names();
+    $seen = array(); $renames = array(); $used = array(); $list = array();
+    $len = function ($v) { return function_exists('mb_strlen') ? mb_strlen($v) : strlen($v); };
+    foreach (array_values($rows) as $i => $r) {
+      $r = is_array($r) ? $r : array();
+      $name = trim(preg_replace('/\s+/u', ' ', str_replace(array('<', '>', '"'), '', is_scalar(self::g($r, 'name')) ? (string) $r['name'] : '')));
+      if ($name === '') self::fail(400, 'Category #' . ($i + 1) . ' needs a name');
+      if ($len($name) > 40) self::fail(400, '"' . (function_exists('mb_substr') ? mb_substr($name, 0, 40) : substr($name, 0, 40)) . '…" is too long. Category names can be up to 40 characters.');
+      $low = function_exists('mb_strtolower') ? mb_strtolower($name) : strtolower($name);
+      if (isset($seen[$low])) self::fail(400, '"' . $name . '" is in the list twice');
+      $seen[$low] = true;
+      $icon = preg_replace('/[<>"\'&\s]/u', '', is_scalar(self::g($r, 'icon')) ? (string) $r['icon'] : '');
+      $icon = function_exists('mb_substr') ? mb_substr($icon, 0, 16) : substr($icon, 0, 16);
+      $hex = function ($v, $d) { return is_string($v) && preg_match('/^#[0-9a-f]{6}$/i', $v) ? strtolower($v) : $d; };
+      $was = is_string(self::g($r, 'was')) && in_array($r['was'], $cur, true) ? $r['was'] : '';
+      if ($was !== '') {
+        if (isset($used[$was])) self::fail(400, '"' . $was . '" can only be changed once');
+        $used[$was] = true;
+        if ($was !== $name) $renames[$name] = $was;
+      }
+      $list[] = array('name' => $name, 'icon' => $icon !== '' ? $icon : '🎟️', 'from' => $hex(self::g($r, 'from'), '#376eb8'), 'to' => $hex(self::g($r, 'to'), '#84d65f'), 'was' => $was);
+    }
+    // a category that is taken away (not kept or renamed) must have no events
+    $kept = array();
+    foreach ($list as $x) $kept[$x['was'] !== '' ? $x['was'] : $x['name']] = true;
+    $counts = self::category_counts();
+    foreach ($cur as $old) {
+      if (isset($kept[$old]) || empty($counts[$old])) continue;
+      $n = $counts[$old];
+      self::fail(400, '"' . $old . '" is used by ' . $n . ' event' . ($n === 1 ? '' : 's') . '. Move ' . ($n === 1 ? 'it' : 'them') . ' to another category first, or rename "' . $old . '" instead of deleting it.');
+    }
+    $moved = 0;
+    if ($renames) foreach (TJ_Store::events() as $e) {
+      $k = (string) self::g($e, 'category', '');
+      $to = array_search($k, $renames, true);
+      if ($to === false) continue;
+      $e['category'] = $to;
+      TJ_Store::save_event($e);
+      $moved++;
+    }
+    TJ_Store::save_categories(array_map(function ($x) { unset($x['was']); return $x; }, $list));
+    return array('categories' => self::categories_out(), 'moved' => $moved);
+  }
 
   public static function r_admin_settings_put($c) {
     self::require_admin();

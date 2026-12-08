@@ -79,7 +79,7 @@ let $nav = document.getElementById('nav') || document.createElement('nav');
 let me = null;
 let META = { categories: [], feePercent: 0.035, feeFixed: 0.99 };
 
-const CAT_STYLE = {
+const CAT_STYLE_BASE = {
   'Music': ['#376eb8', '#5fa4f0', '🎵'],
   'Nightlife': ['#2a1b5c', '#8a3ffc', '🪩'],
   'Comedy': ['#eb742a', '#f7b267', '🎤'],
@@ -89,6 +89,7 @@ const CAT_STYLE = {
   'Business': ['#1b2a41', '#376eb8', '💼'],
   'Community': ['#3e7f22', '#84d65f', '🥁'],
 };
+const CAT_STYLE = new Proxy(CAT_STYLE_BASE, { get: (t, k) => (META && META.categoryStyles && META.categoryStyles[k]) || t[k] });
 
 const ROLE_LABEL = { user: 'Attendee', organizer: 'Organizer', admin: 'Admin', scanner: 'Door Scanner' };
 
@@ -5907,6 +5908,69 @@ async function renderCampaigns(el, params) {
 }
 
 // ---------- Settings → Email contacts (the contacts database used by email campaigns) ----------
+// ---------- Admin → Settings → Event categories ----------
+function categoriesSettingsHtml() {
+  return `
+  <div class="form-card" style="max-width:820px;margin-top:20px" id="catCard">
+    <h3>🏷️ Event categories</h3>
+    <p class="muted small">The categories organizers choose from when they create an event. They show as the category buttons on the home page, in the search and on event cards. Add new ones, pick an icon and colours, rename them (their events move with them) or change the order. A category can only be deleted when no event uses it.</p>
+    ${errBox('catErr')}
+    <div id="catRows" class="cat-rows"><span class="muted small">Loading categories…</span></div>
+    <div class="cat-foot">
+      <button type="button" class="btn btn-ghost btn-sm" id="catAdd">+ Add category</button>
+      <button type="button" class="btn btn-primary" id="catSave">Save categories</button>
+    </div>
+  </div>`;
+}
+async function bindCategoriesSettings() {
+  const box = document.getElementById('catRows');
+  if (!box) return;
+  const toList = (cats) => cats.map((c) => ({ ...c, was: c.name }));
+  let list;
+  try { list = toList((await api('/api/admin/categories')).categories); } catch (err) { box.textContent = err.message; return; }
+  const read = () => box.querySelectorAll('.cat-row').forEach((r, i) => { for (const k of ['icon', 'name', 'from', 'to']) list[i][k] = r.querySelector(`[data-k="${k}"]`).value; });
+  const prev = (r) => { const p = r.querySelector('.cat-prev'); p.style.background = `linear-gradient(135deg,${r.querySelector('[data-k=from]').value},${r.querySelector('[data-k=to]').value})`; p.textContent = r.querySelector('[data-k=icon]').value.trim() || '🎟️'; };
+  const draw = () => {
+    box.innerHTML = list.map((c, i) => `<div class="cat-row" data-i="${i}">
+      <span class="cat-prev" aria-hidden="true" style="background:linear-gradient(135deg,${esc(c.from)},${esc(c.to)})">${esc(c.icon || '🎟️')}</span>
+      <label class="cat-f cat-ico"><span>Icon</span><input data-k="icon" maxlength="8" value="${esc(c.icon)}" placeholder="🎟️" /></label>
+      <label class="cat-f cat-name"><span>Name</span><input data-k="name" maxlength="40" value="${esc(c.name)}" placeholder="e.g. Festivals" /></label>
+      <label class="cat-f cat-col"><span>Colour 1</span><input type="color" data-k="from" value="${esc(c.from)}" /></label>
+      <label class="cat-f cat-col"><span>Colour 2</span><input type="color" data-k="to" value="${esc(c.to)}" /></label>
+      <span class="cat-count muted small">${c.was ? (c.count ? `${c.count} event${c.count === 1 ? '' : 's'}` : 'No events') : '✨ New'}</span>
+      <span class="cat-act">
+        <button type="button" class="btn btn-ghost btn-sm" data-catup="${i}" ${i ? '' : 'disabled'} aria-label="Move up" title="Move up">↑</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-catdown="${i}" ${i < list.length - 1 ? '' : 'disabled'} aria-label="Move down" title="Move down">↓</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-catdel="${i}" ${c.count ? `disabled title="${c.count} event${c.count === 1 ? ' uses' : 's use'} this category. Move ${c.count === 1 ? 'it' : 'them'} first, or rename the category."` : 'title="Delete this category"'} aria-label="Delete ${esc(c.name || 'category')}">🗑</button>
+      </span></div>`).join('');
+    box.querySelectorAll('.cat-row').forEach((r) => r.querySelectorAll('input').forEach((inp) => (inp.oninput = () => prev(r))));
+    box.querySelectorAll('[data-catup]').forEach((b) => (b.onclick = () => { read(); const i = Number(b.dataset.catup); [list[i - 1], list[i]] = [list[i], list[i - 1]]; draw(); }));
+    box.querySelectorAll('[data-catdown]').forEach((b) => (b.onclick = () => { read(); const i = Number(b.dataset.catdown); [list[i + 1], list[i]] = [list[i], list[i + 1]]; draw(); }));
+    box.querySelectorAll('[data-catdel]').forEach((b) => (b.onclick = () => { read(); list.splice(Number(b.dataset.catdel), 1); draw(); }));
+  };
+  draw();
+  document.getElementById('catAdd').onclick = () => {
+    read();
+    if (list.length >= 40) return toast('You can have up to 40 categories', true);
+    list.push({ name: '', icon: '', from: '#376eb8', to: '#84d65f', count: 0, was: '' });
+    draw();
+    box.querySelector('.cat-row:last-child [data-k=name]').focus();
+  };
+  document.getElementById('catSave').onclick = async () => {
+    read();
+    const btn = document.getElementById('catSave'); btn.disabled = true;
+    try {
+      const r = await api('/api/admin/categories', { method: 'PUT', body: { categories: list.map(({ name, icon, from, to, was }) => ({ name, icon, from, to, was })) } });
+      list = toList(r.categories);
+      META.categories = r.categories.map((c) => c.name);
+      META.categoryStyles = Object.fromEntries(r.categories.map((c) => [c.name, [c.from, c.to, c.icon]]));
+      document.getElementById('catErr').classList.add('hidden');
+      draw();
+      toast(`✓ Categories saved${r.moved ? ` · ${r.moved} event${r.moved === 1 ? '' : 's'} moved to the new name` : ''}`);
+    } catch (err) { showErr('catErr', err.message); }
+    btn.disabled = false;
+  };
+}
 function contactsSettingsHtml(settings) {
   const S = settings.campaigns || {};
   const src = S.sources || {};
@@ -6133,6 +6197,7 @@ async function pageAdmin(tab, sub, params) {
       </div>
       ${captchaSettingsHtml(settings)}
       ${mapsSettingsHtml(settings)}
+      ${categoriesSettingsHtml()}
       ${contactsSettingsHtml(settings)}
       ${clockSettingsHtml(settings)}
       ${pageSectionsSettingsHtml(settings)}
@@ -6163,6 +6228,7 @@ async function pageAdmin(tab, sub, params) {
     bindSliderSettings();
     bindPastSlideSettings();
     bindContactsSettings();
+    bindCategoriesSettings();
     bindSecuritySettings(settings);
     return;
   }

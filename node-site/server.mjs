@@ -24,6 +24,7 @@ const PORT = Number(process.argv[2] || process.env.PORT || 4321);
 const MAX_BODY = 8 * 1024 * 1024;
 const SESSION_DAYS = 30;
 
+// The built-in categories (Admin → Settings → Event categories can add, rename and reorder them: categoryNames())
 export const CATEGORIES = ['Music', 'Nightlife', 'Comedy', 'Food & Drink', 'Sports', 'Arts', 'Business', 'Community'];
 const FEE_PERCENT = 0.035;   // service fee: 3.5% + $0.99 per paid ticket
 const FEE_FIXED = 0.99;
@@ -539,7 +540,7 @@ function cleanTags(v) {
 }
 function validateEvent(b, existing) {
   const title = str(b.title, { name: 'Title', max: 120, required: true });
-  const category = CATEGORIES.includes(b.category) ? b.category : fail(400, 'Choose a valid category');
+  const category = categoryNames().includes(b.category) || (existing && b.category === existing.category) ? b.category : fail(400, 'Choose a valid category');
   const tags = cleanTags(b.tags);
   const description = str(b.description, { name: 'Description', max: 5000, required: true });
   const start = new Date(b.startsAt);
@@ -1117,7 +1118,7 @@ const route = (method, pattern, handler) => {
 route('GET', '/api/meta', ({ req }) => {
   const m = db.settings.maps;
   return {
-    categories: CATEGORIES, feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed,
+    categories: categoryNames(), categoryStyles: categoryStyles(), feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed,
     maps: { googleMapsKey: m.googleMapsKey, center: { lat: m.weatherLat, lng: m.weatherLng }, country: m.country || '' },
     captcha: captchaPublic(req),
     preloader: db.settings.preloader,
@@ -4813,6 +4814,55 @@ route('POST', '/api/orders/:id/resend', ({ req, body, params }) => {
   const run = () => Notify.orderPlaced(o, ev, { buyerOnly: true, email: channel !== 'sms', sms: channel !== 'email' });
   run();
   return { ok: true, sentTo: { email: channel !== 'sms' ? o.buyerEmail : null, sms: channel !== 'email' ? o.buyerPhone : null } };
+});
+
+// ---------- event categories (Admin → Settings → Event categories) ----------
+// db.settings.categories: [{ name, icon, from, to }] in display order. Not set = the built-in list.
+const DEFAULT_CATEGORIES = [
+  { name: 'Music', icon: '🎵', from: '#376eb8', to: '#5fa4f0' }, { name: 'Nightlife', icon: '🪩', from: '#2a1b5c', to: '#8a3ffc' },
+  { name: 'Comedy', icon: '🎤', from: '#eb742a', to: '#f7b267' }, { name: 'Food & Drink', icon: '🍹', from: '#c0392b', to: '#eb742a' },
+  { name: 'Sports', icon: '🏆', from: '#1d7a46', to: '#84d65f' }, { name: 'Arts', icon: '🎨', from: '#9b2c6e', to: '#eb742a' },
+  { name: 'Business', icon: '💼', from: '#1b2a41', to: '#376eb8' }, { name: 'Community', icon: '🥁', from: '#3e7f22', to: '#84d65f' },
+];
+const CAT_MAX = 40;
+function categoryList() { const l = db.settings.categories; return Array.isArray(l) && l.length ? l : DEFAULT_CATEGORIES; }
+const categoryNames = () => categoryList().map((c) => c.name);
+const categoryStyles = () => Object.fromEntries(categoryList().map((c) => [c.name, [c.from, c.to, c.icon]]));
+function categoryCounts() { const n = {}; for (const e of db.events) n[e.category] = (n[e.category] || 0) + 1; return n; }
+const categoriesOut = () => { const n = categoryCounts(); return categoryList().map((c) => ({ ...c, count: n[c.name] || 0 })); };
+route('GET', '/api/admin/categories', ({ req }) => { requireAdmin(req); return { categories: categoriesOut() }; });
+route('PUT', '/api/admin/categories', ({ req, body }) => {
+  requireAdmin(req);
+  const rows = Array.isArray(body.categories) ? body.categories : fail(400, 'Categories are missing');
+  if (rows.length < 1) fail(400, 'Keep at least one category');
+  if (rows.length > CAT_MAX) fail(400, `You can have up to ${CAT_MAX} categories`);
+  const cur = categoryNames();
+  const seen = new Set(), renames = new Map(), usedWas = new Set();
+  const list = rows.map((r, i) => {
+    r = r && typeof r === 'object' ? r : {};
+    const name = String(r.name ?? '').replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim();
+    if (!name) fail(400, `Category #${i + 1} needs a name`);
+    if (name.length > 40) fail(400, `"${name.slice(0, 40)}…" is too long. Category names can be up to 40 characters.`);
+    if (seen.has(name.toLowerCase())) fail(400, `"${name}" is in the list twice`);
+    seen.add(name.toLowerCase());
+    const icon = String(r.icon ?? '').replace(/[<>"'&\s]/g, '').slice(0, 16);
+    const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v).toLowerCase() : d);
+    const was = typeof r.was === 'string' && cur.includes(r.was) ? r.was : '';
+    if (was) { if (usedWas.has(was)) fail(400, `"${was}" can only be changed once`); usedWas.add(was); if (was !== name) renames.set(name, was); }
+    return { name, icon: icon || '🎟️', from: hex(r.from, '#376eb8'), to: hex(r.to, '#84d65f'), was };
+  });
+  // a category that is taken away (not kept or renamed) must have no events
+  const kept = new Set(list.map((c) => c.was || c.name));
+  const counts = categoryCounts();
+  for (const old of cur) {
+    if (kept.has(old) || !counts[old]) continue;
+    fail(400, `"${old}" is used by ${counts[old]} event${counts[old] === 1 ? '' : 's'}. Move ${counts[old] === 1 ? 'it' : 'them'} to another category first, or rename "${old}" instead of deleting it.`);
+  }
+  let moved = 0;
+  for (const [name, was] of renames) for (const e of db.events) if (e.category === was) { e.category = name; moved++; }
+  db.settings.categories = list.map(({ was, ...c }) => c);
+  saveDb();
+  return { categories: categoriesOut(), moved };
 });
 
 route('PUT', '/api/admin/settings', ({ req, body }) => {

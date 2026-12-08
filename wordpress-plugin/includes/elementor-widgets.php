@@ -161,7 +161,7 @@ abstract class TJ_Listing_Widget extends TJ_Widget_Base {
     $this->add_control('title', ['label' => 'Heading', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => $title, 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.', 'condition' => ['show_title' => 'yes']]);
     $this->add_control('title_filtered', ['label' => 'Heading when searching', 'type' => Controls_Manager::TEXT, 'default' => $filtered, 'condition' => ['show_title' => 'yes']]);
     $cats = ['' => 'Follow the search / category buttons'];
-    foreach (['Music', 'Nightlife', 'Comedy', 'Food & Drink', 'Sports', 'Arts', 'Business', 'Community'] as $c) $cats[$c] = 'Only ' . $c;
+    foreach (TJ_Store::$CATEGORIES as $c) $cats[$c] = 'Only ' . $c;
     $this->add_control('category', ['label' => 'Events shown', 'type' => Controls_Manager::SELECT, 'options' => $cats, 'default' => '']);
   }
 }
