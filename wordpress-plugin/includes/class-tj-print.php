@@ -99,6 +99,9 @@ class TJ_Print {
   }
   private static function ends_ts($e) { return strtotime((string) (!empty($e['endsAt']) ? $e['endsAt'] : $e['startsAt'])); }
   private static function left($t) { return max(0, (int) $t['quantity'] - (int) $t['sold']); }
+  /** The same stock as online: the ticket quantity, and free seats for ticket types that take a seat. */
+  private static function avail($ev, $t) { return class_exists('TJ_Seating') ? TJ_Seating::avail($ev, $t) : self::left($t); }
+  private static function seated($ev, $t) { return class_exists('TJ_Seating') && TJ_Seating::tier_seated($ev, $t['id']); }
   /** A JPEG uploaded to this site (the Upload graphic button) → jpeg_info(), or null. */
   public static function upload_jpeg($url) {
     $url = (string) $url;
@@ -189,8 +192,9 @@ class TJ_Print {
       if (!$tier) self::fail(400, 'Choose one of this event\'s ticket types');
       if (isset($seen[$tier['id']])) self::fail(400, 'Each ticket type can only be listed once');
       $seen[$tier['id']] = 1;
-      if ($qty > self::left($tier)) self::fail(409, 'Only ' . self::left($tier) . ' "' . $tier['name'] . '" tickets are left. Raise its quantity in your event first.');
-      $label = self::str(isset($it['seatLabel']) ? $it['seatLabel'] : '', 'Numbering label', 20);
+      if ($qty > self::avail($ev, $tier)) self::fail(409, 'Only ' . self::avail($ev, $tier) . ' "' . $tier['name'] . '" tickets are left. ' . (self::seated($ev, $tier) && self::avail($ev, $tier) < self::left($tier) ? 'Add seats for it on your seat map first.' : 'Raise its quantity in your event first.'));
+      // seated tickets print the seat from the seat map, so they are not numbered by hand
+      $label = self::seated($ev, $tier) ? '' : self::str(isset($it['seatLabel']) ? $it['seatLabel'] : '', 'Numbering label', 20);
       $start = 1;
       if ($label !== '') {
         $st = isset($it['seatStart']) ? $it['seatStart'] : 1;
@@ -293,9 +297,14 @@ class TJ_Print {
       if (!$ev) self::fail(409, 'The event for this request was deleted');
       foreach ($po['lines'] as $l) {
         $ok = false;
-        foreach ($ev['tiers'] as $t) if ($t['id'] === $l['tierId']) { $ok = true; if ($l['qty'] > self::left($t)) self::fail(409, 'Only ' . self::left($t) . ' "' . $t['name'] . '" tickets are left. Raise its quantity first.'); }
+        foreach ($ev['tiers'] as $t) if ($t['id'] === $l['tierId']) { $ok = true; if ($l['qty'] > self::avail($ev, $t)) self::fail(409, 'Only ' . self::avail($ev, $t) . ' "' . $t['name'] . '" tickets are left. Raise its quantity first.'); }
         if (!$ok) self::fail(409, 'Ticket type "' . $l['tierName'] . '" no longer exists');
       }
+      // seated ticket types get real seats from the seat map (best free seats first), so online buyers can't take them too
+      $tl = array();
+      foreach ($po['lines'] as $l) for ($i = 0; $i < $l['qty']; $i++) $tl[] = $l['tierId'];
+      $printSeats = class_exists('TJ_Seating') ? TJ_Seating::assign($ev, $tl, array(), false) : array();
+      $seatAt = 0;
       $used = array();
       foreach (TJ_Store::orders() as $o) foreach ($o['tickets'] as $t) $used[$t['code']] = 1;
       $tickets = array(); $no = 1; $items = array();
@@ -306,8 +315,11 @@ class TJ_Print {
           for ($i = 0; $i < $l['qty']; $i++) {
             do { $code = 'TJ-' . strtoupper(bin2hex(random_bytes(4))); } while (isset($used[$code]));
             $used[$code] = 1;
-            $seat = $l['seatLabel'] !== '' ? $l['seatLabel'] . ' ' . ($l['seatStart'] + $i) : '';
-            $tickets[] = array('code' => $code, 'tierId' => $t['id'], 'tierName' => $t['name'], 'price' => TJ_Rest::n((float) (isset($l['price']) ? $l['price'] : $t['price'])), 'checkedIn' => false, 'printNo' => $no, 'seat' => $seat, 'holderName' => 'Printed ticket #' . $no . ($seat !== '' ? ' · ' . $seat : ''));
+            $chart = isset($printSeats[$seatAt]) ? $printSeats[$seatAt] : null; $seatAt++;
+            $seat = $chart ? $chart['seat'] : ($l['seatLabel'] !== '' ? $l['seatLabel'] . ' ' . ($l['seatStart'] + $i) : '');
+            $tk = array('code' => $code, 'tierId' => $t['id'], 'tierName' => $t['name'], 'price' => TJ_Rest::n((float) (isset($l['price']) ? $l['price'] : $t['price'])), 'checkedIn' => false, 'printNo' => $no, 'seat' => $seat, 'holderName' => 'Printed ticket #' . $no . ($seat !== '' ? ' · ' . $seat : ''));
+            if ($chart) $tk['seatId'] = $chart['seatId'];
+            $tickets[] = $tk;
             $no++;
           }
           $items[] = array('tierId' => $t['id'], 'tierName' => $t['name'], 'price' => 0, 'qty' => $l['qty']);
@@ -440,7 +452,7 @@ class TJ_Print {
     foreach (TJ_Store::events() as $e) {
       if (((int) $e['organizerId'] !== (int) $u['id'] && $u['role'] !== 'admin') || $e['status'] === 'cancelled' || self::ends_ts($e) < time()) continue;
       $tiers = array();
-      foreach ($e['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'left' => self::left($t));
+      foreach ($e['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'left' => self::avail($e, $t), 'seated' => self::seated($e, $t));
       $row = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'address' => isset($e['address']) ? $e['address'] : '', 'city' => $e['city'], 'status' => $e['status'], 'tiers' => $tiers);
       if ($u['role'] === 'admin') {
         // admins: tickets printed before (numbering pop-up) and the organizer's email (Email button)
@@ -556,7 +568,7 @@ class TJ_Print {
     foreach (TJ_Store::events() as $e) {
       if ($e['status'] === 'cancelled' || self::ends_ts($e) < time()) continue;
       $tiers = array();
-      foreach ($e['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'left' => self::left($t));
+      foreach ($e['tiers'] as $t) if (empty($t['deleted']) && empty($t['cancelled'])) $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => TJ_Rest::n((float) $t['price']), 'left' => self::avail($e, $t), 'seated' => self::seated($e, $t));
       $org = TJ_Store::user_by_id((int) $e['organizerId']);
       $pr = self::batches_before(array('id' => '', 'eventId' => $e['id']), $all);
       $evs[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'address' => isset($e['address']) ? $e['address'] : '', 'city' => $e['city'], 'status' => $e['status'],

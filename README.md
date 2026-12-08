@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.103 — Assigned seat on each ticket type
+
+- On events with assigned seating, every ticket type in **Create Event → Tickets** has a **🪑 Assigned seat** switch. Leave it on for tickets that pick a seat (e.g. VIP Table); turn it off for **General admission** tickets.
+- General admission tickets get no seat. They show as a **General admission area** on the seat map designer and on the buyer's seat map, and buyers see a short "no assigned seat" note.
+- One shared count per ticket type: online sales, comps, door (POS) sales and **printed tickets** all come out of the same quantity, so you can't print more General tickets than are left online (and online sales stop when printed ones use the stock up).
+- Printed seated tickets now take real seats from the map (best free seats first), so those seats show as taken online too.
+- The switch is locked once tickets of that type are sold, so sold seats and general tickets never get mixed up.
+
 ## What's new in 2.0.102 — Admin Panel menu sorted A–Z
 
 - The **Admin Panel** menu cards are now in alphabetical order (Cities, Cookie Settings, Coupons … Users, Venues), on WordPress and the stand-alone site. New items will keep that order.

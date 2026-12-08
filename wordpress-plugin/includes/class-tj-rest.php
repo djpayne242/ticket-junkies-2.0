@@ -590,7 +590,7 @@ class TJ_Rest {
       // cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown
       if (!empty($t['deleted']) || (!self::is_public_tier($t) && !$own)) continue;
       $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'description' => (string) self::g($t, 'description', ''), 'visibility' => self::g($t, 'visibility') === 'private' || !empty($t['cancelled']) ? 'private' : 'public', 'cancelled' => !empty($t['cancelled']),
-        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, min($t['quantity'] - $t['sold'], $caps !== null && isset($caps[$t['id']]) ? $caps[$t['id']] : PHP_INT_MAX)), 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
+        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, min($t['quantity'] - $t['sold'], $caps !== null && isset($caps[$t['id']]) ? $caps[$t['id']] : PHP_INT_MAX)), 'seated' => $caps !== null && self::g($t, 'seated') !== false, 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
     }
     return array(
       'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'tags' => array_values(array_filter((array) self::g($ev, 'tags', array()), 'is_string')), 'description' => $ev['description'],
@@ -748,6 +748,9 @@ class TJ_Rest {
         'visibility' => self::g($t, 'visibility') === 'private' ? 'private' : 'public', 'kind' => $kind, 'price' => self::n($price), 'suggested' => $kind === 'donation' && $suggested !== null ? self::n($suggested) : null, 'salesStart' => $salesStart, 'salesEnd' => $salesEnd, 'maxPerPerson' => $maxPerPerson, 'quantity' => (int) $quantity,
         'addons' => $addons, 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many', 'sold' => $old ? (int) $old['sold'] : 0, 'comped' => $old ? (int) self::g($old, 'comped', 0) : 0,
       );
+      // Assigned seat switch (only matters on events with a seating chart): off = general admission, no seat
+      $seatIn = self::g($t, 'seated');
+      if ($seatIn === false || ($seatIn === null && $old && self::g($old, 'seated') === false)) $tiers[count($tiers) - 1]['seated'] = false;
       if (!empty($t['cancelled'])) $tiers[count($tiers) - 1]['cancelled'] = true;
     }
     foreach ($oldTiers as $o) {
@@ -762,6 +765,22 @@ class TJ_Rest {
     $taken = $existing && class_exists('TJ_Seating') ? TJ_Seating::taken($existing['id']) : array();
     if ($online && $taken) self::fail(400, 'Seats are already sold for this event, so it can\'t be changed to virtual');
     $seating = $online || !class_exists('TJ_Seating') ? null : TJ_Seating::clean(self::g($b, 'seating'), $tiers, $taken);
+    if ($seating && $existing) {
+      // a ticket type's Assigned seat switch can't change once its tickets were sold that way
+      $seatedSold = array();
+      foreach (TJ_Store::orders() as $o) {
+        if ($o['eventId'] !== $existing['id'] || $o['status'] === 'refunded') continue;
+        foreach ((array) self::g($o, 'tickets', array()) as $tk) if (!empty($tk['seatId']) && empty($tk['refunded']) && empty($tk['void'])) $seatedSold[$tk['tierId']] = true;
+      }
+      foreach ($tiers as $t) {
+        if (!empty($t['deleted'])) continue;
+        $old = null;
+        foreach ($oldTiers as $o) if ($o['id'] === $t['id']) $old = $o;
+        if (!$old) continue;
+        if (self::g($t, 'seated') === false && isset($seatedSold[$t['id']])) self::fail(400, '"' . $t['name'] . '" already sold tickets with seats, so 🪑 Assigned seat can\'t be turned off for it');
+        if (!empty($existing['seating']) && self::g($old, 'seated') === false && self::g($t, 'seated') !== false && (int) $old['sold'] > 0) self::fail(400, '"' . $t['name'] . '" already sold ' . (int) $old['sold'] . ' general admission ticket' . ((int) $old['sold'] === 1 ? '' : 's') . ' without seats, so 🪑 Assigned seat can\'t be turned on for it. Add a new ticket type for seated tickets instead.');
+      }
+    }
     $bl = $online ? null : self::g($b, 'lat'); $bg = $online ? null : self::g($b, 'lng');
     $lat = $bl === null || $bl === '' ? NAN : self::num($bl);
     $lng = $bg === null || $bg === '' ? NAN : self::num($bg);

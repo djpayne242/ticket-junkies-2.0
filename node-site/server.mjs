@@ -10,7 +10,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { qrPng, qrSvg, qrMatrix } from './qr.mjs';
 import { geocodePlace, forecast, validLatLng, publicHolidays } from './geo.mjs';
-import { cleanSeating, takenSeats, assignSeats, publicSeating, seatCapFor } from './seating.mjs';
+import { cleanSeating, takenSeats, assignSeats, publicSeating, seatCapFor, tierSeated } from './seating.mjs';
 import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf, jpegInfo, printSheetPdf } from './exporters.mjs';
 import { createNotifier, emailLayout, detailTable, escHtml as h, normalizePhone, ticketEmailBlock, TICKET_DESIGNS } from './notify.mjs';
 
@@ -341,7 +341,7 @@ function publicEvent(ev, viewer) {
     // Private ticket types (comps, guest list, staff…) are only visible to the event's organizer and admins.
     // Cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown.
     tiers: ev.tiers.filter((t) => !t.deleted && (isPublicTier(t) || (!!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))))
-      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, Math.min(t.quantity - t.sold, seatCap(t))), fee: ticketFee(t.price), addons: publicAddons(t), addonPick: t.addonPick === 'one' ? 'one' : 'many' })),
+      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, Math.min(t.quantity - t.sold, seatCap(t))), seated: !!ev.seating && t.seated !== false, fee: ticketFee(t.price), addons: publicAddons(t), addonPick: t.addonPick === 'one' ? 'one' : 'many' })),
   };
 }
 // Cancelled ticket types (sales stopped) and deleted ones are never for sale; tickets already sold stay valid.
@@ -613,7 +613,9 @@ function validateEvent(b, existing) {
     }
     const addons = cleanAddons(t.addons, name, old ? old.addons : []);
     const cancelled = !!t.cancelled;
-    return { id: old ? old.id : newId('tier'), name, description, visibility, ...(cancelled ? { cancelled: true } : {}), kind, price, ...(kind === 'donation' ? { suggested } : {}), salesStart, salesEnd, maxPerPerson, quantity, addons, addonPick: t.addonPick === 'one' ? 'one' : 'many', sold: old ? old.sold : 0, comped: old ? (old.comped || 0) : 0 };
+    // Assigned seat switch (only matters on events with a seating chart): off = general admission, no seat
+    const seatedOff = t.seated === false || (t.seated === undefined && old && old.seated === false);
+    return { id: old ? old.id : newId('tier'), name, description, visibility, ...(cancelled ? { cancelled: true } : {}), ...(seatedOff ? { seated: false } : {}), kind, price, ...(kind === 'donation' ? { suggested } : {}), salesStart, salesEnd, maxPerPerson, quantity, addons, addonPick: t.addonPick === 'one' ? 'one' : 'many', sold: old ? old.sold : 0, comped: old ? (old.comped || 0) : 0 };
   });
   // A ticket type with sales that is deleted is kept out of sight (no longer sold or shown) so its sold tickets stay valid and in reports.
   for (const o of oldTiers) {
@@ -624,6 +626,17 @@ function validateEvent(b, existing) {
   // Assigned seating (in-person events only): sold seats must stay in the chart
   const taken = existing ? takenSeats(db.orders, existing.id) : new Set();
   const seating = online ? (taken.size ? fail(400, 'Seats are already sold for this event, so it can\'t be changed to virtual') : null) : cleanSeating(b.seating, tiers, taken, fail);
+  if (seating && existing) {
+    // a ticket type's Assigned seat switch can't change once its tickets were sold that way
+    const seatedSold = new Set();
+    for (const o of db.orders) if (o.eventId === existing.id && o.status !== 'refunded') for (const tk of o.tickets || []) if (tk.seatId && !tk.refunded && !tk.void) seatedSold.add(tk.tierId);
+    for (const t of tiers) {
+      const old = oldTiers.find((o) => o.id === t.id);
+      if (!old || t.deleted) continue;
+      if (t.seated === false && seatedSold.has(t.id)) fail(400, `"${t.name}" already sold tickets with seats, so 🪑 Assigned seat can't be turned off for it`);
+      if (existing.seating && old.seated === false && t.seated !== false && old.sold > 0) fail(400, `"${t.name}" already sold ${old.sold} general admission ticket${old.sold === 1 ? '' : 's'} without seats, so 🪑 Assigned seat can't be turned on for it. Add a new ticket type for seated tickets instead.`);
+    }
+  }
   const geo = online ? { lat: null, lng: null, geoPrecision: null } : validLatLng(lat, lng)
     ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, geoPrecision: b.geoPrecision === 'pin' ? 'pin' : (['venue', 'address', 'city'].includes(b.geoPrecision) ? b.geoPrecision : 'pin') }
     : { lat: null, lng: null, geoPrecision: null };
@@ -2138,6 +2151,8 @@ function printDesign(b) {
 }
 const printEvents = (user) => db.events.filter((e) => (e.organizerId === user.id || user.role === 'admin') && e.status !== 'cancelled' && new Date(e.endsAt).getTime() > Date.now()).sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 const tierLeft = (t) => Math.max(0, t.quantity - t.sold);
+/** Tickets of a type that can still be issued anywhere (online, printed, POS): its quantity, and free seats when it takes a seat. */
+const tierAvail = (ev, t) => Math.max(0, Math.min(tierLeft(t), seatCapFor(ev, t, db.orders)));
 function printLines(ev, list, s) {
   if (!Array.isArray(list)) fail(400, 'Choose how many tickets you need');
   const lines = [];
@@ -2147,8 +2162,9 @@ function printLines(ev, list, s) {
     if (!Number.isInteger(qty) || qty < 0) fail(400, 'Ticket quantities must be whole numbers');
     const tier = ev.tiers.find((t) => t.id === it.tierId && !t.deleted && !t.cancelled) || fail(400, 'Choose one of this event\'s ticket types');
     if (lines.some((l) => l.tierId === tier.id)) fail(400, 'Each ticket type can only be listed once');
-    if (qty > tierLeft(tier)) fail(409, `Only ${tierLeft(tier)} "${tier.name}" tickets are left. Raise its quantity in your event first.`);
-    const seatLabel = str(it.seatLabel, { name: 'Numbering label', max: 20 });
+    if (qty > tierAvail(ev, tier)) fail(409, `Only ${tierAvail(ev, tier)} "${tier.name}" tickets are left. ${tierSeated(ev, tier.id) && tierAvail(ev, tier) < tierLeft(tier) ? 'Add seats for it on your seat map first.' : 'Raise its quantity in your event first.'}`);
+    // seated tickets print the seat from the seat map, so they are not numbered by hand
+    const seatLabel = tierSeated(ev, tier.id) ? '' : str(it.seatLabel, { name: 'Numbering label', max: 20 });
     const start = seatLabel ? Number(it.seatStart || 1) : 1;
     if (seatLabel && (!Number.isInteger(start) || start < 0 || start > 99999)) fail(400, 'The first number must be a whole number');
     let price = tier.price;
@@ -2232,7 +2248,10 @@ function printOut(po, admin = false) {
 function printIssue(po, by, numbering) {
   if (po.orderId) return;
   const ev = db.events.find((e) => e.id === po.eventId) || fail(409, 'The event for this request was deleted');
-  for (const l of po.lines) { const t = ev.tiers.find((x) => x.id === l.tierId); if (!t) fail(409, `Ticket type "${l.tierName}" no longer exists`); if (l.qty > tierLeft(t)) fail(409, `Only ${tierLeft(t)} "${t.name}" tickets are left. Raise its quantity first.`); }
+  for (const l of po.lines) { const t = ev.tiers.find((x) => x.id === l.tierId); if (!t) fail(409, `Ticket type "${l.tierName}" no longer exists`); if (l.qty > tierAvail(ev, t)) fail(409, `Only ${tierAvail(ev, t)} "${t.name}" tickets are left. Raise its quantity first.`); }
+  // seated ticket types get real seats from the seat map (best free seats first), so online buyers can't take them too
+  const printSeats = assignSeats(ev, db.orders, po.lines.flatMap((l) => Array(l.qty).fill(l.tierId)), [], { strict: false, fail });
+  let seatAt = 0;
   const used = new Set(db.orders.flatMap((o) => o.tickets.map((t) => t.code)));
   const code = () => { let c; do c = 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(); while (used.has(c)); used.add(c); return c; };
   const tickets = []; let no = 1;
@@ -2240,8 +2259,9 @@ function printIssue(po, by, numbering) {
     const t = ev.tiers.find((x) => x.id === l.tierId);
     t.sold += l.qty; t.printed = (t.printed || 0) + l.qty;
     for (let i = 0; i < l.qty; i++) {
-      const seat = l.seatLabel ? `${l.seatLabel} ${l.seatStart + i}` : '';
-      tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: l.price ?? t.price, checkedIn: false, printNo: no, seat, holderName: `Printed ticket #${no}${seat ? ' · ' + seat : ''}` });
+      const chart = printSeats[seatAt++];
+      const seat = chart ? chart.seat : l.seatLabel ? `${l.seatLabel} ${l.seatStart + i}` : '';
+      tickets.push({ code: code(), tierId: t.id, tierName: t.name, price: l.price ?? t.price, checkedIn: false, printNo: no, seat, ...(chart ? { seatId: chart.seatId } : {}), holderName: `Printed ticket #${no}${seat ? ' · ' + seat : ''}` });
       no++;
     }
   }
@@ -2305,7 +2325,7 @@ route('GET', '/api/organizer/print', ({ req }) => {
     settings: printPublicSettings(s), org: user.organization || user.name,
     orders: (db.printOrders ||= []).filter((p) => p.orgId === user.id && !p.free).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map((p) => printOut(p)),
     events: printEvents(user).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, address: e.address, city: e.city, status: e.status,
-      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })),
+      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierAvail(e, t), seated: tierSeated(e, t.id) })),
       ...(user.role === 'admin' ? { printed: (({ batches, count, last }) => ({ prevBatches: batches, prevCount: count, prevLast: last }))(printBatchesBefore({ id: '', eventId: e.id })),
         orgEmail: (db.users.find((u) => u.id === e.organizerId) || {}).email || '' } : {}) })),
     payment: 'invoice',
@@ -2396,7 +2416,7 @@ route('GET', '/api/admin/print/free', ({ req }) => {
     const pr = printBatchesBefore({ id: '', eventId: e.id });
     return { id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, address: e.address, city: e.city, status: e.status, orgName: e.organizerName || (o ? o.organization || o.name : ''),
       printed: { prevBatches: pr.batches, prevCount: pr.count, prevLast: pr.last },
-      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierLeft(t) })) };
+      tiers: e.tiers.filter((t) => !t.deleted && !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: t.price, left: tierAvail(e, t), seated: tierSeated(e, t.id) })) };
   });
   return { settings: { ...printPublicSettings(s), enabled: true }, org: '', orders: [], events, payment: 'free' };
 });
@@ -3344,7 +3364,7 @@ function posEvents(u) {
   return db.events.filter((e) => (u.role === 'admin' || e.organizerId === u.id) && e.status !== 'cancelled' && new Date(e.endsAt || e.startsAt).getTime() > now - 12 * 3600e3)
     .sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)).slice(0, 200)
     .map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue || '', city: e.city || '', status: e.status,
-      tiers: e.tiers.filter((t) => !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: posR2(t.kind === 'free' ? 0 : t.kind === 'donation' ? (t.suggested || t.price || 0) : t.price), left: tierLeft(t) })) }));
+      tiers: e.tiers.filter((t) => !t.cancelled).map((t) => ({ id: t.id, name: t.name, price: posR2(t.kind === 'free' ? 0 : t.kind === 'donation' ? (t.suggested || t.price || 0) : t.price), left: tierAvail(e, t) })) }));
 }
 function posProductIn(b, old) {
   const p = old ? { ...old } : {};
@@ -3464,7 +3484,7 @@ route('POST', '/api/pos/sales', ({ req, body }) => {
   }
   // stock and ticket checks
   for (const [pid, n] of prodNeed) { const p = db.posProducts.find((x) => x.id === pid); if (p.track && p.stock < n && !body.allowNegative) fail(409, `Only ${Math.max(0, p.stock)} "${p.name}" left in stock`); }
-  for (const [eid, m] of evNeed) { const ev = db.events.find((e) => e.id === eid); for (const [tid, n] of m) { const t = ev.tiers.find((x) => x.id === tid); if (tierLeft(t) < n) fail(409, `Only ${tierLeft(t)} "${t.name}" tickets left for "${ev.title}"`); } }
+  for (const [eid, m] of evNeed) { const ev = db.events.find((e) => e.id === eid); for (const [tid, n] of m) { const t = ev.tiers.find((x) => x.id === tid); if (tierAvail(ev, t) < n) fail(409, `Only ${tierAvail(ev, t)} "${t.name}" tickets left for "${ev.title}"`); } }
   // money: discount on the whole sale, then tax on the taxable part (added on top)
   const subtotal = posR2(lines.reduce((a, l) => a + l.total, 0));
   const d = body.discount || {};

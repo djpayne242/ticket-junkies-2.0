@@ -32,6 +32,8 @@ class TJ_Pos {
   private static function save_sales($l) { if (count($l) > 50000) $l = array_slice($l, -50000); update_option('tj_pos_sales', array_values($l), false); }
   private static function ref($s) { return 'POS-' . strtoupper(substr($s['id'], -6)); }
   private static function left($t) { return max(0, (int) $t['quantity'] - (int) $t['sold']); }
+  /** The same stock as online and printed tickets: the quantity, and free seats for ticket types that take a seat. */
+  private static function avail($ev, $t) { return class_exists('TJ_Seating') ? TJ_Seating::avail($ev, $t) : self::left($t); }
   private static function tier_price($t) {
     $k = isset($t['kind']) ? $t['kind'] : 'paid';
     if ($k === 'free') return 0.0;
@@ -56,7 +58,7 @@ class TJ_Pos {
       if ($e['status'] === 'cancelled') continue;
       if (strtotime((string) (!empty($e['endsAt']) ? $e['endsAt'] : $e['startsAt'])) <= $now - 12 * 3600) continue;
       $tiers = array();
-      foreach ($e['tiers'] as $t) { if (!empty($t['cancelled'])) continue; $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => self::tier_price($t), 'left' => self::left($t)); }
+      foreach ($e['tiers'] as $t) { if (!empty($t['cancelled'])) continue; $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'price' => self::tier_price($t), 'left' => self::avail($e, $t)); }
       $out[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => isset($e['venue']) ? $e['venue'] : '', 'city' => isset($e['city']) ? $e['city'] : '', 'status' => $e['status'], 'tiers' => $tiers);
     }
     usort($out, function ($a, $b) { return strcmp((string) $a['startsAt'], (string) $b['startsAt']); });
@@ -241,7 +243,7 @@ class TJ_Pos {
         } else self::fail(400, 'Unknown item in the cart');
       }
       foreach ($prodNeed as $pid => $n) { $p = $products[$pidx[$pid]]; if (!empty($p['track']) && (int) $p['stock'] < $n && empty($b['allowNegative'])) self::fail(409, 'Only ' . max(0, (int) $p['stock']) . ' "' . $p['name'] . '" left in stock'); }
-      foreach ($evNeed as $eid => $m) foreach ($m as $tid => $n) foreach ($events[$eid]['tiers'] as $t) if ($t['id'] === $tid && self::left($t) < $n) self::fail(409, 'Only ' . self::left($t) . ' "' . $t['name'] . '" tickets left for "' . $events[$eid]['title'] . '"');
+      foreach ($evNeed as $eid => $m) foreach ($m as $tid => $n) foreach ($events[$eid]['tiers'] as $t) if ($t['id'] === $tid && self::avail($events[$eid], $t) < $n) self::fail(409, 'Only ' . self::avail($events[$eid], $t) . ' "' . $t['name'] . '" tickets left for "' . $events[$eid]['title'] . '"');
       // money: discount on the whole sale, then tax on the taxable part (added on top)
       $subtotal = 0; $taxableSum = 0;
       foreach ($lines as $l) { $subtotal += $l['total']; if ($l['taxable']) $taxableSum += $l['total']; }

@@ -198,6 +198,13 @@ function tierSaleState(t) {
 const tierOnSaleNow = (t) => tierSaleState(t) === 'open';
 // how many of this ticket type the visitor can still pick (per-person limit, or 10 per order)
 const tierCap = (t) => Math.max(0, Math.min(t.remaining, t.maxPerPerson ? t.maxPerPerson - (t.boughtByYou || 0) : 10));
+// Create/Edit Event: each ticket's "🪑 Assigned seat" switch shows only when the event uses assigned seating
+let seatTiersChanged = null;
+function seatOptSync() {
+  const form = document.getElementById('evForm'); if (!form) return;
+  const on = (form.querySelector('[name=seatMode]:checked') || {}).value === 'seats' && (form.querySelector('[name=format]:checked') || {}).value !== 'virtual';
+  form.querySelectorAll('.tier-seat-opt').forEach((x) => x.classList.toggle('hidden', !on));
+}
 function nextSaleStart(ev) { return ev.tiers.filter((t) => t.remaining > 0 && t.visibility !== 'private' && tierSaleState(t) === 'soon').map((t) => t.salesStart).sort()[0] || null; }
 function salesClosed(ev) { const a = ev.tiers.filter((t) => t.remaining > 0 && t.visibility !== 'private'); return a.length > 0 && a.every((t) => tierSaleState(t) === 'closed'); }
 // "Nov 25, 2:00 PM – Nov 30, 11:59 PM" for a ticket type's sales window
@@ -1410,7 +1417,9 @@ async function pageEvent(id) {
   const SEATS = ev.seating ? seatList(ev.seating) : [];
   const seatById = new Map(SEATS.map((x) => [x.id, x]));
   const seatTaken = new Set((ev.seating && ev.seating.taken) || []);
-  const seatRows = () => ev.tiers.flatMap((t) => (att[t.id] || []).slice(0, qty[t.id] || 0).map((a) => ({ t, a })));
+  // general admission ticket types (Assigned seat off) never get a seat
+  const seatRows = () => ev.tiers.filter((t) => t.seated !== false).flatMap((t) => (att[t.id] || []).slice(0, qty[t.id] || 0).map((a) => ({ t, a })));
+  const gaPicked = () => (ev.seating ? ev.tiers.filter((t) => t.seated === false).reduce((n, t) => n + (qty[t.id] || 0), 0) : 0);
   const seatFits = (s, t) => !s.tierId || s.tierId === t.id;
   const seatMissing = () => (ev.seating ? seatRows().filter((r) => !r.a.seat).length : 0);
   const seatBest = () => {
@@ -1426,8 +1435,10 @@ async function pageEvent(id) {
   const seatSumHtml = (tt) => {
     if (!ev.seating || !tt.count || !buyable) return '';
     const rows = seatRows(), miss = rows.filter((r) => !r.a.seat).length;
+    if (!rows.length) return gaPicked() ? '<div class="seat-sum" id="seatSum"><p class="muted small" style="margin:0">🎟️ General admission tickets have no assigned seat. Use the General admission area shown on the seat map.</p></div>' : '';
     return `<div class="seat-sum" id="seatSum">
         <h3>🪑 Your seats</h3>
+        ${gaPicked() ? '<p class="muted small" style="margin:-4px 0 6px">🎟️ General admission tickets have no seat.</p>' : ''}
         <p class="muted small" style="margin-top:-4px">${miss ? `Pick a seat for each ticket. <strong>${rows.length - miss} of ${rows.length}</strong> picked.` : 'Every ticket has a seat. ✓'}</p>
         ${rows.some((r) => r.a.seat) ? `<ul class="seat-picked">${rows.filter((r) => r.a.seat).map((r) => `<li><span class="st mine lk-${esc((seatById.get(r.a.seat) || { sec: {} }).sec.look || 'chair')}"></span>${esc(r.a.seatLabel || (seatById.get(r.a.seat) || {}).label || '')}<span class="muted small"> · ${esc(r.t.name)}</span></li>`).join('')}</ul>` : ''}
         <button type="button" class="btn ${miss ? 'btn-green' : 'btn-ghost'} btn-block" id="seatOpen">${miss ? '🪑 Choose seats on the map' : '🪑 Change seats'}</button>
@@ -2648,7 +2659,7 @@ const MAP_W = 1000, MAP_H = 625;
 const SEAT_COLORS = ['#3e7f22', '#376eb8', '#eb742a', '#7a3fb0', '#c2185b', '#00897b', '#8d6e63', '#546e7a'];
 const SEAT_FORMS = [['rect', '▦ Straight rows'], ['arc', '◠ Curved rows'], ['circle', '● Circle'], ['diamond', '◆ Diamond'], ['poly', '✏️ Drawn shape'], ['tables', '◯ Tables'], ['count', '#️⃣ Just a number of seats']];
 // [type, menu name, text on the map, colour]
-const MAP_OBJ_TYPES = [['stage', 'Stage', 'STAGE', '#22263a'], ['screen', 'Screen', 'SCREEN', '#22263a'], ['bar', 'Bar', 'BAR', '#7a3fb0'], ['dj', 'DJ booth', 'DJ', '#c2185b'], ['dance', 'Dance floor', 'DANCE FLOOR', '#376eb8'], ['door', 'Entrance', 'ENTRANCE', '#3e7f22'], ['restroom', 'Restrooms', 'RESTROOMS', '#546e7a'], ['food', 'Food & drinks', 'FOOD & DRINKS', '#eb742a'], ['label', 'Text label', 'LABEL', ''], ['shape', 'Shape', '', '#8d6e63']];
+const MAP_OBJ_TYPES = [['stage', 'Stage', 'STAGE', '#22263a'], ['screen', 'Screen', 'SCREEN', '#22263a'], ['bar', 'Bar', 'BAR', '#7a3fb0'], ['dj', 'DJ booth', 'DJ', '#c2185b'], ['dance', 'Dance floor', 'DANCE FLOOR', '#376eb8'], ['door', 'Entrance', 'ENTRANCE', '#3e7f22'], ['restroom', 'Restrooms', 'RESTROOMS', '#546e7a'], ['food', 'Food & drinks', 'FOOD & DRINKS', '#eb742a'], ['label', 'Text label', 'LABEL', ''], ['shape', 'Shape', '', '#8d6e63'], ['ga', 'General admission area', 'GENERAL ADMISSION', '#3e7f22']];
 const OBJ_SHAPES = [['rect', 'Rectangle'], ['round', 'Round / oval'], ['diamond', 'Diamond'], ['arc', 'Curved (stage)']];
 const mapObjInfo = (t) => MAP_OBJ_TYPES.find((x) => x[0] === t) || MAP_OBJ_TYPES[MAP_OBJ_TYPES.length - 1];
 const secColor = (sec, i) => sec.color || SEAT_COLORS[i % SEAT_COLORS.length];
@@ -3454,6 +3465,7 @@ async function pageEventForm(id) {
       tiers[i].maxPerPerson = row.querySelector('[data-k=maxPerPerson]').value;
       tiers[i].description = row.querySelector('[data-k=description]').value;
       tiers[i].visibility = row.querySelector('[data-k=visibility]').value;
+      { const so = row.querySelector('[data-k=seated]'); if (so) tiers[i].seated = so.checked; }
       tiers[i].addonPick = (row.querySelector('[data-k=addonPick]') || {}).value || tiers[i].addonPick || 'many';
       const prev = tiers[i].addons || [];
       tiers[i].addons = [...row.querySelectorAll('.addon-row')].map((r) => {
@@ -3496,6 +3508,8 @@ async function pageEventForm(id) {
           </div>
           <span class="muted small">Leave empty to sell from now until the event ends. Buyers see "On sale in…" before the start and "Sales end in…" while it's selling.</span></div>
         <div class="field tier-desc-field"><label>Description <span class="muted small">(optional)</span></label><input data-k="description" maxlength="300" value="${esc(t.description || '')}" placeholder="e.g. Includes 1 free drink and fast-track entry" /></div>
+        <div class="field tier-desc-field tier-seat-opt hidden"><label class="check" style="font-weight:700"><input type="checkbox" data-k="seated" ${t.seated !== false ? 'checked' : ''} /> <span>🪑 Assigned seat</span></label>
+          <span class="muted small tier-seat-note">${t.seated !== false ? 'Buyers pick a seat for this ticket on your seat map.' : '🎟️ General admission: no seat. It shows as the <b>General admission area</b> on your seat map. Online, printed and door sales all come out of this ticket\'s quantity.'}</span></div>
         <div class="tier-addons">
           <div class="tier-addons-head"><strong>🛍️ Products sold with this ticket</strong> <span class="muted small">(optional) — e.g. a T-shirt or a hat. Buyers can add them when they pick this ticket.</span></div>
           ${(t.addons || []).length ? `<label class="addon-pick"><span>Buyers can choose</span><select data-k="addonPick">
@@ -3511,6 +3525,13 @@ async function pageEventForm(id) {
           <button type="button" class="btn btn-ghost btn-sm" data-xadd="${i}" ${(t.addons || []).length >= 10 ? 'disabled title="Up to 10 products per ticket"' : ''}>＋ Add a product</button>
         </div>
       </div>`).join('');
+    seatOptSync();
+    document.querySelectorAll('[data-k=seated]').forEach((c) => (c.onchange = () => {
+      syncTiers();
+      const note = c.closest('.tier-seat-opt').querySelector('.tier-seat-note');
+      if (note) note.innerHTML = c.checked ? 'Buyers pick a seat for this ticket on your seat map.' : '🎟️ General admission: no seat. It shows as the <b>General admission area</b> on your seat map. Online, printed and door sales all come out of this ticket\'s quantity.';
+      if (typeof seatTiersChanged === 'function') seatTiersChanged();
+    }));
     document.querySelectorAll('[data-xadd]').forEach((b) => (b.onclick = () => {
       syncTiers();
       const i = Number(b.dataset.xadd), t = tiers[i];
@@ -3702,6 +3723,7 @@ async function pageEventForm(id) {
     if (!online) setTimeout(() => window.dispatchEvent(new Event('resize')), 60);
   };
   document.querySelectorAll('#evForm [name=format]').forEach((r) => r.addEventListener('change', fmtSync));
+  document.querySelectorAll('#evForm [name=format]').forEach((r) => r.addEventListener('change', seatOptSync));
   fmtSync();
 
   // ---- assigned seating: the seat map designer (sections of any shape on a map, plus stage, bar, doors …) ----
@@ -3776,7 +3798,7 @@ async function pageEventForm(id) {
   // the chart as the designer and the server see it (sizes kept inside the limits so the drawing never runs away)
   const previewChart = () => ({ sections: seat.sections.map((s) => secOut(s, true)), map: mapOut() });
   const tierLabel = (t, i) => (String(t.name || '').trim() || `Ticket type ${i + 1}`);
-  const tierOpts = (s) => `<option value="">All ticket types</option>${tiers.map((t, i) => `<option value="${i}" ${s.tier === t ? 'selected' : ''}>${esc(tierLabel(t, i))}</option>`).join('')}`;
+  const tierOpts = (s) => `<option value="">All seated ticket types</option>${tiers.map((t, i) => (t.seated === false && s.tier !== t ? '' : `<option value="${i}" ${s.tier === t ? 'selected' : ''}>${esc(tierLabel(t, i))}${t.seated === false ? ' ⚠️ general admission (no seats)' : ''}</option>`)).join('')}`;
   const tierNameOf = (id) => { const i = tiers.findIndex((t) => tierKey(t) === id); return i >= 0 ? tierLabel(tiers[i], i) : ''; };
   const $sb = () => document.getElementById('seatBuilder');
   const secBy = (id) => seat.sections.find((x) => x.id === id);
@@ -3786,7 +3808,7 @@ async function pageEventForm(id) {
     const list = seatList(chart).filter((x) => !x.blocked);
     const per = new Map();
     for (const x of list) per.set(x.tierId, (per.get(x.tierId) || 0) + 1);
-    const tierBits = tiers.map((t, i) => { const n = (per.get(tierKey(t)) || 0) + (per.get('') || 0); return `<span>${esc(tierLabel(t, i))}: <b>${n}</b> seat${n === 1 ? '' : 's'}</span>`; });
+    const tierBits = tiers.map((t, i) => { if (t.seated === false) return `<span>${esc(tierLabel(t, i))}: <b>🎟️ general admission</b></span>`; const n = (per.get(tierKey(t)) || 0) + (per.get('') || 0); return `<span>${esc(tierLabel(t, i))}: <b>${n}</b> seat${n === 1 ? '' : 's'}</span>`; });
     const blocked = seatList(chart).length - list.length;
     const el = document.getElementById('seatTotal');
     if (el) el.innerHTML = `🪑 <strong>${list.length.toLocaleString()} seat${list.length === 1 ? '' : 's'}</strong> for sale${list.length > 5000 ? ' <span class="req">(the most is 5,000)</span>' : ''}${blocked ? ` <span class="muted small">· ${blocked} not for sale</span>` : ''} <span class="muted small">· ${seat.sections.length} section${seat.sections.length === 1 ? '' : 's'}</span><div class="seat-tierbits">${tierBits.join('')}</div>`;
@@ -3969,8 +3991,17 @@ async function pageEventForm(id) {
     } else if (act === 'seats') openSeatEditor(id);
     else if (act === 'edit') { const d = document.querySelector(`.seat-sec[data-sid="${id}"]`); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth', block: 'center' }); d.querySelector('[data-sk=name]').focus(); } }
   };
+  // general admission tickets on a seated event are shown as one "General admission" area on the map
+  const gaAreaSync = () => {
+    if (!seat.on || !tiers.some((t) => t.seated === false && !t.cancelled) || seat.map.objects.some((o) => o.type === 'ga')) return false;
+    seat.map.objects.push({ id: newObjId(), type: 'ga', label: '', x: 500, y: 560, w: 300, h: 90, rot: 0, shape: 'rect' });
+    return true;
+  };
+  seatTiersChanged = () => { if (!seat.on) return; gaAreaSync(); renderSeating(); };
   const renderSeating = () => {
     document.querySelectorAll('#evForm [name=seatMode]').forEach((r) => { r.checked = (r.value === 'seats') === seat.on; });
+    seatOptSync();
+    gaAreaSync();
     const sb = $sb();
     sb.classList.toggle('hidden', !seat.on);
     if (!seat.on) { sb.innerHTML = ''; return; }
@@ -4055,7 +4086,7 @@ async function pageEventForm(id) {
       const k = e.target.value; e.target.value = ''; if (!k) return;
       if (seat.map.objects.length >= 60) return toast('The map can have up to 60 items', true);
       const type = k === 'stage-arc' ? 'stage' : k;
-      const size = { stage: [380, 60], screen: [300, 18], bar: [180, 44], dj: [80, 50], dance: [240, 160], door: [110, 30], restroom: [120, 44], food: [150, 44], label: [180, 34], shape: [120, 120] }[type];
+      const size = { stage: [380, 60], screen: [300, 18], bar: [180, 44], dj: [80, 50], dance: [240, 160], door: [110, 30], restroom: [120, 44], food: [150, 44], label: [180, 34], shape: [120, 120], ga: [300, 110] }[type];
       const o = { id: newObjId(), type, label: '', x: 500, y: type === 'stage' || type === 'screen' ? 48 : 312, w: size[0], h: size[1], rot: 0, shape: k === 'stage-arc' ? 'arc' : type === 'dance' || type === 'shape' ? 'round' : 'rect' };
       seat.map.objects.push(o); select(o.id, true);
     };
@@ -4182,6 +4213,7 @@ async function pageEventForm(id) {
   const seatPayload = () => {
     const online = (document.querySelector('#evForm [name=format]:checked') || {}).value === 'virtual';
     if (!seat.on || online) return { enabled: false };
+    gaAreaSync();
     return { enabled: true, map: mapOut(), sections: seat.sections.map((s) => { const o = secOut(s); delete o.tierId; const ti = s.tier ? tiers.indexOf(s.tier) : -1; if (ti >= 0) o.tierRef = ti; return o; }) };
   };
 
@@ -4213,7 +4245,7 @@ async function pageEventForm(id) {
       tiers: tiers.map((t) => ({ id: t.id, name: t.name, kind: t.kind || 'paid', price: t.kind === 'free' ? 0 : Number(t.price), suggested: t.kind === 'donation' && t.suggested !== '' && t.suggested !== null && t.suggested !== undefined ? Number(t.suggested) : null,
         salesStart: joinLocal(t.ssDate, t.ssTime, '00:00'), salesEnd: joinLocal(t.seDate, t.seTime, '23:59'), maxPerPerson: t.maxPerPerson !== '' && t.maxPerPerson !== null && t.maxPerPerson !== undefined ? Number(t.maxPerPerson) : null, quantity: Number(t.quantity), description: t.description || '',
         addons: (t.addons || []).map((a) => ({ id: a.id, name: a.name, price: a.price === '' || a.price === null || a.price === undefined ? '' : Number(a.price), choiceLabel: a.choiceLabel || '', choices: String(a.choicesText || '').split(',').map((x) => x.trim()).filter(Boolean) })),
-        addonPick: t.addonPick === 'one' ? 'one' : 'many', visibility: t.visibility === 'private' ? 'private' : 'public', cancelled: !!t.cancelled })),
+        addonPick: t.addonPick === 'one' ? 'one' : 'many', visibility: t.visibility === 'private' ? 'private' : 'public', cancelled: !!t.cancelled, seated: t.seated !== false })),
     };
     const btn = document.getElementById('saveBtn'); btn.disabled = true;
     try {
@@ -8375,8 +8407,8 @@ async function pagePrint(params) {
                 <div class="prt-tier-row"><div><strong>${esc(t.name)}</strong><div class="muted small">${t.price > 0 ? money(t.price) : 'Free'} · ${t.left} left</div></div>
                   <input type="number" min="0" max="${t.left}" step="1" inputmode="numeric" data-qty="${esc(t.id)}" value="${f.qty[t.id] || ''}" placeholder="0" aria-label="How many ${esc(t.name)}" /></div>
                 <div class="prt-price-row"><label for="prtp-${esc(t.id)}">Price on the ticket</label><span class="prt-money">$<input id="prtp-${esc(t.id)}" type="number" min="0" step="0.01" inputmode="decimal" data-price="${esc(t.id)}" value="${esc((f.price || {})[t.id] ?? '')}" placeholder="${Number(t.price).toFixed(2)}" /></span><span class="muted small">Online price ${t.price > 0 ? money(t.price) : 'Free'}. Type 0 to print FREE.</span></div>
-                <label class="prt-num"><input type="checkbox" data-numon="${esc(t.id)}" ${n.on ? 'checked' : ''} /> Number them (tables or seats)</label>
-                ${n.on ? `<div class="prt-num-row"><input data-numlabel="${esc(t.id)}" maxlength="20" value="${esc(n.label || '')}" placeholder="Table, Seat, Booth…" /><span class="muted small">starting at</span><input type="number" min="0" step="1" data-numstart="${esc(t.id)}" value="${esc(n.start || 1)}" /></div>` : ''}
+                ${t.seated ? '<div class="muted small prt-num">🪑 Each ticket prints its own seat from your seat map (best free seats first). Those seats are then taken online too.</div>' : `<label class="prt-num"><input type="checkbox" data-numon="${esc(t.id)}" ${n.on ? 'checked' : ''} /> Number them (tables or seats)</label>`}
+                ${n.on && !t.seated ? `<div class="prt-num-row"><input data-numlabel="${esc(t.id)}" maxlength="20" value="${esc(n.label || '')}" placeholder="Table, Seat, Booth…" /><span class="muted small">starting at</span><input type="number" min="0" step="1" data-numstart="${esc(t.id)}" value="${esc(n.start || 1)}" /></div>` : ''}
               </div>`; }).join('')}</div>${ev.tiers.length ? '' : '<p class="muted">This event has no ticket types yet.</p>'}` : ''}
             <div class="muted small" id="prtQtyNote"></div>
           </div>

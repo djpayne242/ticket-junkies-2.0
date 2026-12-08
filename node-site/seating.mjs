@@ -5,13 +5,17 @@
 //   tables: tables × seats per table (Table 1 Seat 1 …)
 // Every seat has a fixed id "<sectionId>.<key>" (key s3, r2c5 or t4s2) and a printed label such as
 // "VIP Lounge · Table 4 · Seat 2". Organizers can rename rows, tables and single seats.
+// Each ticket type has an "Assigned seat" switch (tier.seated, on unless it is false). Ticket types with it off are general
+// admission: they never get a seat, can't be linked to a section and are shown as the "General admission" area on the map.
 // The same rules live in includes/class-tj-seating.php (WordPress) and in the seat map in public/app.js.
 
 export const SEAT_LIMITS = { sections: 40, count: 2000, rows: 80, cols: 80, tables: 150, perTable: 20, total: 5000, name: 40, poly: 80, objects: 60 };
 // the seat map is drawn on a 1000 × 625 board (16:10); positions, shapes and the venue picture use these units
 export const MAP_W = 1000, MAP_H = 625;
 export const SEAT_FORMS = ['rect', 'arc', 'circle', 'diamond', 'poly'];
-export const MAP_OBJECTS = ['stage', 'screen', 'bar', 'dj', 'dance', 'door', 'restroom', 'food', 'label', 'shape'];
+export const MAP_OBJECTS = ['stage', 'screen', 'bar', 'dj', 'dance', 'door', 'restroom', 'food', 'label', 'shape', 'ga'];
+/** Does this ticket type take a seat? Only on events with a seating chart, and only when its Assigned seat switch is on. */
+export const tierSeated = (ev, tierId) => { if (!ev || !ev.seating) return false; const t = (ev.tiers || []).find((x) => x.id === tierId); return !t || t.seated !== false; };
 export const OBJ_SHAPES = ['rect', 'round', 'diamond', 'arc'];
 export const SEAT_LAYOUTS = ['count', 'rows', 'tables'];
 export const SEAT_LOOKS = ['chair', 'lounge', 'stool', 'accessible'];
@@ -93,6 +97,7 @@ export function cleanSeating(raw, tiers, taken, fail) {
     if (taken.size) fail(400, 'Seats are already sold for this event, so assigned seating can\'t be turned off');
     return null;
   }
+  if (!tiers.some((t) => !t.deleted && t.seated !== false)) fail(400, 'Turn on 🪑 Assigned seat for at least one ticket, or choose General admission for the whole event');
   if (raw.sections.length > SEAT_LIMITS.sections) fail(400, `A seating chart can have up to ${SEAT_LIMITS.sections} sections`);
   const int = (v, lo, hi, what) => { const n = Number(v); if (!Number.isInteger(n) || n < lo || n > hi) fail(400, `${what} must be a whole number from ${lo} to ${hi}`); return n; };
   const ids = new Set();
@@ -105,6 +110,7 @@ export function cleanSeating(raw, tiers, taken, fail) {
     let tierId = '';
     if (Number.isInteger(s.tierRef) && s.tierRef >= 0) tierId = (tiers[s.tierRef] || {}).id || fail(400, `"${name}": choose a ticket type that is in the list`);
     else if (s.tierId) tierId = tiers.some((t) => t.id === s.tierId) ? s.tierId : fail(400, `"${name}": choose a ticket type that is in the list`);
+    if (tierId) { const lt = tiers.find((t) => t.id === tierId); if (lt && lt.seated === false) fail(400, `"${name}" is linked to "${lt.name}", which is a general admission ticket (no seat). Link the section to a ticket with 🪑 Assigned seat turned on, or turn it on for "${lt.name}".`); }
     const layout = SEAT_LAYOUTS.includes(s.layout) ? s.layout : 'count';
     const look = SEAT_LOOKS.includes(s.look) ? s.look : 'chair';
     const sec = { id, name, tierId, layout, look };
@@ -182,6 +188,7 @@ export function freeSeatsFor(seats, tierId, taken) {
  */
 export function assignSeats(ev, orders, tierIds, wanted, { strict = true, fail }) {
   if (!ev.seating) return tierIds.map(() => null);
+  const ga = tierIds.map((tid) => !tierSeated(ev, tid)); // general admission tickets never get a seat
   const seats = expandSeats(ev.seating);
   const byId = new Map(seats.map((x) => [x.id, x]));
   const taken = takenSeats(orders, ev.id);
@@ -190,7 +197,7 @@ export function assignSeats(ev, orders, tierIds, wanted, { strict = true, fail }
   // seats the buyer picked first, so automatic picks never take them
   tierIds.forEach((tid, i) => {
     const want = String((wanted && wanted[i]) || '');
-    if (!want) return;
+    if (!want || ga[i]) return;
     const s = byId.get(want);
     const ok = s && (!s.tierId || s.tierId === tid) && !taken.has(want);
     if (!ok) {
@@ -202,12 +209,12 @@ export function assignSeats(ev, orders, tierIds, wanted, { strict = true, fail }
     taken.add(want); out[i] = s;
   });
   tierIds.forEach((tid, i) => {
-    if (out[i]) return;
+    if (out[i] || ga[i]) return;
     const s = seats.find((x) => (!x.tierId || x.tierId === tid) && !taken.has(x.id));
     if (!s) fail(409, `No seats are left for "${tierName(tid)}"`);
     taken.add(s.id); out[i] = s;
   });
-  return out.map((s) => ({ seatId: s.id, seat: s.label }));
+  return out.map((s) => (s ? { seatId: s.id, seat: s.label } : null));
 }
 
 /** What the event page needs: the chart and the seats already sold. */
@@ -218,7 +225,7 @@ export function publicSeating(ev, orders) {
 }
 /** Tickets of a ticket type that can still be sold: its own stock, and free seats when the event has a chart. */
 export function seatCapFor(ev, tier, orders, cache) {
-  if (!ev.seating) return Infinity;
+  if (!ev.seating || tier.seated === false) return Infinity; // general admission: only its own quantity counts
   const c = cache || {};
   c.seats ||= expandSeats(ev.seating);
   c.taken ||= takenSeats(orders, ev.id);

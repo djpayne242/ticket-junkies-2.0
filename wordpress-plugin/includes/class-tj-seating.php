@@ -7,6 +7,8 @@
  *   tables: tables × seats per table (Table 1 Seat 1 …)
  * Every seat has a fixed id "<sectionId>.<key>" (key s3, r2c5 or t4s2) and a printed label such as
  * "VIP Lounge · Table 4 · Seat 2". Organizers can rename rows, tables and single seats.
+ * Each ticket type has an "Assigned seat" switch (tier seated, on unless it is false). Ticket types with it off are general
+ * admission: they never get a seat, can't be linked to a section and are shown as the "General admission" area on the map.
  * Same rules as seating.mjs in the stand-alone site, and the seat map in assets/tj-app.js.
  */
 if (!defined('ABSPATH')) exit;
@@ -16,7 +18,22 @@ class TJ_Seating {
   // the seat map is drawn on a 1000 × 625 board (16:10)
   const MAP_W = 1000, MAP_H = 625;
   public static $FORMS = array('rect', 'arc', 'circle', 'diamond', 'poly');
-  public static $OBJECTS = array('stage', 'screen', 'bar', 'dj', 'dance', 'door', 'restroom', 'food', 'label', 'shape');
+  public static $OBJECTS = array('stage', 'screen', 'bar', 'dj', 'dance', 'door', 'restroom', 'food', 'label', 'shape', 'ga');
+
+  /** Does this ticket type take a seat? Only on events with a seating chart, and only when its Assigned seat switch is on. */
+  public static function tier_seated($ev, $tierId) {
+    $seating = self::g($ev, 'seating');
+    if (!is_array($seating) || empty($seating['sections'])) return false;
+    foreach ((array) self::g($ev, 'tiers', array()) as $t) if ($t['id'] === $tierId) return self::g($t, 'seated') !== false;
+    return true;
+  }
+  /** Tickets of a type that can still be issued anywhere (online, printed, POS): its quantity, and free seats when it takes a seat. */
+  public static function avail($ev, $t) {
+    $left = max(0, (int) $t['quantity'] - (int) $t['sold']);
+    if (!self::tier_seated($ev, $t['id'])) return $left;
+    $caps = self::caps($ev);
+    return $caps !== null && isset($caps[$t['id']]) ? min($left, $caps[$t['id']]) : $left;
+  }
   public static $OBJ_SHAPES = array('rect', 'round', 'diamond', 'arc');
   public static $LAYOUTS = array('count', 'rows', 'tables');
   public static $LOOKS = array('chair', 'lounge', 'stool', 'accessible');
@@ -99,6 +116,9 @@ class TJ_Seating {
       if ($taken) TJ_Rest::fail(400, 'Seats are already sold for this event, so assigned seating can\'t be turned off');
       return null;
     }
+    $anySeated = false;
+    foreach ($tiers as $t) if (empty($t['deleted']) && self::g($t, 'seated') !== false) $anySeated = true;
+    if (!$anySeated) TJ_Rest::fail(400, 'Turn on 🪑 Assigned seat for at least one ticket, or choose General admission for the whole event');
     if (count($raw['sections']) > self::MAX_SECTIONS) TJ_Rest::fail(400, 'A seating chart can have up to ' . self::MAX_SECTIONS . ' sections');
     $ids = array(); $sections = array(); $seen = array();
     foreach (array_values($raw['sections']) as $i => $s) {
@@ -122,6 +142,7 @@ class TJ_Seating {
         foreach ($tiers as $t) if ($t['id'] === (string) $s['tierId']) $tierId = $t['id'];
         if ($tierId === '') TJ_Rest::fail(400, '"' . $name . '": choose a ticket type that is in the list');
       }
+      if ($tierId !== '') foreach ($tiers as $t) if ($t['id'] === $tierId && self::g($t, 'seated') === false) TJ_Rest::fail(400, '"' . $name . '" is linked to "' . $t['name'] . '", which is a general admission ticket (no seat). Link the section to a ticket with 🪑 Assigned seat turned on, or turn it on for "' . $t['name'] . '".');
       $layout = in_array(self::g($s, 'layout'), self::$LAYOUTS, true) ? $s['layout'] : 'count';
       $look = in_array(self::g($s, 'look'), self::$LOOKS, true) ? $s['look'] : 'chair';
       $sec = array('id' => $id, 'name' => $name, 'tierId' => $tierId, 'layout' => $layout, 'look' => $look);
@@ -234,9 +255,11 @@ class TJ_Seating {
     $taken = self::taken($ev['id']);
     $out = array_fill(0, count($tierIds), null);
     $tierName = function ($id) use ($ev) { foreach ($ev['tiers'] as $t) if ($t['id'] === $id) return $t['name']; return 'this ticket'; };
+    $ga = array(); // general admission tickets never get a seat
+    foreach ($tierIds as $i => $tid) $ga[$i] = !self::tier_seated($ev, $tid);
     foreach ($tierIds as $i => $tid) {
       $want = isset($wanted[$i]) && is_scalar($wanted[$i]) ? (string) $wanted[$i] : '';
-      if ($want === '') continue;
+      if ($want === '' || $ga[$i]) continue;
       $s = isset($by[$want]) ? $by[$want] : null;
       $ok = $s && ($s['tierId'] === '' || $s['tierId'] === $tid) && !isset($taken[$want]);
       if (!$ok) {
@@ -248,13 +271,13 @@ class TJ_Seating {
       $taken[$want] = true; $out[$i] = $s;
     }
     foreach ($tierIds as $i => $tid) {
-      if ($out[$i]) continue;
+      if ($out[$i] || $ga[$i]) continue;
       $pick = null;
       foreach ($seats as $x) if (($x['tierId'] === '' || $x['tierId'] === $tid) && !isset($taken[$x['id']])) { $pick = $x; break; }
       if (!$pick) TJ_Rest::fail(409, 'No seats are left for "' . $tierName($tid) . '"');
       $taken[$pick['id']] = true; $out[$i] = $pick;
     }
-    return array_map(function ($s) { return array('seatId' => $s['id'], 'seat' => $s['label']); }, $out);
+    return array_map(function ($s) { return $s ? array('seatId' => $s['id'], 'seat' => $s['label']) : null; }, $out);
   }
 
   /** What the event page needs: the chart and the seats already sold. */
@@ -273,6 +296,7 @@ class TJ_Seating {
     $taken = self::taken($ev['id']);
     $caps = array();
     foreach ($ev['tiers'] as $t) {
+      if (self::g($t, 'seated') === false) { $caps[$t['id']] = PHP_INT_MAX; continue; } // general admission: only its own quantity counts
       $n = 0;
       foreach ($seats as $x) if (($x['tierId'] === '' || $x['tierId'] === $t['id']) && !isset($taken[$x['id']])) $n++;
       $caps[$t['id']] = $n;
