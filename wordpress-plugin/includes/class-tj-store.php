@@ -19,7 +19,11 @@ class TJ_Store {
   );
   public static function category_list() {
     $l = get_option('tj_categories');
-    return is_array($l) && count($l) ? array_values($l) : self::$DEFAULT_CATEGORIES;
+    if (is_string($l) && $l !== '') $l = json_decode($l, true); // saved as plain-text JSON (see save_categories)
+    if (!is_array($l) || !count($l)) return self::$DEFAULT_CATEGORIES;
+    $out = array();
+    foreach ($l as $c) if (is_array($c) && isset($c['name']) && $c['name'] !== '') $out[] = array('name' => (string) $c['name'], 'icon' => isset($c['icon']) ? (string) $c['icon'] : '🎟️', 'from' => isset($c['from']) ? (string) $c['from'] : '#376eb8', 'to' => isset($c['to']) ? (string) $c['to'] : '#84d65f');
+    return count($out) ? $out : self::$DEFAULT_CATEGORIES;
   }
   public static function category_names() { return array_map(function ($c) { return (string) $c['name']; }, self::category_list()); }
   public static function category_styles() {
@@ -29,7 +33,24 @@ class TJ_Store {
   }
   /** Fills TJ_Store::$CATEGORIES with the saved list (called when the plugin loads and after saving). */
   public static function load_categories() { self::$CATEGORIES = self::category_names(); }
-  public static function save_categories($list) { update_option('tj_categories', array_values($list), false); self::load_categories(); do_action('tj_data_changed'); }
+  /**
+   * Saves the list as JSON with every emoji written as \uXXXX, so it is plain text. Many WordPress databases
+   * (tables made before 2015, "utf8" instead of "utf8mb4") silently refuse emoji, which used to drop the whole save.
+   * Returns true when the saved list reads back the same.
+   */
+  public static function save_categories($list) {
+    $list = array_values($list);
+    $json = wp_json_encode($list); // default flags escape non-ASCII, so the stored text is pure ASCII
+    if (!is_string($json) || $json === '') return false;
+    if (get_option('tj_categories', null) === null) add_option('tj_categories', $json, '', 'no');
+    else update_option('tj_categories', $json, false);
+    wp_cache_delete('tj_categories', 'options'); wp_cache_delete('alloptions', 'options'); wp_cache_delete('notoptions', 'options');
+    self::load_categories();
+    do_action('tj_data_changed');
+    $back = array_map(function ($c) { return $c['name'] . '|' . $c['icon'] . '|' . $c['from'] . '|' . $c['to']; }, self::category_list());
+    $want = array_map(function ($c) { return $c['name'] . '|' . $c['icon'] . '|' . $c['from'] . '|' . $c['to']; }, $list);
+    return $back === $want;
+  }
 
   private static $events_cache = null;
   private static $orders_cache = null;

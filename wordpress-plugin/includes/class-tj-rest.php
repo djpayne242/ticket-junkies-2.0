@@ -2862,7 +2862,7 @@ class TJ_Rest {
     if (isset($r['allLabel']) && is_string($r['allLabel'])) { $l = trim(preg_replace('/\s+/u', ' ', str_replace(array('<', '>', '"'), '', $r['allLabel']))); $d['allLabel'] = $l !== '' ? (function_exists('mb_substr') ? mb_substr($l, 0, 24) : substr($l, 0, 24)) : 'All'; }
     return $d;
   }
-  public static function cat_display() { return self::clean_cat_display(get_option('tj_category_display', array())); }
+  public static function cat_display() { $d = get_option('tj_category_display', array()); if (is_string($d) && $d !== '') $d = json_decode($d, true); return self::clean_cat_display($d); }
   private static function live_category_counts() {
     $n = array(); $now = self::now_ms();
     foreach (TJ_Store::events() as $e) {
@@ -2909,6 +2909,10 @@ class TJ_Rest {
       $n = $counts[$old];
       self::fail(400, '"' . $old . '" is used by ' . $n . ' event' . ($n === 1 ? '' : 's') . '. Move ' . ($n === 1 ? 'it' : 'them') . ' to another category first, or rename "' . $old . '" instead of deleting it.');
     }
+    // save the list first and check it stuck; only then move events to renamed categories
+    if (!TJ_Store::save_categories(array_map(function ($x) { unset($x['was']); return $x; }, $list))) {
+      self::fail(500, 'The website database did not keep the categories. Please try again; if it keeps happening, purge LiteSpeed Cache (including Object Cache) and try once more.');
+    }
     $moved = 0;
     if ($renames) foreach (TJ_Store::events() as $e) {
       $k = (string) self::g($e, 'category', '');
@@ -2918,8 +2922,7 @@ class TJ_Rest {
       TJ_Store::save_event($e);
       $moved++;
     }
-    TJ_Store::save_categories(array_map(function ($x) { unset($x['was']); return $x; }, $list));
-    if (array_key_exists('display', is_array($c['body']) ? $c['body'] : array())) update_option('tj_category_display', self::clean_cat_display($c['body']['display']), false);
+    if (array_key_exists('display', is_array($c['body']) ? $c['body'] : array())) update_option('tj_category_display', wp_json_encode(self::clean_cat_display($c['body']['display'])), false);
     if (method_exists(__CLASS__, 'bump_cache')) self::bump_cache();
     return array('categories' => self::categories_out(), 'moved' => $moved, 'display' => self::cat_display());
   }

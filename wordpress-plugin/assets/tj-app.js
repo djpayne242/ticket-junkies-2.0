@@ -6624,6 +6624,10 @@ async function bindCategoriesSettings() {
         if (!err.status || [403, 404, 405, 406, 501].includes(err.status) && !/categor|event|name|twice|least|up to/i.test(err.message)) r = await withTimeout(api('/api/admin/categories', { method: 'POST', body: payload }));
         else throw err;
       }
+      // make sure the server really kept what was sent (names, order and icons)
+      const sent = payload.categories.map((c) => c.name.replace(/\s+/g, ' ').trim() + '|' + c.icon).join('\n');
+      const got = (r.categories || []).map((c) => c.name + '|' + c.icon).join('\n');
+      if (sent !== got) throw Object.assign(new Error('The website did not keep your changes (it still has ' + (r.categories || []).length + ' categories). Purge LiteSpeed Cache, reload this page and save again. If it happens again, send me a screenshot of this message.'), { status: 0, keep: true });
       list = toList(r.categories); display = { ...CAT_DISPLAY_BASE, ...(r.display || display) };
       META.categories = r.categories.map((c) => c.name);
       META.categoryStyles = Object.fromEntries(r.categories.map((c) => [c.name, [c.from, c.to, c.icon]]));
@@ -6633,7 +6637,7 @@ async function bindCategoriesSettings() {
       const msg = `✓ Saved ${r.categories.length} categories${r.moved ? ` · ${r.moved} event${r.moved === 1 ? '' : 's'} moved to the new name` : ''}`;
       say(msg, 'ok'); toast(msg);
     } catch (err) {
-      const msg = err.status === 403 && /cookie|nonce/i.test(err.message) ? 'Your login has timed out. Reload the page, then save again.' : `Not saved: ${err.message || 'something went wrong'}${err.status ? ` (code ${err.status})` : ''}`;
+      const msg = err.keep ? err.message : err.status === 403 && /cookie|nonce/i.test(err.message) ? 'Your login has timed out. Reload the page, then save again.' : `Not saved: ${err.message || 'something went wrong'}${err.status ? ` (code ${err.status})` : ''}`;
       say(msg, 'err'); toast(msg, true);
     }
     busy = false; btn.disabled = false; btn.textContent = 'Save categories';

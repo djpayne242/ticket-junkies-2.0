@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.108 — Categories now save on every database
+
+- **Fixed:** new or changed categories were not kept on websites whose database can't store emoji (many WordPress sites set up before 2015 use "utf8" tables). The database quietly refused the whole list because of the category icons, so the page still showed the old 8 categories. Categories are now stored as plain text that every database accepts, and the icons still show as emoji.
+- The save is now checked: the server reads the list back, and the Event categories card compares it with what you typed. If anything doesn't match you see an error instead of "Saved".
+- Categories are saved before any events are moved to a renamed category, so a failed save can never leave events on a name that doesn't exist.
+
 ## What's new in 2.0.107 — Category icons and category button controls
 
 - **Fixed:** the Event categories card in Admin → Settings now always works. Before, a problem in any other settings card on that page could leave the category buttons (Add, icons, Save) doing nothing.
