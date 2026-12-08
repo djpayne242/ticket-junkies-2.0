@@ -663,7 +663,7 @@ html { -webkit-text-size-adjust: 100%; }
 .tj-root .checkout-summary { position: sticky; top: 90px; }
 .tj-root .checkout-summary .cover { border-radius: 12px; }
 .tj-root .btn-lg { padding: 14px 18px; font-size: 1.05rem; }
-@media (max-width: 900px) { .tj-root .checkout-layout { grid-template-columns: 1fr; } .tj-root .checkout-summary { position: static; order: -1; } }
+@media (max-width: 900px) { .tj-root .checkout-layout { grid-template-columns: minmax(0, 1fr); } .tj-root .checkout-summary { position: static; order: -1; } }
 /* ticket downloads */
 .tj-root .order-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 18px 16px; border-top: 1px dashed var(--line); }
 .tj-root .order-actions .muted { margin-right: auto; }
@@ -1152,7 +1152,16 @@ html:has(#tjPre) .tj-root .loading { color: transparent; }
 .tj-root .att-ev-title { font-weight: 800; margin: 6px 0 8px; }
 .tj-root .cart-done { display: grid; gap: 10px; margin-top: 10px; }
 .tj-root .cart-done-row { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
-@media (max-width: 640px) { .tj-root .cart-thumb { width: 84px; } .tj-root .cart-line { grid-template-columns: 1fr auto; } .tj-root .cart-amt { grid-column: 1 / -1; text-align: left; } .tj-root .cart-ev-head .btn { padding: 6px 8px; } }
+@media (max-width: 640px) { .tj-root .cart-thumb { width: 84px; } .tj-root .cart-line { grid-template-columns: minmax(0, 1fr) auto; } .tj-root .cart-amt { grid-column: 1 / -1; text-align: left; } .tj-root .cart-ev-head .btn { padding: 6px 8px; } }
+/* cart + checkout always fit the screen: nothing inside may push the column wider than the phone */
+.tj-root .checkout-layout > *, .tj-root .cart-list > *, .tj-root .cart-line > *, .tj-root .cart-atts, .tj-root .cart-atts > * { min-width: 0; }
+.tj-root .cart-event, .tj-root .checkout-summary { max-width: 100%; overflow-wrap: break-word; }
+.tj-root .cart-event input, .tj-root .cart-event select, .tj-root .checkout-summary input, .tj-root .checkout-summary select { max-width: 100%; min-width: 0; }
+.tj-root .checkout-summary .summary > div { gap: 10px; }
+.tj-root .checkout-summary .summary > div > span:last-child { flex: none; white-space: nowrap; }
+.tj-root .cart-ev-head { flex-wrap: wrap; }
+.tj-root .cart-ev-head > div { flex: 1 1 160px !important; }
+@media (max-width: 480px) { .tj-root .cart-ev-head .btn { flex: none; margin-left: auto; } .tj-root .cart-event { padding: 14px 12px; } .tj-root .checkout-summary { padding-left: 14px; padding-right: 14px; } .tj-root .cart-thumb { width: 72px; } }
 
 /* event page: show the whole flyer (no cropping) when the event has a picture */
 .tj-root .cover.big.has-img { aspect-ratio: 16 / 9; background: #0d1017; }

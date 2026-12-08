@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 2.0.104 =
+* Version number matches the TicketJunkies plugin 2.0.104 (Ticket Cart fits phone screens). No theme changes.
+
 = 2.0.103 =
 * Version number matches the TicketJunkies plugin 2.0.103 (Assigned seat switch on each ticket type). No theme changes.
 

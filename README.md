@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.104 — Ticket Cart fits phone screens
+
+- The **Ticket Cart** no longer runs off the right edge on phones. Prices, totals, **Remove event**, the **Qty** box and the attendee fields always stay on screen, even on small phones or with larger text turned on.
+- On narrow screens the event title gets the full width and **Remove event** moves below it, so long titles no longer get squeezed.
+
 ## What's new in 2.0.103 — Assigned seat on each ticket type
 
 - On events with assigned seating, every ticket type in **Create Event → Tickets** has a **🪑 Assigned seat** switch. Leave it on for tickets that pick a seat (e.g. VIP Table); turn it off for **General admission** tickets.
