@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { qrPng, qrSvg, qrMatrix } from './qr.mjs';
 import { geocodePlace, forecast, validLatLng, publicHolidays } from './geo.mjs';
 import { cleanSeating, takenSeats, assignSeats, publicSeating, seatCapFor, tierSeated } from './seating.mjs';
+import { CF_API, cleanPpvSettings, ppvSettingsView, ppvMissing, cleanEventPpv, ppvGate, ppvWindow, deviceHash, validDevice, signStreamToken, cfClient, inputOut, testInput, playerUrl, customerCodeOf, PPV_CODE_RE, cleanCode, BAD_ORDER } from './ppv.mjs';
 import { RSVP_FREE, RSVP_PRICE, RSVP_DAYS, cleanRsvpSettings, rsvpSettingsOut, rsvpClosed, rsvpInput, RSVP_CLOSED_TEXT } from './rsvp.mjs';
 import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf, jpegInfo, printSheetPdf } from './exporters.mjs';
 import { createNotifier, emailLayout, detailTable, escHtml as h, normalizePhone, ticketEmailBlock, TICKET_DESIGNS } from './notify.mjs';
@@ -333,6 +334,7 @@ function publicEvent(ev, viewer) {
     onlineUrl: ev.format === 'virtual' && (own || Object.values(mine).some((n) => n > 0)) ? ev.onlineUrl || '' : '',
     seating: publicSeating(ev, db.orders),
     rsvp: rsvpPublic(ev, own),
+    ppv: ppvPublic(ev, own),
     imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', flyers: Array.isArray(ev.flyers) ? ev.flyers : [], imageLabel: ev.imageLabel || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
@@ -568,12 +570,13 @@ function validateEvent(b, existing) {
   const schedule = ['single', 'multi', 'series'].includes(b.schedule) ? b.schedule : 'single';
   const sessionLabel = str(b.sessionLabel, { name: 'Session name', max: 60 });
   // In person (venue + city required) or virtual (online, with an optional join link for ticket holders)
-  const format = b.format === 'virtual' ? 'virtual' : 'in_person';
+  const isPpv = !!(b.ppv && b.ppv.on) || !!(existing && existing.ppv && existing.ppv.on);
+  const format = b.format === 'virtual' || isPpv ? 'virtual' : 'in_person';
   const online = format === 'virtual';
   const venue = str(b.venue, { name: 'Venue', max: 120, required: !online }) || (online ? 'Online event' : '');
   const address = online ? '' : str(b.address, { name: 'Address', max: 200 });
   const city = online ? str(b.city, { name: 'City', max: 80 }) : str(b.city, { name: 'City', max: 80, required: true });
-  let onlineUrl = online ? str(b.onlineUrl, { name: 'Online link', max: 500 }) : '';
+  let onlineUrl = online && !isPpv ? str(b.onlineUrl, { name: 'Online link', max: 500 }) : '';
   if (onlineUrl && !/^https?:\/\/[^\s"'<>]+$/i.test(onlineUrl)) {
     if (/^[\w-]+(\.[\w-]+)+(\/\S*)?$/.test(onlineUrl)) onlineUrl = 'https://' + onlineUrl;
     else fail(400, 'The online link must be a web address, like https://zoom.us/j/123456');
@@ -587,7 +590,13 @@ function validateEvent(b, existing) {
 
   // RSVP (optional): guests reply Yes / Maybe / No. With RSVP on, an event doesn't need ticket types.
   const rsvp = cleanRsvpSettings(b.rsvp, existing ? existing.rsvp : null, end.toISOString(), fail, () => crypto.randomBytes(8).toString('hex'));
+  // Pay-per-view: codes are sold like tickets (one ticket = one watch code)
+  const ppvCfgNow = ppvCfg();
+  if (isPpv && !existing?.ppv && !ppvCfgNow.on) fail(400, 'Pay-per-view is turned off on this site. The admin can turn it on in Admin → Settings → Pay-per-view.');
+  const ppv = isPpv ? cleanEventPpv(b.ppv || (existing && existing.ppv), existing ? existing.ppv : null, ppvCfgNow, fail) : null;
+  if (ppv && rsvp) fail(400, "A pay-per-view event can't collect RSVPs");
   if (!Array.isArray(b.tiers)) b = { ...b, tiers: [] };
+  if (ppv && b.tiers.filter((t) => !t.deleted).length < 1) fail(400, 'Set the price of a watch code');
   if (b.tiers.length < 1 && !rsvp) fail(400, 'Add at least one ticket type, or turn on 📩 RSVP');
   if (b.tiers.length > 10) fail(400, 'Maximum 10 ticket types');
   const oldTiers = existing ? existing.tiers : [];
@@ -662,7 +671,8 @@ function validateEvent(b, existing) {
   const geo = online ? { lat: null, lng: null, geoPrecision: null } : validLatLng(lat, lng)
     ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, geoPrecision: b.geoPrecision === 'pin' ? 'pin' : (['venue', 'address', 'city'].includes(b.geoPrecision) ? b.geoPrecision : 'pin') }
     : { lat: null, lng: null, geoPrecision: null };
-  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating, imageUrl, imageShareUrl, imageLabel, flyers, status, tiers, rsvp, ...geo };
+  if (ppv) for (const t of tiers) t.maxPerPerson = Math.min(Number(t.maxPerPerson) || ppv.maxPerOrder, ppv.maxPerOrder);
+  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating: ppv ? null : seating, imageUrl, imageShareUrl, imageLabel, flyers, status, tiers, rsvp, ppv, ...geo };
 }
 
 // Looks up map coordinates for an event that has none (never overrides an organizer's pin).
@@ -710,7 +720,7 @@ function orderView(o) {
   return {
     ...rest,
     event: ev ? { id: ev.id, title: ev.title, startsAt: ev.startsAt, venue: ev.venue, address: ev.address, city: ev.city, imageUrl: ev.imageUrl, category: ev.category, status: ev.status,
-      format: ev.format === 'virtual' ? 'virtual' : 'in_person', onlineUrl: ev.format === 'virtual' && o.status !== 'refunded' ? ev.onlineUrl || '' : '' } : null,
+      format: ev.format === 'virtual' ? 'virtual' : 'in_person', onlineUrl: ev.format === 'virtual' && o.status !== 'refunded' ? ev.onlineUrl || '' : '', ppv: !!(ev.ppv && ev.ppv.on) } : null,
   };
 }
 
@@ -885,7 +895,20 @@ const Notify = {
       if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.comp', body: `TicketJunkies: ${(ev?.organizerName || p?.organization || p?.name) || 'The organizer'} sent you ${qty} complimentary ticket${qty > 1 ? 's' : ''} for ${ev.title}, ${when(ev.startsAt)} @ ${ev.venue}. Your QR tickets: ${ticketLink(o)}` });
       return; // comps are not sales: no sale emails to the organizer or admin
     }
-    if (sendEmail) mail(o.buyerEmail, `Your tickets: ${ev.title}`, {
+    if (sendEmail && ev.ppv && ev.ppv.on) {
+      const w = ppvWindow(ev, ppvCfg());
+      mail(o.buyerEmail, `Your watch codes: ${ev.title}`, {
+        tag: 'buyer.tickets', heading: 'Your pay-per-view codes 📺',
+        preheader: `${qty} watch code${qty > 1 ? 's' : ''} for ${ev.title}. Each code works on one device.`,
+        body: `<p>Hi ${h(o.buyerName.split(' ')[0])}, thanks for your order! Open the watch page and type a code to watch.</p>
+          <div style="background:#0d1017;color:#ffffff;border-radius:12px;padding:16px 18px;margin:0 0 16px;font-family:Menlo,Consolas,monospace;font-size:20px;letter-spacing:1px;line-height:1.7">${o.tickets.map((t) => h(t.code)).join('<br>')}</div>
+          <p style="margin:0 0 12px"><strong>How the codes work</strong></p>
+          <ul style="margin:0 0 16px;padding-left:18px"><li>Each code works on <strong>one device</strong> (one phone, computer or TV browser). The first device that uses a code keeps it.</li><li>On that device you can refresh or come back any time.</li><li>Bought more than one? Give each person their own code.</li>${w.replayHours ? `<li>Missed it live? Watch the replay until <strong>${h(when(w.replayUntil))}</strong>.</li>` : ''}</ul>
+          ${detailTable([...evRows(ev), ['Codes', itemsHtml], ['Subtotal', money(o.subtotal)], ['Service fees', money(o.fees)], ['Total paid', `<strong>${money(o.total)}</strong>`], ['Order #', h(o.id.slice(-8).toUpperCase())]])}`,
+        cta: { label: '📺 Open the watch page', url: ppvWatchLink(ev) },
+      });
+    }
+    if (sendEmail && !(ev.ppv && ev.ppv.on)) mail(o.buyerEmail, `Your tickets: ${ev.title}`, {
       tag: 'buyer.tickets',
       heading: "You're going! 🎟️",
       preheader: `${qty} ticket${qty > 1 ? 's' : ''} for ${ev.title} — show the QR code at the door.`,
@@ -1144,6 +1167,7 @@ route('GET', '/api/meta', ({ req }) => {
     pages: pagesSettings(),
     forms: formsPublic(),
     security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword },
+    ppv: (() => { const c = ppvCfg(); return { on: c.on, test: c.mode === 'test', replayHours: c.replayHours, maxReplayHours: c.maxReplayHours, maxPerOrder: c.maxPerOrder, requireApproval: c.requireApproval }; })(),
     weatherPlace: { name: m.weatherPlace, lat: m.weatherLat, lng: m.weatherLng },
   };
 });
@@ -1409,6 +1433,7 @@ function eventVenueInfo(ev) {
 route('POST', '/api/events', async ({ req, body }) => {
   const user = requireOrganizer(req);
   const base = { ...body, organizerName: String(body.organizerName || '').trim() || user.organization || user.name };
+  if (base.schedule === 'series' && base.ppv && base.ppv.on) fail(400, 'A pay-per-view event has one date and time. Create one pay-per-view for each show.');
   if (base.schedule === 'series') {
     const sessions = Array.isArray(body.sessions) ? body.sessions : [];
     if (sessions.length < 2) fail(400, 'Add at least 2 dates/times for a recurring event (or choose One-day event)');
@@ -1438,6 +1463,7 @@ route('POST', '/api/events', async ({ req, body }) => {
   }
   if (base.schedule === 'series') base.schedule = 'single';
   const data = validateEvent(base, null);
+  const ppvNote = ppvGate(data, user, ppvCfg());
   const ev = { id: newId('evt'), organizerId: user.id, ...data, createdAt: new Date().toISOString() };
   db.events.push(ev);
   followLeadOrganizer([ev], user);
@@ -1445,7 +1471,8 @@ route('POST', '/api/events', async ({ req, body }) => {
   saveDb();
   await withTimeout(ensureGeo(ev), 10000);
   Notify.eventCreated(ev, user);
-  return { event: publicEvent(ev, user), created: 1 };
+  if (ppvNote === 'pending') mail(adminRecipients(), `[Admin] Pay-per-view to approve: ${ev.title}`, { tag: 'admin.ppvReview', heading: 'A pay-per-view is waiting for approval', preheader: `${user.organization || user.name} created "${ev.title}".`, body: `<p>${h(user.organization || user.name)} created the pay-per-view <strong>${h(ev.title)}</strong> (${h(when(ev.startsAt))}). It stays hidden until you approve it.</p>`, cta: { label: 'Review pay-per-views', url: `${site()}/#/admin/ppv` } });
+  return { event: publicEvent(ev, user), created: 1, ...(ppvNote ? { ppvNote } : {}) };
 });
 
 route('PUT', '/api/events/:id', async ({ req, body, params }) => {
@@ -1456,14 +1483,16 @@ route('PUT', '/api/events/:id', async ({ req, body, params }) => {
   const moved = ['venue', 'address', 'city'].some((k) => body[k] !== undefined && String(body[k]).trim() !== ev[k]);
   if (moved && body.lat === undefined) { merged.lat = null; merged.lng = null; }
   const before = { status: ev.status };
-  Object.assign(ev, validateEvent(merged, ev), { updatedAt: new Date().toISOString() });
+  const data = validateEvent(merged, ev);
+  const ppvNote = ppvGate(data, user, ppvCfg());
+  Object.assign(ev, data, { updatedAt: new Date().toISOString() });
   const moved2 = followLeadOrganizer([ev], user);
   syncDirectory(ev, moved2 ? moved2.to : user);
   saveDb();
   await withTimeout(ensureGeo(ev), 10000);
   if (moved2) assignedMail(ev, moved2.to, moved2.from, user);
   Notify.eventChanged(ev, before, user);
-  return { event: publicEvent(ev, user), ...(moved2 ? { assignedTo: { id: moved2.to.id, name: moved2.to.organization || moved2.to.name } } : {}) };
+  return { event: publicEvent(ev, user), ...(moved2 ? { assignedTo: { id: moved2.to.id, name: moved2.to.organization || moved2.to.name } } : {}), ...(ppvNote ? { ppvNote } : {}) };
 });
 
 route('DELETE', '/api/events/:id', ({ req, params }) => {
@@ -2034,6 +2063,228 @@ function rsvpLimitMail(ev, u) {
     cta: { label: 'Get Unlimited RSVP', url: `${site()}/#/rsvps/${ev.id}` },
   });
 }
+
+// ---------- 📺 Pay-per-view (see ppv.mjs) ----------
+const ppvCfg = () => cleanPpvSettings(db.settings.ppv);
+const ppvApiBase = () => (typeof db.settings.ppvApiBase === 'string' && /^https?:\/\//.test(db.settings.ppvApiBase) ? db.settings.ppvApiBase : CF_API); // test hook only, not in the Admin
+const ppvStore = (eid) => { db.ppvData ||= {}; return (db.ppvData[eid] ||= { locks: {}, free: [] }); };
+const ppvWatchLink = (ev) => `${site()}/#/watch/${ev.id}`;
+const ppvIsTest = (ev, cfg) => cfg.mode === 'test' || !ev.ppv || !ev.ppv.input || !!ev.ppv.input.test;
+function ppvPublic(ev, own) {
+  const p = ev.ppv; if (!p || !p.on) return null;
+  return { on: true, replayHours: p.replayHours, maxPerOrder: p.maxPerOrder, review: p.review, approved: !!p.approved, stopped: !!p.stopped, ...(own ? { reviewNote: p.reviewNote || '', wantStatus: p.wantStatus || '' } : {}) };
+}
+/** Every code of a PPV event: the tickets people bought (or were given) plus free codes made by the organizer / admin. */
+function ppvCodes(ev) {
+  const st = ppvStore(ev.id), out = [];
+  for (const o of db.orders.filter((x) => x.eventId === ev.id)) for (const t of o.tickets || []) {
+    out.push({ code: t.code, kind: o.comp ? 'comp' : 'ticket', orderId: o.id, buyerName: t.holderName || o.buyerName || '', buyerEmail: o.buyerEmail || '', void: BAD_ORDER.includes(o.status), test: !!o.test, createdAt: o.createdAt });
+  }
+  for (const f of st.free) out.push({ code: f.code, kind: 'free', orderId: '', buyerName: f.note || 'Free code', buyerEmail: '', void: false, createdAt: f.at, by: f.by || '' });
+  return out.map((c) => { const l = st.locks[c.code]; return { ...c, inUse: !!(l && l.device), linkedAt: l ? l.at || null : null, lastSeen: l ? l.lastSeen || null : null, device: l && l.ua ? l.ua : '', blocked: !!(l && l.blocked), resets: l ? l.resets || 0 : 0 }; });
+}
+async function ppvEnsureInput(ev, renew) {
+  const cfg = ppvCfg();
+  if (ev.ppv.input && !renew) return ev.ppv.input;
+  let input;
+  if (cfg.mode === 'test') input = testInput();
+  else {
+    const miss = ppvMissing(cfg); if (miss.length) fail(400, 'Pay-per-view is not connected to Cloudflare yet. Missing in Admin → Settings → Pay-per-view: ' + miss.join(', '));
+    input = inputOut(await cfClient(cfg, ppvApiBase()).createInput(`TicketJunkies: ${ev.title} (${ev.id})`.slice(0, 120)));
+  }
+  if (ev.ppv.input && !ev.ppv.input.test) ev.ppv.oldInputs = [...(ev.ppv.oldInputs || []), ev.ppv.input.uid].slice(-10);
+  ev.ppv.input = input; ev.ppv.test = !!input.test;
+  saveDb();
+  return input;
+}
+const ppvCache = new Map();
+async function ppvCached(key, ms, fn) {
+  const hit = ppvCache.get(key); if (hit && Date.now() - hit.t < ms) return hit.v;
+  const v = await fn(); ppvCache.set(key, { t: Date.now(), v }); if (ppvCache.size > 2000) ppvCache.clear(); return v;
+}
+/** Is the organizer's stream reaching Cloudflare right now? */
+async function ppvLive(ev) {
+  const cfg = ppvCfg();
+  if (ppvIsTest(ev, cfg)) return { state: 'test' };
+  try { const r = await ppvCached('in|' + ev.ppv.input.uid, 15000, () => cfClient(cfg, ppvApiBase()).getInput(ev.ppv.input.uid)); return { state: r && r.status && r.status.current && r.status.current.state === 'connected' ? 'connected' : 'waiting' }; }
+  catch (e) { return { state: 'unknown', error: e.message }; }
+}
+/** Signed player link for this viewer (live stream, or the newest recording for replay). */
+async function ppvPlayback(ev, win) {
+  const cfg = ppvCfg();
+  if (ppvIsTest(ev, cfg)) return { test: true };
+  const cf = cfClient(cfg, ppvApiBase());
+  try {
+    let uid = ev.ppv.input.uid;
+    const live = await ppvLive(ev);
+    if (win.state === 'replay' || (win.state === 'live' && live.state !== 'connected')) {
+      const vids = [];
+      for (const id of [uid, ...(ev.ppv.oldInputs || [])]) { try { vids.push(...(await ppvCached('vid|' + id, 30000, () => cf.inputVideos(id))) || []); } catch {} }
+      const ready = vids.filter((v) => v && v.uid && (!v.status || v.status.state === 'ready')).sort((a, b) => String(b.created || '').localeCompare(String(a.created || '')));
+      if (ready[0] && win.state === 'replay') uid = ready[0].uid;
+    }
+    const until = new Date(win.state === 'replay' ? win.replayUntil : win.endsAt).getTime() + 3600000;
+    const exp = Math.floor(Math.min(Date.now() + 6 * 3600000, until) / 1000);
+    const token = cfg.keyId && cfg.keyPem ? signStreamToken(uid, cfg.keyId, cfg.keyPem, exp) : (await cf.token(uid, exp)).token;
+    return { iframe: playerUrl(cfg.customerCode, token), live: live.state === 'connected' };
+  } catch (e) { console.error('[ppv] playback', e.message); return { error: 'The video player could not be loaded. Please try again in a minute.' }; }
+}
+function ppvEvent(id) { const ev = db.events.find((e) => e.id === id); if (!ev || !ev.ppv || !ev.ppv.on) fail(404, 'Pay-per-view event not found'); return ev; }
+const ppvEventInfo = (ev) => ({ id: ev.id, title: ev.title, startsAt: ev.startsAt, endsAt: ev.endsAt, status: ev.status, imageUrl: ev.imageUrl || '', imageLabel: ev.imageLabel || '', flyers: ev.flyers || [], category: ev.category, organizer: ev.organizerName || '', description: String(ev.description || '').slice(0, 600), price: lowestPrice(ev.tiers || []) });
+function ppvMailOrganizer(ev, heading, msg) {
+  const p = db.users.find((u) => u.id === ev.organizerId); if (!p || !p.email) return;
+  mail(p.email, `${heading}: ${ev.title}`, { tag: 'organizer.ppvReview', heading, preheader: msg, body: `<p>${h(msg)}</p>`, cta: { label: 'Open stream setup', url: `${site()}/#/ppv/${ev.id}` } });
+}
+
+route('GET', '/api/admin/ppv-settings', ({ req }) => { requireAdmin(req); const c = ppvCfg(); return { settings: ppvSettingsView(c, ppvApiBase()), missing: ppvMissing(c) }; });
+const ppvSaveSettings = ({ req, body }) => {
+  requireAdmin(req);
+  db.settings.ppv = cleanPpvSettings(body || {}, db.settings.ppv);
+  saveDb();
+  const c = ppvCfg(); return { settings: ppvSettingsView(c, ppvApiBase()), missing: ppvMissing(c) };
+};
+route('PUT', '/api/admin/ppv-settings', ppvSaveSettings);
+route('POST', '/api/admin/ppv-settings', ppvSaveSettings);
+route('POST', '/api/admin/ppv-settings/check', async ({ req }) => {
+  requireAdmin(req);
+  const c = ppvCfg();
+  if (!c.accountId || !c.apiToken) fail(400, 'Enter the Cloudflare Account ID and API token first, then save.');
+  const cf = cfClient(c, ppvApiBase());
+  const inputs = await cf.check();
+  let found = '';
+  if (!c.customerCode) { try { const v = await cf.videos1(); const hls = v && v[0] && v[0].playback && v[0].playback.hls; found = customerCodeOf(hls || ''); } catch {} }
+  if (found) { db.settings.ppv = cleanPpvSettings({ customerCode: found }, db.settings.ppv); saveDb(); }
+  const n = Array.isArray(inputs) ? inputs.length : 0;
+  return { ok: true, message: `✓ Connected to Cloudflare Stream (${n} live input${n === 1 ? '' : 's'} on the account).${found ? ' Customer code found and saved.' : ''}`, settings: ppvSettingsView(ppvCfg(), ppvApiBase()), missing: ppvMissing(ppvCfg()) };
+});
+route('POST', '/api/admin/ppv-settings/key', async ({ req }) => {
+  requireAdmin(req);
+  const c = ppvCfg();
+  if (!c.accountId || !c.apiToken) fail(400, 'Enter the Cloudflare Account ID and API token first, then save.');
+  const k = await cfClient(c, ppvApiBase()).createKey();
+  if (!k || !k.id || !k.pem) fail(502, 'Cloudflare did not send a signing key back. Try again.');
+  db.settings.ppv = cleanPpvSettings({ keyId: k.id, keyPem: k.pem }, db.settings.ppv); saveDb();
+  return { ok: true, message: '✓ Signing key created and saved. Player links are now signed on your site.', settings: ppvSettingsView(ppvCfg(), ppvApiBase()) };
+});
+// Admin: every PPV event, waiting for approval first
+route('GET', '/api/admin/ppv', ({ req }) => {
+  requireAdmin(req);
+  const cfg = ppvCfg();
+  const list = db.events.filter((e) => e.ppv && e.ppv.on).map((e) => {
+    const codes = ppvCodes(e);
+    const p = db.users.find((u) => u.id === e.organizerId);
+    return { ...ppvEventInfo(e), organizerId: e.organizerId, organizerEmail: p ? p.email : '', ppv: ppvPublic(e, true), window: ppvWindow(e, cfg), test: ppvIsTest(e, cfg), hasInput: !!e.ppv.input,
+      counts: { codes: codes.filter((c) => !c.void).length, inUse: codes.filter((c) => c.inUse && !c.void).length, blocked: codes.filter((c) => c.blocked).length, free: codes.filter((c) => c.kind === 'free').length }, stats: eventStats(e) };
+  });
+  const rank = (e) => (e.ppv.review === 'pending' ? 0 : e.window.state === 'live' ? 1 : e.window.state === 'over' ? 3 : 2);
+  list.sort((a, b) => rank(a) - rank(b) || new Date(a.startsAt) - new Date(b.startsAt));
+  return { events: list, settings: ppvSettingsView(cfg, ppvApiBase()), missing: ppvMissing(cfg) };
+});
+route('POST', '/api/admin/ppv/:id/review', ({ req, params, body }) => {
+  requireAdmin(req);
+  const ev = ppvEvent(params.id), p = ev.ppv;
+  const action = String(body.action || ''), note = str(body.note, { name: 'Note', max: 500 });
+  if (action === 'approve') {
+    p.approved = true; p.review = 'approved'; p.reviewNote = note;
+    if (ev.status === 'draft') ev.status = p.wantStatus === 'private' ? 'private' : 'published';
+    p.wantStatus = '';
+    ppvMailOrganizer(ev, 'Pay-per-view approved ✅', `Your pay-per-view "${ev.title}" was approved and is now ${ev.status === 'private' ? 'saved as private (sold by link only)' : 'live on TicketJunkies'}. Codes can be sold now.${note ? ' Note from the admin: ' + note : ''}`);
+  } else if (action === 'reject') {
+    if (!note) fail(400, 'Tell the organizer why (a short note) so they can fix it.');
+    p.approved = false; p.review = 'rejected'; p.reviewNote = note; ev.status = 'draft';
+    ppvMailOrganizer(ev, 'Pay-per-view needs changes', `Your pay-per-view "${ev.title}" was not approved yet. Note from the admin: ${note}. Make the changes and publish it again to send it back for review.`);
+  } else if (action === 'stop') { p.stopped = true; }
+  else if (action === 'resume') { p.stopped = false; }
+  else fail(400, 'Unknown action');
+  ev.updatedAt = new Date().toISOString();
+  saveDb();
+  return { ok: true, ppv: ppvPublic(ev, true), status: ev.status };
+});
+// Organizer (own event) or admin: stream setup, live status and every code
+route('GET', '/api/ppv/:id/manage', async ({ req, params }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, params.id); if (!ev.ppv || !ev.ppv.on) fail(404, 'Pay-per-view event not found');
+  const cfg = ppvCfg();
+  const codes = ppvCodes(ev).sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  return {
+    event: ppvEventInfo(ev), ppv: ppvPublic(ev, true), window: ppvWindow(ev, cfg), test: ppvIsTest(ev, cfg), mode: cfg.mode,
+    setup: ev.ppv.input ? { ...ev.ppv.input } : null, live: ev.ppv.input ? await ppvLive(ev) : { state: 'none' }, missing: ppvMissing(cfg),
+    codes, counts: { codes: codes.filter((c) => !c.void).length, inUse: codes.filter((c) => c.inUse && !c.void).length, blocked: codes.filter((c) => c.blocked).length, free: codes.filter((c) => c.kind === 'free').length },
+    watchUrl: ppvWatchLink(ev), admin: user.role === 'admin',
+  };
+});
+route('POST', '/api/ppv/:id/stream', async ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, params.id); if (!ev.ppv || !ev.ppv.on) fail(404, 'Pay-per-view event not found');
+  if (!ev.ppv.approved && user.role !== 'admin') fail(403, 'Your stream details appear once an admin approves this pay-per-view.');
+  const action = String(body.action || 'setup');
+  if (action === 'status') { ppvCache.delete('in|' + (ev.ppv.input ? ev.ppv.input.uid : '')); return { live: ev.ppv.input ? await ppvLive(ev) : { state: 'none' } }; }
+  if (!['setup', 'renew'].includes(action)) fail(400, 'Unknown action');
+  const input = await ppvEnsureInput(ev, action === 'renew');
+  return { setup: { ...input }, live: await ppvLive(ev), test: ppvIsTest(ev, ppvCfg()) };
+});
+route('POST', '/api/ppv/:id/codes', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, params.id); if (!ev.ppv || !ev.ppv.on) fail(404, 'Pay-per-view event not found');
+  const st = ppvStore(ev.id), action = String(body.action || '');
+  if (action === 'free') {
+    const count = Number(body.count);
+    if (!Number.isInteger(count) || count < 1 || count > 100) fail(400, 'Make from 1 to 100 free codes at a time');
+    if (st.free.length + count > 1000) fail(400, 'An event can have up to 1,000 free codes');
+    const note = str(body.note, { name: 'Note', max: 80 }) || 'Free code';
+    const used = new Set(ppvCodes(ev).map((c) => c.code)); const made = [];
+    while (made.length < count) { const c = 'TJ-' + crypto.randomBytes(4).toString('hex').toUpperCase(); if (used.has(c)) continue; used.add(c); made.push(c); st.free.push({ code: c, note, at: new Date().toISOString(), by: user.name }); }
+    saveDb();
+    return { ok: true, made };
+  }
+  const code = cleanCode(body.code);
+  const known = ppvCodes(ev).find((c) => c.code === code); if (!known) fail(404, 'Code not found for this event');
+  const l = st.locks[code] || (st.locks[code] = {});
+  if (action === 'reset') { delete l.device; delete l.ua; l.at = null; l.lastSeen = null; l.resets = (l.resets || 0) + 1; }
+  else if (action === 'block') l.blocked = true;
+  else if (action === 'unblock') l.blocked = false;
+  else if (action === 'delete' && known.kind === 'free') { st.free = st.free.filter((f) => f.code !== code); delete st.locks[code]; }
+  else fail(400, 'Unknown action');
+  saveDb();
+  return { ok: true };
+});
+// Watch page
+route('GET', '/api/ppv/:id', ({ req, params }) => {
+  const ev = ppvEvent(params.id), user = currentUser(req);
+  const own = user && (user.id === ev.organizerId || user.role === 'admin');
+  if ((!ev.ppv.approved || ev.status === 'draft') && !own) fail(404, 'This pay-per-view is not open yet.');
+  const cfg = ppvCfg();
+  return { event: ppvEventInfo(ev), window: ppvWindow(ev, cfg), approved: !!ev.ppv.approved, stopped: !!ev.ppv.stopped, cancelled: ev.status === 'cancelled', test: ppvIsTest(ev, cfg), own: !!own };
+});
+route('POST', '/api/ppv/:id/watch', async ({ req, params, body }) => {
+  rateLimit(req, 'ppvwatch', [90, 10 * 60000]);
+  const ev = ppvEvent(params.id), cfg = ppvCfg();
+  if (!ev.ppv.approved || ev.status === 'draft') fail(404, 'This pay-per-view is not open yet.');
+  const code = cleanCode(body.code);
+  if (!PPV_CODE_RE.test(code)) fail(400, 'Type the code from your ticket, like TJ-1A2B3C4D');
+  if (!validDevice(body.device)) fail(400, 'This browser could not be recognised. Turn on cookies / site data and reload the page.');
+  const found = ppvCodes(ev).find((c) => c.code === code);
+  if (!found) { rateLimit(req, 'ppvbad', [12, 15 * 60000]); fail(404, 'That code is not valid for this event. Check it and try again.'); }
+  if (found.void) fail(410, 'This code was refunded or cancelled and no longer works.');
+  const st = ppvStore(ev.id), dh = deviceHash(body.device), now = new Date().toISOString();
+  const l = st.locks[code];
+  if (l && l.blocked) fail(403, 'This code was turned off by the organizer. Contact them for help.');
+  if (l && l.device && l.device !== dh) fail(409, 'This code is already linked to another device. Each code works on one device only. If you changed phone or browser, ask the organizer to reset it.');
+  const first = !(l && l.device);
+  const ua = String(req.headers['user-agent'] || '');
+  const dev = /iPhone|iPad/.test(ua) ? 'iPhone / iPad' : /Android/.test(ua) ? 'Android' : /Mac OS/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows PC' : 'Device';
+  const br = /Edg\//.test(ua) ? 'Edge' : /Chrome\//.test(ua) ? 'Chrome' : /Firefox\//.test(ua) ? 'Firefox' : /Safari\//.test(ua) ? 'Safari' : 'browser';
+  if (first) st.locks[code] = { ...(l || {}), device: dh, at: now, lastSeen: now, ua: `${dev} · ${br}` };
+  else l.lastSeen = now;
+  saveDb();
+  const win = ppvWindow(ev, cfg);
+  const base = { code, linked: first, window: win, test: ppvIsTest(ev, cfg), event: ppvEventInfo(ev) };
+  if (ev.status === 'cancelled') return { ...base, state: 'cancelled' };
+  if (ev.ppv.stopped) return { ...base, state: 'stopped' };
+  if (win.state === 'soon' || win.state === 'over') return { ...base, state: win.state };
+  return { ...base, state: win.state, playback: await ppvPlayback(ev, win) };
+});
+
 route('GET', '/api/rsvp/:id', ({ req, params, query }) => {
   const { ev } = rsvpEvent(req, params.id, query.get('k'));
   return { event: rsvpEventOut(ev), rsvp: { ...rsvpSettingsOut(ev.rsvp), closed: rsvpClosed(ev) || (rsvpFull(ev) ? 'full' : ''), private: ev.status === 'private' } };

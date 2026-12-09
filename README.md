@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.0 — 📺 Pay-per-view
+
+- **Pay-per-view events.** Create → **📺 Pay-per-view**. Set the price per watch code, how many codes are for sale, the most codes in one order and the replay hours (default 48, 0 = no replay). Buyers pay the usual service fee.
+- **Admin approval.** An organizer's pay-per-view stays a draft until the admin approves it (Admin → **Pay-per-view** → ✅ Approve, or ❌ Reject with a note that is emailed to the organizer).
+- **Stream setup for the streamer.** Each pay-per-view has a **📺 Stream & codes** page with the RTMPS server URL and stream key (plus SRT details) to paste into OBS Studio or a phone app like Larix Broadcaster, step-by-step OBS / phone instructions, a live "your stream is reaching us" check and a **New stream key** button.
+- **Watch page.** `#/watch/<event>`: the viewer types their code and watches right on the site. Each code locks to the first device that uses it; refresh and rejoin work on that device, any other device is refused. The page opens 30 minutes before the start and keeps the replay until the replay time ends.
+- **Codes control.** Every bought / comp / free code is listed with its device and last-seen time. **Reset device**, **Block / Unblock**, **Make free codes** (for press or sponsors). Watch codes are emailed with a link to the watch page and shown in My Tickets with a **📺 Watch now** button.
+- **Absolute admin control.** Admin → **Pay-per-view** lists every pay-per-view (approve, reject, pause / resume viewing, open any stream page, reset or block any code). Admin → Settings → **📺 Pay-per-view**: turn it on/off, test mode or live, approval on/off, default and maximum replay hours, most codes per order, how early the watch page opens, and the Cloudflare Stream connection (Account ID, API token, customer subdomain, signing key for locked player links).
+- **Video by Cloudflare Stream.** Ordinary web hosting can't receive a live video feed, so the stream goes to Cloudflare Stream and TicketJunkies controls who can watch with signed (locked) player links. **Test mode** lets you try everything without a Cloudflare account.
+
 ## What's new in 2.0.111 — Category title and auto-scroll
 
 - **Title above the category buttons.** Admin → Settings → Event categories → **Title above the buttons** (default "🏷️ Browse by Category"; leave it empty for no title). It shows on the home page and in the Category buttons widget, lined up with the buttons.

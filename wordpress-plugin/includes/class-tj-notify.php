@@ -596,7 +596,9 @@ class TJ_Notify {
       if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.comp', 'body' => 'TicketJunkies: ' . $fromRaw . ' sent you ' . $qty . ' complimentary ticket' . self::s($qty) . ' for ' . $ev['title'] . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Your QR tickets: ' . self::ticket_link($o)));
       return; // comps are not sales: no sale emails to the organizer or admin
     }
-    if ($sendEmail) self::mail($o['buyerEmail'], 'Your tickets: ' . $ev['title'], array(
+    $isPpv = is_array(isset($ev['ppv']) ? $ev['ppv'] : null) && !empty($ev['ppv']['on']) && class_exists('TJ_Ppv');
+    if ($sendEmail && $isPpv) TJ_Ppv::buyer_mail($o, $ev, $itemsHtml);
+    if ($sendEmail && !$isPpv) self::mail($o['buyerEmail'], 'Your tickets: ' . $ev['title'], array(
       'tag' => 'buyer.tickets',
       'heading' => "You're going! 🎟️",
       'preheader' => $qty . ' ticket' . self::s($qty) . ' for ' . $ev['title'] . ' — show the QR code at the door.',

@@ -748,6 +748,8 @@ async function routePage() {
     if (a === 'event' && b) return await pageEvent(b);
     if (a === 'rsvp' && b) return await pageRsvp(b, c);
     if (a === 'rsvps' && b) return needLogin('organizer') || (await pageRsvps(b));
+    if (a === 'watch' && b) return await pageWatch(b, params);
+    if (a === 'ppv' && b) return needLogin('organizer') || (await pagePpv(b));
     if (a === 'venue' && b) return await pageVenue(b);
     if (a === 'city' && b) return await pageCity(b);
     if (a === 'checkout' && b) return await pageCheckout(b);
@@ -762,7 +764,7 @@ async function routePage() {
     if (a === 't' && b && c) return await pagePublicTickets(b, c);
     if (a === 'dashboard') return needLogin('organizer') || (await pageDashboard());
     if (a === 'reports') return needLogin('organizer') || (await pageReports(null, params));
-    if (a === 'create') return needLogin('organizer') || (['event', 'rsvp'].includes(params.get('type')) ? pageEventForm(null, params.get('type')) : pageCreatePick(params));
+    if (a === 'create') return needLogin('organizer') || (['event', 'rsvp'].includes(params.get('type')) || (params.get('type') === 'ppv' && META.ppv && META.ppv.on) ? pageEventForm(null, params.get('type')) : pageCreatePick(params));
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
     if (a === 'scan') return needLogin('scan') || (await pageScan(b));
@@ -1330,7 +1332,7 @@ async function pageEvent(id) {
         <div class="panel venue-map" id="venueMap"></div>`,
   };
   $app.innerHTML = `
-    ${ev.isOwner ? `<div class="notice">${me?.role === 'admin' ? '⚙ Admin view.' : "You're the organizer of this event."} <a href="#/edit/${esc(ev.id)}">Edit event</a> · <a href="#/attendees/${esc(ev.id)}">View attendees</a>${ev.rsvp ? ` · <a href="#/rsvps/${esc(ev.id)}">RSVP replies</a>` : ''}</div>` : ''}
+    ${ev.isOwner ? `<div class="notice">${me?.role === 'admin' ? '⚙ Admin view.' : "You're the organizer of this event."} <a href="#/edit/${esc(ev.id)}">Edit event</a> · <a href="#/attendees/${esc(ev.id)}">View attendees</a>${ev.rsvp ? ` · <a href="#/rsvps/${esc(ev.id)}">RSVP replies</a>` : ''}${ev.ppv ? ` · <a href="#/ppv/${esc(ev.id)}">📺 Stream setup &amp; codes</a>${ev.ppv.review === 'pending' ? ' · ⏳ waiting for admin approval' : ev.ppv.review === 'rejected' ? ' · ❌ needs changes' : ''}` : ''}</div>` : ''}
     ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
     ${ev.status === 'draft' ? '<div class="notice">Draft — only you can see this page. Publish it from your dashboard to start selling.</div>' : ''}
     ${ev.status === 'private' ? (ev.rsvp ? `<div class="notice">🔒 Private event — it isn't listed on the site. Only people with your <a href="#/rsvps/${esc(ev.id)}">invite link</a> can RSVP.</div>` : `<div class="notice">🔒 Private event — it isn't listed on the site and isn't sold online. Sell it with <a href="#/print?event=${esc(ev.id)}">printed tickets</a>.</div>`) : ''}
@@ -1349,7 +1351,8 @@ async function pageEvent(id) {
             : `<strong>${esc(fmtLong(ev.startsAt))}</strong><div class="muted small">Ends ${esc(fmtShort(ev.endsAt))}</div>`}</div></div>
           ${(ev.series || []).length > 1 ? `<div class="meta-row"><div class="meta-ico">🔁</div><div style="flex:1"><strong>${ev.series.length} shows available</strong> <span class="muted small">Pick the day and time you want. Each show has its own tickets.</span>
             <div class="date-chips">${ev.series.map((x) => `<a class="date-chip ${x.id === ev.id ? 'on' : ''} ${x.soldOut || x.status !== 'published' || new Date(x.endsAt) < new Date() ? 'off' : ''}" href="#/event/${esc(x.id)}"><strong>${esc(fmtDay(x.startsAt))}</strong><span>${esc(new Date(x.startsAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }))}${x.sessionLabel ? ' · ' + esc(x.sessionLabel) : ''}</span>${x.soldOut ? '<em>Sold out</em>' : x.status === 'cancelled' ? '<em>Cancelled</em>' : x.status === 'draft' ? '<em>Draft</em>' : new Date(x.endsAt) < new Date() ? '<em>Ended</em>' : ''}</a>`).join('')}</div></div></div>` : ''}
-          ${ev.format === 'virtual' ? `<div class="meta-row"><div class="meta-ico">🖥️</div><div><strong>Online event</strong><div class="muted small">${ev.onlineUrl ? `<a href="${esc(ev.onlineUrl)}" target="_blank" rel="noopener">Join online →</a>` : 'Join from anywhere. The link to join shows here and in My Tickets once you have a ticket.'}</div></div></div>` : ''}
+          ${ev.ppv ? `<div class="meta-row"><div class="meta-ico">📺</div><div><strong>Pay-per-view · watch online</strong><div class="muted small">Buy a watch code, then watch on any one device${ev.ppv.replayHours ? `. Replay for ${ev.ppv.replayHours} hours after it ends` : ''}. <a href="#/watch/${esc(ev.id)}">Have a code? Open the watch page →</a></div></div></div>` : ''}
+          ${ev.format === 'virtual' && !ev.ppv ? `<div class="meta-row"><div class="meta-ico">🖥️</div><div><strong>Online event</strong><div class="muted small">${ev.onlineUrl ? `<a href="${esc(ev.onlineUrl)}" target="_blank" rel="noopener">Join online →</a>` : 'Join from anywhere. The link to join shows here and in My Tickets once you have a ticket.'}</div></div></div>` : ''}
           ${ev.seating ? `<div class="meta-row"><div class="meta-ico">🪑</div><div><strong>Assigned seating</strong><div class="muted small">${ev.seating.total} seats · pick your own seats when you choose your tickets</div></div></div>` : ''}
           <div class="meta-row${ev.format === 'virtual' ? ' hidden' : ''}"><div class="meta-ico">📍</div><div><strong>${ev.venueId ? `<a href="#/venue/${esc(ev.venueId)}" title="About this venue">${esc(ev.venue)}</a>` : esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))}${evOn('venue') ? ' · <a href="#venue" id="toMap">View map</a>' : ''} · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
         </div>
@@ -2402,7 +2405,8 @@ function orderBlock(o) {
         <div class="card-date">${ev.startsAt ? esc(fmtLong(ev.startsAt)) : ''}</div>
         <h3 style="margin:2px 0">${esc(ev.title)}</h3>
         <div class="muted small">${ev.format === 'virtual' ? '🖥️ Online event' : esc([ev.venue, ev.city].filter(Boolean).join(' · '))}</div>
-        ${ev.format === 'virtual' && ev.onlineUrl && o.status !== 'refunded' && ev.status !== 'cancelled' ? `<a class="btn btn-green btn-sm join-btn" href="${esc(ev.onlineUrl)}" target="_blank" rel="noopener">🖥️ Join online</a>` : ''}
+        ${ev.ppv && o.status !== 'refunded' && ev.status !== 'cancelled' ? `<a class="btn btn-green btn-sm join-btn" href="#/watch/${esc(ev.id)}">📺 Watch now</a><div class="muted small">Each code below works on one device.</div>` : ''}
+        ${ev.format === 'virtual' && !ev.ppv && ev.onlineUrl && o.status !== 'refunded' && ev.status !== 'cancelled' ? `<a class="btn btn-green btn-sm join-btn" href="${esc(ev.onlineUrl)}" target="_blank" rel="noopener">🖥️ Join online</a>` : ''}
         ${ev.status === 'cancelled' ? '<span class="badge cancelled">Event cancelled</span>' : ''}
         ${o.status === 'refunded' ? '<span class="badge cancelled">Refunded — tickets void</span>' : ''}
       </div>
@@ -2545,6 +2549,7 @@ async function pageDashboard() {
       <td><div class="actions">
         <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+        ${e.ppv ? `<a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">📺 Stream &amp; codes${e.ppv.review === 'pending' ? ' · ⏳ awaiting approval' : e.ppv.review === 'rejected' ? ' · ❌ needs changes' : ''}</a>` : ''}
                 ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
         ${e.status !== 'draft' ? `<a class="btn btn-ghost btn-sm" href="#/campaigns?event=${esc(e.id)}">✉️ Email guests</a>` : ''}
         ${e.status !== 'cancelled' ? `<a class="btn btn-ghost btn-sm" href="#/coupons?event=${esc(e.id)}">🏷️ Coupons</a>` : ''}
@@ -3045,7 +3050,10 @@ function evSteps(form, editing) {
   if (tk && stx) tk.after(stx);
   const sse = q('.ev-seat'); if (tk && sse) tk.after(sse);
   const rsv = q('.ev-rsvp'); if (sse && rsv) sse.after(rsv);
-  const names = ['Event details', 'Date & place', form.classList.contains('rsvp-only') ? 'RSVP & publish' : 'Tickets, RSVP & publish'];
+  const pv = q('.ev-ppv'); if (pv && stx) stx.before(pv);
+  if (pv) parts[2].unshift(pv);
+  const isPpvForm = form.classList.contains('ppv-only');
+  const names = ['Event details', isPpvForm ? 'Date & time' : 'Date & place', isPpvForm ? 'Price & publish' : form.classList.contains('rsvp-only') ? 'RSVP & publish' : 'Tickets, RSVP & publish'];
   const bar = document.createElement('ol');
   bar.className = 'ev-steps';
   bar.setAttribute('aria-label', 'Steps');
@@ -3109,9 +3117,11 @@ function pageCreatePick(params) {
       <a class="cp-opt" href="${q('rsvp')}" data-kind="rsvp"><span class="cp-ic" aria-hidden="true">📩</span><b>RSVP</b>
         <small>Invite guests and collect <strong>Yes / Maybe / No</strong> replies: wedding, birthday, baby shower, reunion, launch, meeting or private party. No tickets needed.</small>
         <span class="cp-go">Create an RSVP →</span></a>
-      <div class="cp-opt cp-soon" data-kind="ppv" aria-disabled="true"><span class="cp-ic" aria-hidden="true">📺</span><b>Pay-per-view <span class="badge">Coming soon</span></b>
-        <small>Sell access codes to watch a live stream online: a fight, concert or show. Each code works on one device.</small>
-        <span class="cp-go">Coming soon</span></div>
+      ${META.ppv && META.ppv.on ? `<a class="cp-opt" href="${q('ppv')}" data-kind="ppv"><span class="cp-ic" aria-hidden="true">📺</span><b>Pay-per-view</b>
+        <small>Sell watch codes for a live stream on your event's own watch page: a fight, concert, show or game. Each code works on one device${META.ppv.requireApproval && me.role !== 'admin' ? '. An admin approves it before it goes on sale' : ''}.</small>
+        <span class="cp-go">Create a pay-per-view →</span></a>` : `<div class="cp-opt cp-soon" data-kind="ppv" aria-disabled="true"><span class="cp-ic" aria-hidden="true">📺</span><b>Pay-per-view <span class="badge">Not available yet</span></b>
+        <small>Sell watch codes for a live stream: a fight, concert or show. Each code works on one device. The site admin turns this on in Settings.</small>
+        <span class="cp-go">Not available yet</span></div>`}
     </div>
   </div></div>`;
 }
@@ -3120,9 +3130,11 @@ async function pageEventForm(id, kind) {
   const rsvpOnly = !id && kind === 'rsvp';
   let ev = null;
   if (id) { loading(); ev = (await api('/api/organizer/events/' + encodeURIComponent(id))).event; }
+  const ppvOnly = (!id && kind === 'ppv') || !!(ev && ev.ppv && ev.ppv.on);
+  const PPV = { replayHours: 48, maxReplayHours: 720, maxPerOrder: 10, requireApproval: true, ...((typeof META === 'object' && META.ppv) || {}) };
   const def = new Date(Date.now() + 14 * 86400000); def.setHours(20, 0, 0, 0);
   const defEnd = new Date(def.getTime() + 4 * 3600000);
-  const v = ev || { title: '', category: META.categories[0], description: '', startsAt: def.toISOString(), endsAt: defEnd.toISOString(), venue: '', address: '', city: '', imageUrl: '', status: 'published', tiers: rsvpOnly ? [] : [{ name: 'General Admission', price: 25, quantity: 100, sold: 0 }], ...(rsvpOnly ? { rsvp: { on: true, maxGuests: 0, ask: {} } } : {}) };
+  const v = ev || { title: '', category: META.categories[0], description: '', startsAt: def.toISOString(), endsAt: defEnd.toISOString(), venue: '', address: '', city: '', imageUrl: '', status: 'published', tiers: rsvpOnly ? [] : ppvOnly ? [{ name: '📺 Watch code', price: 10, quantity: 1000, sold: 0, maxPerPerson: PPV.maxPerOrder }] : [{ name: 'General Admission', price: 25, quantity: 100, sold: 0 }], ...(rsvpOnly ? { rsvp: { on: true, maxGuests: 0, ask: {} } } : {}), ...(ppvOnly ? { format: 'virtual', ppv: { on: true, replayHours: PPV.replayHours, maxPerOrder: PPV.maxPerOrder } } : {}) };
   const isoToLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
   const splitLocal = (iso) => { const v2 = isoToLocalInput(iso); return v2 ? v2.split('T') : ['', '']; };
   let tiers = v.tiers.filter((t) => !t.deleted).map((t) => { const [ssDate, ssTime] = splitLocal(t.salesStart), [seDate, seTime] = splitLocal(t.salesEnd); return { ...t, kind: tierKindOf(t), suggested: t.suggested ?? '', ssDate, ssTime, seDate, seTime, addons: (t.addons || []).map((a) => ({ ...a, choicesText: (a.choices || []).join(', ') })) }; });
@@ -3141,12 +3153,12 @@ async function pageEventForm(id, kind) {
     <datalist id="venueList">${dir.venues.map((x) => `<option value="${esc(x.name)}">${esc([x.address, x.city].filter(Boolean).join(', '))}</option>`).join('')}</datalist>
     <div class="form-page event-form"><div class="form-card">
       ${ev ? '' : '<a class="small cp-back" href="#/create">← Change what you\'re creating</a>'}
-      <h1 class="display" style="font-size:2rem">${ev ? 'Edit event' : rsvpOnly ? '📩 Create an RSVP' : 'Create an event'}</h1>
-      <p class="muted">${ev ? 'Update your event details and ticket types.' : rsvpOnly ? 'Invite guests and collect Yes / Maybe / No replies. Free for up to 20 replies per event.' : 'Fill in the details — you can edit everything later.'}</p>
+      <h1 class="display" style="font-size:2rem">${ev ? (ppvOnly ? '📺 Edit pay-per-view' : 'Edit event') : rsvpOnly ? '📩 Create an RSVP' : ppvOnly ? '📺 Create a pay-per-view' : 'Create an event'}</h1>
+      <p class="muted">${ppvOnly ? 'Sell watch codes for your live stream. Viewers watch on the event\'s own watch page, one device per code.' : ev ? 'Update your event details and ticket types.' : rsvpOnly ? 'Invite guests and collect Yes / Maybe / No replies. Free for up to 20 replies per event.' : 'Fill in the details — you can edit everything later.'}</p>
       ${errBox('evErr')}
-      <form id="evForm"${rsvpOnly ? ' class="rsvp-only"' : ''}>
+      <form id="evForm"${rsvpOnly ? ' class="rsvp-only"' : ppvOnly ? ' class="ppv-only"' : ''}>
         <div class="ev-stack">
-        <div class="field"><label>Event title <span class="req">*</span></label><input name="title" maxlength="120" required value="${esc(v.title)}" placeholder="${rsvpOnly ? 'e.g. Sarah &amp; Mike\'s Wedding' : 'e.g. Friday Night Afrobeats Takeover'}" /></div>
+        <div class="field"><label>Event title <span class="req">*</span></label><input name="title" maxlength="120" required value="${esc(v.title)}" placeholder="${rsvpOnly ? 'e.g. Sarah &amp; Mike\'s Wedding' : ppvOnly ? 'e.g. Hulk vs Spider-Man: Fight Night' : 'e.g. Friday Night Afrobeats Takeover'}" /></div>
         <div class="field"><label>Organizers <span class="req">*</span> <span class="muted small">(add one or more)</span></label>
           <div class="tagpick" id="orgPick"><div class="tags" id="orgTags"></div>
             <div class="tag-add"><input id="orgInput" list="orgList" maxlength="100" placeholder="Type or pick an organizer, then press Add" aria-label="Add organizer" /><button type="button" class="btn btn-blue btn-sm" id="orgAdd">+ Add</button></div></div>
@@ -3277,6 +3289,20 @@ async function pageEventForm(id, kind) {
           </div>
         </div>
 
+        ${ppvOnly ? (() => { const t0 = tiers[0] || { price: 10, quantity: 1000 }; const p = (ev && ev.ppv) || v.ppv; const max = Math.min(p.maxPerOrder || PPV.maxPerOrder, PPV.maxPerOrder); return `<div class="form-section ev-ppv"><h3>📺 Pay-per-view</h3>
+          ${ev && ev.ppv && ev.ppv.review === 'rejected' ? `<div class="error">❌ The admin asked for changes: ${esc(ev.ppv.reviewNote || '')}. Fix them and save with status Published to send it back.</div>` : ''}
+          <p class="muted small" style="margin-top:-8px">Viewers buy a <strong>watch code</strong>, then watch your live stream on this event's watch page. Each code works on <strong>one device</strong> (they can rejoin on that device any time). Buyers pay the usual service fee of ${(META.feePercent * 100).toFixed(1)}% + ${money(META.feeFixed)} per paid code.</p>
+          <div class="row">
+            <div class="field"><label for="ppvPrice">Price per watch code ($) <span class="req">*</span></label><input type="number" id="ppvPrice" min="0" max="10000" step="0.01" required value="${esc(String(t0.price ?? 10))}" /><span class="muted small">0 = free to watch (a code is still needed).</span></div>
+            <div class="field"><label for="ppvQty">Codes for sale <span class="req">*</span></label><input type="number" id="ppvQty" min="1" max="100000" required value="${esc(String(t0.quantity ?? 1000))}" /><span class="muted small">How many viewers (devices) can watch.</span></div>
+          </div>
+          <div class="row">
+            <div class="field"><label for="ppvMax">Most codes in one order</label><select id="ppvMax">${Array.from({ length: PPV.maxPerOrder }, (_, i) => `<option value="${i + 1}" ${i + 1 === max ? 'selected' : ''}>${i + 1}</option>`).join('')}</select></div>
+            <div class="field"><label for="ppvReplay">Replay hours after it ends</label><input type="number" id="ppvReplay" min="0" max="${PPV.maxReplayHours}" value="${esc(String(p.replayHours ?? PPV.replayHours))}" /><span class="muted small">0 = no replay. Up to ${PPV.maxReplayHours} hours. Replay works on the same device as the code.</span></div>
+          </div>
+          ${PPV.requireApproval && me.role !== 'admin' && !(ev && ev.ppv && ev.ppv.approved) ? '<div class="notice">⏳ An admin checks every pay-per-view before it goes on sale. Choose <strong>Published</strong> below; it goes live as soon as it is approved, and you get an email.</div>' : ''}
+          <div class="rsvp-free-note">🎥 After saving, open <strong>📺 Stream setup</strong> to get your stream key for OBS or a phone app.</div>
+        </div>`; })() : ''}
         <div class="form-section ev-rsvp"><h3>📩 RSVP</h3>
           <p class="muted small" style="margin-top:-8px">Ask guests to reply <strong>Yes</strong>, <strong>Maybe</strong> or <strong>No</strong>. ${rsvpOnly ? 'Choose who can reply and what the form asks.' : 'Use RSVP on its own (delete the ticket types) or together with tickets.'} Everyone who says Yes goes on your door guest list.</p>
           <label class="check rsvp-on"><input type="checkbox" id="rsvpOn" ${v.rsvp ? 'checked' : ''} /> <strong>Collect RSVPs for this event</strong></label>
@@ -3298,13 +3324,18 @@ async function pageEventForm(id, kind) {
         </div>
 
         <div style="display:flex;gap:10px;margin-top:26px;flex-wrap:wrap;justify-content:center">
-          <button class="btn btn-primary" id="saveBtn">${ev ? 'Save changes' : rsvpOnly ? 'Create RSVP' : 'Create event'}</button>
+          <button class="btn btn-primary" id="saveBtn">${ev ? 'Save changes' : rsvpOnly ? 'Create RSVP' : ppvOnly ? 'Create pay-per-view' : 'Create event'}</button>
           <a class="btn btn-ghost" href="${me.role === 'admin' ? '#/admin/events' : '#/dashboard'}">Cancel</a>
         </div>
       </form>
     </div></div>`;
 
   const addTag = wireTagBox(document.getElementById('evForm'));
+  if (ppvOnly) { // always online, one date, no tickets / seats / RSVP sections (the price box replaces them)
+    const vr = document.querySelector('#evForm [name=format][value=virtual]'); if (vr) vr.checked = true;
+    const where = document.querySelector('#evForm [name=venue]'); if (where && where.closest('.form-section')) where.closest('.form-section').classList.add('ev-where');
+    const pd = document.getElementById('perDay'); if (pd && pd.closest('.row')) pd.closest('.row').classList.add('ev-sched-pick');
+  }
   evSteps(document.getElementById('evForm'), !!ev);
   // ---- RSVP: on/off, public/private (the event's status), RSVP by, extra guests, questions ----
   {
@@ -4292,6 +4323,16 @@ async function pageEventForm(id, kind) {
 
   document.getElementById('evForm').onsubmit = async (e) => {
     e.preventDefault(); syncTiers(); readXv();
+    let ppvBody = null;
+    if (ppvOnly) {
+      const price = Number(document.getElementById('ppvPrice').value), qty = Number(document.getElementById('ppvQty').value), max = Number(document.getElementById('ppvMax').value), replay = Number(document.getElementById('ppvReplay').value);
+      if (!Number.isFinite(price) || price < 0) return showErr('evErr', 'Enter the price of a watch code (0 or more)');
+      if (!Number.isInteger(qty) || qty < 1) return showErr('evErr', 'Enter how many codes are for sale');
+      if (!Number.isInteger(replay) || replay < 0) return showErr('evErr', 'Replay hours must be a whole number (0 = no replay)');
+      const t0 = tiers[0] || {};
+      tiers = [{ ...t0, name: t0.name || '📺 Watch code', kind: price > 0 ? 'paid' : 'free', price, quantity: qty, maxPerPerson: max, visibility: 'public', cancelled: false, addons: [], seated: false }, ...tiers.slice(1)];
+      ppvBody = { format: 'virtual', onlineUrl: '', rsvp: null, seating: null, ppv: { on: true, maxPerOrder: max, replayHours: replay } };
+    }
     { const bad = tiers.find((t) => (t.ssTime && !t.ssDate) || (t.seTime && !t.seDate)); if (bad) { toast(`"${bad.name || 'Ticket'}": pick a date for the sales ${bad.ssTime && !bad.ssDate ? 'start' : 'end'} time`, true); return; } }
     const pending = document.getElementById('orgInput').value.trim(); if (pending) addOrg();
     if (!orgs.length) { document.getElementById('orgInput').focus(); return showErr('evErr', 'Add at least one organizer'); }
@@ -4325,15 +4366,312 @@ async function pageEventForm(id, kind) {
         addons: (t.addons || []).map((a) => ({ id: a.id, name: a.name, price: a.price === '' || a.price === null || a.price === undefined ? '' : Number(a.price), choiceLabel: a.choiceLabel || '', choices: String(a.choicesText || '').split(',').map((x) => x.trim()).filter(Boolean) })),
         addonPick: t.addonPick === 'one' ? 'one' : 'many', visibility: t.visibility === 'private' ? 'private' : 'public', cancelled: !!t.cancelled, seated: t.seated !== false })),
     };
+    if (ppvBody) Object.assign(body, ppvBody);
     const btn = document.getElementById('saveBtn'); btn.disabled = true;
     try {
-      const { event, created, assignedTo } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
+      const { event, created, assignedTo, ppvNote } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
+      if (ppvOnly) { toast(ppvNote === 'pending' ? '⏳ Saved and sent to the admin for approval. You get an email when it is approved.' : ev ? 'Changes saved' : event.status === 'published' ? 'Your pay-per-view is live! 🎉' : 'Pay-per-view saved'); return go('#/ppv/' + event.id); }
       toast(assignedTo ? `Changes saved. The event now shows on ${assignedTo.name}'s My Events.` : ev ? 'Changes saved' : (created > 1 ? `${created} shows created${event.status === 'published' ? ' and live! 🎉' : ' as drafts'}` : (event.status === 'published' ? 'Your event is live! 🎉' : 'Draft saved')));
       // came from "Order printed tickets": go straight on to ordering them for the new event
       const then = new URLSearchParams((location.hash.split('?')[1]) || '').get('then');
       go(!ev && then === 'print' ? '#/print?event=' + encodeURIComponent(event.id) : '#/event/' + event.id);
     } catch (err) { showErr('evErr', err.message); btn.disabled = false; }
   };
+}
+
+
+// ---------- 📺 Pay-per-view: watch page (#/watch/<event>), stream setup & codes (#/ppv/<event>), Admin tab, settings card ----------
+const PPV_STATE = { soon: ['⏳', 'Coming up'], starting: ['🟡', 'Starting soon'], live: ['🔴', 'Live now'], replay: ['🔁', 'Replay'], over: ['⏹', 'Ended'], stopped: ['⏸', 'Paused'], cancelled: ['✖', 'Cancelled'] };
+const ppvPill = (s) => { const [i, t] = PPV_STATE[s] || ['', s]; return `<span class="ppv-pill ppv-${esc(s)}">${i} ${esc(t)}</span>`; };
+const PPV_REVIEW = { pending: ['⏳', 'Waiting for approval'], approved: ['✅', 'Approved'], rejected: ['❌', 'Needs changes'] };
+const ppvReviewBadge = (r) => { const [i, t] = PPV_REVIEW[r] || ['', r]; return `<span class="ppv-rev ppv-rev-${esc(r)}">${i} ${esc(t)}</span>`; };
+// One id per browser: a code links to the first browser (device) that uses it
+function ppvDevice() {
+  try {
+    let d = localStorage.getItem('tj_ppv_device');
+    if (!d || !/^[A-Za-z0-9_-]{16,80}$/.test(d)) { const a = new Uint8Array(18); crypto.getRandomValues(a); d = [...a].map((x) => x.toString(16).padStart(2, '0')).join(''); localStorage.setItem('tj_ppv_device', d); }
+    return d;
+  } catch { return ''; }
+}
+const ppvSavedCode = (id, v) => { try { if (v === undefined) return localStorage.getItem('tj_ppv_code_' + id) || ''; if (v) localStorage.setItem('tj_ppv_code_' + id, v); else localStorage.removeItem('tj_ppv_code_' + id); } catch {} return ''; };
+const ppvLeft = (iso) => { let s = Math.max(0, Math.floor((new Date(iso) - Date.now()) / 1000)); const d = Math.floor(s / 86400); s -= d * 86400; const hh = Math.floor(s / 3600); s -= hh * 3600; const m = Math.floor(s / 60); return d ? `${d}d ${hh}h ${m}m` : hh ? `${hh}h ${m}m ${s % 60}s` : `${m}m ${s % 60}s`; };
+const ppvWatchHash = (id) => '#/watch/' + id;
+
+async function pageWatch(id, params) {
+  loading();
+  let info;
+  try { info = await api('/api/ppv/' + encodeURIComponent(id)); }
+  catch (e) { $app.innerHTML = `<div class="empty"><div class="big">📺</div><h2>Pay-per-view not available</h2><p class="muted">${esc(e.message)}</p><a class="btn btn-primary" href="#/">Browse events</a></div>`; return; }
+  const ev = info.event;
+  const fromUrl = cleanPpvCode(params.get('code') || '');
+  let code = fromUrl || ppvSavedCode(id);
+  $app.innerHTML = `
+    <div class="ppv-watch">
+      <div class="ppv-stage-wrap"><div class="ppv-stage" id="ppvStage">${ppvStageLocked(ev)}</div></div>
+      <aside class="ppv-side">
+        <div class="ppv-kicker">📺 Pay-per-view ${info.test ? '<span class="ppv-testtag">TEST MODE</span>' : ''}</div>
+        <h1 class="ppv-title">${esc(ev.title)}</h1>
+        <div class="muted">${esc(fmtLong(ev.startsAt))}${ev.organizer ? ` · by ${esc(ev.organizer)}` : ''}</div>
+        <div class="ppv-state" id="ppvState">${ppvPill(info.cancelled ? 'cancelled' : info.stopped ? 'stopped' : info.window.state)}</div>
+        <div id="ppvBox"></div>
+        <div class="ppv-rules">
+          <h3>How it works</h3>
+          <ul>
+            <li>Each code works on <strong>one device</strong>. The first phone, computer or TV browser that uses it keeps it.</li>
+            <li>On that device you can refresh or come back any time.</li>
+            <li>The video opens ${esc(String(Math.round((new Date(info.window.startsAt) - new Date(info.window.opens)) / 60000)))} minutes before the start.</li>
+            ${info.window.replayHours ? `<li>Missed it? Watch the replay until <strong>${esc(fmtLong(info.window.replayUntil))}</strong>.</li>` : '<li>There is no replay for this event.</li>'}
+          </ul>
+          <a class="btn btn-ghost btn-sm" href="#/event/${esc(ev.id)}">Event details</a>
+        </div>
+      </aside>
+    </div>`;
+  const box = document.getElementById('ppvBox'), stage = document.getElementById('ppvStage');
+  const buyBtn = ev.price && ev.price.priceFrom !== null ? `<a class="btn btn-green ppv-buy" href="#/event/${esc(ev.id)}">🎟️ Buy a watch code${ev.price.priceFrom ? ` · ${money(ev.price.priceFrom)}` : ''}</a>` : '';
+  const askCode = (msg, bad) => {
+    box.innerHTML = `<form class="ppv-code" id="ppvForm">
+        <label for="ppvCode"><strong>Your watch code</strong></label>
+        <div class="ppv-code-row"><input id="ppvCode" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="14" placeholder="TJ-1A2B3C4D" value="${esc(code || '')}" /><button class="btn btn-primary">▶ Watch</button></div>
+        <div class="ppv-msg${bad ? ' bad' : ''}" id="ppvMsg" role="status">${msg ? esc(msg) : 'Find your code in your order email or in My Tickets.'}</div>
+      </form>${buyBtn}`;
+    document.getElementById('ppvForm').onsubmit = (e) => { e.preventDefault(); code = cleanPpvCode(document.getElementById('ppvCode').value); redeem(true); };
+  };
+  let lastState = '', timer = null, cdTimer = null;
+  const stillHere = () => document.getElementById('ppvStage') === stage && location.hash.includes('/watch/' + id);
+  const schedule = (ms) => { clearTimeout(timer); timer = setTimeout(() => { if (stillHere()) redeem(false); }, ms); };
+  const countdown = (iso) => { clearInterval(cdTimer); const tick = () => { const el = document.getElementById('ppvCd'); if (!el || !stillHere()) return clearInterval(cdTimer); el.textContent = ppvLeft(iso); if (new Date(iso) <= new Date()) { clearInterval(cdTimer); redeem(false); } }; tick(); cdTimer = setInterval(tick, 1000); };
+  const linkedBox = (r) => {
+    box.innerHTML = `<div class="ppv-linked"><div>🔑 Code <strong class="code">${esc(r.code)}</strong></div><div class="muted small">${r.linked ? '✅ This device is now linked to your code. Use this same device to come back.' : '✅ Linked to this device.'}</div>
+      <button type="button" class="btn btn-ghost btn-sm" id="ppvOther">Use another code</button></div>`;
+    document.getElementById('ppvOther').onclick = () => { ppvSavedCode(id, null); code = ''; lastState = ''; stage.innerHTML = ppvStageLocked(ev); askCode(); };
+  };
+  async function redeem(manual) {
+    if (!code) return askCode();
+    if (manual) { const m = document.getElementById('ppvMsg'); if (m) { m.textContent = 'Checking your code…'; m.classList.remove('bad'); } }
+    let r;
+    try { r = await api('/api/ppv/' + encodeURIComponent(id) + '/watch', { method: 'POST', body: { code, device: ppvDevice() } }); }
+    catch (e) {
+      if (e.status >= 400 && e.status < 500 && e.status !== 429) { ppvSavedCode(id, null); lastState = ''; stage.innerHTML = ppvStageLocked(ev, e.status === 409 ? '🔒 This code is in use on another device' : ''); askCode(e.message, true); }
+      else { const m = document.getElementById('ppvMsg'); if (m) { m.textContent = e.message; m.classList.add('bad'); } else toast(e.message, true); schedule(30000); }
+      return;
+    }
+    ppvSavedCode(id, r.code);
+    if (manual && r.linked) toast('✅ This device is now linked to your code');
+    document.getElementById('ppvState').innerHTML = ppvPill(r.state);
+    linkedBox(r);
+    const key = r.state + '|' + (r.playback ? (r.playback.iframe ? 'v' : r.playback.test ? 't' : 'e') : '');
+    if (key !== lastState) {
+      lastState = key;
+      if (r.state === 'soon') { stage.innerHTML = ppvStageMsg(ev, '⏳', 'You are all set', `The video opens in <strong id="ppvCd"></strong>. Keep this page open, it starts by itself.`); countdown(r.window.opens); }
+      else if (r.state === 'over') stage.innerHTML = ppvStageMsg(ev, '⏹', 'This pay-per-view has ended', r.window.replayHours ? 'The replay time is over.' : 'There was no replay for this event.');
+      else if (r.state === 'stopped') stage.innerHTML = ppvStageMsg(ev, '⏸', 'Viewing is paused', 'The organizer paused this pay-per-view. Keep this page open; it comes back by itself.');
+      else if (r.state === 'cancelled') stage.innerHTML = ppvStageMsg(ev, '✖', 'This event was cancelled', 'Contact the organizer about a refund.');
+      else if (r.playback && r.playback.iframe) stage.innerHTML = `<iframe class="ppv-player" src="${esc(r.playback.iframe)}" title="${esc(ev.title)} video" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+      else if (r.playback && r.playback.test) stage.innerHTML = `<div class="ppv-test"><span class="ppv-live">${r.state === 'replay' ? '🔁 REPLAY' : '● LIVE'}</span><div class="ppv-test-in"><div class="big">📺</div><h2>Test stream</h2><p>Pay-per-view is in <strong>test mode</strong>. When the site is connected to Cloudflare Stream, the ${r.state === 'replay' ? 'replay' : 'live video'} plays right here.</p></div></div>`;
+      else stage.innerHTML = ppvStageMsg(ev, '⚠️', 'The video could not load', esc((r.playback && r.playback.error) || 'Please try again in a minute.'));
+      if (r.state === 'starting') { const s = document.createElement('div'); s.className = 'ppv-startnote'; s.innerHTML = `Starts in <strong id="ppvCd"></strong>`; stage.appendChild(s); countdown(r.window.startsAt); }
+    }
+    schedule(r.state === 'soon' ? 60000 : 45000); // keeps checking: a reset, block or pause shows up here
+  }
+  if (code) redeem(!!fromUrl); else askCode();
+}
+const cleanPpvCode = (c) => { const x = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return x ? (x.startsWith('TJ') ? 'TJ-' + x.slice(2) : 'TJ-' + x).slice(0, 11) : ''; };
+const ppvStageLocked = (ev, note) => `<div class="ppv-poster">${cover({ ...ev, flyers: [] }, 'big')}<div class="ppv-overlay"><div class="ppv-lock">${note ? esc(note) : '🔒 Enter your code to watch'}</div></div></div>`;
+const ppvStageMsg = (ev, ico, title, text) => `<div class="ppv-poster">${cover({ ...ev, flyers: [] }, 'big')}<div class="ppv-overlay"><div class="ppv-ov-box"><div class="big">${ico}</div><h2>${esc(title)}</h2><p>${text}</p></div></div></div>`;
+
+// ---- Organizer / admin: stream setup, live status and codes ----
+async function pagePpv(id) {
+  loading();
+  let d;
+  try { d = await api('/api/ppv/' + encodeURIComponent(id) + '/manage'); }
+  catch (e) { $app.innerHTML = `<div class="empty"><div class="big">📺</div><h2>Not found</h2><p class="muted">${esc(e.message)}</p><a class="btn btn-primary" href="#/dashboard">My Events</a></div>`; return; }
+  const ev = d.event, p = d.ppv, w = d.window, reload = () => pagePpv(id);
+  const watchUrl = typeof tjRouteUrl === 'function' ? tjRouteUrl(ppvWatchHash(id)) : location.origin + location.pathname + ppvWatchHash(id);
+  const liveTxt = { connected: '🔴 Your stream is reaching us — viewers can watch', waiting: '⚪ No stream coming in yet', test: '🧪 Test mode — no real stream', unknown: '⚠️ Could not check right now', none: '—' };
+  const copyBtn = (v, label = 'Copy') => `<button type="button" class="btn btn-ghost btn-sm" data-copy="${esc(v)}">${label}</button>`;
+  const s = d.setup;
+  const streamCard = !p.approved && !d.admin
+    ? `<p class="muted">Your stream key appears here as soon as an admin approves this pay-per-view.</p>`
+    : !s ? `<p>Get the details you type into OBS or your phone app. Keep them secret: anyone with the stream key can stream to your event.</p>
+        ${d.mode === 'live' && d.missing.length ? `<div class="error">The site is not connected to Cloudflare yet (missing: ${esc(d.missing.join(', '))}).${d.admin ? ' <a href="#/admin/settings">Open Settings</a>' : ' Ask the site admin.'}</div>` : ''}
+        <button type="button" class="btn btn-primary" id="ppvSetup">🎥 Get my stream key</button>`
+    : `<div class="ppv-livebar"><span class="ppv-livestate ppv-ls-${esc(d.live.state)}" id="ppvLive">${liveTxt[d.live.state] || esc(d.live.state)}</span><button type="button" class="btn btn-ghost btn-sm" id="ppvCheck">Check now</button></div>
+       ${s.test ? '<div class="notice">🧪 <strong>Test mode:</strong> these details are pretend. When the admin connects Cloudflare and you press <strong>New stream key</strong>, real details appear.</div>' : ''}
+       <div class="ppv-keys">
+         <div class="ppv-key"><span>Server (RTMPS URL)</span><code>${esc(s.rtmpsUrl)}</code>${copyBtn(s.rtmpsUrl)}</div>
+         <div class="ppv-key"><span>Stream key</span><code id="ppvKey" data-key="${esc(s.streamKey)}">••••••••••••••••</code><button type="button" class="btn btn-ghost btn-sm" id="ppvShow">Show</button>${copyBtn(s.streamKey)}</div>
+       </div>
+       ${s.srtUrl ? `<details class="ppv-srt"><summary>SRT details (for apps that use SRT instead of RTMPS)</summary><div class="ppv-keys">
+         <div class="ppv-key"><span>SRT URL</span><code>${esc(s.srtUrl)}</code>${copyBtn(s.srtUrl)}</div>
+         <div class="ppv-key"><span>Stream ID</span><code>${esc(s.srtStreamId)}</code>${copyBtn(s.srtStreamId)}</div>
+         <div class="ppv-key"><span>Passphrase</span><code>${esc(s.srtPassphrase)}</code>${copyBtn(s.srtPassphrase)}</div></div></details>` : ''}
+       <div class="ppv-how">
+         <div><h4>💻 From a computer with OBS Studio (free)</h4><ol>
+           <li>Open OBS → <strong>Settings</strong> → <strong>Stream</strong>.</li>
+           <li>Service: <strong>Custom…</strong></li>
+           <li>Server: paste the <strong>Server</strong> above. Stream Key: paste the <strong>Stream key</strong>.</li>
+           <li>Settings → <strong>Output</strong>: video bitrate 4,500–6,000 Kbps, keyframe interval <strong>2 s</strong>. Video: 1920×1080 or 1280×720, 30 fps.</li>
+           <li>Press <strong>Start Streaming</strong>. Within a few seconds this page shows “🔴 Your stream is reaching us”.</li></ol></div>
+         <div><h4>📱 From a phone</h4><ol>
+           <li>Install a streaming app that supports custom RTMP(S), such as <strong>Larix Broadcaster</strong> (iPhone and Android, free).</li>
+           <li>Add a new connection: paste the <strong>Server</strong> followed by the <strong>Stream key</strong> (Larix: one URL, Server + Stream key joined together).</li>
+           <li>Start the stream. Use Wi-Fi or strong 5G.</li></ol></div>
+         <div><h4>✅ Good to know</h4><ul>
+           <li>Start streaming 10–15 minutes early to test. Viewers can open the watch page ${esc(String(Math.round((new Date(w.startsAt) - new Date(w.opens)) / 60000)))} minutes before the start.</li>
+           <li>If your connection drops, start again with the same key; viewers stay on the page.</li>
+           <li>The stream is recorded automatically for the replay${w.replayHours ? ` (until ${esc(fmtLong(w.replayUntil))})` : ''}.</li>
+           <li>Key leaked? Press <strong>New stream key</strong>; the old key stops working.</li></ul></div>
+       </div>
+       <button type="button" class="btn btn-ghost btn-sm" id="ppvRenew">🔄 New stream key</button>`;
+  const codeRow = (c) => `<tr class="${c.void ? 'ppv-void' : ''}">
+      <td><strong class="code">${esc(c.code)}</strong>${c.kind === 'free' ? ' <span class="badge comp">Free</span>' : c.kind === 'comp' ? ' <span class="badge comp">🎁 Comp</span>' : ''}${c.test ? ' <span class="badge draft">test</span>' : ''}</td>
+      <td>${esc(c.buyerName || '')}<div class="muted small">${esc(c.buyerEmail || '')}</div></td>
+      <td>${c.void ? '<span class="badge cancelled">Refunded</span>' : c.blocked ? '<span class="badge cancelled">⛔ Blocked</span>' : c.inUse ? `<span class="badge published">📱 In use</span><div class="muted small">${esc(c.device || 'Device')} · since ${esc(fmtShort(c.linkedAt))}</div>${c.lastSeen ? `<div class="muted small">Last seen ${esc(fmtShort(c.lastSeen))}</div>` : ''}` : '<span class="badge">Not used yet</span>'}${c.resets ? `<div class="muted small">Reset ${c.resets}×</div>` : ''}</td>
+      <td><div class="actions">${c.void ? '' : `${c.inUse ? `<button type="button" class="btn btn-ghost btn-sm" data-cact="reset" data-code="${esc(c.code)}" title="Let the code be used on a new device">↺ Reset device</button>` : ''}
+        ${c.blocked ? `<button type="button" class="btn btn-ghost btn-sm" data-cact="unblock" data-code="${esc(c.code)}">✓ Unblock</button>` : `<button type="button" class="btn btn-ghost btn-sm" data-cact="block" data-code="${esc(c.code)}">⛔ Block</button>`}
+        ${c.kind === 'free' ? `<button type="button" class="btn btn-ghost btn-sm" data-cact="delete" data-code="${esc(c.code)}" aria-label="Delete free code ${esc(c.code)}">🗑</button>` : ''}`}</div></td></tr>`;
+  $app.innerHTML = `
+    <div class="section-head"><div><a class="small" href="${me.role === 'admin' ? '#/admin/ppv' : '#/dashboard'}">← ${me.role === 'admin' ? 'Pay-per-view' : 'My Events'}</a><h1>📺 ${esc(ev.title)}</h1>
+      <div class="muted">${esc(fmtLong(ev.startsAt))} · ${ppvReviewBadge(p.review)} ${ppvPill(p.stopped ? 'stopped' : w.state)} ${d.test ? '<span class="ppv-testtag">TEST MODE</span>' : ''}</div></div>
+      <div class="actions"><a class="btn btn-ghost" href="#/edit/${esc(ev.id)}">Edit</a><a class="btn btn-ghost" href="#/event/${esc(ev.id)}">Event page</a><a class="btn btn-blue" href="${esc(ppvWatchHash(ev.id))}">📺 Watch page</a></div></div>
+    ${p.review === 'pending' ? `<div class="notice">⏳ <strong>Waiting for admin approval.</strong> ${p.wantStatus ? 'It goes live as soon as it is approved.' : 'Set the status to Published in Edit to send it for approval.'} Your stream key appears here once it is approved.</div>` : ''}
+    ${p.review === 'rejected' ? `<div class="error">❌ <strong>Needs changes:</strong> ${esc(p.reviewNote || '')} — make the changes in <a href="#/edit/${esc(ev.id)}">Edit</a> and publish again to send it back for review.</div>` : ''}
+    ${p.stopped ? '<div class="error">⏸ Viewing is paused by the admin. Viewers see a "paused" message.</div>' : ''}
+    ${d.admin ? `<div class="form-card ppv-adminbar"><strong>Admin control</strong>
+      ${p.review !== 'approved' ? '<button type="button" class="btn btn-green btn-sm" data-rev="approve">✅ Approve</button>' : ''}
+      <button type="button" class="btn btn-ghost btn-sm" data-rev="reject">❌ ${p.review === 'approved' ? 'Take back approval' : 'Reject'}</button>
+      ${p.stopped ? '<button type="button" class="btn btn-green btn-sm" data-rev="resume">▶ Resume viewing</button>' : '<button type="button" class="btn btn-danger btn-sm" data-rev="stop">⏸ Pause viewing</button>'}</div>` : ''}
+    <div class="ppv-grid">
+      <div class="form-card"><h3>🗓️ Watch times</h3>
+        <div class="ppv-times"><div><span>Watch page opens</span><strong>${esc(fmtLong(w.opens))}</strong></div><div><span>Starts</span><strong>${esc(fmtLong(w.startsAt))}</strong></div><div><span>Ends</span><strong>${esc(fmtLong(w.endsAt))}</strong></div><div><span>Replay until</span><strong>${w.replayHours ? esc(fmtLong(w.replayUntil)) : 'No replay'}</strong></div></div>
+        <p class="muted small">Change the date, time or replay hours in <a href="#/edit/${esc(ev.id)}">Edit</a>.</p>
+        <div class="ppv-share"><span>Watch page link</span><code>${esc(watchUrl)}</code>${copyBtn(watchUrl, 'Copy link')}</div></div>
+      <div class="form-card"><h3>🎥 Stream setup</h3>${streamCard}</div>
+    </div>
+    <div class="form-card" style="margin-top:20px"><h3>🔑 Watch codes</h3>
+      <div class="stats ppv-stats"><div class="stat"><div class="muted small">Codes</div><div class="num">${d.counts.codes}</div></div><div class="stat"><div class="muted small">In use</div><div class="num">${d.counts.inUse}</div></div><div class="stat"><div class="muted small">Free codes</div><div class="num">${d.counts.free}</div></div><div class="stat"><div class="muted small">Blocked</div><div class="num">${d.counts.blocked}</div></div></div>
+      <p class="muted small">Every code someone buys is listed here. A code locks to the first device that uses it. <strong>Reset device</strong> lets the buyer switch to a new phone or browser; <strong>Block</strong> stops a code right away (viewers are checked again within a minute).</p>
+      <form class="ppv-free" id="ppvFree"><strong>🎁 Make free codes</strong><input type="number" id="ppvFreeN" min="1" max="100" value="5" aria-label="How many" /><input id="ppvFreeNote" maxlength="80" placeholder="Note, e.g. Press, Sponsors" aria-label="Note" /><button class="btn btn-blue btn-sm">Make codes</button></form>
+      <div id="ppvMade"></div>
+      <input type="search" id="ppvQ" class="ppv-q" placeholder="Search code, name or email…" />
+      ${d.codes.length ? `<div class="table-wrap"><table class="ppv-codes"><thead><tr><th>Code</th><th>Who</th><th>Status</th><th></th></tr></thead><tbody id="ppvRows">${d.codes.map(codeRow).join('')}</tbody></table></div>` : '<p class="muted">No codes yet. They appear here as soon as someone buys one.</p>'}
+    </div>`;
+  $app.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => { toast((await copyText(b.dataset.copy)) ? 'Copied' : 'Could not copy', false); }));
+  const show = document.getElementById('ppvShow');
+  if (show) show.onclick = () => { const k = document.getElementById('ppvKey'); const on = show.textContent === 'Show'; k.textContent = on ? k.dataset.key : '••••••••••••••••'; show.textContent = on ? 'Hide' : 'Show'; };
+  const act = async (url, body, okMsg) => { try { const r = await api(url, { method: 'POST', body }); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
+  const setup = document.getElementById('ppvSetup'); if (setup) setup.onclick = async () => { setup.disabled = true; setup.textContent = 'Getting your stream key…'; if (await act(`/api/ppv/${id}/stream`, { action: 'setup' }, 'Stream key ready')) reload(); else { setup.disabled = false; setup.textContent = '🎥 Get my stream key'; } };
+  const renew = document.getElementById('ppvRenew'); if (renew) renew.onclick = async () => { if (!confirm('Make a new stream key? The old key stops working, so update OBS or your phone app.')) return; if (await act(`/api/ppv/${id}/stream`, { action: 'renew' }, 'New stream key ready')) reload(); };
+  const chk = document.getElementById('ppvCheck'); if (chk) chk.onclick = async () => { const r = await act(`/api/ppv/${id}/stream`, { action: 'status' }); if (r) { const el = document.getElementById('ppvLive'); el.className = 'ppv-livestate ppv-ls-' + r.live.state; el.textContent = liveTxt[r.live.state] || r.live.state; } };
+  $app.querySelectorAll('[data-rev]').forEach((b) => (b.onclick = async () => {
+    const a = b.dataset.rev; let note = '';
+    if (a === 'reject') { note = prompt('What should the organizer change? (they get this note by email)') || ''; if (!note.trim()) return; }
+    if (a === 'stop' && !confirm('Pause viewing? Everyone watching sees a "paused" message within a minute.')) return;
+    if (await act(`/api/admin/ppv/${id}/review`, { action: a, note }, { approve: '✅ Approved', reject: 'Sent back to the organizer', stop: '⏸ Viewing paused', resume: '▶ Viewing resumed' }[a])) reload();
+  }));
+  $app.querySelectorAll('[data-cact]').forEach((b) => (b.onclick = async () => {
+    const a = b.dataset.cact, c = b.dataset.code;
+    if (a === 'block' && !confirm(`Block ${c}? It stops working right away.`)) return;
+    if (a === 'delete' && !confirm(`Delete free code ${c}?`)) return;
+    if (await act(`/api/ppv/${id}/codes`, { action: a, code: c }, { reset: `${c} can be used on a new device now`, block: `${c} blocked`, unblock: `${c} works again`, delete: `${c} deleted` }[a])) reload();
+  }));
+  document.getElementById('ppvFree').onsubmit = async (e) => {
+    e.preventDefault();
+    const r = await act(`/api/ppv/${id}/codes`, { action: 'free', count: Number(document.getElementById('ppvFreeN').value), note: document.getElementById('ppvFreeNote').value });
+    if (!r) return;
+    await reload();
+    const m = document.getElementById('ppvMade');
+    if (m) { m.innerHTML = `<div class="notice ppv-made">✅ ${r.made.length} free code${r.made.length === 1 ? '' : 's'} made: <code>${r.made.map(esc).join(' ')}</code> <button type="button" class="btn btn-ghost btn-sm" id="ppvCopyMade">Copy all</button></div>`; document.getElementById('ppvCopyMade').onclick = async () => toast((await copyText(r.made.join('\n'))) ? 'Copied' : 'Could not copy'); }
+  };
+  const q = document.getElementById('ppvQ'), rows = document.getElementById('ppvRows');
+  if (q && rows) q.oninput = () => { const t = q.value.trim().toLowerCase(); rows.querySelectorAll('tr').forEach((tr) => { tr.hidden = !!t && !tr.textContent.toLowerCase().includes(t); }); };
+}
+
+// ---- Admin → Pay-per-view ----
+async function adminPpv(body, reload) {
+  const d = await api('/api/admin/ppv');
+  const s = d.settings;
+  body.innerHTML = `
+    <div class="notice ppv-setline">${s.on ? '✅ Pay-per-view is <strong>on</strong>' : '⚪ Pay-per-view is <strong>off</strong> (organizers can\'t create one)'} · ${s.mode === 'test' ? '🧪 <strong>Test mode</strong> (no Cloudflare, pretend streams)' : '☁️ <strong>Live</strong> on Cloudflare Stream'}${d.missing.length ? ` · ⚠️ Missing: ${esc(d.missing.join(', '))}` : ''} · ${s.requireApproval ? 'Organizers need your approval' : 'No approval needed'} · <a href="#/admin/settings" data-goppv>Pay-per-view settings →</a></div>
+    ${d.events.length ? `<div class="table-wrap"><table><thead><tr><th>Pay-per-view</th><th>Approval</th><th>Watching</th><th>Codes</th><th>Revenue</th><th></th></tr></thead><tbody>
+    ${d.events.map((e) => `<tr>
+      <td><a href="#/ppv/${esc(e.id)}"><strong>${esc(e.title)}</strong></a>${e.test ? ' <span class="ppv-testtag">TEST</span>' : ''}<div class="muted small">${esc(fmtShort(e.startsAt))} · ${esc(e.organizer)}</div><div class="muted small">${esc(e.organizerEmail)}</div></td>
+      <td>${ppvReviewBadge(e.ppv.review)}${e.ppv.reviewNote && e.ppv.review === 'rejected' ? `<div class="muted small">${esc(e.ppv.reviewNote)}</div>` : ''}<div class="muted small">Event: ${esc(e.status)}</div></td>
+      <td>${ppvPill(e.ppv.stopped ? 'stopped' : e.window.state)}</td>
+      <td>${e.counts.inUse} in use / ${e.counts.codes}${e.counts.blocked ? `<div class="muted small">${e.counts.blocked} blocked</div>` : ''}</td>
+      <td><strong>${money(e.stats.revenue)}</strong><div class="muted small">${e.stats.sold} sold</div></td>
+      <td><div class="actions">
+        ${e.ppv.review !== 'approved' ? `<button class="btn btn-green btn-sm" data-pr="approve" data-id="${esc(e.id)}">✅ Approve</button><button class="btn btn-ghost btn-sm" data-pr="reject" data-id="${esc(e.id)}">❌ Reject</button>` : ''}
+        ${e.ppv.stopped ? `<button class="btn btn-green btn-sm" data-pr="resume" data-id="${esc(e.id)}">▶ Resume</button>` : e.ppv.review === 'approved' ? `<button class="btn btn-ghost btn-sm" data-pr="stop" data-id="${esc(e.id)}">⏸ Pause</button>` : ''}
+        <a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">Control →</a></div></td></tr>`).join('')}
+    </tbody></table></div>` : '<div class="empty"><div class="big">📺</div><h2>No pay-per-view events yet</h2><p class="muted">When an organizer creates one, it shows up here for you to approve.</p></div>'}`;
+  body.querySelectorAll('[data-pr]').forEach((b) => (b.onclick = async () => {
+    const a = b.dataset.pr; let note = '';
+    if (a === 'reject') { note = prompt('What should the organizer change? (they get this note by email)') || ''; if (!note.trim()) return; }
+    if (a === 'stop' && !confirm('Pause viewing? Everyone watching sees a "paused" message within a minute.')) return;
+    try { await api(`/api/admin/ppv/${b.dataset.id}/review`, { method: 'POST', body: { action: a, note } }); toast({ approve: '✅ Approved', reject: 'Sent back to the organizer', stop: '⏸ Viewing paused', resume: '▶ Viewing resumed' }[a]); reload(); }
+    catch (e) { toast(e.message, true); }
+  }));
+  const gp = body.querySelector('[data-goppv]'); if (gp) gp.onclick = () => { try { sessionStorage.setItem('tjScrollTo', 'ppvCard'); } catch {} };
+}
+
+// ---- Admin → Settings → Pay-per-view ----
+function ppvSettingsHtml() {
+  return `
+  <div class="form-card" style="max-width:1000px;margin-top:20px" id="ppvCard">
+    <h3>📺 Pay-per-view</h3>
+    <p class="muted small">Sell watch codes for live streams (fights, concerts, shows). The video runs on <strong>Cloudflare Stream</strong>: the organizer streams to it from OBS or a phone app, and only people with a valid code can watch, each code on one device. Use <strong>Test mode</strong> to try everything without a Cloudflare account.</p>
+    ${errBox('ppvErr')}
+    <div class="checks"><label class="check"><input type="checkbox" data-p="on" /> Turn on pay-per-view (organizers can create pay-per-view events)</label><label class="check"><input type="checkbox" data-p="requireApproval" /> Organizers' pay-per-views need my approval before they go live</label></div>
+    <div class="cat-dgrid">
+      <div class="field"><label>Mode</label><span class="muted small">Test mode = pretend streams, no Cloudflare needed.</span><select data-p="mode"><option value="test">🧪 Test mode</option><option value="live">☁️ Live (Cloudflare)</option></select></div>
+      <div class="field"><label>Replay hours after the event (default)</label><input type="number" min="0" max="8760" data-p="replayHours" /><span class="muted small">Organizers can change it per event. 0 = no replay.</span></div>
+      <div class="field"><label>Most replay hours an organizer can choose</label><input type="number" min="0" max="8760" data-p="maxReplayHours" /></div>
+      <div class="field"><label>Most codes per order</label><input type="number" min="1" max="100" data-p="maxPerOrder" /></div>
+      <div class="field"><label>Watch page opens (minutes before the start)</label><input type="number" min="0" max="240" data-p="earlyMinutes" /></div>
+    </div>
+    <h4 class="sec-sub">☁️ Cloudflare Stream connection</h4>
+    <div class="cat-dgrid">
+      <div class="field"><label>Account ID</label><input data-p="accountId" maxlength="64" autocomplete="off" spellcheck="false" placeholder="32 letters and numbers" /></div>
+      <div class="field"><label>API token</label><input data-p="apiToken" type="password" maxlength="200" autocomplete="new-password" spellcheck="false" id="ppvTok" /><span class="muted small" id="ppvTokHint"></span></div>
+      <div class="field"><label>Customer subdomain</label><input data-p="customerCode" maxlength="300" autocomplete="off" spellcheck="false" placeholder="customer-xxxx.cloudflarestream.com" /><span class="muted small">Found by <strong>Check connection</strong> once a video exists, or copy it from Stream in Cloudflare.</span></div>
+      <div class="field"><label>Signing key (for locked player links)</label><div id="ppvKeyState" class="muted small">—</div><button type="button" class="btn btn-ghost btn-sm" id="ppvMakeKey">🔑 Create signing key</button></div>
+    </div>
+    <details class="ppv-help"><summary>How do I get these from Cloudflare?</summary><ol>
+      <li>Sign in at <strong>dash.cloudflare.com</strong> and open <strong>Stream</strong> (subscribe to Stream: about $5 a month plus minutes watched).</li>
+      <li>Your <strong>Account ID</strong> is on the right of the Stream page (or the account home page). Copy it here.</li>
+      <li>Go to <strong>My Profile → API Tokens → Create Token → Custom token</strong>. Give it the permission <strong>Account · Stream · Edit</strong>, create it and paste it here. It is stored on your server and never shown again.</li>
+      <li>Press <strong>Save</strong>, then <strong>Check connection</strong>, then <strong>Create signing key</strong>.</li>
+      <li>Switch <strong>Mode</strong> to <strong>Live</strong> and save. Organizers press <strong>New stream key</strong> on their stream page to get real details.</li></ol></details>
+    <div class="cat-savebar"><span class="cat-status" id="ppvStatus" role="status" aria-live="polite"></span><button type="button" class="btn btn-ghost" id="ppvCheckCf">Check connection</button><button type="button" class="btn btn-primary" id="ppvSave">Save pay-per-view</button></div>
+  </div>`;
+}
+async function bindPpvSettings() {
+  const card = document.getElementById('ppvCard'); if (!card) return;
+  const say = (t, k) => { const el = document.getElementById('ppvStatus'); el.textContent = t; el.className = 'cat-status' + (k ? ' ' + k : ''); };
+  const fill = (s, missing) => {
+    card.querySelectorAll('[data-p]').forEach((el) => { const k = el.dataset.p; if (k === 'apiToken') { el.value = ''; return; } if (el.type === 'checkbox') el.checked = !!s[k]; else el.value = s[k] ?? ''; });
+    document.getElementById('ppvTok').placeholder = s.tokenSaved ? `${s.tokenHint} saved — leave empty to keep it` : 'Paste the API token';
+    document.getElementById('ppvTokHint').textContent = s.tokenSaved ? 'Saved on the server. Type a new one only to replace it.' : '';
+    document.getElementById('ppvKeyState').innerHTML = s.keySaved ? `✅ Saved (key ${esc(String(s.keyId).slice(0, 8))}…). Player links are signed on your site.` : 'Not made yet. Without it, each player link is asked from Cloudflare (slower).';
+    if (s.mode === 'live' && missing && missing.length) say('⚠️ Live mode is missing: ' + missing.join(', '), 'err');
+  };
+  const r0 = await api('/api/admin/ppv-settings'); fill(r0.settings, r0.missing);
+  const read = () => { const o = {}; card.querySelectorAll('[data-p]').forEach((el) => { const k = el.dataset.p; o[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value; }); if (!o.apiToken) delete o.apiToken; return o; };
+  const save = async () => {
+    const btn = document.getElementById('ppvSave'); btn.disabled = true; say('Saving…', 'info');
+    try {
+      let r; try { r = await api('/api/admin/ppv-settings', { method: 'PUT', body: read() }); } catch (e) { if (!e.status || [403, 404, 405, 406, 501].includes(e.status)) r = await api('/api/admin/ppv-settings', { method: 'POST', body: read() }); else throw e; }
+      fill(r.settings, r.missing); META.ppv = { ...(META.ppv || {}), on: r.settings.on, test: r.settings.mode === 'test', replayHours: r.settings.replayHours, maxReplayHours: r.settings.maxReplayHours, maxPerOrder: r.settings.maxPerOrder, requireApproval: r.settings.requireApproval };
+      if (!(r.settings.mode === 'live' && r.missing.length)) say('✓ Pay-per-view saved', 'ok');
+      toast('Pay-per-view saved');
+    } catch (e) { say('Not saved: ' + e.message, 'err'); toast(e.message, true); }
+    btn.disabled = false;
+  };
+  document.getElementById('ppvSave').onclick = save;
+  document.getElementById('ppvCheckCf').onclick = async () => { say('Checking Cloudflare…', 'info'); try { const r = await api('/api/admin/ppv-settings/check', { method: 'POST' }); fill(r.settings, r.missing); say(r.message, 'ok'); } catch (e) { say(e.message, 'err'); } };
+  document.getElementById('ppvMakeKey').onclick = async () => { say('Creating a signing key…', 'info'); try { const r = await api('/api/admin/ppv-settings/key', { method: 'POST' }); fill(r.settings); say(r.message, 'ok'); } catch (e) { say(e.message, 'err'); } };
+  try { if (sessionStorage.getItem('tjScrollTo') === 'ppvCard') { sessionStorage.removeItem('tjScrollTo'); card.scrollIntoView({ block: 'start' }); } } catch {}
 }
 
 // ---------- RSVP: guests reply Yes / Maybe / No (#/rsvp/<event>[/<invite key>]); organizers see replies at #/rsvps/<event> ----------
@@ -6796,6 +7134,7 @@ const ADMIN_MENU = [
   ['campaigns', '✉️', 'Email campaigns', 'Emails to attendees and organizers'],
   ['coupons', '🏷️', 'Coupons', 'Discount codes'],
   ['payouts', '💸', 'Payouts', 'Organizer payout requests'],
+  ['ppv', '📺', 'Pay-per-view', 'Approve streams, codes and devices'],
   ['hero', '🖼️', 'Hero carousel', 'Background images behind the search box'],
   ['forms', '📝', 'Forms', "Edit the site's forms and their fields"],
   ['protect', '🛡️', 'Speed & Security', 'Block hackers and AI bots; faster pages'],
@@ -6899,6 +7238,7 @@ async function pageAdmin(tab, sub, params) {
         <td><div class="actions">
           <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
           <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+          ${e.ppv ? `<a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">📺 Pay-per-view${e.ppv.review === 'pending' ? ' · ⏳ approve' : ''}</a>` : ''}
                   ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
           ${e.status !== 'cancelled' ? assignOrgBtn(e, e.organizerId) : ''}
           ${e.status !== 'cancelled' ? `<button class="btn btn-sm ${e.featured ? 'btn-feat on' : 'btn-ghost btn-feat'}" data-feat="${esc(e.id)}" data-on="${e.featured ? 1 : 0}" title="${e.featured ? 'Remove from the flyer slider' : 'Show this flyer in the flyer slider'}">${e.featured ? '★ Featured' : '☆ Feature'}</button>` : ''}
@@ -6955,6 +7295,7 @@ async function pageAdmin(tab, sub, params) {
       ${captchaSettingsHtml(settings)}
       ${mapsSettingsHtml(settings)}
       ${categoriesSettingsHtml()}
+      ${ppvSettingsHtml()}
       ${contactsSettingsHtml(settings)}
       ${clockSettingsHtml(settings)}
       ${pageSectionsSettingsHtml(settings)}
@@ -6977,7 +7318,7 @@ async function pageAdmin(tab, sub, params) {
       catch (err) { showErr('setErr', err.message); }
     };
     // each card is wired on its own: a problem in one card never stops the others from working
-    for (const [name, fn] of [['categories', () => bindCategoriesSettings()], ['notifications', () => bindNotifSettings()], ['maps', () => bindMapsSettings()], ['captcha', () => bindCaptchaSettings()],
+    for (const [name, fn] of [['categories', () => bindCategoriesSettings()], ['pay-per-view', () => bindPpvSettings()], ['notifications', () => bindNotifSettings()], ['maps', () => bindMapsSettings()], ['captcha', () => bindCaptchaSettings()],
       ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()],
       ['past events', () => bindPastSlideSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
       try { const p = fn(); if (p && typeof p.catch === 'function') p.catch((err) => console.error('[TicketJunkies] settings card "' + name + '":', err)); }
@@ -6987,6 +7328,7 @@ async function pageAdmin(tab, sub, params) {
   }
 
   if (tab === 'payouts') return adminPayouts(body, params, reload);
+  if (tab === 'ppv') return adminPpv(body, reload);
   if (tab === 'forms') return adminForms(body, params);
   if (tab === 'protect') return adminProtect(body);
   if (tab === 'ssl') return adminSsl(body);

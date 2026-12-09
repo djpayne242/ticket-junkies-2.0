@@ -3519,6 +3519,82 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .catbar.cb-auto:not(.cb-moving) .cb-dup { display: none; }
 .tj-root .catbar.cb-auto.cb-moving { justify-content: flex-start; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
 
+/* ---- 📺 Pay-per-view ---- */
+.tj-root .ppv-only .ev-tickets, .tj-root .ppv-only .ev-seat, .tj-root .ppv-only .ev-rsvp, .tj-root .ppv-only .ev-where, .tj-root .ppv-only .ev-sched-pick { display: none !important; }
+.tj-root .ppv-watch { display: grid; grid-template-columns: minmax(0, 2.2fr) minmax(300px, 1fr); gap: 24px; align-items: start; margin-top: 6px; }
+.tj-root .ppv-stage { position: relative; aspect-ratio: 16 / 9; background: #0d1017; border-radius: 18px; overflow: hidden; box-shadow: var(--shadow); }
+.tj-root .ppv-stage .ppv-player { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+.tj-root .ppv-poster { position: absolute; inset: 0; }
+.tj-root .ppv-poster .cover.big { position: absolute; inset: 0; aspect-ratio: auto; height: 100%; border-radius: 0; }
+.tj-root .ppv-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(180deg, rgba(13,16,23,.25), rgba(13,16,23,.78)); padding: 18px; text-align: center; color: #fff; }
+.tj-root .ppv-lock { background: rgba(13,16,23,.82); padding: 12px 20px; border-radius: 999px; font-weight: 800; font-size: 1.05rem; }
+.tj-root .ppv-ov-box { background: rgba(13,16,23,.84); border-radius: 16px; padding: 22px 26px; max-width: 520px; }
+.tj-root .ppv-ov-box .big { font-size: 2.6rem; line-height: 1; }
+.tj-root .ppv-ov-box h2 { margin: 8px 0 6px; color: #fff; }
+.tj-root .ppv-ov-box p { margin: 0; color: #d9dee8; }
+.tj-root .ppv-startnote { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); background: rgba(13,16,23,.85); color: #fff; padding: 6px 14px; border-radius: 999px; font-weight: 700; }
+.tj-root .ppv-test { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; color: #fff; background: radial-gradient(circle at 30% 30%, #376eb8, transparent 55%), radial-gradient(circle at 70% 70%, #84d65f, transparent 50%), #0d1017; background-size: 160% 160%; animation: ppvGlow 8s ease-in-out infinite alternate; }
+.tj-root .ppv-test-in { max-width: 520px; padding: 20px; }
+.tj-root .ppv-test-in .big { font-size: 3rem; }
+.tj-root .ppv-test-in h2 { color: #fff; margin: 6px 0; }
+@keyframes ppvGlow { from { background-position: 0% 0%; } to { background-position: 100% 100%; } }
+@media (prefers-reduced-motion: reduce) { .tj-root .ppv-test { animation: none; } }
+.tj-root .ppv-live { position: absolute; left: 14px; top: 14px; background: #e03131; color: #fff; font-weight: 800; font-size: .8rem; padding: 4px 10px; border-radius: 6px; letter-spacing: .5px; }
+.tj-root .ppv-side { background: var(--card); border-radius: 18px; box-shadow: var(--shadow); padding: 22px; display: flex; flex-direction: column; gap: 12px; }
+.tj-root .ppv-kicker { font-weight: 800; color: var(--blue); font-size: .9rem; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tj-root .ppv-title { font-size: 1.8rem; margin: 0; line-height: 1.15; }
+.tj-root .ppv-testtag { display: inline-block; background: #f08c00; color: #fff; font-size: .7rem; font-weight: 800; padding: 2px 8px; border-radius: 6px; letter-spacing: .5px; vertical-align: middle; }
+.tj-root .ppv-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px; border-radius: 999px; font-weight: 800; font-size: .85rem; background: var(--chip); }
+.tj-root .ppv-pill.ppv-live { position: static; }
+.tj-root .ppv-pill.ppv-live, .tj-root .ppv-pill.ppv-starting { background: #e03131; color: #fff; }
+.tj-root .ppv-pill.ppv-replay { background: #1c7ed6; color: #fff; }
+.tj-root .ppv-pill.ppv-stopped, .tj-root .ppv-pill.ppv-cancelled { background: #868e96; color: #fff; }
+.tj-root .ppv-rev { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 700; font-size: .82rem; background: var(--chip); }
+.tj-root .ppv-rev-pending { background: #fff3bf; color: #8a5a00; }
+.tj-root .ppv-rev-approved { background: #d3f9d8; color: #1b5e20; }
+.tj-root .ppv-rev-rejected { background: #ffe3e3; color: #a51111; }
+.tj-root .ppv-code label { display: block; margin-bottom: 6px; }
+.tj-root .ppv-code-row { display: flex; gap: 8px; }
+.tj-root .ppv-code-row input { flex: 1; min-width: 0; padding: 12px 14px; border-radius: 10px; border: 1px solid var(--field-line); font: 700 1.15rem/1.2 Menlo, Consolas, monospace; letter-spacing: 1px; text-transform: uppercase; background: var(--card); color: var(--ink); }
+.tj-root .ppv-msg { font-size: .88rem; color: var(--muted); margin-top: 8px; }
+.tj-root .ppv-msg.bad { color: #c92a2a; font-weight: 700; }
+.tj-root .ppv-buy { width: 100%; justify-content: center; margin-top: 4px; }
+.tj-root .ppv-linked { background: var(--chip); border-radius: 12px; padding: 12px 14px; display: grid; gap: 6px; }
+.tj-root .ppv-rules h3 { margin: 6px 0; font-size: 1rem; }
+.tj-root .ppv-rules ul { margin: 0 0 12px; padding-left: 18px; color: var(--muted); font-size: .92rem; }
+.tj-root .ppv-grid { display: grid; grid-template-columns: 1fr 1.4fr; gap: 20px; margin-top: 16px; align-items: start; }
+.tj-root .ppv-grid .form-card { margin: 0; max-width: none; }
+.tj-root .ppv-times { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tj-root .ppv-times div { background: var(--chip); border-radius: 10px; padding: 10px 12px; display: grid; gap: 2px; }
+.tj-root .ppv-times span, .tj-root .ppv-share span, .tj-root .ppv-key span { font-size: .78rem; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .4px; }
+.tj-root .ppv-share { margin-top: 12px; display: grid; gap: 6px; }
+.tj-root .ppv-share code, .tj-root .ppv-key code { display: block; background: var(--chip); border-radius: 8px; padding: 8px 10px; font-size: .9rem; word-break: break-all; }
+.tj-root .ppv-keys { display: grid; gap: 10px; margin: 10px 0; }
+.tj-root .ppv-key { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto auto; gap: 8px; align-items: center; }
+.tj-root .ppv-livebar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+.tj-root .ppv-livestate { font-weight: 800; padding: 6px 12px; border-radius: 10px; background: var(--chip); }
+.tj-root .ppv-ls-connected { background: #e03131; color: #fff; }
+.tj-root .ppv-srt { margin: 6px 0 12px; }
+.tj-root .ppv-srt summary { cursor: pointer; font-weight: 700; }
+.tj-root .ppv-how { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 14px 0; }
+.tj-root .ppv-how > div { background: var(--chip); border-radius: 12px; padding: 12px 14px; }
+.tj-root .ppv-how h4 { margin: 0 0 6px; }
+.tj-root .ppv-how ol, .tj-root .ppv-how ul { margin: 0; padding-left: 18px; font-size: .9rem; }
+.tj-root .ppv-adminbar { max-width: none; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 14px 18px; }
+.tj-root .ppv-free { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.tj-root .ppv-free input { padding: 8px 10px; border-radius: 8px; border: 1px solid var(--field-line); background: var(--card); color: var(--ink); }
+.tj-root .ppv-free input[type=number] { width: 80px; }
+.tj-root .ppv-q { width: 100%; max-width: 420px; padding: 9px 12px; border-radius: 10px; border: 1px solid var(--field-line); margin: 6px 0 10px; background: var(--card); color: var(--ink); }
+.tj-root .ppv-made code { word-break: break-all; }
+.tj-root .ppv-void { opacity: .55; }
+.tj-root .ppv-help { margin: 10px 0; }
+.tj-root .ppv-help summary { cursor: pointer; font-weight: 700; }
+.tj-root .ppv-help ol { font-size: .92rem; }
+@media (max-width: 1000px) { .tj-root .ppv-watch, .tj-root .ppv-grid { grid-template-columns: 1fr; } .tj-root .ppv-how { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .tj-root .ppv-key { grid-template-columns: 1fr auto auto; } .tj-root .ppv-key span { grid-column: 1 / -1; } .tj-root .ppv-times { grid-template-columns: 1fr; } .tj-root .ppv-title { font-size: 1.45rem; } .tj-root .ppv-side { padding: 16px; } .tj-root .ppv-code-row { flex-direction: column; }
+  .tj-root .ppv-test-in { padding: 10px 14px; } .tj-root .ppv-test-in .big { font-size: 1.8rem; } .tj-root .ppv-test-in h2 { font-size: 1.05rem; margin: 2px 0; } .tj-root .ppv-test-in p { font-size: .8rem; margin: 0; }
+  .tj-root .ppv-startnote { top: 10px; right: 10px; left: auto; bottom: auto; transform: none; font-size: .78rem; padding: 4px 10px; } .tj-root .ppv-live { left: 10px; top: 10px; font-size: .7rem; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

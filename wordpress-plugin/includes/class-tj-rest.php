@@ -603,6 +603,7 @@ class TJ_Rest {
       'onlineUrl' => self::g($ev, 'format') === 'virtual' && ($own || array_sum(array_map('intval', $mine)) > 0) ? (string) self::g($ev, 'onlineUrl', '') : '',
       'seating' => class_exists('TJ_Seating') ? TJ_Seating::public_seating($ev) : null,
       'rsvp' => class_exists('TJ_Rsvp') ? TJ_Rsvp::public_info($ev, (bool) $own) : null,
+      'ppv' => class_exists('TJ_Ppv') ? TJ_Ppv::public_info($ev, (bool) $own) : null,
       'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
@@ -693,13 +694,14 @@ class TJ_Rest {
     $schedule = in_array(self::g($b, 'schedule'), array('single', 'multi', 'series'), true) ? $b['schedule'] : 'single';
     $sessionLabel = self::str(self::g($b, 'sessionLabel'), 'Session name', 60);
     // In person (venue + city required) or virtual (online, with an optional join link for ticket holders)
-    $format = self::g($b, 'format') === 'virtual' ? 'virtual' : 'in_person';
+    $isPpv = class_exists('TJ_Ppv') && TJ_Ppv::is_ppv($b, $existing);
+    $format = self::g($b, 'format') === 'virtual' || $isPpv ? 'virtual' : 'in_person';
     $online = $format === 'virtual';
     $venue = self::str(self::g($b, 'venue'), 'Venue', 120, !$online);
     if ($online && $venue === '') $venue = 'Online event';
     $address = $online ? '' : self::str(self::g($b, 'address'), 'Address', 200);
     $city = self::str(self::g($b, 'city'), 'City', 80, !$online);
-    $onlineUrl = $online ? self::str(self::g($b, 'onlineUrl'), 'Online link', 500) : '';
+    $onlineUrl = $online && !$isPpv ? self::str(self::g($b, 'onlineUrl'), 'Online link', 500) : '';
     if ($onlineUrl !== '' && !preg_match('~^https?://[^\s"\'<>]+$~i', $onlineUrl)) {
       if (preg_match('~^[\w-]+(\.[\w-]+)+(/\S*)?$~', $onlineUrl)) $onlineUrl = 'https://' . $onlineUrl;
       else self::fail(400, 'The online link must be a web address, like https://zoom.us/j/123456');
@@ -714,8 +716,12 @@ class TJ_Rest {
 
     // RSVP (optional): guests reply Yes / Maybe / No. With RSVP on, an event doesn't need ticket types.
     $rsvp = class_exists('TJ_Rsvp') ? TJ_Rsvp::clean_settings(self::g($b, 'rsvp'), $existing ? self::g($existing, 'rsvp') : null, $end) : null;
+    // Pay-per-view: codes are sold like tickets (one ticket = one watch code)
+    $ppv = $isPpv ? TJ_Ppv::clean_event(self::g($b, 'ppv'), $existing ? self::g($existing, 'ppv') : null) : null;
+    if ($ppv && $rsvp) self::fail(400, "A pay-per-view event can't collect RSVPs");
     $bt = self::g($b, 'tiers');
     if ($bt === null) $bt = array();
+    if ($ppv && (!is_array($bt) || count(array_filter($bt, function ($t) { return is_array($t) && empty($t['deleted']); })) < 1)) self::fail(400, 'Set the price of a watch code');
     if (!is_array($bt) || !wp_is_numeric_array($bt) || (count($bt) < 1 && !$rsvp)) self::fail(400, count((array) $bt) < 1 ? 'Add at least one ticket type, or turn on 📩 RSVP' : 'Add at least one ticket type');
     if (count($bt) > 10) self::fail(400, 'Maximum 10 ticket types');
     $oldTiers = $existing ? $existing['tiers'] : array();
@@ -814,9 +820,10 @@ class TJ_Rest {
       $gp = self::g($b, 'geoPrecision');
       $geo = array('lat' => round($lat * 1e6) / 1e6, 'lng' => round($lng * 1e6) / 1e6, 'geoPrecision' => $gp === 'pin' ? 'pin' : (in_array($gp, array('venue', 'address', 'city'), true) ? $gp : 'pin'));
     } else $geo = array('lat' => null, 'lng' => null, 'geoPrecision' => null);
+    if ($ppv) { foreach ($tiers as &$pt) $pt['maxPerPerson'] = min(self::g($pt, 'maxPerPerson') ? (int) $pt['maxPerPerson'] : $ppv['maxPerOrder'], $ppv['maxPerOrder']); unset($pt); $seating = null; }
     return array_merge(array(
       'title' => $title, 'category' => $category, 'tags' => $tags, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
-      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'rsvp' => $rsvp, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'flyers' => $flyers, 'imageLabel' => $imageLabel, 'status' => $status, 'tiers' => $tiers,
+      'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'rsvp' => $rsvp, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'flyers' => $flyers, 'imageLabel' => $imageLabel, 'status' => $status, 'tiers' => $tiers, 'ppv' => $ppv,
     ), $geo);
   }
 
@@ -878,7 +885,7 @@ class TJ_Rest {
     $ev = TJ_Store::get_event($o['eventId']);
     unset($o['cardFingerprint']);
     $o['event'] = $ev ? array('id' => $ev['id'], 'title' => $ev['title'], 'startsAt' => $ev['startsAt'], 'venue' => $ev['venue'], 'address' => $ev['address'], 'city' => $ev['city'], 'imageUrl' => self::g($ev, 'imageUrl', ''), 'category' => $ev['category'], 'status' => $ev['status'],
-      'format' => self::g($ev, 'format') === 'virtual' ? 'virtual' : 'in_person', 'onlineUrl' => self::g($ev, 'format') === 'virtual' && $o['status'] !== 'refunded' ? (string) self::g($ev, 'onlineUrl', '') : '') : null;
+      'format' => self::g($ev, 'format') === 'virtual' ? 'virtual' : 'in_person', 'onlineUrl' => self::g($ev, 'format') === 'virtual' && $o['status'] !== 'refunded' ? (string) self::g($ev, 'onlineUrl', '') : '', 'ppv' => is_array(self::g($ev, 'ppv')) && !empty($ev['ppv']['on'])) : null;
     return $o;
   }
 
@@ -970,6 +977,7 @@ class TJ_Rest {
       'pages' => $s['pages'],
       'forms' => class_exists('TJ_Forms') ? TJ_Forms::all_public() : (object) array(),
       'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword']),
+      'ppv' => class_exists('TJ_Ppv') ? TJ_Ppv::meta() : array('on' => false),
       'weatherPlace' => array('name' => $m['weatherPlace'], 'lat' => $m['weatherLat'], 'lng' => $m['weatherLng']),
     );
   }
@@ -1271,6 +1279,7 @@ class TJ_Rest {
     $body = is_array($c['body']) ? $c['body'] : array();
     $on = trim((string) self::g($body, 'organizerName', ''));
     $body['organizerName'] = $on !== '' ? $on : ($user['organization'] ? $user['organization'] : $user['name']);
+    if (self::g($body, 'schedule') === 'series' && is_array(self::g($body, 'ppv')) && !empty($body['ppv']['on'])) self::fail(400, 'A pay-per-view event has one date and time. Create one pay-per-view for each show.');
     if (self::g($body, 'schedule') === 'series') {
       $sessions = is_array(self::g($body, 'sessions')) ? array_values($body['sessions']) : array();
       if (count($sessions) < 2) self::fail(400, 'Add at least 2 dates/times for a recurring event (or choose One-day event)');
@@ -1306,13 +1315,17 @@ class TJ_Rest {
     }
     if (self::g($body, 'schedule') === 'series') $body['schedule'] = 'single';
     $data = self::validate_event($body, null);
+    $ppvNote = class_exists('TJ_Ppv') ? TJ_Ppv::gate($data, $user) : '';
     $ev = array_merge(array('id' => TJ_Store::new_id('evt'), 'organizerId' => $user['id']), $data, array('createdAt' => TJ_Store::now_iso()));
     $one = array($ev); self::follow_lead_organizer($one, $user); $ev = $one[0];
     TJ_Store::save_event($ev);
     $ev = self::ensure_geo($ev);
     TJ_Directory::sync_event($ev, ($ou = TJ_Store::user_by_id((int) $ev['organizerId'])) ? $ou : $user);
     TJ_Notify::event_created($ev, $user);
-    return array('event' => self::public_event($ev, $user), 'created' => 1);
+    if ($ppvNote === 'pending') TJ_Ppv::mail_admin_pending($ev, $user);
+    $out = array('event' => self::public_event($ev, $user), 'created' => 1);
+    if ($ppvNote) $out['ppvNote'] = $ppvNote;
+    return $out;
   }
 
   /** The organizer account behind an organizer name: the saved organizer's linked account, else an account with its email, else an organizer account with that organization / name. */
@@ -1362,7 +1375,9 @@ class TJ_Rest {
     }
     if ($moved && !self::has($body, 'lat')) { $merged['lat'] = null; $merged['lng'] = null; }
     $before = array('status' => $ev['status']);
-    $ev = array_merge($ev, self::validate_event($merged, $ev), array('updatedAt' => TJ_Store::now_iso()));
+    $data = self::validate_event($merged, $ev);
+    $ppvNote = class_exists('TJ_Ppv') ? TJ_Ppv::gate($data, $user) : '';
+    $ev = array_merge($ev, $data, array('updatedAt' => TJ_Store::now_iso()));
     $one = array($ev); $mv = self::follow_lead_organizer($one, $user); $ev = $one[0];
     TJ_Store::save_event($ev);
     $ev = self::ensure_geo($ev);
@@ -1370,6 +1385,7 @@ class TJ_Rest {
     if ($mv) self::assigned_mail($ev, $mv['to'], $mv['from'], $user);
     TJ_Notify::event_changed($ev, $before, $user);
     $out = array('event' => self::public_event($ev, $user));
+    if ($ppvNote) $out['ppvNote'] = $ppvNote;
     if ($mv) $out['assignedTo'] = array('id' => (int) $mv['to']['id'], 'name' => $mv['to']['organization'] ? $mv['to']['organization'] : $mv['to']['name']);
     return $out;
   }

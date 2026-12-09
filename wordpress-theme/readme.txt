@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.0 =
+* Version number matches the TicketJunkies plugin 3.0.0 (pay-per-view). No theme changes.
+
 = 2.0.111 =
 * Version number matches the TicketJunkies plugin 2.0.111 (category title and auto-scroll). No theme changes.
 
