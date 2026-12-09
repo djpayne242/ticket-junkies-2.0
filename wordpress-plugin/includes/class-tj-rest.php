@@ -221,6 +221,8 @@ class TJ_Rest {
     self::route('DELETE', '/admin/users/:id', 'r_admin_user_delete');
     self::route('GET', '/directory', 'r_directory');
     self::route('POST', '/organizers', 'r_organizer_create');
+    self::route('GET', '/organizer/profile', 'r_org_profile');
+    self::route('PUT', '/organizer/profile', 'r_org_profile_save');
     self::route('POST', '/events/:id/contact-organizer', 'r_contact_organizer');
     self::route('GET', '/admin/organizers', 'r_admin_organizers');
     self::route('POST', '/admin/organizers', 'r_admin_organizer_create');
@@ -1016,6 +1018,7 @@ class TJ_Rest {
     if ($phone === null) self::fail(400, 'Enter a valid mobile number, e.g. 242-555-1234 or +1 242 555 1234');
     if (!$phone) self::fail(400, 'Mobile number is required');
     $user = self::create_wp_user($name, $email, $password, $role, $organization, $phone);
+    if ($role === 'organizer' && class_exists('TJ_Directory')) { TJ_Directory::organizers(); TJ_Directory::for_user($user, true); } // v3.0.5: shows in Admin → Organizers straight away
     // Complimentary tickets sent to this email before the person had an account now appear in their dashboard.
     TJ_Store::link_orders_by_email($email, $user['id']);
     self::capture_cookie();
@@ -2560,6 +2563,7 @@ class TJ_Rest {
     clean_user_cache($u['id']);
     TJ_Store::flush_users();
     if ($next['suspended']) self::kill_sessions($u['id']);
+    if ($next['role'] === 'organizer') { TJ_Directory::organizers(); TJ_Directory::for_user(TJ_Store::user_by_id($u['id']), true); }
     return array('user' => self::admin_user(TJ_Store::user_by_id($u['id'])));
   }
 
@@ -2650,6 +2654,39 @@ class TJ_Rest {
       'replyTo' => $name !== '' ? str_replace(array('<', '>', '"', ',', "\r", "\n"), '', $name) . ' <' . $email . '>' : $email,
     ));
     return array('ok' => true);
+  }
+  // ---------- v3.0.5: organizers see and edit their own organizer / promoter details ----------
+  private static function org_profile_view($o, $u) {
+    return array('id' => $o ? $o['id'] : null, 'name' => $o ? $o['name'] : ($u['organization'] ? $u['organization'] : $u['name']), 'email' => $o ? (string) self::g($o, 'email', '') : $u['email'],
+      'phone' => $o ? (string) self::g($o, 'phone', '') : ($u['phone'] ? $u['phone'] : ''), 'website' => $o ? (string) self::g($o, 'website', '') : '', 'logoUrl' => $o ? (string) self::g($o, 'logoUrl', '') : '', 'description' => $o ? (string) self::g($o, 'description', '') : '');
+  }
+  public static function r_org_profile($c) {
+    $u = self::require_organizer();
+    TJ_Directory::organizers();
+    $o = TJ_Directory::for_user($u, $u['role'] === 'organizer');
+    return array('profile' => self::org_profile_view($o, $u));
+  }
+  public static function r_org_profile_save($c) {
+    $u = self::require_organizer();
+    TJ_Directory::organizers();
+    $o = TJ_Directory::for_user($u, true);
+    if (!$o) self::fail(409, 'Another organizer already uses the name "' . ($u['organization'] ? $u['organization'] : $u['name']) . '". Ask the admin to link it to your account.');
+    $b = is_array($c['body']) ? $c['body'] : array();
+    $in = array('name' => self::g($b, 'name'), 'email' => self::g($b, 'email'), 'phone' => self::g($b, 'phone'), 'website' => self::g($b, 'website'), 'logoUrl' => self::g($b, 'logoUrl'), 'description' => self::g($b, 'description'));
+    $data = self::organizer_input($in);
+    $all = TJ_Directory::organizers(); $i = -1;
+    foreach ($all as $k => $x) if ($x['id'] === $o['id']) $i = $k;
+    if ($i < 0) self::fail(404, 'Organizer not found');
+    foreach ($all as $k => $x) if ($k !== $i && TJ_Directory::norm($x['name']) === TJ_Directory::norm($data['name'])) self::fail(409, 'Another organizer already has this name');
+    $old = $all[$i]['name'];
+    foreach (array('name', 'email', 'phone', 'website', 'logoUrl', 'description') as $k) $all[$i][$k] = $data[$k];
+    $all[$i]['userId'] = (int) $u['id']; $all[$i]['updatedAt'] = TJ_Store::now_iso();
+    TJ_Directory::save_organizers($all);
+    $n = $old !== $all[$i]['name'] ? TJ_Directory::rename_on_events('organizer', $old, $all[$i]) : 0;
+    update_user_meta($u['id'], 'tj_organization', $all[$i]['name']);
+    clean_user_cache($u['id']); TJ_Store::flush_users();
+    self::bump_cache();
+    return array('profile' => self::org_profile_view($all[$i], $u), 'eventsUpdated' => $n, 'user' => self::public_user(TJ_Store::user_by_id($u['id'])));
   }
   /** Organizers and admins add a new organizer, with all of its details, from the create event form. */
   public static function r_organizer_create($c) {

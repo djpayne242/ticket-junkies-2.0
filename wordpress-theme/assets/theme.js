@@ -79,6 +79,8 @@
         x.addEventListener('click', function () { el.click(); });
       } else return;
       x.textContent = t;
+      // v3.0.5: "Get PPV" keeps its pop-out PPV word in the phone menu
+      if (/ppv-nav-btn/.test(el.className || '') && /PPV$/.test(t)) { x.textContent = t.replace(/PPV$/, ''); var w = document.createElement('span'); w.className = 'tjt-ppv-word'; w.textContent = 'PPV'; x.appendChild(w); }
       box.appendChild(x);
     });
     box.hidden = !box.children.length;

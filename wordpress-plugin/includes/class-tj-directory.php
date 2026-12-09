@@ -39,6 +39,13 @@ final class TJ_Directory {
   /** First use: build the lists from organizer accounts and existing events. Also links organizers to matching accounts. */
   public static function seed() {
     if (self::$seeding) return;
+    // v3.0.5: organizer accounts that signed up before were missing from the Organizers list
+    if (get_option('tj_organizers', null) !== null && get_option('tj_directory_accounts_v1') !== '1') {
+      self::$seeding = true;
+      update_option('tj_directory_accounts_v1', '1', false);
+      foreach (TJ_Store::users() as $u) if ($u['role'] === 'organizer') self::for_user($u, true);
+      self::$seeding = false;
+    }
     $have = get_option('tj_organizers', null) !== null && get_option('tj_venues', null) !== null;
     if ($have && get_option('tj_directory_linked') === '1') return;
     self::$seeding = true;
@@ -72,6 +79,25 @@ final class TJ_Directory {
     self::$seeding = false;
   }
 
+  /** v3.0.5: the Organizers list entry of an organizer account (found by link, then by name; made when missing). */
+  public static function for_user($u, $create = true) {
+    if (!$u) return null;
+    $orgs = get_option('tj_organizers', array()); if (!is_array($orgs)) $orgs = array();
+    foreach ($orgs as $o) if (!empty($o['userId']) && (int) $o['userId'] === (int) $u['id']) return $o;
+    $name = trim((string) ($u['organization'] ? $u['organization'] : $u['name']));
+    if ($name === '') return null;
+    foreach ($orgs as $i => $o) if (empty($o['userId']) && self::norm($o['name']) === self::norm($name)) {
+      $orgs[$i]['userId'] = (int) $u['id'];
+      if (empty($o['email'])) $orgs[$i]['email'] = $u['email'];
+      if (empty($o['phone'])) $orgs[$i]['phone'] = $u['phone'] ? $u['phone'] : '';
+      self::save_organizers($orgs); return $orgs[$i];
+    }
+    if (!$create || self::find_org($orgs, $name)) return null;
+    $o = array('id' => TJ_Store::new_id('org'), 'name' => $name, 'email' => $u['email'], 'phone' => $u['phone'] ? $u['phone'] : '', 'website' => '', 'notes' => '', 'logoUrl' => '', 'description' => '',
+      'userId' => (int) $u['id'], 'createdById' => (int) $u['id'], 'createdAt' => TJ_Store::now_iso());
+    $orgs[] = $o; self::save_organizers($orgs);
+    return $o;
+  }
   public static function find_org($list, $name) { foreach ($list as $o) if (self::norm($o['name']) === self::norm($name)) return $o; return null; }
 
   /** Adds organizers / venues used on an event to the saved lists. */

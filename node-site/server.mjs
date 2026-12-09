@@ -169,6 +169,8 @@ function migrate() {
     for (const e of db.events || []) syncDirectory(e, db.users.find((u) => u.id === e.organizerId));
   }
   for (const o of db.organizers || []) if (!o.userId) { const u = (db.users || []).find((x) => (x.role === 'organizer' || x.role === 'admin') && x.organization && norm(x.organization) === norm(o.name)); if (u) { o.userId = u.id; o.email ||= u.email; o.phone ||= u.phone || ''; } }
+  // v3.0.5: organizer accounts that signed up before were missing from the Organizers list
+  for (const u of db.users || []) if (u.role === 'organizer') orgForUser(u, true);
   for (const e of db.events || []) {
     if (!e.imageUrl || !/^\/uploads\/[\w-]+\.(png|jpe?g)$/.test(e.imageUrl)) continue;
     const opt = e.imageUrl.replace(/\.(png|jpe?g)$/, '-opt.jpg');
@@ -1188,6 +1190,42 @@ route('GET', '/api/geocode', async ({ req, query }) => {
   return { result: hit };
 });
 
+/** v3.0.5: the Organizers list entry of an organizer account (found by link, then by name; made when missing). */
+function orgForUser(u, create = true) {
+  if (!u) return null;
+  db.organizers ||= [];
+  let o = db.organizers.find((x) => x.userId && x.userId === u.id);
+  if (o) return o;
+  const name = String(u.organization || u.name || '').trim();
+  if (!name) return null;
+  o = db.organizers.find((x) => !x.userId && norm(x.name) === norm(name));
+  if (o) { o.userId = u.id; o.email ||= u.email; o.phone ||= u.phone || ''; return o; }
+  if (!create || db.organizers.some((x) => norm(x.name) === norm(name))) return null;
+  o = { id: newId('org'), name, email: u.email, phone: u.phone || '', website: '', notes: '', logoUrl: '', description: '', userId: u.id, createdById: u.id, createdAt: new Date().toISOString() };
+  db.organizers.push(o);
+  return o;
+}
+const orgProfileView = (o, u) => ({ id: o ? o.id : null, name: o ? o.name : u.organization || u.name, email: o ? o.email || '' : u.email, phone: o ? o.phone || '' : u.phone || '', website: o ? o.website || '' : '', logoUrl: o ? o.logoUrl || '' : '', description: o ? o.description || '' : '' });
+// v3.0.5: organizers see and edit their own organizer / promoter details (name, logo, description, contact)
+route('GET', '/api/organizer/profile', ({ req }) => {
+  const u = requireOrganizer(req);
+  const o = orgForUser(u, u.role === 'organizer');
+  if (o) saveDb();
+  return { profile: orgProfileView(o, u) };
+});
+route('PUT', '/api/organizer/profile', ({ req, body }) => {
+  const u = requireOrganizer(req);
+  const o = orgForUser(u, true) || fail(409, 'Another organizer already uses the name "' + (u.organization || u.name) + '". Ask the admin to link it to your account.');
+  const data = organizerInput({ ...o, name: body.name, email: body.email, phone: body.phone, website: body.website, logoUrl: body.logoUrl, description: body.description, userId: u.id });
+  if (db.organizers.some((x) => x.id !== o.id && norm(x.name) === norm(data.name))) fail(409, 'Another organizer already has this name');
+  const old = o.name;
+  Object.assign(o, { name: data.name, email: data.email, phone: data.phone, website: data.website, logoUrl: data.logoUrl, description: data.description, updatedAt: new Date().toISOString() });
+  const changed = old !== o.name ? renameOnEvents('organizer', old, o) : 0;
+  u.organization = o.name;
+  saveDb();
+  return { profile: orgProfileView(o, u), eventsUpdated: changed, user: publicUser(u) };
+});
+
 route('POST', '/api/auth/register', async ({ req, body, res }) => {
   await requireCaptcha(req, body, 'register');
   const name = str(body.name, { name: 'Name', max: 80, required: true });
@@ -1203,6 +1241,7 @@ route('POST', '/api/auth/register', async ({ req, body, res }) => {
   if (!phone) fail(400, 'Mobile number is required');
   const user = { id: newId('usr'), name, email, phone, passwordHash: hashPassword(password), role, organization, suspended: false, createdAt: new Date().toISOString() };
   db.users.push(user);
+  if (role === 'organizer') orgForUser(user, true); // v3.0.5: shows in Admin → Organizers straight away
   // Complimentary tickets sent to this email before the person had an account now appear in their dashboard.
   for (const o of db.orders) if (!o.userId && String(o.buyerEmail || '').toLowerCase() === email) o.userId = user.id;
   startSession(res, user);
@@ -3273,6 +3312,7 @@ route('PUT', '/api/admin/users/:id', ({ req, body, params }) => {
     killSessions(u.id, parseCookies(req).tj_session);
   }
   Object.assign(u, next, { updatedAt: new Date().toISOString() });
+  if (u.role === 'organizer') orgForUser(u, true);
   if (u.suspended) killSessions(u.id);
   saveDb();
   return { user: adminUser(u) };

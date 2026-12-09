@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.5 — organizers list, organizer info & logo, Organizer Dashboard, Get PPV, Watch now
+
+- **Organizer sign-ups now go into Admin → Organizers** straight away, linked to their account (they still show under Users too). Organizer accounts that signed up before are added automatically after the update.
+- **Organizers edit their own info:** Organizer Dashboard → **✏️ Edit my organizer info**. They can change their organizer / promoter name (also renamed on their events), upload a **logo**, and add a short description, contact email, phone and website. These show on their event pages.
+- **📊 Organizer Dashboard** link in the top menu (replaces "My Events"; same page). The menu still fits on desktop.
+- **Get PPV** header button (was "Get Pay Per View"): the PPV word pops out of the box and swaps red/white with the button as it flashes.
+- **Watch now:** while a pay-per-view is live, its card on the home page shows **🔴 Watch now** and the event page shows **LIVE NOW · Watch now**, both opening the watch page.
+- **Fix:** the **Open the watch page** button in watch-code emails went to the home page on WordPress sites. It now opens the event's watch page.
+
 ## What's new in 3.0.4 — Get Pay Per View button, landing pages, RSVP FAQ
 
 - **📺 Get Pay Per View button in the top menu**, flashing red and white (steady red for visitors who turn on "reduce motion"). Organizers and admins go straight to the pay-per-view form; visitors and attendees go to create an organizer account and then land on the form. It also shows in the phone menu, and hides while pay-per-view is switched off and for door staff.

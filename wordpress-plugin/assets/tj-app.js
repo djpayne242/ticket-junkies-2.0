@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', rsvps: 'organizer', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -338,10 +338,26 @@ const card = (ev, o) => { const co = o && typeof o === 'object' ? o : {}; return
       <div class="muted small card-venue">${ev.format === 'virtual' ? '🖥️ Online event' : `${esc(ev.venue)} · ${esc(ev.city)}`}${(ev.extraVenues || []).length ? ` <span class="more-dates">+${ev.extraVenues.length} venue${ev.extraVenues.length > 1 ? 's' : ''}</span>` : ''}</div>
       <div class="muted small card-org">By ${esc(ev.organizer)}</div>
       <div class="card-cd">${countdownHtml(ev, 'card')}</div>
+      ${ppvLiveNow(ev) ? `<span class="btn btn-sm ppv-watch-now card-watch" data-watch="${esc(ev.id)}" role="link" tabindex="0" title="Watch it live now">🔴 Watch now</span>` : ''}
       <div class="card-buy"><span class="price">${priceFrom(ev)}</span>${lowestTier(ev) ? `<span class="btn btn-primary btn-sm card-get">${esc(co.btnText || 'Get tickets →')}</span>` : `<span class="btn btn-ghost btn-sm card-get off">${esc(co.viewText || 'View event')}</span>`}</div>
       <div class="card-foot"><span class="card-foot-r"><span class="tag">${esc(ev.category)}</span><button class="card-share" data-share="${esc(ev.id)}" title="Share this event" aria-label="Share ${esc(ev.title)}">${SHARE_ICON}</button></span></div>
     </div>
   </a>`; };
+// v3.0.5: a pay-per-view is live from its start time until it ends (unless it was stopped or cancelled)
+function ppvLiveNow(ev) {
+  if (!ev || !ev.ppv || !ev.ppv.on || ev.ppv.stopped || ev.status === 'cancelled') return false;
+  const now = Date.now(), s = new Date(ev.startsAt).getTime(), e = new Date(ev.endsAt || ev.startsAt).getTime();
+  return now >= s && now < e;
+}
+// The Watch now button sits inside the event card link, so it opens the watch page instead of the event page
+function ppvWatchGo(e) {
+  const b = e.target.closest && e.target.closest('[data-watch]');
+  if (!b || (e.type === 'keydown' && e.key !== 'Enter' && e.key !== ' ')) return;
+  e.preventDefault(); e.stopPropagation();
+  go('#/watch/' + b.dataset.watch);
+}
+document.addEventListener('click', ppvWatchGo, true);
+document.addEventListener('keydown', ppvWatchGo, true);
 // Sort order for the Elementor "TJ Event Grid" (the API already returns soonest first)
 function tjSortEvents(list, how) {
   const t = (e) => new Date(e.startsAt).getTime();
@@ -616,7 +632,7 @@ function ppvNavBtn(h) {
   const org = me && (me.role === 'organizer' || me.role === 'admin');
   const href = org ? PPV_FORM : '#/register?role=organizer&next=' + encodeURIComponent(PPV_FORM);
   const on = (h || '').startsWith(PPV_FORM) ? ' active' : '';
-  return `<a href="${href}" class="btn btn-sm ppv-nav-btn${on}" title="${org ? 'Create a pay-per-view event' : 'Create an organizer account to sell pay-per-view'}">📺 Get Pay Per View</a>`;
+  return `<a href="${href}" class="btn btn-sm ppv-nav-btn${on}" title="${org ? 'Create a pay-per-view event' : 'Create an organizer account to sell pay-per-view'}" aria-label="Get PPV (pay-per-view)">📺 Get <span class="ppv-word">PPV</span></a>`;
 }
 function renderMenuNav(items, h) {
   const role = me ? me.role : 'guest';
@@ -629,7 +645,7 @@ function renderMenuNav(items, h) {
     const look = sub ? '' : NAV_LOOK[it.look] || '';
     const cls = [look, active ? 'active' : ''].filter(Boolean).join(' ');
     const white = !sub && (it.look === 'orange' || it.look === 'blue');
-    return `<a href="${esc(u)}"${cls ? ` class="${cls}"` : ''}${white ? ' style="color:#fff"' : ''}${it.blank ? ' target="_blank" rel="noopener"' : ''}>${esc(it.t)}</a>`;
+    return `<a href="${esc(u)}"${cls ? ` class="${cls}"` : ''}${white ? ' style="color:#fff"' : ''}${it.blank ? ' target="_blank" rel="noopener"' : ''}>${esc(u === '#/dashboard' && /^my events$/i.test(String(it.t || '').trim()) ? '📊 Organizer Dashboard' : it.t)}</a>`;
   };
   const parts = items.filter((it) => navShows(it.show, role)).map((it) => {
     const kids = (it.kids || []).filter((k) => navShows(k.show, role));
@@ -667,7 +683,7 @@ function renderNav() {
     html += link('#/register?role=organizer', 'Sell Tickets') + link('#/login', 'Log In') + `<a href="#/register" class="btn btn-primary btn-sm" style="color:#fff">Sign Up</a>`;
   } else {
     if (me.role === 'admin') html += `<a href="#/admin" class="btn btn-blue btn-sm admin-link" style="color:#fff">⚙ Admin Panel</a>`;
-    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link${h.startsWith('#/dashboard') ? ' active' : ''}">My Events</a>` + link('#/scan', '📷 Ticket Scanner') + link('#/pos', '🧾 POS') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
+    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link${h.startsWith('#/dashboard') || h.startsWith('#/org-profile') ? ' active' : ''}">📊 Organizer Dashboard</a>` + link('#/scan', '📷 Ticket Scanner') + link('#/pos', '🧾 POS') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
     if (me.role === 'organizer' || me.role === 'admin') { const rh = me.role === 'admin' ? '#/admin/reports' : '#/reports'; html += `<a href="${rh}" class="${h.startsWith(rh) ? 'active' : ''}">📈 Reports</a>`; }
     // My Events sits in a TicketJunkies-green box; My Tickets / My Dashboard sits in a white box
     html += `<a href="#/tickets" class="btn btn-sm tickets-link${h.startsWith('#/tickets') ? ' active' : ''}">${me.role === 'user' ? '🎟️ My Dashboard' : '🎟️ My Tickets'}</a>`;
@@ -851,6 +867,7 @@ async function routePage() {
     if (a === 'order' && b) return needLogin() || (await pageOrder(b));
     if (a === 't' && b && c) return await pagePublicTickets(b, c);
     if (a === 'dashboard') return needLogin('organizer') || (await pageDashboard());
+    if (a === 'org-profile') return needLogin('organizer') || (await pageOrgProfile());
     if (a === 'reports') return needLogin('organizer') || (await pageReports(null, params));
     if (a === 'create') return needLogin('organizer') || (['event', 'rsvp'].includes(params.get('type')) || (params.get('type') === 'ppv' && META.ppv && META.ppv.on) ? pageEventForm(null, params.get('type')) : pageCreatePick(params));
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
@@ -1434,6 +1451,7 @@ async function pageEvent(id) {
         ${(ev.tags || []).length ? `<div class="ev-tags" aria-label="Tags">${ev.tags.map((t) => `<a class="ev-tag" href="#/?q=${encodeURIComponent(t)}" title="Find more events tagged ${esc(t)}">#${esc(t)}</a>`).join('')}</div>` : ''}
         <div class="muted">Presented by <strong>${esc(ev.organizer)}</strong> · <span class="tag">${esc(ev.category)}</span>${ev.status !== 'draft' ? ` · <span class="ev-views" id="evViews" title="How many times this event page has been viewed">👁️ ${viewsText(ev.views)}</span>` : ''}</div>
         ${ev.status !== 'cancelled' ? countdownHtml(ev, true) : ''}
+        ${ppvLiveNow(ev) ? `<a class="btn ppv-watch-now ev-watch-now" href="#/watch/${esc(ev.id)}"><span class="ppv-live-dot" aria-hidden="true"></span> LIVE NOW · Watch now →</a>` : ''}
         <div class="event-meta">
           <div class="meta-row"><div class="meta-ico">📅</div><div>${multiDay(ev)
             ? `<strong>${esc(fmtLong(ev.startsAt))}</strong><div class="muted small">Until ${esc(fmtLong(ev.endsAt))}</div><div class="small"><span class="tag">🗓️ Multi-day event · ${Math.max(2, Math.round((new Date(new Date(ev.endsAt).toDateString()) - new Date(new Date(ev.startsAt).toDateString())) / 86400000) + 1)} days</span> One ticket covers every day.</div>`
@@ -2635,9 +2653,62 @@ async function openAssignOrg(ev, done) {
 }
 const assignOrgBtn = (e, ownerId) => `<button type="button" class="btn btn-ghost btn-sm" data-assignorg="${esc(e.id)}" data-owner="${esc(ownerId)}" data-title="${esc(e.title)}" data-series="${e.seriesId ? esc(e.seriesId) : ''}" data-org="${esc(e.organizer || '')}">👥 Assign organizer</button>`;
 const bindAssignOrg = (root, done) => root.querySelectorAll('[data-assignorg]').forEach((b) => (b.onclick = () => openAssignOrg({ id: b.dataset.assignorg, organizerId: b.dataset.owner, title: b.dataset.title, seriesId: b.dataset.series, organizer: b.dataset.org }, done)));
+// ---------- v3.0.5: Organizer Dashboard → Edit my organizer info (#/org-profile) ----------
+async function pageOrgProfile() {
+  loading();
+  const { profile: p } = await api('/api/organizer/profile');
+  const logoBox = (url, name) => (url ? `<img class="org-logo org-me-logo" id="opLogoPrev" src="${esc(url)}" alt="" />` : `<span class="org-logo org-me-logo" id="opLogoPrev" aria-hidden="true">${esc(String(name || '?').trim().charAt(0).toUpperCase())}</span>`);
+  $app.innerHTML = `
+    <div class="form-card org-profile-form">
+      <a class="small" href="#/dashboard">← 📊 Organizer Dashboard</a>
+      <h1 style="margin:8px 0 4px">My organizer info</h1>
+      <p class="muted">This is how your organizer or promoter name shows on your event pages, and in the Organizers list the TicketJunkies team sees.</p>
+      ${errBox('opErr')}
+      <form id="opF">
+        <div class="field"><label>Organizer / promoter name <span class="req">*</span></label><input name="name" required maxlength="100" value="${esc(p.name)}" placeholder="e.g. Junkie Nights Entertainment" />
+          <div class="muted small">Changing it also changes the name on your events.</div></div>
+        <div class="field"><label>Logo <span class="muted small">(PNG, JPG, WEBP or GIF, up to 5 MB)</span></label>
+          <div class="org-new-logo">${logoBox(p.logoUrl, p.name)}<input type="file" id="opLogo" accept="image/png,image/jpeg,image/webp,image/gif" /><input type="hidden" name="logoUrl" id="opLogoUrl" value="${esc(p.logoUrl)}" />
+          <button type="button" class="btn btn-ghost btn-sm${p.logoUrl ? '' : ' hidden'}" id="opLogoDel">Remove logo</button></div></div>
+        <div class="field"><label>About you <span class="muted small">(shown on your event pages)</span></label><textarea name="description" maxlength="600" style="min-height:90px" placeholder="A sentence or two about your events">${esc(p.description)}</textarea></div>
+        <div class="row"><div class="field"><label>Contact email</label><input name="email" type="email" maxlength="160" value="${esc(p.email)}" /></div>
+          <div class="field"><label>Contact phone</label><input name="phone" type="tel" maxlength="30" value="${esc(p.phone)}" placeholder="242-555-1234" /></div></div>
+        <div class="field"><label>Website / social</label><input name="website" maxlength="200" value="${esc(p.website)}" placeholder="e.g. instagram.com/yourname" /></div>
+        <div class="actions"><button class="btn btn-primary" id="opSave">Save my info</button><a class="btn btn-ghost" href="#/dashboard">Cancel</a></div>
+      </form>
+    </div>`;
+  const f = document.getElementById('opF');
+  document.getElementById('opLogo').onchange = async (e) => {
+    const file = e.target.files[0]; if (!file) return;
+    try {
+      toast('Uploading logo…');
+      const url = await uploadLogo(file);
+      document.getElementById('opLogoUrl').value = url;
+      document.getElementById('opLogoPrev').outerHTML = logoBox(url, f.name.value);
+      document.getElementById('opLogoDel').classList.remove('hidden');
+      toast('Logo uploaded. Press Save my info to keep it.');
+    } catch (err) { e.target.value = ''; showErr('opErr', err.message); }
+  };
+  document.getElementById('opLogoDel').onclick = () => {
+    document.getElementById('opLogoUrl').value = ''; document.getElementById('opLogo').value = '';
+    document.getElementById('opLogoPrev').outerHTML = logoBox('', f.name.value);
+    document.getElementById('opLogoDel').classList.add('hidden');
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('opSave'); btn.disabled = true;
+    try {
+      const r = await api('/api/organizer/profile', { method: 'PUT', body: Object.fromEntries(new FormData(f)) });
+      if (r.user && me) me.organization = r.user.organization;
+      toast(`Your organizer info is saved${r.eventsUpdated ? ` · ${r.eventsUpdated} event${r.eventsUpdated > 1 ? 's' : ''} updated` : ''}`);
+      go('#/dashboard');
+    } catch (err) { showErr('opErr', err.message); btn.disabled = false; }
+  };
+}
 async function pageDashboard() {
   loading();
-  const { events } = await api('/api/organizer/events');
+  const [{ events }, prof] = await Promise.all([api('/api/organizer/events'), api('/api/organizer/profile').catch(() => null)]);
+  const P = prof && prof.profile;
   const sum = (k) => events.reduce((a, e) => a + e.stats[k], 0);
   const rows = events.map((e) => {
     const pct = e.stats.capacity ? Math.round((e.stats.sold / e.stats.capacity) * 100) : 0;
@@ -2662,6 +2733,12 @@ async function pageDashboard() {
       </div></td></tr>`;
   }).join('');
   $app.innerHTML = `
+    ${P ? `<div class="org-me">
+      ${P.logoUrl ? `<img class="org-logo org-me-logo" src="${esc(P.logoUrl)}" alt="${esc(P.name)} logo" />` : `<span class="org-logo org-me-logo" aria-hidden="true">${esc(String(P.name || '?').trim().charAt(0).toUpperCase())}</span>`}
+      <div class="org-me-text"><div class="muted small">Your organizer / promoter profile</div><strong>${esc(P.name)}</strong>
+        <div class="muted small">${P.description ? esc(P.description.length > 140 ? P.description.slice(0, 140) + '…' : P.description) : (P.logoUrl ? 'Add a short description. It shows on your event pages.' : 'Add your logo and a short description. They show on your event pages.')}</div></div>
+      <a class="btn btn-primary btn-sm" href="#/org-profile" id="orgMeEdit">✏️ Edit my organizer info</a>
+    </div>` : ''}
     <a class="dash-scan" href="#/scan">
       <span class="ds-icon" aria-hidden="true">📷</span>
       <span class="ds-text"><strong>Door Scanner</strong><span>Scan tickets, see who's checked in and manage your guest list</span></span>

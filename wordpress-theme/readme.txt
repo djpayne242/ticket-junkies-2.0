@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.5 =
+* Phone menu: the Get PPV button keeps its pop-out PPV word, flashing red and white.
+
 = 3.0.4 =
 * The "Get Pay Per View" button from the TicketJunkies plugin header also flashes red and white in the theme's phone menu.
 
