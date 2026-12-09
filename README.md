@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.2 — Pay-per-view cards glow orange
+
+- **Pay-per-view events stand out.** On the home page (and every event grid) a pay-per-view card has an orange border and a soft orange glow that gently pulses (it stays still for visitors who turn on "reduce motion").
+- **Online events show in every area.** The home page lists events near the visitor's city or island; online events and pay-per-views have no address, so they were hidden there. They now show for everyone, wherever they are.
+
 ## What's new in 3.0.1 — Pay-per-view ready right away
 
 - **Pay-per-view is now on by default** (in test mode), so **Create → 📺 Pay-per-view** works as soon as the plugin is updated. Before, it stayed "Not available yet" until it was switched on in Settings.

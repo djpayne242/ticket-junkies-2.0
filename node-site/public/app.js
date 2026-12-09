@@ -258,7 +258,7 @@ function startCountdowns() { tickCountdowns(); if (!cdTimer) cdTimer = setInterv
 new MutationObserver(() => { if (document.querySelector('[data-cd]:not([data-cd-state])')) startCountdowns(); }).observe(document.documentElement, { childList: true, subtree: true });
 // o (optional, Elementor "TJ Event Grid"): btnText, viewText
 const card = (ev, o) => { const co = o && typeof o === 'object' ? o : {}; return `
-  <a class="card" href="#/event/${esc(ev.id)}">
+  <a class="card${ev.ppv && ev.ppv.on ? ' ppv-card' : ''}" href="#/event/${esc(ev.id)}">
     ${cover(ev)}
     <div class="card-body">
       <div class="card-date">${esc(cardWhen(ev))}${ev.moreDates ? ` <span class="more-dates">+${ev.moreDates} more date${ev.moreDates > 1 ? 's' : ''}</span>` : ''}</div>
@@ -940,6 +940,7 @@ const TJArea = (() => {
   // Is this event in the visitor's city / island-state / country?
   function match(e, s, p) {
     if (!p || s === 'all' || !e) return true;
+    if (e.format === 'virtual' || (e.ppv && e.ppv.on)) return true; // online events and pay-per-views can be watched from anywhere
     const txt = ' ' + n([e.city, e.address, e.venue].join(' ')) + ' ';
     const has = (x) => { const k = n(x); return k.length > 1 && txt.includes(' ' + k + ' '); };
     const d = Number.isFinite(e.lat) && Number.isFinite(e.lng) && Number.isFinite(p.lat) && Number.isFinite(p.lng) ? km(p, e) : null;

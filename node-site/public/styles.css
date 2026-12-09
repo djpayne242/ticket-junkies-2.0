@@ -3601,3 +3601,10 @@ body.seat-open { overflow: hidden; }
 @media (max-width: 560px) { .ppv-key { grid-template-columns: 1fr auto auto; } .ppv-key span { grid-column: 1 / -1; } .ppv-times { grid-template-columns: 1fr; } .ppv-title { font-size: 1.45rem; } .ppv-side { padding: 16px; } .ppv-code-row { flex-direction: column; }
   .ppv-test-in { padding: 10px 14px; } .ppv-test-in .big { font-size: 1.8rem; } .ppv-test-in h2 { font-size: 1.05rem; margin: 2px 0; } .ppv-test-in p { font-size: .8rem; margin: 0; }
   .ppv-startnote { top: 10px; right: 10px; left: auto; bottom: auto; transform: none; font-size: .78rem; padding: 4px 10px; } .ppv-live { left: 10px; top: 10px; font-size: .7rem; } }
+
+/* ---- 📺 Pay-per-view cards glow orange so they stand out ---- */
+.card.ppv-card { box-shadow: 0 0 0 2px var(--orange), 0 0 22px 4px rgba(235, 116, 42, .55); animation: ppvCardGlow 2.6s ease-in-out infinite; }
+.card.ppv-card:hover { box-shadow: 0 0 0 2px var(--orange), 0 0 32px 8px rgba(235, 116, 42, .75); }
+@keyframes ppvCardGlow { 0%, 100% { box-shadow: 0 0 0 2px var(--orange), 0 0 18px 3px rgba(235, 116, 42, .45); } 50% { box-shadow: 0 0 0 2px var(--orange), 0 0 30px 7px rgba(235, 116, 42, .75); } }
+.card.ppv-card:hover { animation: none; }
+@media (prefers-reduced-motion: reduce) { .card.ppv-card { animation: none; } }

@@ -3595,6 +3595,13 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .ppv-test-in { padding: 10px 14px; } .tj-root .ppv-test-in .big { font-size: 1.8rem; } .tj-root .ppv-test-in h2 { font-size: 1.05rem; margin: 2px 0; } .tj-root .ppv-test-in p { font-size: .8rem; margin: 0; }
   .tj-root .ppv-startnote { top: 10px; right: 10px; left: auto; bottom: auto; transform: none; font-size: .78rem; padding: 4px 10px; } .tj-root .ppv-live { left: 10px; top: 10px; font-size: .7rem; } }
 
+/* ---- 📺 Pay-per-view cards glow orange so they stand out ---- */
+.tj-root .card.ppv-card { box-shadow: 0 0 0 2px var(--orange), 0 0 22px 4px rgba(235, 116, 42, .55); animation: ppvCardGlow 2.6s ease-in-out infinite; }
+.tj-root .card.ppv-card:hover { box-shadow: 0 0 0 2px var(--orange), 0 0 32px 8px rgba(235, 116, 42, .75); }
+@keyframes ppvCardGlow { 0%, 100% { box-shadow: 0 0 0 2px var(--orange), 0 0 18px 3px rgba(235, 116, 42, .45); } 50% { box-shadow: 0 0 0 2px var(--orange), 0 0 30px 7px rgba(235, 116, 42, .75); } }
+.tj-root .card.ppv-card:hover { animation: none; }
+@media (prefers-reduced-motion: reduce) { .tj-root .card.ppv-card { animation: none; } }
+
 
 /* =========================================================
    WordPress / Elementor integration
