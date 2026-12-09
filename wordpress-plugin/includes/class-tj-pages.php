@@ -30,6 +30,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_ppv_once'), 11);
     add_action('admin_init', array(__CLASS__, 'faq_rsvp_once'), 12);
     add_action('admin_init', array(__CLASS__, 'faq_v306_once'), 13);
+    add_action('admin_init', array(__CLASS__, 'faq_v308_once'), 14);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -577,6 +578,15 @@ class TJ_Pages {
       array("Can I change my event after it's published?", 'How do I share my RSVP link?', 'Where do I manage the seat maps for all events?', 'How do I watch?', 'How do I sell a pay-per-view as an organizer?'),
       array(array('How do I start selling tickets?', 'Where is my Organizer Dashboard?'), array('Where is my Organizer Dashboard?', 'How do I change my organizer name or logo?'), array('How do I get paid?', 'Where are my sales reports?')),
       '_tj_faq_before_306'), false);
+  }
+  /** Once (v3.0.8): organizer info answer mentions social media; new question about postponing, cancelling and deleting events.
+   *  The page before is kept in post meta _tj_faq_before_308. */
+  public static function faq_v308_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v308') || !get_option('tj_faq_page_v1')) return;
+    update_option('tj_faq_v308', self::faq_sync_items(
+      array('How do I change my organizer name or logo?'),
+      array(array("Can I change my event after it's published?", 'Can I postpone, cancel or delete my event?'), array('How do I change my organizer name or logo?', 'How do I get into the Organizers carousel on the home page?')),
+      '_tj_faq_before_308'), false);
   }
   /** Updates answers ($update: question titles) and adds questions ($add: [after title, new title]) on the existing FAQ page,
    *  using the text in faq.json. Works on Elementor and block pages; nothing else on the page changes. */

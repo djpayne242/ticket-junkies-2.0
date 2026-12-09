@@ -177,6 +177,7 @@ class TJ_Rest {
     self::route('POST', '/events/:id/view', 'r_event_view');
     self::route('PUT', '/events/:id', 'r_event_update');
     self::route('DELETE', '/events/:id', 'r_event_delete');
+    self::route('POST', '/events/:id/postpone', 'r_event_postpone');
     self::route('POST', '/events/:id/checkout', 'r_checkout');
     self::route('POST', '/cart/checkout', 'r_cart_checkout');
     self::route('POST', '/woo/cart', 'r_woo_cart');
@@ -221,6 +222,11 @@ class TJ_Rest {
     self::route('DELETE', '/admin/users/:id', 'r_admin_user_delete');
     self::route('GET', '/directory', 'r_directory');
     self::route('POST', '/organizers', 'r_organizer_create');
+    self::route('GET', '/organizers/carousel', 'r_org_carousel');
+    self::route('GET', '/organizers/:id', 'r_org_public');
+    self::route('GET', '/admin/org-carousel', 'r_admin_orgcar_get');
+    self::route('PUT', '/admin/org-carousel', 'r_admin_orgcar_put');
+    self::route('POST', '/admin/organizers/:id/carousel', 'r_admin_org_carousel_toggle');
     self::route('GET', '/organizer/profile', 'r_org_profile');
     self::route('PUT', '/organizer/profile', 'r_org_profile_save');
     self::route('POST', '/events/:id/contact-organizer', 'r_contact_organizer');
@@ -265,6 +271,7 @@ class TJ_Rest {
     self::route('POST', '/admin/users/:id/logout', 'r_admin_user_logout');
     self::route('POST', '/admin/maps/locate-all', 'r_admin_locate_all');
     self::route('PUT', '/admin/notifications', 'r_admin_notifications_put');
+    self::route('GET', '/admin/notifications/check', 'r_admin_mail_check');
     self::route('POST', '/admin/notifications/test', 'r_admin_notifications_test');
     self::route('GET', '/admin/notifications', 'r_admin_notifications');
     self::route('GET', '/admin/notifications/:id', 'r_admin_notification');
@@ -607,7 +614,7 @@ class TJ_Rest {
       'seating' => class_exists('TJ_Seating') ? TJ_Seating::public_seating($ev) : null,
       'rsvp' => class_exists('TJ_Rsvp') ? TJ_Rsvp::public_info($ev, (bool) $own) : null,
       'ppv' => class_exists('TJ_Ppv') ? TJ_Ppv::public_info($ev, (bool) $own) : null,
-      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
+      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'postponed' => is_array(self::g($ev, 'postponed')) ? array('from' => (string) self::g($ev['postponed'], 'from', ''), 'tba' => !empty($ev['postponed']['tba']), 'note' => (string) self::g($ev['postponed'], 'note', ''), 'at' => (string) self::g($ev['postponed'], 'at', '')) : null, 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
       'organizerName' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : '')),
@@ -1394,11 +1401,47 @@ class TJ_Rest {
     return $out;
   }
 
+  /** v3.0.8: postpone (new date or "to be announced") for every kind of event. */
+  public static function r_event_postpone($c) {
+    $user = self::require_organizer();
+    $ev = self::owned_event($user, $c['params']['id']);
+    $b = $c['body'];
+    if (!empty($b['clear'])) { unset($ev['postponed']); $ev['updatedAt'] = TJ_Store::now_iso(); TJ_Store::save_event($ev); return array('event' => self::public_event($ev, $user)); }
+    if ($ev['status'] === 'cancelled') self::fail(400, 'This event is cancelled. Publish it again before giving it a new date.');
+    $tba = !empty($b['tba']);
+    $note = self::str(self::g($b, 'note', ''), 'Message', 500);
+    $from = $ev['startsAt'];
+    if (!$tba) {
+      $s = TJ_Store::ts_ms(self::g($b, 'startsAt'));
+      if (is_nan($s)) self::fail(400, 'Choose the new date and start time');
+      if ($s < (time() - 60) * 1000) self::fail(400, 'The new date must be in the future');
+      $dur = max(0, TJ_Store::ts_ms($ev['endsAt']) - TJ_Store::ts_ms($ev['startsAt']));
+      if (!$dur || is_nan($dur)) $dur = 3 * 3600000;
+      $e = self::g($b, 'endsAt') ? TJ_Store::ts_ms($b['endsAt']) : $s + $dur;
+      if (is_nan($e)) $e = $s + $dur;
+      if ($e <= $s) self::fail(400, 'The end time must be after the start time');
+      $ev['startsAt'] = self::iso_ms($s); $ev['endsAt'] = self::iso_ms($e);
+    }
+    $ev['postponed'] = array('at' => TJ_Store::now_iso(), 'from' => !empty($ev['postponed']['from']) ? $ev['postponed']['from'] : $from, 'tba' => $tba, 'note' => $note);
+    $ev['updatedAt'] = TJ_Store::now_iso();
+    TJ_Store::save_event($ev);
+    TJ_Notify::event_postponed($ev, $from, $user);
+    return array('event' => self::public_event($ev, $user));
+  }
   public static function r_event_delete($c) {
     $user = self::require_organizer();
     $ev = self::owned_event($user, $c['params']['id']);
     $has = false;
     foreach (TJ_Store::orders() as $o) if ($o['eventId'] === $ev['id'] && empty($o['test'])) { $has = true; break; }
+    // v3.0.8: admins can delete an event that has sales. It is cancelled first (ticket holders told); orders stay on file.
+    if ($has && $user['role'] === 'admin' && self::q($c, 'force') === '1') {
+      if ($ev['status'] !== 'cancelled') { $ev['status'] = 'cancelled'; TJ_Notify::event_cancelled_buyers($ev); }
+      TJ_Store::delete_event($ev['id']);
+      delete_option('tj_guests_' . $ev['id']);
+      if (class_exists('TJ_Rsvp')) TJ_Rsvp::delete_event($ev['id']);
+      TJ_Notify::event_deleted($ev, array_merge($user, array('forced' => true)));
+      return array('ok' => true, 'deleted' => true);
+    }
     if ($has) {
       $before = array('status' => $ev['status']);
       $ev['status'] = 'cancelled';
@@ -2603,7 +2646,7 @@ class TJ_Rest {
     $all = TJ_Directory::organizers(); $out = array();
     foreach (TJ_Directory::event_organizers($ev) as $n) {
       $o = TJ_Directory::find_org($all, $n); $o = $o ? $o : array();
-      $out[] = array('name' => $n, 'logoUrl' => (string) self::g($o, 'logoUrl', ''), 'description' => (string) self::g($o, 'description', ''), 'email' => (string) self::g($o, 'email', ''), 'phone' => (string) self::g($o, 'phone', ''));
+      $out[] = array('id' => (string) self::g($o, 'id', ''), 'name' => $n, 'logoUrl' => (string) self::g($o, 'logoUrl', ''), 'description' => (string) self::g($o, 'description', ''), 'email' => (string) self::g($o, 'email', ''), 'phone' => (string) self::g($o, 'phone', ''), 'website' => (string) self::g($o, 'website', ''), 'socials' => (object) (is_array(self::g($o, 'socials')) ? $o['socials'] : array()));
     }
     return $out;
   }
@@ -2659,7 +2702,19 @@ class TJ_Rest {
   // ---------- v3.0.5: organizers see and edit their own organizer / promoter details ----------
   private static function org_profile_view($o, $u) {
     return array('id' => $o ? $o['id'] : null, 'name' => $o ? $o['name'] : ($u['organization'] ? $u['organization'] : $u['name']), 'email' => $o ? (string) self::g($o, 'email', '') : $u['email'],
-      'phone' => $o ? (string) self::g($o, 'phone', '') : ($u['phone'] ? $u['phone'] : ''), 'website' => $o ? (string) self::g($o, 'website', '') : '', 'logoUrl' => $o ? (string) self::g($o, 'logoUrl', '') : '', 'description' => $o ? (string) self::g($o, 'description', '') : '');
+      'phone' => $o ? (string) self::g($o, 'phone', '') : ($u['phone'] ? $u['phone'] : ''), 'website' => $o ? (string) self::g($o, 'website', '') : '', 'logoUrl' => $o ? (string) self::g($o, 'logoUrl', '') : '', 'description' => $o ? (string) self::g($o, 'description', '') : '',
+      'socials' => (object) ($o && is_array(self::g($o, 'socials')) ? $o['socials'] : array()));
+  }
+  /** v3.0.8: organizer social handles (same five networks as venue pages). */
+  private static function org_socials($in) {
+    $in = is_object($in) ? (array) $in : (is_array($in) ? $in : array()); $out = array();
+    foreach (self::$VENUE_SOCIALS as $k) {
+      $v = self::str(self::g($in, $k), 'Social handle', 200);
+      if ($v === '') continue;
+      if (preg_match('~[\s"\'<>]~', $v)) self::fail(400, 'Social handles and links cannot contain spaces');
+      $out[$k] = $v;
+    }
+    return $out;
   }
   public static function r_org_profile($c) {
     $u = self::require_organizer();
@@ -2681,6 +2736,7 @@ class TJ_Rest {
     foreach ($all as $k => $x) if ($k !== $i && TJ_Directory::norm($x['name']) === TJ_Directory::norm($data['name'])) self::fail(409, 'Another organizer already has this name');
     $old = $all[$i]['name'];
     foreach (array('name', 'email', 'phone', 'website', 'logoUrl', 'description') as $k) $all[$i][$k] = $data[$k];
+    if (self::has($b, 'socials')) $all[$i]['socials'] = self::org_socials($b['socials']);
     $all[$i]['userId'] = (int) $u['id']; $all[$i]['updatedAt'] = TJ_Store::now_iso();
     TJ_Directory::save_organizers($all);
     $n = $old !== $all[$i]['name'] ? TJ_Directory::rename_on_events('organizer', $old, $all[$i]) : 0;
@@ -2757,6 +2813,81 @@ class TJ_Rest {
     $hit = TJ_Geo::geocode_place(array('venue' => $v['name'], 'address' => $v['address'], 'city' => $v['city'], 'country' => $s['maps']['country']), microtime(true) + 8);
     if ($hit) { $v['lat'] = $hit['lat']; $v['lng'] = $hit['lng']; $v['geoPrecision'] = $hit['precision']; }
     return $v;
+  }
+  // ---------- v3.0.8: Organizer carousel (home page) + public organizer page (#/org/<id>) ----------
+  private static function orgcar_cfg() {
+    $d = array('on' => true, 'title' => '🎤 Our Organizers', 'speed' => 'normal', 'show' => 'upcoming', 'logosOnly' => false, 'max' => 20);
+    $s = get_option('tj_org_carousel', array());
+    return array_merge($d, is_array($s) ? $s : array());
+  }
+  private static function org_events_of($o) {
+    $out = array();
+    foreach (TJ_Store::events() as $e) { if ($e['status'] !== 'published') continue; foreach (TJ_Directory::event_organizers($e) as $n) if (TJ_Directory::norm($n) === TJ_Directory::norm($o['name'])) { $out[] = $e; break; } }
+    return $out;
+  }
+  public static function r_org_carousel($c) {
+    $cfg = self::orgcar_cfg();
+    if (empty($cfg['on'])) return array('cfg' => array('on' => false), 'organizers' => array());
+    $now = self::now_ms(); $list = array();
+    foreach (TJ_Directory::organizers() as $o) {
+      if (!empty($o['carouselHidden'])) continue;
+      $evs = self::org_events_of($o); $next = null; $up = 0;
+      foreach ($evs as $e) if (TJ_Store::ts_ms($e['endsAt']) > $now) { $up++; if ($next === null || TJ_Store::ts_ms($e['startsAt']) < TJ_Store::ts_ms($next)) $next = $e['startsAt']; }
+      if ($cfg['show'] === 'upcoming' && !$up) continue;
+      if ($cfg['show'] === 'any' && !$evs) continue;
+      $logo = (string) self::g($o, 'logoUrl', '');
+      if (!empty($cfg['logosOnly']) && $logo === '') continue;
+      $d = (string) self::g($o, 'description', '');
+      $list[] = array('id' => $o['id'], 'name' => $o['name'], 'logoUrl' => $logo, 'description' => function_exists('mb_substr') ? mb_substr($d, 0, 180) : substr($d, 0, 180), 'upcoming' => $up, 'events' => count($evs), 'next' => $next);
+    }
+    usort($list, function ($a, $b) {
+      if ($a['upcoming'] !== $b['upcoming']) return $b['upcoming'] - $a['upcoming'];
+      if ($a['next'] && $b['next'] && $a['next'] !== $b['next']) return TJ_Store::ts_ms($a['next']) <=> TJ_Store::ts_ms($b['next']);
+      return strcasecmp($a['name'], $b['name']);
+    });
+    return array('cfg' => array('on' => true, 'title' => $cfg['title'], 'speed' => $cfg['speed']), 'organizers' => array_slice($list, 0, (int) $cfg['max']));
+  }
+  public static function r_org_public($c) {
+    $o = null; foreach (TJ_Directory::organizers() as $x) if ($x['id'] === $c['params']['id']) $o = $x;
+    if (!$o) self::fail(404, 'Organizer not found');
+    $viewer = self::current_user(); $now = self::now_ms();
+    $up = array(); $past = array();
+    foreach (self::org_events_of($o) as $e) { if (TJ_Store::ts_ms($e['endsAt']) > $now) $up[] = $e; else $past[] = $e; }
+    usort($up, function ($a, $b) { return TJ_Store::ts_ms($a['startsAt']) <=> TJ_Store::ts_ms($b['startsAt']); });
+    usort($past, function ($a, $b) { return TJ_Store::ts_ms($b['startsAt']) <=> TJ_Store::ts_ms($a['startsAt']); });
+    $pout = array();
+    foreach (array_slice($past, 0, 60) as $e) {
+      $pout[] = array('id' => $e['id'], 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($e) : '', 'title' => $e['title'], 'category' => $e['category'], 'description' => $e['description'],
+        'startsAt' => $e['startsAt'], 'endsAt' => $e['endsAt'], 'venue' => $e['venue'], 'city' => $e['city'], 'imageUrl' => (string) self::g($e, 'imageUrl', ''),
+        'sessionLabel' => (string) self::g($e, 'sessionLabel', ''), 'organizers' => array_values(array_filter(TJ_Directory::event_organizers($e))));
+    }
+    return array('organizer' => array('id' => $o['id'], 'name' => $o['name'], 'logoUrl' => (string) self::g($o, 'logoUrl', ''), 'description' => (string) self::g($o, 'description', ''), 'website' => (string) self::g($o, 'website', ''),
+      'email' => (string) self::g($o, 'email', ''), 'phone' => (string) self::g($o, 'phone', ''), 'socials' => (object) (is_array(self::g($o, 'socials')) ? $o['socials'] : array())),
+      'upcoming' => array_map(function ($e) use ($viewer) { return self::public_event($e, $viewer); }, $up), 'past' => $pout);
+  }
+  public static function r_admin_orgcar_get($c) { self::require_admin(); return array('cfg' => self::orgcar_cfg()); }
+  public static function r_admin_orgcar_put($c) {
+    self::require_admin();
+    $b = is_array($c['body']) ? $c['body'] : array(); $cfg = self::orgcar_cfg();
+    if (self::has($b, 'on')) $cfg['on'] = (bool) $b['on'];
+    if (self::has($b, 'title')) { $t = self::str($b['title'], 'Title', 80); $cfg['title'] = $t !== '' ? $t : '🎤 Our Organizers'; }
+    if (self::has($b, 'speed')) $cfg['speed'] = in_array($b['speed'], array('slow', 'normal', 'fast'), true) ? $b['speed'] : 'normal';
+    if (self::has($b, 'show')) $cfg['show'] = in_array($b['show'], array('upcoming', 'any', 'all'), true) ? $b['show'] : 'upcoming';
+    if (self::has($b, 'logosOnly')) $cfg['logosOnly'] = (bool) $b['logosOnly'];
+    if (self::has($b, 'max')) { $m = (int) round((float) $b['max']); if ($m < 3 || $m > 60) self::fail(400, 'Show between 3 and 60 organizers'); $cfg['max'] = $m; }
+    update_option('tj_org_carousel', $cfg, false);
+    self::bump_cache();
+    return array('cfg' => $cfg);
+  }
+  public static function r_admin_org_carousel_toggle($c) {
+    self::require_admin();
+    $all = TJ_Directory::organizers(); $i = -1;
+    foreach ($all as $k => $x) if ($x['id'] === $c['params']['id']) $i = $k;
+    if ($i < 0) self::fail(404, 'Organizer not found');
+    $all[$i]['carouselHidden'] = empty($c['body']['show']);
+    TJ_Directory::save_organizers($all);
+    self::bump_cache();
+    return array('ok' => true, 'carouselHidden' => $all[$i]['carouselHidden']);
   }
   public static function r_admin_organizers($c) {
     self::require_admin();
@@ -2902,7 +3033,7 @@ class TJ_Rest {
   }
 
   // ---------- settings ----------
-  private static $SECRET_KEYS = array('resendApiKey', 'twilioToken');
+  private static $SECRET_KEYS = array('resendApiKey', 'twilioToken', 'smtpPass');
   /** Landing pages after log in / log out (empty = the app's default for that account type). */
   public static function landing_view($sec) {
     $out = array();
@@ -2916,6 +3047,7 @@ class TJ_Rest {
     $s = self::settings();
     $n = $s['notifications'];
     foreach (self::$SECRET_KEYS as $k) $n[$k] = !empty($n[$k]) ? '••••' . substr($n[$k], -4) : '';
+    $n['mailMethods'] = array('auto', 'resend', 'smtp', 'host'); $n['mailActive'] = TJ_Notify::mail_method();
     $cap = $s['captcha'];
     $cap['secretKey'] = !empty($cap['secretKey']) ? '••••' . substr($cap['secretKey'], -4) : '';
     $cap['testKeys'] = $s['captcha']['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE;
@@ -3670,6 +3802,14 @@ class TJ_Rest {
       if (is_string($v) && $v !== '' && strpos($v, '••••') !== 0) $n[$k] = trim($v);
       if ($v === '') $n[$k] = '';
     }
+    // v3.0.8: how emails are sent
+    if (self::has($b, 'mailMethod')) { if (!in_array($b['mailMethod'], array('auto', 'resend', 'smtp', 'host'), true)) self::fail(400, 'Choose how emails are sent'); $n['mailMethod'] = $b['mailMethod']; }
+    $set('smtpHost', 200); $set('smtpUser', 200);
+    if (self::has($b, 'smtpPort')) { $p = (int) $b['smtpPort']; if ($p < 1 || $p > 65535) self::fail(400, 'SMTP port must be a number like 587 or 465'); $n['smtpPort'] = $p; }
+    if (self::has($b, 'smtpSecure')) $n['smtpSecure'] = in_array($b['smtpSecure'], array('tls', 'ssl', 'none'), true) ? $b['smtpSecure'] : 'tls';
+    if ($n['smtpHost'] !== '' && !preg_match('/^[a-z0-9.-]+$/i', $n['smtpHost'])) self::fail(400, 'SMTP server should look like mail.ticketjunkies.com');
+    if ($n['mailMethod'] === 'smtp' && ($n['smtpHost'] === '' || $n['smtpUser'] === '')) self::fail(400, 'Enter the SMTP server and username (usually your full email address)');
+    if ($n['mailMethod'] === 'resend' && empty($n['resendApiKey'])) self::fail(400, 'Paste your Resend API key, or choose another way to send');
     if (self::has($b, 'emailEnabled')) $n['emailEnabled'] = (bool) $b['emailEnabled'];
     if (self::has($b, 'smsEnabled')) $n['smsEnabled'] = (bool) $b['smsEnabled'];
     if (is_array(self::g($b, 'adminAlerts'))) foreach (array_keys($n['adminAlerts']) as $k) if (array_key_exists($k, $b['adminAlerts'])) $n['adminAlerts'][$k] = (bool) $b['adminAlerts'][$k];
@@ -3678,6 +3818,7 @@ class TJ_Rest {
     return array('settings' => self::settings_view());
   }
 
+  public static function r_admin_mail_check($c) { self::require_admin(); return TJ_Notify::deliverability(); }
   public static function r_admin_notifications_test($c) {
     $admin = self::require_admin();
     $b = $c['body'];

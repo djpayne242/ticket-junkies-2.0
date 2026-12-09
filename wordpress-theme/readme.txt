@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.8 =
+* Released together with plugin 3.0.8 (organizer carousel, organizer pages, email delivery fixes).
+
 = 3.0.7 =
 * Phone menu: more room between the buttons, buttons a little smaller.
 

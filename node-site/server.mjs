@@ -339,6 +339,7 @@ function publicEvent(ev, viewer) {
     ppv: ppvPublic(ev, own),
     imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', flyers: Array.isArray(ev.flyers) ? ev.flyers : [], imageLabel: ev.imageLabel || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
+    postponed: ev.postponed && typeof ev.postponed === 'object' ? { from: ev.postponed.from || '', tba: !!ev.postponed.tba, note: ev.postponed.note || '', at: ev.postponed.at || '' } : null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
     organizers: eventOrganizers(ev), organizerProfiles: organizerProfiles(ev), extraVenues: ev.extraVenues || [],
     schedule: ev.schedule || 'single', seriesId: ev.seriesId || null, sessionLabel: ev.sessionLabel || '',
@@ -488,7 +489,7 @@ function eventOrganizers(e) { return Array.isArray(e.organizers) && e.organizers
 function organizerProfiles(e) {
   return eventOrganizers(e).map((n) => {
     const o = (db.organizers || []).find((x) => norm(x.name) === norm(n)) || {};
-    return { name: n, logoUrl: o.logoUrl || '', description: o.description || '', email: o.email || '', phone: o.phone || '' };
+    return { id: o.id || '', name: n, logoUrl: o.logoUrl || '', description: o.description || '', email: o.email || '', phone: o.phone || '', website: o.website || '', socials: o.socials || {} };
   });
 }
 function cleanLogoUrl(v) {
@@ -851,9 +852,33 @@ const Notify = {
     }
   },
 
+  // v3.0.8: postponed / moved to a new date → organizer, ticket holders (email + text) and RSVP guests are told
+  eventPostponed(ev, from, actor) {
+    const pp = ev.postponed || {};
+    const tba = !!pp.tba;
+    const heading = tba ? 'This event has been postponed' : 'This event has a new date';
+    const pre = tba ? `"${ev.title}" is postponed. A new date is coming soon.` : `"${ev.title}" is now on ${when(ev.startsAt)}.`;
+    const note = pp.note ? `<p><strong>Message from the organizer:</strong> ${h(pp.note)}</p>` : '';
+    const rows = [['Event', `<strong>${h(ev.title)}</strong>`], ['Was', h(when(from))], ['Now', `<strong>${tba ? 'New date to be announced' : h(when(ev.startsAt))}</strong>`], ['Where', h([ev.venue, ev.address, ev.city].filter(Boolean).join(', '))]];
+    const subj = `${tba ? 'Postponed' : 'New date'}: ${ev.title}`;
+    const p = organizerOf(ev);
+    if (p) mail(p.email, subj, { tag: 'organizer.eventPostponed', heading, preheader: pre, body: `<p>Your ticket holders and RSVP guests have been told${actor && actor.id !== ev.organizerId ? ' (this change was made by a TicketJunkies administrator)' : ''}.</p>${note}${detailTable(rows)}`, cta: { label: 'Open dashboard', url: `${site()}/#/dashboard` } });
+    const seen = new Set();
+    const keep = tba ? 'Your tickets stay valid and we will email you as soon as the new date is set.' : "Your tickets stay valid for the new date, so you don't need to do anything.";
+    for (const o of db.orders.filter((x) => x.eventId === ev.id && x.status !== 'refunded' && !x.test && x.buyerEmail)) {
+      const e = String(o.buyerEmail).toLowerCase(); if (seen.has(e)) continue; seen.add(e);
+      mail(o.buyerEmail, subj, { tag: 'buyer.eventPostponed', heading, preheader: pre, body: `<p>Hi ${h(String(o.buyerName || '').split(' ')[0] || 'there')}, the organizer has ${tba ? 'postponed this event' : 'moved this event to a new date'}. ${keep} If you can't make it, contact us within 14 days to ask for a refund.</p>${note}${detailTable(rows)}`, cta: { label: 'View event', url: eventLink(ev) } });
+      if (o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.eventPostponed', body: `TicketJunkies: "${ev.title}" ${tba ? 'has been POSTPONED. New date coming soon' : `has MOVED to ${when(ev.startsAt)}`}. Your tickets stay valid.` });
+    }
+    for (const r of rsvpReplies(ev.id).filter((x) => x.response !== 'no' && x.email)) {
+      const e = String(r.email).toLowerCase(); if (seen.has(e)) continue; seen.add(e);
+      mail(r.email, subj, { tag: 'rsvp.eventPostponed', heading, preheader: pre, body: `<p>Hi ${h(r.firstName || 'there')}, you RSVP'd to this event. The organizer has ${tba ? 'postponed it; we will email you when the new date is set' : 'moved it to a new date'}. Your RSVP still counts.</p>${note}${detailTable(rows)}`, cta: { label: 'View event', url: eventLink(ev) } });
+    }
+  },
+
   eventDeleted(ev, actor) {
     const p = organizerOf(ev);
-    if (p) mail(p.email, `Event deleted: ${ev.title}`, { tag: 'organizer.eventDeleted', heading: 'Your event was deleted', preheader: `"${ev.title}" has been removed.`, body: `<p>"${h(ev.title)}" was deleted${actor && actor.id !== ev.organizerId ? ' by a TicketJunkies administrator' : ''}. It had no ticket sales.</p>`, cta: { label: 'Open dashboard', url: `${site()}/#/dashboard` } });
+    if (p) mail(p.email, `Event deleted: ${ev.title}`, { tag: 'organizer.eventDeleted', heading: 'Your event was deleted', preheader: `"${ev.title}" has been removed.`, body: `<p>"${h(ev.title)}" was deleted${actor && actor.id !== ev.organizerId ? ' by a TicketJunkies administrator' : ''}. ${actor && actor.forced ? 'Its orders stay on file in Orders and reports.' : 'It had no ticket sales.'}</p>`, cta: { label: 'Open dashboard', url: `${site()}/#/dashboard` } });
   },
 
   eventCancelledBuyers(ev) {
@@ -1205,7 +1230,13 @@ function orgForUser(u, create = true) {
   db.organizers.push(o);
   return o;
 }
-const orgProfileView = (o, u) => ({ id: o ? o.id : null, name: o ? o.name : u.organization || u.name, email: o ? o.email || '' : u.email, phone: o ? o.phone || '' : u.phone || '', website: o ? o.website || '' : '', logoUrl: o ? o.logoUrl || '' : '', description: o ? o.description || '' : '' });
+// v3.0.8: social handles (same five networks as venue pages)
+function orgSocials(sIn) {
+  const out = {}; sIn = sIn && typeof sIn === 'object' ? sIn : {};
+  for (const k of VENUE_SOCIALS) { const v = str(sIn[k], { name: 'Social handle', max: 200 }); if (v) { if (/[\s"'<>]/.test(v)) fail(400, 'Social handles and links cannot contain spaces'); out[k] = v; } }
+  return out;
+}
+const orgProfileView = (o, u) => ({ socials: (o && o.socials) || {}, id: o ? o.id : null, name: o ? o.name : u.organization || u.name, email: o ? o.email || '' : u.email, phone: o ? o.phone || '' : u.phone || '', website: o ? o.website || '' : '', logoUrl: o ? o.logoUrl || '' : '', description: o ? o.description || '' : '' });
 // v3.0.5: organizers see and edit their own organizer / promoter details (name, logo, description, contact)
 route('GET', '/api/organizer/profile', ({ req }) => {
   const u = requireOrganizer(req);
@@ -1220,6 +1251,7 @@ route('PUT', '/api/organizer/profile', ({ req, body }) => {
   if (db.organizers.some((x) => x.id !== o.id && norm(x.name) === norm(data.name))) fail(409, 'Another organizer already has this name');
   const old = o.name;
   Object.assign(o, { name: data.name, email: data.email, phone: data.phone, website: data.website, logoUrl: data.logoUrl, description: data.description, updatedAt: new Date().toISOString() });
+  if (body.socials !== undefined) o.socials = orgSocials(body.socials);
   const changed = old !== o.name ? renameOnEvents('organizer', old, o) : 0;
   u.organization = o.name;
   saveDb();
@@ -1534,10 +1566,48 @@ route('PUT', '/api/events/:id', async ({ req, body, params }) => {
   return { event: publicEvent(ev, user), ...(moved2 ? { assignedTo: { id: moved2.to.id, name: moved2.to.organization || moved2.to.name } } : {}), ...(ppvNote ? { ppvNote } : {}) };
 });
 
-route('DELETE', '/api/events/:id', ({ req, params }) => {
+// v3.0.8: postpone (new date or "to be announced") for every kind of event
+route('POST', '/api/events/:id/postpone', ({ req, body, params }) => {
   const user = requireOrganizer(req);
   const ev = ownedEvent(user, params.id);
-  if (db.orders.some((o) => o.eventId === ev.id && !o.test)) {
+  if (body.clear) { delete ev.postponed; ev.updatedAt = new Date().toISOString(); saveDb(); return { event: publicEvent(ev, user) }; }
+  if (ev.status === 'cancelled') fail(400, 'This event is cancelled. Publish it again before giving it a new date.');
+  const tba = !!body.tba;
+  const note = str(body.note, { name: 'Message', max: 500 });
+  const from = ev.startsAt;
+  if (!tba) {
+    const s = new Date(body.startsAt || '');
+    if (isNaN(s)) fail(400, 'Choose the new date and start time');
+    if (s.getTime() < Date.now() - 60000) fail(400, 'The new date must be in the future');
+    const dur = Math.max(0, new Date(ev.endsAt) - new Date(ev.startsAt)) || 3 * 3600000;
+    let e = body.endsAt ? new Date(body.endsAt) : new Date(s.getTime() + dur);
+    if (isNaN(e)) e = new Date(s.getTime() + dur);
+    if (e <= s) fail(400, 'The end time must be after the start time');
+    ev.startsAt = s.toISOString(); ev.endsAt = e.toISOString();
+  }
+  ev.postponed = { at: new Date().toISOString(), from: (ev.postponed && ev.postponed.from) || from, tba, note };
+  ev.updatedAt = new Date().toISOString();
+  saveDb();
+  Notify.eventPostponed(ev, from, user);
+  return { event: publicEvent(ev, user) };
+});
+
+route('DELETE', '/api/events/:id', ({ req, params, query }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, params.id);
+  const sold = db.orders.some((o) => o.eventId === ev.id && !o.test);
+  // v3.0.8: admins can delete an event that has sales. It is cancelled first (ticket holders told); orders stay on file.
+  const force = sold && user.role === 'admin' && query.get('force') === '1';
+  if (force) {
+    if (ev.status !== 'cancelled') { ev.status = 'cancelled'; Notify.eventCancelledBuyers(ev); }
+    db.events = db.events.filter((e) => e.id !== ev.id);
+    if (db.guests) db.guests = db.guests.filter((g) => g.eventId !== ev.id);
+    if (db.rsvps) db.rsvps = db.rsvps.filter((r) => r.eventId !== ev.id);
+    saveDb();
+    Notify.eventDeleted(ev, { ...user, forced: true });
+    return { ok: true, deleted: true };
+  }
+  if (sold) {
     const before = { status: ev.status };
     ev.status = 'cancelled';
     saveDb();
@@ -3462,6 +3532,54 @@ async function locateVenue(v) {
   } catch {}
 }
 
+// ---------- v3.0.8: Organizer carousel (home page) + public organizer page (#/org/<id>) ----------
+const ORGCAR_DEF = { on: true, title: '🎤 Our Organizers', speed: 'normal', show: 'upcoming', logosOnly: false, max: 20 };
+const orgCarCfg = () => ({ ...ORGCAR_DEF, ...(db.settings.orgCarousel || {}) });
+const orgEventsOf = (o) => db.events.filter((e) => e.status === 'published' && eventOrganizers(e).some((n) => norm(n) === norm(o.name)));
+function orgCarCard(o) {
+  const now = Date.now();
+  const evs = orgEventsOf(o);
+  const up = evs.filter((e) => new Date(e.endsAt).getTime() > now).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt));
+  return { id: o.id, name: o.name, logoUrl: o.logoUrl || '', description: String(o.description || '').slice(0, 180), upcoming: up.length, events: evs.length, next: up[0] ? up[0].startsAt : null };
+}
+route('GET', '/api/organizers/carousel', () => {
+  const c = orgCarCfg();
+  if (!c.on) return { cfg: { on: false }, organizers: [] };
+  let list = (db.organizers || []).filter((o) => !o.carouselHidden).map(orgCarCard);
+  if (c.show === 'upcoming') list = list.filter((o) => o.upcoming > 0);
+  else if (c.show === 'any') list = list.filter((o) => o.events > 0);
+  if (c.logosOnly) list = list.filter((o) => o.logoUrl);
+  list.sort((a, b) => b.upcoming - a.upcoming || (a.next && b.next ? new Date(a.next) - new Date(b.next) : 0) || a.name.localeCompare(b.name));
+  return { cfg: { on: true, title: c.title, speed: c.speed }, organizers: list.slice(0, c.max) };
+});
+route('GET', '/api/organizers/:id', ({ req, params }) => {
+  const o = (db.organizers || []).find((x) => x.id === params.id) || fail(404, 'Organizer not found');
+  const viewer = currentUser(req); const now = Date.now();
+  const evs = orgEventsOf(o);
+  const upcoming = evs.filter((e) => new Date(e.endsAt).getTime() > now).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt)).map((e) => publicEvent(e, viewer));
+  const past = evs.filter((e) => new Date(e.endsAt).getTime() <= now).sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)).slice(0, 60)
+    .map((e) => ({ id: e.id, url: eventPath(e), title: e.title, category: e.category, description: e.description, startsAt: e.startsAt, endsAt: e.endsAt, venue: e.venue, city: e.city, imageUrl: e.imageUrl || '', sessionLabel: e.sessionLabel || '', organizers: eventOrganizers(e) }));
+  return { organizer: { id: o.id, name: o.name, logoUrl: o.logoUrl || '', description: o.description || '', website: o.website || '', email: o.email || '', phone: o.phone || '', socials: o.socials || {} }, upcoming, past };
+});
+route('GET', '/api/admin/org-carousel', ({ req }) => { requireAdmin(req); return { cfg: orgCarCfg() }; });
+route('PUT', '/api/admin/org-carousel', ({ req, body }) => {
+  requireAdmin(req);
+  const c = orgCarCfg();
+  if (body.on !== undefined) c.on = !!body.on;
+  if (body.title !== undefined) c.title = str(body.title, { name: 'Title', max: 80 }) || ORGCAR_DEF.title;
+  if (body.speed !== undefined) c.speed = ['slow', 'normal', 'fast'].includes(body.speed) ? body.speed : 'normal';
+  if (body.show !== undefined) c.show = ['upcoming', 'any', 'all'].includes(body.show) ? body.show : 'upcoming';
+  if (body.logosOnly !== undefined) c.logosOnly = !!body.logosOnly;
+  if (body.max !== undefined) { const m = Math.round(Number(body.max)); if (!(m >= 3 && m <= 60)) fail(400, 'Show between 3 and 60 organizers'); c.max = m; }
+  db.settings.orgCarousel = c; saveDb();
+  return { cfg: c };
+});
+route('POST', '/api/admin/organizers/:id/carousel', ({ req, params, body }) => {
+  requireAdmin(req);
+  const o = (db.organizers || []).find((x) => x.id === params.id) || fail(404, 'Organizer not found');
+  o.carouselHidden = !body.show; saveDb();
+  return { ok: true, carouselHidden: o.carouselHidden };
+});
 route('GET', '/api/admin/organizers', ({ req, query }) => {
   requireAdmin(req);
   const q = norm(query.get('q'));
@@ -3729,6 +3847,7 @@ const SECRET_KEYS = ['resendApiKey', 'twilioToken'];
 function settingsView() {
   const n = { ...N() };
   for (const k of SECRET_KEYS) n[k] = n[k] ? '••••' + n[k].slice(-4) : '';
+  n.mailMethods = ['resend']; n.mailActive = N().resendApiKey ? 'resend' : 'none';
   return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), pages: pagesSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
 }
 
@@ -4324,7 +4443,7 @@ function campPump(c, n) {
   const ev = c.eventId ? db.events.find((e) => e.id === c.eventId) : null;
   for (const r of (c.queue || []).splice(0, n)) {
     if (db.unsubscribed[r.email]) { c.total = Math.max(0, (c.total || 1) - 1); continue; }
-    notifier.email({ to: r.email, subject: c.subject, tag: 'campaign', ref: c.id, html: campEmailHtml(c, r, ev),
+    notifier.email({ to: r.email, subject: c.subject, tag: 'campaign', ref: c.id, unsub: unsubLink(r.email), html: campEmailHtml(c, r, ev),
       text: `${c.subject}\n\n${c.message}\n\n${ev ? `Get tickets: ${eventLink(ev)}\n\n` : ''}Unsubscribe: ${unsubLink(r.email)}` });
     c.sentCount = (c.sentCount || 0) + 1;
   }
@@ -4486,6 +4605,15 @@ route('GET', '/api/admin/contacts.csv', ({ req, res }) => {
   const buf = Buffer.from('\ufeff' + rows.map((r) => r.map(esc).join(',')).join('\r\n'), 'utf8');
   res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': buf.length, 'Content-Disposition': 'attachment; filename="TicketJunkies-contacts.csv"', 'Cache-Control': 'no-store' });
   res.end(buf);
+  return RAW_SENT;
+});
+// v3.0.8: one-click unsubscribe from the inbox's own button (List-Unsubscribe-Post)
+route('POST', '/api/unsubscribe', ({ res, query }) => {
+  const e = lcMail(query.get('e')), t = String(query.get('t') || '');
+  const ok = e && t.length === 24 && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(unsubToken(e)));
+  if (ok) { db.unsubscribed[e] = new Date().toISOString(); saveDb(); }
+  res.writeHead(ok ? 200 : 400, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(ok ? 'Unsubscribed' : 'Link not valid');
   return RAW_SENT;
 });
 route('GET', '/api/unsubscribe', ({ res, query }) => {
@@ -4877,6 +5005,36 @@ route('POST', '/api/admin/notifications/test', async ({ req, body }) => {
   return { result: r };
 });
 
+// v3.0.8: Check my email setup (SPF / DKIM / DMARC for the From domain)
+route('GET', '/api/admin/notifications/check', async ({ req }) => {
+  requireAdmin(req);
+  const dnsP = (await import('node:dns')).promises;
+  // DNS lookup; when the server's own resolver is blocked, ask Cloudflare's public DNS over HTTPS instead
+  const txt = async (name) => {
+    try { return (await dnsP.resolveTxt(name)).map((r) => r.join('')); }
+    catch (e) {
+      if (e && (e.code === 'ENODATA' || e.code === 'ENOTFOUND')) return [];
+      try {
+        const r = await fetch('https://cloudflare-dns.com/dns-query?type=TXT&name=' + encodeURIComponent(name), { headers: { accept: 'application/dns-json' }, signal: AbortSignal.timeout(6000) });
+        const j = await r.json();
+        return (j.Answer || []).filter((x) => x.type === 16).map((x) => String(x.data).replace(/^"|"$/g, '').replace(/"\s*"/g, ''));
+      } catch { return []; }
+    }
+  };
+  const n = N();
+  const from = ((String(n.emailFrom || '').match(/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i) || [''])[0]).toLowerCase();
+  const dom = from ? from.split('@')[1] : '';
+  const checks = [];
+  const add = (ok, title, detail) => checks.push({ ok, title, detail });
+  add(!!n.resendApiKey, 'Sending with Resend', n.resendApiKey ? `Resend signs every email for your domain. Make sure <strong>${h(dom)}</strong> shows <strong>Verified</strong> in Resend → Domains.` : 'Paste your Resend API key below. Until then emails are only saved in preview mode.');
+  if (!dom) { add(false, 'From address', 'Set a From address like <strong>TicketJunkies &lt;tickets@ticketjunkies.com&gt;</strong>.'); return { method: 'resend', domain: '', checks }; }
+  const rspf = (await txt('send.' + dom)).some((t) => /amazonses\.com/i.test(t));
+  const rdk = (await txt('resend._domainkey.' + dom)).length > 0;
+  add(rspf && rdk, 'Resend DNS records', rspf && rdk ? `The Resend records (SPF on send.${h(dom)} and DKIM resend._domainkey) are in your DNS.` : `Add the DNS records Resend shows under <strong>Domains → ${h(dom)}</strong> (an SPF/MX record on <strong>send</strong> and a DKIM record <strong>resend._domainkey</strong>), then press Verify in Resend.`);
+  const dm = (await txt('_dmarc.' + dom)).find((t) => /^v=DMARC1/i.test(t)) || '';
+  add(!!dm, 'DMARC policy', dm ? `<code>${h(dm)}</code>${/p=none/i.test(dm) ? ' (fine to start; once everything passes you can tighten it to p=quarantine).' : ''}` : `Add a TXT record <strong>_dmarc.${h(dom)}</strong> with <code>v=DMARC1; p=none;</code>`);
+  return { method: 'resend', domain: dom, checks };
+});
 route('GET', '/api/admin/notifications', ({ req, query }) => {
   requireAdmin(req);
   const channel = query.get('channel') || '';

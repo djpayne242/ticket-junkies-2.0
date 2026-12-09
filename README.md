@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.8 — emails out of junk, manage every event, organizer carousel
+
+- **Emails land in the inbox, not junk.** Every WordPress email (tickets, receipts, organizer and admin emails) now goes out with a bounce address on your own domain, a Message-ID on your domain, a full plain-text copy and no "PHPMailer" tag. Admin Panel → Settings → Email lets you send through **Resend** or **your email account (SMTP)** instead of the web server, and **🔍 Check my email setup** shows your SPF, DKIM, DMARC and server-name status in plain English. Promotional emails carry one-click unsubscribe headers (Gmail and Yahoo rules).
+- **Postpone, cancel and delete any event**, including pay-per-view and RSVP events: **📅 Postpone** (new date, or "to be announced", with a message), **⛔ Cancel** and **🗑 Delete** in Admin → Events and the Organizer Dashboard. Ticket holders and RSVP guests are told by email and text; tickets stay valid. Admins can delete an event with sales (orders stay on file).
+- **Organizer social media:** Instagram, Facebook, X, TikTok and YouTube on My organizer info, shown on event pages.
+- **Organizer carousel:** a looping row of organizer cards on the home page, just above the featured flyer slider. Each card opens the organizer's new page (`#/org/<id>`) with their events. Controls in **Admin → Organizers → 🎠 Organizer carousel**; hide one organizer with its 🎠 button.
+- FAQ updated once (backup kept): organizer info, postponing/cancelling/deleting events, the carousel.
+
 ## What's new in 3.0.7 — roomier top menu, reCAPTCHA key tester
 
 - **Top menu spacing:** an even gap of 12–14 px between every menu box (no more boxes touching), and the boxes are a little smaller so everything still fits. If a long menu (admins) doesn't fit on one line, it moves to a tidy second row instead of squeezing. The phone menu buttons got more room too.

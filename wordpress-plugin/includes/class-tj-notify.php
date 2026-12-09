@@ -291,7 +291,7 @@ class TJ_Notify {
       $entry['detail'] = 'Email sending is not connected yet (Admin → Settings). Saved for preview.';
       return TJ_Store::update_message($entry);
     }
-    if ($defer) { self::defer(array('email', $entry, array('to' => $recipients, 'attachments' => $atts, 'replyTo' => isset($m['replyTo']) ? $m['replyTo'] : ''))); }
+    if ($defer) { self::defer(array('email', $entry, array('to' => $recipients, 'attachments' => $atts, 'replyTo' => isset($m['replyTo']) ? $m['replyTo'] : '', 'unsub' => isset($m['unsub']) ? $m['unsub'] : ''))); }
     return $entry;
   }
 
@@ -342,6 +342,8 @@ class TJ_Notify {
     if (!empty($n['emailFrom'])) $headers[] = 'From: ' . $n['emailFrom'];
     if (!empty($m['replyTo'])) $headers[] = 'Reply-To: ' . str_replace(array("\r", "\n"), '', $m['replyTo']);
     elseif (!empty($n['replyTo'])) $headers[] = 'Reply-To: ' . $n['replyTo'];
+    // v3.0.8: promotional emails get the one-click unsubscribe headers Gmail and Yahoo ask bulk senders for
+    if (!empty($m['unsub'])) { $headers[] = 'List-Unsubscribe: <' . str_replace(array("\r", "\n", '>'), '', $m['unsub']) . '>'; $headers[] = 'List-Unsubscribe-Post: List-Unsubscribe=One-Click'; }
     // write attachments to a private temp folder (file name = attachment name), delete afterwards
     $files = array();
     $dir = '';
@@ -356,18 +358,19 @@ class TJ_Notify {
     }
     $error = '';
     $onfail = function ($e) use (&$error) { $error = is_wp_error($e) ? $e->get_error_message() : 'wp_mail failed'; };
-    $text = isset($entry['text']) ? $entry['text'] : '';
-    $alt = function ($phpmailer) use ($text) { if ($text) $phpmailer->AltBody = $text; };
+    $text = isset($entry['text']) ? (string) $entry['text'] : '';
+    // a full plain-text copy of the email (a near-empty one is a classic spam sign)
+    self::$alt = strlen($text) >= 160 ? $text : self::html_to_text($entry['html']);
+    self::$via = ''; self::$resend_err = '';
     add_action('wp_mail_failed', $onfail);
-    add_action('phpmailer_init', $alt);
     try {
       $ok = wp_mail($recipients, $entry['subject'], $entry['html'], $headers, $files);
     } catch (Exception $e) { $ok = false; $error = $e->getMessage(); }
     remove_action('wp_mail_failed', $onfail);
-    remove_action('phpmailer_init', $alt);
+    self::$alt = '';
     foreach ($files as $f) @unlink($f);
     if ($dir) @rmdir($dir);
-    if ($ok) { $entry['status'] = 'sent'; $entry['detail'] = 'Sent with wp_mail'; }
+    if ($ok) { $entry['status'] = 'sent'; $entry['detail'] = 'Sent with ' . (self::$via ? self::$via : self::method_label(self::mail_method())) . (self::$resend_err ? ' (Resend refused it: ' . self::$resend_err . ')' : ''); }
     else { $entry['status'] = 'failed'; $entry['detail'] = $error ? $error : 'wp_mail could not send the message'; error_log('[tj email] failed: ' . $entry['subject'] . ' -> ' . $entry['to'] . ' ' . $entry['detail']); }
     return TJ_Store::update_message($entry);
   }
@@ -408,6 +411,165 @@ class TJ_Notify {
       array('When', self::h(self::when($ev['startsAt']))),
       array('Where', self::h(implode(', ', array_filter(array($ev['venue'], $ev['address'], $ev['city']), 'strlen')))),
     );
+  }
+
+  // ---------------------------------------------------------------- v3.0.8 sending & deliverability
+  private static $alt = '', $via = '', $resend_err = '';
+  /** resend | smtp | host. "auto" = Resend when a key is saved, else the web host. */
+  public static function mail_method() {
+    $n = self::N();
+    $m = isset($n['mailMethod']) ? $n['mailMethod'] : 'auto';
+    if ($m === 'auto') $m = !empty($n['resendApiKey']) ? 'resend' : 'host';
+    if ($m === 'resend' && empty($n['resendApiKey'])) $m = 'host';
+    if ($m === 'smtp' && (empty($n['smtpHost']) || empty($n['smtpUser']))) $m = 'host';
+    return $m;
+  }
+  public static function method_label($m) { return $m === 'resend' ? 'Resend' : ($m === 'smtp' ? 'your email account (SMTP)' : 'the web host (PHP mail)'); }
+  private static function addr($s) { return preg_match('/[A-Z0-9._%+\-]+@[A-Z0-9.\-]+\.[A-Z]{2,}/i', (string) $s, $mm) ? strtolower($mm[0]) : ''; }
+  public static function from_address() { $n = self::N(); $a = self::addr(isset($n['emailFrom']) ? $n['emailFrom'] : ''); return $a ? $a : strtolower((string) get_option('admin_email')); }
+  /** Readable plain-text version of an HTML email (links kept as "text (url)"). */
+  public static function html_to_text($html) {
+    $h = preg_replace('~<(head|style|script)[^>]*>.*?</\1>~is', '', (string) $html);
+    $h = preg_replace_callback('~<a\s[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)</a>~is', function ($m) { $t = trim(wp_strip_all_tags($m[2])); $u = html_entity_decode($m[1]); return ($t === '' || $t === $u) ? $u : $t . ' (' . $u . ')'; }, $h);
+    $h = preg_replace('~<(br|/p|/tr|/h[1-6]|/li|/div|/table)[^>]*>~i', "\n", $h);
+    $h = preg_replace('~<li[^>]*>~i', '- ', $h);
+    $h = preg_replace('~</t[dh]>~i', '  ', $h);
+    $t = html_entity_decode(wp_strip_all_tags($h), ENT_QUOTES, 'UTF-8');
+    $t = preg_replace("/[ \t\x{00A0}]+/u", ' ', $t);
+    $t = preg_replace("/ *\n */", "\n", $t);
+    return trim(preg_replace("/\n{3,}/", "\n\n", $t));
+  }
+  /** Every WordPress email (ours, WooCommerce, password resets…) gets these when it goes out through PHPMailer. */
+  public static function tune_phpmailer($pm) {
+    $n = self::N();
+    $m = self::mail_method();
+    if ($m === 'smtp') {
+      $pm->isSMTP();
+      $pm->Host = $n['smtpHost']; $pm->Port = (int) $n['smtpPort'];
+      $pm->SMTPAuth = $n['smtpUser'] !== '';
+      $pm->Username = $n['smtpUser']; $pm->Password = (string) $n['smtpPass'];
+      $pm->SMTPSecure = $n['smtpSecure'] === 'none' ? '' : $n['smtpSecure'];
+      $pm->SMTPAutoTLS = $n['smtpSecure'] !== 'none';
+      $pm->Timeout = 20;
+      self::$via = self::method_label('smtp');
+    } elseif (!self::$via) self::$via = self::method_label('host');
+    // bounce / envelope address on your own domain (not the hosting server's name) so SPF and DMARC pass
+    $from = self::addr($pm->From);
+    if ($m === 'smtp' && self::addr($n['smtpUser'])) $pm->Sender = self::addr($n['smtpUser']);
+    elseif ($from && empty($pm->Sender)) $pm->Sender = $from;
+    $dom = $from ? substr(strrchr($from, '@'), 1) : wp_parse_url(home_url(), PHP_URL_HOST);
+    if ($dom) $pm->MessageID = '<' . bin2hex(random_bytes(10)) . '@' . $dom . '>';
+    $pm->XMailer = ' ';
+    if (self::$alt !== '') $pm->AltBody = self::$alt;
+    elseif (empty($pm->AltBody) && stripos((string) $pm->ContentType, 'html') !== false) $pm->AltBody = self::html_to_text($pm->Body);
+  }
+  /** When Resend is chosen, every WordPress email goes out through Resend's API (signed for your verified domain). */
+  public static function via_resend($ret, $atts) {
+    if ($ret !== null || self::mail_method() !== 'resend') return $ret;
+    $n = self::N();
+    $to = is_array($atts['to']) ? $atts['to'] : explode(',', (string) $atts['to']);
+    $to = array_values(array_filter(array_map('trim', $to)));
+    if (!$to) return $ret;
+    $hdr = is_array($atts['headers']) ? $atts['headers'] : preg_split("/\r?\n/", (string) $atts['headers']);
+    $from = $n['emailFrom'] ? $n['emailFrom'] : 'TicketJunkies <' . get_option('admin_email') . '>';
+    $html = false; $reply = ''; $cc = array(); $bcc = array(); $extra = array();
+    foreach ($hdr as $line) {
+      if (strpos((string) $line, ':') === false) continue;
+      list($k, $v) = array_map('trim', explode(':', $line, 2)); $lk = strtolower($k);
+      if ($lk === 'content-type') $html = stripos($v, 'html') !== false;
+      elseif ($lk === 'from') $from = $v;
+      elseif ($lk === 'reply-to') $reply = $v;
+      elseif ($lk === 'cc') $cc = array_merge($cc, array_map('trim', explode(',', $v)));
+      elseif ($lk === 'bcc') $bcc = array_merge($bcc, array_map('trim', explode(',', $v)));
+      elseif (in_array($lk, array('list-unsubscribe', 'list-unsubscribe-post'), true)) $extra[$k] = $v;
+    }
+    if (!$html && apply_filters('wp_mail_content_type', 'text/plain') === 'text/html') $html = true;
+    $msg = (string) $atts['message'];
+    $body = array('from' => $from, 'to' => $to, 'subject' => (string) $atts['subject']);
+    if ($html) { $body['html'] = $msg; $body['text'] = self::$alt !== '' ? self::$alt : self::html_to_text($msg); } else $body['text'] = $msg;
+    if ($reply) $body['reply_to'] = $reply;
+    if ($cc) $body['cc'] = array_values(array_filter($cc));
+    if ($bcc) $body['bcc'] = array_values(array_filter($bcc));
+    if ($extra) $body['headers'] = $extra;
+    $files = is_array($atts['attachments']) ? $atts['attachments'] : array_filter(explode("\n", str_replace("\r\n", "\n", (string) $atts['attachments'])));
+    foreach ($files as $name => $p) if (is_string($p) && is_readable($p)) $body['attachments'][] = array('filename' => is_string($name) ? $name : basename($p), 'content' => base64_encode((string) file_get_contents($p)));
+    $res = wp_remote_post('https://api.resend.com/emails', array('timeout' => 20, 'headers' => array('Authorization' => 'Bearer ' . $n['resendApiKey'], 'Content-Type' => 'application/json'), 'body' => wp_json_encode($body)));
+    $code = is_wp_error($res) ? 0 : (int) wp_remote_retrieve_response_code($res);
+    if ($code >= 200 && $code < 300) { self::$via = 'Resend'; return true; }
+    // Never lose a ticket email: Resend refused it (e.g. domain not verified yet) → it goes out the normal way, and the reason is logged
+    $j = is_wp_error($res) ? null : json_decode(wp_remote_retrieve_body($res), true);
+    self::$resend_err = is_wp_error($res) ? $res->get_error_message() : (is_array($j) && !empty($j['message']) ? (string) $j['message'] : 'error ' . $code);
+    error_log('[tj email] Resend refused, sending with the web host instead: ' . self::$resend_err);
+    return null;
+  }
+  private static $doh_ok = true;
+  /** TXT records. Asks Cloudflare's public DNS over HTTPS (fast, never hangs the page); falls back to the server's own lookup. */
+  private static function txt($name) {
+    if (self::$doh_ok) {
+      $r = wp_remote_get('https://cloudflare-dns.com/dns-query?type=TXT&name=' . rawurlencode($name), array('timeout' => 5, 'headers' => array('accept' => 'application/dns-json')));
+      $j = is_wp_error($r) ? null : json_decode(wp_remote_retrieve_body($r), true);
+      if (is_array($j) && isset($j['Status'])) {
+        $o = array();
+        foreach ((array) self::g2($j, 'Answer') as $x) if ((int) $x['type'] === 16) $o[] = str_replace(array('" "', '"'), '', (string) $x['data']);
+        return $o;
+      }
+      self::$doh_ok = false;
+    }
+    // the server's own DNS lookup can hang for a long time, so it is only used from WP-CLI
+    if (!(defined('WP_CLI') && WP_CLI) || !function_exists('dns_get_record')) return null;
+    $r = @dns_get_record($name, DNS_TXT); if (!is_array($r)) return array();
+    $o = array(); foreach ($r as $x) $o[] = isset($x['txt']) ? $x['txt'] : (isset($x['entries']) ? implode('', $x['entries']) : ''); return $o;
+  }
+  /** The public address this website's server sends from (A record of the From domain when the server only knows a private one). */
+  private static function server_ip($dom) {
+    $ip = !empty($_SERVER['SERVER_ADDR']) ? $_SERVER['SERVER_ADDR'] : '';
+    if ($ip && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE)) return $ip;
+    $r = wp_remote_get('https://cloudflare-dns.com/dns-query?type=A&name=' . rawurlencode($dom), array('timeout' => 5, 'headers' => array('accept' => 'application/dns-json')));
+    $j = is_wp_error($r) ? null : json_decode(wp_remote_retrieve_body($r), true);
+    foreach ((array) self::g2($j, 'Answer') as $x) if ((int) $x['type'] === 1) return (string) $x['data'];
+    return '';
+  }
+  private static function ptr($ip) {
+    if (!filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) return '';
+    $name = implode('.', array_reverse(explode('.', $ip))) . '.in-addr.arpa';
+    $r = wp_remote_get('https://cloudflare-dns.com/dns-query?type=PTR&name=' . $name, array('timeout' => 5, 'headers' => array('accept' => 'application/dns-json')));
+    $j = is_wp_error($r) ? null : json_decode(wp_remote_retrieve_body($r), true);
+    foreach ((array) self::g2($j, 'Answer') as $x) if ((int) $x['type'] === 12) return rtrim((string) $x['data'], '.');
+    return '';
+  }
+  private static function g2($a, $k) { return is_array($a) && isset($a[$k]) ? $a[$k] : array(); }
+  /** Admin → Settings → Notifications → Check my email setup. */
+  public static function deliverability() {
+    $m = self::mail_method(); $n = self::N();
+    $from = self::from_address(); $dom = $from ? substr(strrchr($from, '@'), 1) : '';
+    $out = array(); $add = function ($ok, $title, $detail) use (&$out) { $out[] = array('ok' => $ok, 'title' => $title, 'detail' => $detail); };
+    $add($m !== 'host', 'Sending with ' . self::method_label($m),
+      $m === 'host' ? 'Emails are sent by the hosting server itself. Gmail, Outlook and Yahoo often put that mail in junk. Choose <strong>Resend</strong> or <strong>your email account (SMTP)</strong> below.' : ($m === 'resend' ? 'Resend signs every email for your domain. Make sure <strong>' . esc_html($dom) . '</strong> shows <strong>Verified</strong> in Resend → Domains.' : 'Emails go out through <strong>' . esc_html($n['smtpHost']) . '</strong> as <strong>' . esc_html($n['smtpUser']) . '</strong>.'));
+    if (!$dom) { $add(false, 'From address', 'Set a From address like <strong>TicketJunkies &lt;tickets@ticketjunkies.com&gt;</strong>.'); return array('method' => $m, 'domain' => '', 'checks' => $out); }
+    $site = wp_parse_url(home_url(), PHP_URL_HOST);
+    $add(!$site || substr($site, -strlen($dom)) === $dom || substr($dom, -strlen(preg_replace('/^www\./', '', $site))) === preg_replace('/^www\./', '', $site), 'From address ' . esc_html($from), 'Send from an address on your own website domain (not gmail.com / yahoo.com).');
+    $root = self::txt($dom);
+    if ($root === null) { $add(null, 'DNS checks', 'This server cannot look up DNS records. Check them at mxtoolbox.com instead.'); return array('method' => $m, 'domain' => $dom, 'checks' => $out); }
+    $spf = ''; foreach ($root as $t) if (stripos($t, 'v=spf1') === 0) $spf = $t;
+    if ($m === 'resend') {
+      $sub = self::txt('send.' . $dom); $rspf = false; foreach ((array) $sub as $t) if (stripos($t, 'amazonses.com') !== false) $rspf = true;
+      $rd = self::txt('resend._domainkey.' . $dom);
+      $add($rspf && $rd, 'Resend DNS records', $rspf && $rd ? 'The Resend records (SPF on send.' . esc_html($dom) . ' and DKIM resend._domainkey) are in your DNS.' : 'Add the DNS records Resend shows under <strong>Domains → ' . esc_html($dom) . '</strong> (an SPF/MX record on <strong>send</strong> and a DKIM record <strong>resend._domainkey</strong>), then press Verify in Resend.');
+    } else {
+      $add($spf !== '', 'SPF record', $spf ? '<code>' . esc_html($spf) . '</code>' : 'Add a TXT record on ' . esc_html($dom) . ' that lists who may send your email (your host or email provider gives you the exact text).');
+    }
+    $dk = array();
+    foreach (array('default', 'resend', 'google', 'k1', 'selector1', 'selector2', 'mail', 'dkim') as $sel) { $r = self::txt($sel . '._domainkey.' . $dom); foreach ((array) $r as $t) if (stripos($t, 'p=') !== false) $dk[] = $sel; }
+    $add((bool) $dk, 'DKIM signature', $dk ? 'Found: ' . esc_html(implode(', ', array_unique($dk))) . '._domainkey' . ($m === 'host' ? ' (only used when mail goes through your email account or provider, not PHP mail).' : '.') : 'No DKIM key found. Your email provider (Resend, cPanel → Email Deliverability, Google Workspace…) gives you one to add to DNS.');
+    $dm = ''; foreach ((array) self::txt('_dmarc.' . $dom) as $t) if (stripos($t, 'v=DMARC1') === 0) $dm = $t;
+    $add($dm !== '', 'DMARC policy', $dm ? '<code>' . esc_html($dm) . '</code>' . (stripos($dm, 'p=none') !== false ? ' (fine to start; once everything passes you can tighten it to p=quarantine).' : '') : 'Add a TXT record <strong>_dmarc.' . esc_html($dom) . '</strong> with <code>v=DMARC1; p=none;</code>');
+    if ($m === 'host') {
+      $ip = self::server_ip($dom);
+      $ptr = $ip ? self::ptr($ip) : '';
+      $okp = $ptr && $ptr !== $ip && substr($ptr, -strlen($dom)) === $dom;
+      $add($okp, 'Server name (reverse DNS)', 'Your server ' . esc_html($ip) . ' calls itself <strong>' . esc_html($ptr ? $ptr : 'nothing') . '</strong>.' . ($okp ? '' : ' Inboxes distrust mail from a server whose name doesn\'t match your domain. Sending with Resend or your email account (SMTP) avoids this, or ask your host to set the reverse DNS to <strong>mail.' . esc_html($dom) . '</strong>.'));
+    }
+    return array('method' => $m, 'domain' => $dom, 'checks' => $out);
   }
 
   public static function mail($to, $subject, $o) {
@@ -537,9 +699,36 @@ class TJ_Notify {
     }
   }
 
+  /** v3.0.8: postponed / new date → organizer, ticket holders (email + text) and RSVP guests. */
+  public static function event_postponed($ev, $from, $actor) {
+    $pp = isset($ev['postponed']) && is_array($ev['postponed']) ? $ev['postponed'] : array();
+    $tba = !empty($pp['tba']);
+    $heading = $tba ? 'This event has been postponed' : 'This event has a new date';
+    $pre = $tba ? '"' . $ev['title'] . '" is postponed. A new date is coming soon.' : '"' . $ev['title'] . '" is now on ' . self::when($ev['startsAt']) . '.';
+    $note = !empty($pp['note']) ? '<p><strong>Message from the organizer:</strong> ' . self::h($pp['note']) . '</p>' : '';
+    $rows = self::detail_table(array(array('Event', '<strong>' . self::h($ev['title']) . '</strong>'), array('Was', self::h(self::when($from))), array('Now', '<strong>' . ($tba ? 'New date to be announced' : self::h(self::when($ev['startsAt']))) . '</strong>'), array('Where', self::h(implode(', ', array_filter(array($ev['venue'], $ev['address'], $ev['city'])))))));
+    $subj = ($tba ? 'Postponed' : 'New date') . ': ' . $ev['title'];
+    $p = self::organizer_of($ev);
+    if ($p) self::mail($p['email'], $subj, array('tag' => 'organizer.eventPostponed', 'heading' => $heading, 'preheader' => $pre, 'body' => '<p>Your ticket holders and RSVP guests have been told' . ($actor && (int) $actor['id'] !== (int) $ev['organizerId'] ? ' (this change was made by a TicketJunkies administrator)' : '') . '.</p>' . $note . $rows, 'cta' => array('label' => 'Open dashboard', 'url' => self::route('#/dashboard'))));
+    $keep = $tba ? 'Your tickets stay valid and we will email you as soon as the new date is set.' : 'Your tickets stay valid for the new date, so you don\'t need to do anything.';
+    $seen = array();
+    foreach (TJ_Store::orders() as $o) {
+      if ($o['eventId'] !== $ev['id'] || $o['status'] === 'refunded' || !empty($o['test']) || empty($o['buyerEmail'])) continue;
+      $e = strtolower($o['buyerEmail']); if (isset($seen[$e])) continue; $seen[$e] = 1;
+      $first = self::first_name(isset($o['buyerName']) ? $o['buyerName'] : '');
+      self::mail($o['buyerEmail'], $subj, array('tag' => 'buyer.eventPostponed', 'heading' => $heading, 'preheader' => $pre, 'body' => '<p>Hi ' . self::h($first !== '' ? $first : 'there') . ', the organizer has ' . ($tba ? 'postponed this event' : 'moved this event to a new date') . '. ' . $keep . ' If you can\'t make it, contact us within 14 days to ask for a refund.</p>' . $note . $rows, 'cta' => array('label' => 'View event', 'url' => self::event_link($ev))));
+      if (!empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.eventPostponed', 'body' => 'TicketJunkies: "' . $ev['title'] . '" ' . ($tba ? 'has been POSTPONED. New date coming soon' : 'has MOVED to ' . self::when($ev['startsAt'])) . '. Your tickets stay valid.'));
+    }
+    if (class_exists('TJ_Rsvp')) foreach (TJ_Rsvp::load($ev['id']) as $r) {
+      if (empty($r['email']) || $r['response'] === 'no') continue;
+      $e = strtolower($r['email']); if (isset($seen[$e])) continue; $seen[$e] = 1;
+      self::mail($r['email'], $subj, array('tag' => 'rsvp.eventPostponed', 'heading' => $heading, 'preheader' => $pre, 'body' => '<p>Hi ' . self::h(!empty($r['firstName']) ? $r['firstName'] : 'there') . ', you RSVP\'d to this event. The organizer has ' . ($tba ? 'postponed it; we will email you when the new date is set' : 'moved it to a new date') . '. Your RSVP still counts.</p>' . $note . $rows, 'cta' => array('label' => 'View event', 'url' => self::event_link($ev))));
+    }
+  }
+
   public static function event_deleted($ev, $actor) {
     $p = self::organizer_of($ev);
-    if ($p) self::mail($p['email'], 'Event deleted: ' . $ev['title'], array('tag' => 'organizer.eventDeleted', 'heading' => 'Your event was deleted', 'preheader' => '"' . $ev['title'] . '" has been removed.', 'body' => '<p>"' . self::h($ev['title']) . '" was deleted' . ($actor && $actor['id'] !== $ev['organizerId'] ? ' by a TicketJunkies administrator' : '') . '. It had no ticket sales.</p>', 'cta' => array('label' => 'Open dashboard', 'url' => self::route('#/dashboard'))));
+    if ($p) self::mail($p['email'], 'Event deleted: ' . $ev['title'], array('tag' => 'organizer.eventDeleted', 'heading' => 'Your event was deleted', 'preheader' => '"' . $ev['title'] . '" has been removed.', 'body' => '<p>"' . self::h($ev['title']) . '" was deleted' . ($actor && $actor['id'] !== $ev['organizerId'] ? ' by a TicketJunkies administrator' : '') . '. ' . (!empty($actor['forced']) ? 'Its orders stay on file in Orders and reports.' : 'It had no ticket sales.') . '</p>', 'cta' => array('label' => 'Open dashboard', 'url' => self::route('#/dashboard'))));
   }
 
   public static function event_cancelled_buyers($ev) {
@@ -696,4 +885,10 @@ class TJ_Notify {
   public static function test_sms($to) {
     return self::deliver_sms(array('to' => $to, 'tag' => 'test', 'body' => 'TicketJunkies: This is a test text message. Your SMS notifications are working! 🎟️'));
   }
+}
+
+// v3.0.8: every WordPress email (tickets, WooCommerce receipts, password resets…) is sent the deliverable way
+if (function_exists('add_filter')) {
+  add_filter('pre_wp_mail', array('TJ_Notify', 'via_resend'), 10, 2);
+  add_action('phpmailer_init', array('TJ_Notify', 'tune_phpmailer'), 5);
 }

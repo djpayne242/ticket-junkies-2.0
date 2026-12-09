@@ -117,7 +117,11 @@
       ],
       [
         "How do I change my organizer name or logo?",
-        "Open your <strong>📊 Organizer Dashboard</strong> and press <strong>✏️ Edit my organizer info</strong> at the top. You can change your organizer or promoter name, upload your logo (PNG, JPG, WEBP or GIF, up to 5 MB) and add a short description, contact email, phone and website. Your logo and description show on your event pages, and a new name is changed on your events too."
+        "Open your <strong>📊 Organizer Dashboard</strong> and press <strong>✏️ Edit my organizer info</strong> at the top. You can change your organizer or promoter name, upload your logo (PNG, JPG, WEBP or GIF, up to 5 MB) and add a short description, contact email, phone, website and your social media (Instagram, Facebook, X, TikTok and YouTube). Your logo, description and social links show on your event pages, and a new name is changed on your events too."
+      ],
+      [
+        "How do I get into the Organizers carousel on the home page?",
+        "Organizers with upcoming published events show up in the scrolling <strong>Organizers</strong> row on the {home} automatically. Visitors tap your card to open your organizer page with all your events. Add a logo and a short description in <strong>✏️ Edit my organizer info</strong> so your card stands out."
       ],
       [
         "What does it cost to sell tickets?",
@@ -164,6 +168,10 @@
       [
         "Can I change my event after it's published?",
         "Yes. Open your <strong>📊 Organizer Dashboard</strong> and click <strong>Edit</strong> next to the event. Tickets that are already sold stay valid."
+      ],
+      [
+        "Can I postpone, cancel or delete my event?",
+        "Yes, for every kind of event, including pay-per-view and RSVP events. In your <strong>📊 Organizer Dashboard</strong>, press <strong>📅 Postpone</strong> to move the event to a new date or to postpone it until a new date is announced, <strong>⛔ Cancel</strong> to call it off, or <strong>🗑 Delete</strong> to remove an event that has no sales. Everyone with tickets or an RSVP gets an email and a text, and sold tickets stay valid for the new date. An event that already has sales can't be deleted by an organizer; cancel it instead, or ask the TicketJunkies team."
       ],
       [
         "Can I sell on paper only?",

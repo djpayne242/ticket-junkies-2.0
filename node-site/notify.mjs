@@ -17,6 +17,15 @@ export function normalizePhone(input) {
   return null;
 }
 
+/** v3.0.8: readable plain-text version of an HTML email (links kept as "text (url)"). */
+export function htmlToText(html) {
+  let s = String(html || '').replace(/<(head|style|script)[^>]*>[\s\S]*?<\/\1>/gi, '');
+  const strip = (x) => x.replace(/<[^>]+>/g, '');
+  s = s.replace(/<a\s[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (m, u, t) => { t = strip(t).trim(); return !t || t === u ? u : `${t} (${u})`; });
+  s = s.replace(/<(br|\/p|\/tr|\/h[1-6]|\/li|\/div|\/table)[^>]*>/gi, '\n').replace(/<li[^>]*>/gi, '- ').replace(/<\/t[dh]>/gi, '  ');
+  s = strip(s).replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'");
+  return s.replace(/[ \t\u00a0]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+}
 export function createNotifier({ getSettings, getLog, save, getContext = () => ({}) }) {
   const record = (entry) => {
     const log = getLog();
@@ -26,7 +35,7 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
     return log[0];
   };
 
-  async function deliverEmail({ to, subject, html, text, attachments, tag, test = false, ref = '', replyTo = '' }) {
+  async function deliverEmail({ to, subject, html, text, attachments, tag, test = false, ref = '', replyTo = '', unsub = '' }) {
     const s = getSettings().notifications;
     const recipients = [].concat(to).filter(Boolean);
     if (!recipients.length) return null;
@@ -41,8 +50,10 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
         method: 'POST',
         headers: { Authorization: `Bearer ${s.resendApiKey}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          from: s.emailFrom, to: recipients, subject, html, text,
+          // v3.0.8: a full plain-text copy (a near-empty one is a spam sign) and one-click unsubscribe on promotional mail
+          from: s.emailFrom, to: recipients, subject, html, text: text && text.length >= 160 ? text : htmlToText(html) || text,
           reply_to: replyTo || s.replyTo || undefined,
+          headers: unsub ? { 'List-Unsubscribe': `<${unsub}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } : undefined,
           attachments: (attachments || []).map((a) => ({ filename: a.filename, content: a.content.toString('base64') })),
         }),
       });

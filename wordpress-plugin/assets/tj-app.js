@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', venue: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', venue: 'event', org: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -866,6 +866,7 @@ async function routePage() {
     if (a === 'watch' && b) return await pageWatch(b, params);
     if (a === 'ppv' && b) return needLogin('organizer') || (await pagePpv(b));
     if (a === 'venue' && b) return await pageVenue(b);
+    if (a === 'org' && b) return await pageOrg(b);
     if (a === 'city' && b) return await pageCity(b);
     if (a === 'checkout' && b) return await pageCheckout(b);
     if (a === 'cart' && b === 'checkout') return await pageCartCheckout();
@@ -1371,10 +1372,13 @@ async function pageHome(params) {
   };
   const secs = pageSections('home');
   let areaDone = false;
-  $app.innerHTML = secs.filter((s) => s.on).map((s) => {
+  $app.innerHTML = secs.map((s) => {
+    // v3.0.8: the organizer carousel sits just above the featured flyer slider (on/off in Admin → Organizers)
+    const oc = s.k === 'slider' ? '<div id="homeOrgs" class="oc-wrap"></div>' : '';
+    if (!s.on) return oc;
     // the "events near you" bar sits just above the first list (map or events)
     const area = !areaDone && (s.k === 'map' || s.k === 'events') ? ((areaDone = true), '<div class="area-host"></div>') : '';
-    return area + parts[s.k](s);
+    return area + oc + parts[s.k](s);
   }).join('\n') + (areaDone ? '' : '<div class="area-host"></div>');
   const form = $app.querySelector('form.search-adv');
   if (form) wireSearchForm(form, sv, (p) => go('#/' + (p.toString() ? '?' + p : '')));
@@ -1382,6 +1386,7 @@ async function pageHome(params) {
   wireEvStyle($app);
   mountHeroBg($app.querySelector('section.hero'));
   mountFlyerSlider(document.getElementById('homeSlider'));
+  mountOrgCarousel(document.getElementById('homeOrgs'));
   mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
   mountVenues(document.getElementById('homeVenues'), pageSection('home', 'venues').title);
   mountCities(document.getElementById('homeCities'), pageSection('home', 'cities').title);
@@ -1451,6 +1456,7 @@ async function pageEvent(id) {
   $app.innerHTML = `
     ${ev.isOwner ? `<div class="notice">${me?.role === 'admin' ? '⚙ Admin view.' : "You're the organizer of this event."} <a href="#/edit/${esc(ev.id)}">Edit event</a> · <a href="#/attendees/${esc(ev.id)}">View attendees</a>${ev.rsvp ? ` · <a href="#/rsvps/${esc(ev.id)}">RSVP replies</a>` : ''}${ev.ppv ? ` · <a href="#/ppv/${esc(ev.id)}">📺 Stream setup &amp; codes</a>${ev.ppv.review === 'pending' ? ' · ⏳ waiting for admin approval' : ev.ppv.review === 'rejected' ? ' · ❌ needs changes' : ''}` : ''}</div>` : ''}
     ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
+    ${ppNotice(ev)}
     ${ev.status === 'draft' ? '<div class="notice">Draft — only you can see this page. Publish it from your dashboard to start selling.</div>' : ''}
     ${ev.status === 'private' ? (ev.rsvp ? `<div class="notice">🔒 Private event — it isn't listed on the site. Only people with your <a href="#/rsvps/${esc(ev.id)}">invite link</a> can RSVP.</div>` : `<div class="notice">🔒 Private event — it isn't listed on the site and isn't sold online. Sell it with <a href="#/print?event=${esc(ev.id)}">printed tickets</a>.</div>`) : ''}
     ${cover(ev, 'big')}
@@ -2684,7 +2690,9 @@ async function pageOrgProfile() {
         <div class="field"><label>About you <span class="muted small">(shown on your event pages)</span></label><textarea name="description" maxlength="600" style="min-height:90px" placeholder="A sentence or two about your events">${esc(p.description)}</textarea></div>
         <div class="row"><div class="field"><label>Contact email</label><input name="email" type="email" maxlength="160" value="${esc(p.email)}" /></div>
           <div class="field"><label>Contact phone</label><input name="phone" type="tel" maxlength="30" value="${esc(p.phone)}" placeholder="242-555-1234" /></div></div>
-        <div class="field"><label>Website / social</label><input name="website" maxlength="200" value="${esc(p.website)}" placeholder="e.g. instagram.com/yourname" /></div>
+        <div class="field"><label>Website</label><input name="website" maxlength="200" value="${esc(p.website)}" placeholder="e.g. junkienights.com" /></div>
+        <div class="field op-socials"><label>Social media <span class="muted small">(shown on your event pages. Type your @handle or paste the link)</span></label>
+          <div class="vn-soc-grid">${VENUE_SOCIALS.map(([k, label]) => `<div class="field"><label>${esc(label)}</label><input data-soc="${k}" maxlength="200" value="${esc((p.socials || {})[k] || '')}" placeholder="@yourhandle" /></div>`).join('')}</div></div>
         <div class="actions"><button class="btn btn-primary" id="opSave">Save my info</button><a class="btn btn-ghost" href="#/dashboard">Cancel</a></div>
       </form>
     </div>`;
@@ -2709,12 +2717,87 @@ async function pageOrgProfile() {
     e.preventDefault();
     const btn = document.getElementById('opSave'); btn.disabled = true;
     try {
-      const r = await api('/api/organizer/profile', { method: 'PUT', body: Object.fromEntries(new FormData(f)) });
+      const r = await api('/api/organizer/profile', { method: 'PUT', body: { ...Object.fromEntries(new FormData(f)), socials: Object.fromEntries([...f.querySelectorAll('[data-soc]')].map((i) => [i.dataset.soc, i.value.trim()])) } });
       if (r.user && me) me.organization = r.user.organization;
       toast(`Your organizer info is saved${r.eventsUpdated ? ` · ${r.eventsUpdated} event${r.eventsUpdated > 1 ? 's' : ''} updated` : ''}`);
       go('#/dashboard');
     } catch (err) { showErr('opErr', err.message); btn.disabled = false; }
   };
+}
+// ---------- v3.0.8: Postpone / Cancel / Delete for every kind of event (ticketed, pay-per-view, RSVP) ----------
+const ppBadge = (e) => e.postponed && e.status !== 'cancelled' ? ` <span class="badge pp-badge" title="${e.postponed.tba ? 'New date to be announced' : 'Moved from ' + esc(fmtShort(e.postponed.from))}">${e.postponed.tba ? 'postponed' : 'new date'}</span>` : '';
+function ppNotice(ev) {
+  const p = ev.postponed;
+  if (!p || ev.status === 'cancelled') return '';
+  return `<div class="notice pp-note">📅 <strong>${p.tba ? 'Postponed' : 'New date'}</strong>: ${p.tba ? 'the new date will be announced soon.' : `now on <strong>${esc(fmtLong(ev.startsAt))}</strong> (was ${esc(fmtLong(p.from))}).`} Tickets stay valid.${p.note ? `<div class="pp-msg">${esc(p.note)}</div>` : ''}</div>`;
+}
+function evManageBtns(e, admin) {
+  const id = esc(e.id), n = (e.stats && e.stats.orders) || 0;
+  const del = `<button class="btn btn-danger btn-sm" data-evdel="${id}"${admin ? ' data-force="1"' : ''} title="Delete this event">🗑 Delete</button>`;
+  if (e.status === 'cancelled') return admin || !n ? del : '';
+  return `<button class="btn btn-ghost btn-sm" data-evpp="${id}" title="Move to a new date or postpone">📅 Postpone</button>
+    <button class="btn btn-ghost btn-sm btn-cx" data-evcx="${id}" title="Cancel this event">⛔ Cancel</button>
+    ${admin || !n ? del : ''}`;
+}
+function bindEvManage(root, events, reload) {
+  const find = (id) => events.find((x) => String(x.id) === String(id)) || {};
+  const plural = (n) => `${n} order${n === 1 ? '' : 's'}`;
+  root.querySelectorAll('[data-evcx]').forEach((b) => (b.onclick = async () => {
+    const e = find(b.dataset.evcx), n = (e.stats && e.stats.orders) || 0;
+    if (!confirm(n ? `Cancel "${e.title}"?\n\nIt has ${plural(n)}. Every ticket holder gets an email and text saying it's cancelled and will be refunded (refund them from Orders). The event stays in your list as Cancelled.` : `Cancel "${e.title}"?\n\nIt stays in your list as Cancelled and you can publish it again later.`)) return;
+    try { await api('/api/events/' + encodeURIComponent(e.id), { method: 'PUT', body: { status: 'cancelled' } }); toast('Event cancelled'); reload(); } catch (err) { toast(err.message, true); }
+  }));
+  root.querySelectorAll('[data-evdel]').forEach((b) => (b.onclick = async () => {
+    const e = find(b.dataset.evdel), n = (e.stats && e.stats.orders) || 0;
+    if (!confirm(n ? `Delete "${e.title}" permanently?\n\nIt has ${plural(n)}. ${e.status !== 'cancelled' ? "It will be cancelled first and ticket holders told by email and text. " : ''}Orders and payments stay in Orders and reports (shown as "Event removed"). This can't be undone.` : `Delete "${e.title}" permanently? This can't be undone.`)) return;
+    try { const r = await api('/api/events/' + encodeURIComponent(e.id) + (b.dataset.force ? '?force=1' : ''), { method: 'DELETE' }); toast(r.cancelled ? 'Event has sales, so it was cancelled' : 'Event deleted'); reload(); } catch (err) { toast(err.message, true); }
+  }));
+  root.querySelectorAll('[data-evpp]').forEach((b) => (b.onclick = () => openPostpone(find(b.dataset.evpp), reload)));
+}
+function openPostpone(e, reload) {
+  document.getElementById('ppModal')?.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'ppModal'; wrap.className = 'modal-backdrop tj-root';
+  const n = (e.stats && e.stats.orders) || 0;
+  wrap.innerHTML = `<div class="modal pp-pop" role="dialog" aria-modal="true" aria-label="Postpone event">
+    <div class="modal-head"><h3>📅 Postpone or new date</h3><button class="modal-x" aria-label="Close">×</button></div>
+    <p class="muted small" style="margin:0 0 12px"><strong>${esc(e.title)}</strong><br>Now: ${e.postponed && e.postponed.tba ? 'postponed, date to be announced' : esc(fmtLong(e.startsAt))}</p>
+    <form id="ppForm">
+      <label class="pp-opt"><input type="radio" name="mode" value="date" checked /> <span><strong>Move it to a new date</strong></span></label>
+      <div class="pp-dates">
+        <div class="field"><label>New start</label><input type="datetime-local" name="startsAt" value="${toLocalInput(e.startsAt)}" /></div>
+        <div class="field"><label>New end</label><input type="datetime-local" name="endsAt" value="${toLocalInput(e.endsAt || e.startsAt)}" /></div>
+      </div>
+      <label class="pp-opt"><input type="radio" name="mode" value="tba" /> <span><strong>Postpone</strong>, new date to be announced</span></label>
+      <div class="field"><label>Message to ticket holders and guests (optional)</label><textarea name="note" rows="3" maxlength="500" placeholder="e.g. Due to the weather we're moving to next Saturday.">${esc((e.postponed && e.postponed.note) || '')}</textarea></div>
+      <p class="muted small">${n ? `Everyone with tickets (${n} order${n === 1 ? '' : 's'})` : 'Anyone with tickets'} and every RSVP guest gets an email, plus a text when they gave a mobile number. Their tickets stay valid.</p>
+      <div class="error" id="ppErr" hidden></div>
+      <div class="actions"><button class="btn btn-primary" id="ppSave">Save and notify</button>${e.postponed ? '<button type="button" class="btn btn-ghost" id="ppClear">Remove the postponed label</button>' : ''}</div>
+    </form></div>`;
+  tjFloat().appendChild(wrap);
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (k) => { if (k.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  wrap.onclick = (k) => { if (k.target === wrap) close(); };
+  wrap.querySelector('.modal-x').onclick = close;
+  const f = wrap.querySelector('#ppForm'), err = wrap.querySelector('#ppErr');
+  const sync = () => { const tba = f.mode.value === 'tba'; f.querySelector('.pp-dates').classList.toggle('off', tba); f.startsAt.disabled = tba; f.endsAt.disabled = tba; };
+  f.querySelectorAll('[name=mode]').forEach((r) => (r.onchange = sync));
+  const send = async (body, msg) => {
+    err.hidden = true; const btn = f.querySelector('#ppSave'); btn.disabled = true;
+    try { await api('/api/events/' + encodeURIComponent(e.id) + '/postpone', { method: 'POST', body }); close(); toast(msg); reload(); }
+    catch (x) { err.textContent = x.message; err.hidden = false; btn.disabled = false; }
+  };
+  f.onsubmit = (k) => {
+    k.preventDefault();
+    const tba = f.mode.value === 'tba';
+    const toIso = (v) => v ? new Date(v).toISOString() : '';
+    if (!tba && !f.startsAt.value) { err.textContent = 'Choose the new date and start time'; err.hidden = false; return; }
+    send({ tba, startsAt: tba ? '' : toIso(f.startsAt.value), endsAt: tba ? '' : toIso(f.endsAt.value), note: f.note.value.trim() }, tba ? 'Event postponed. Everyone has been told.' : 'New date saved. Everyone has been told.');
+  };
+  const clr = wrap.querySelector('#ppClear');
+  if (clr) clr.onclick = () => send({ clear: true }, 'Postponed label removed');
+  f.startsAt.focus();
 }
 async function pageDashboard() {
   loading();
@@ -2725,7 +2808,7 @@ async function pageDashboard() {
     const pct = e.stats.capacity ? Math.round((e.stats.sold / e.stats.capacity) * 100) : 0;
     return `<tr>
       <td><a href="#/event/${esc(e.id)}"><strong>${esc(e.title)}</strong></a><div class="muted small">${esc(fmtShort(e.startsAt))} · ${esc(e.venue)}</div></td>
-      <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span></td>
+      <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span>${ppBadge(e)}</td>
       <td>${e.stats.sold} / ${e.stats.capacity}<div class="progress"><div style="width:${pct}%"></div></div></td>
       <td><strong>${money(e.stats.revenue)}</strong></td>
       <td><div class="actions">
@@ -2740,7 +2823,7 @@ async function pageDashboard() {
         ${e.status === 'draft' ? `<button class="btn btn-green btn-sm" data-pub="${esc(e.id)}">Publish</button>` : ''}
         ${e.status === 'published' ? `<button class="btn btn-ghost btn-sm" data-unpub="${esc(e.id)}">Unpublish</button>` : ''}
         ${me.role === 'admin' && e.status !== 'cancelled' ? assignOrgBtn(e, me.id) : ''}
-        ${e.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-del="${esc(e.id)}" data-sold="${e.stats.orders}">${e.stats.orders ? 'Cancel' : 'Delete'}</button>` : ''}
+        ${evManageBtns(e, me.role === 'admin')}
       </div></td></tr>`;
   }).join('');
   $app.innerHTML = `
@@ -2801,12 +2884,7 @@ async function pageDashboard() {
   $app.querySelectorAll('[data-pub]').forEach((b) => (b.onclick = () => setStatus(b.dataset.pub, 'published')));
   bindAssignOrg($app, () => pageDashboard());
   $app.querySelectorAll('[data-unpub]').forEach((b) => (b.onclick = () => setStatus(b.dataset.unpub, 'draft')));
-  $app.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
-    const hasSales = b.dataset.sold !== '0';
-    if (!confirm(hasSales ? 'This event has ticket sales. Cancel it? Ticket holders will see it as cancelled.' : 'Delete this event permanently?')) return;
-    try { const r = await api('/api/events/' + b.dataset.del, { method: 'DELETE' }); toast(r.cancelled ? 'Event cancelled' : 'Event deleted'); pageDashboard(); }
-    catch (e) { toast(e.message, true); }
-  }));
+  bindEvManage($app, events, () => pageDashboard());
 }
 
 // ---------- event page: "Register now" card and "Add to calendar" ----------
@@ -6189,11 +6267,18 @@ function orgCardsHtml(ev, s) {
   return `<h2 style="margin-top:28px">${esc(title)}</h2>
         <div class="org-cards">${list.map((o, i) => `<div class="org-card">
           ${o.logoUrl ? `<img class="org-logo" src="${esc(o.logoUrl)}" alt="${esc(o.name)} logo" loading="lazy" />` : `<span class="org-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
-          <div class="org-info"><strong class="org-name">${esc(o.name)}</strong>
+          <div class="org-info"><strong class="org-name">${o.id ? `<a href="#/org/${esc(o.id)}">${esc(o.name)}</a>` : esc(o.name)}</strong>
             ${o.description ? `<p class="org-desc">${esc(o.description)}</p>` : ''}
             ${o.email || o.phone ? `<div class="org-contact">${o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : ''}${o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : ''}</div>` : ''}
+            ${orgSocialsHtml(o)}
             ${ev.status === 'published' ? `<a class="btn btn-blue btn-sm org-msg" href="#/contact-organizer/${esc(ev.id)}?o=${i}">✉️ Contact organizer</a>` : ''}
           </div></div>`).join('')}</div>`;
+}
+// v3.0.8: organizer social links (same look as venue pages)
+function orgSocialsHtml(o) {
+  const s = (o && o.socials) || {};
+  const links = VENUE_SOCIALS.filter(([k]) => s[k]).map(([k, label]) => `<a class="vn-social vn-s-${k}" href="${esc(venueSocialUrl(k, s[k]))}" target="_blank" rel="noopener">${esc(label)}</a>`).join('');
+  return links ? `<div class="org-socials">${links}</div>` : '';
 }
 // Organizer card(s) with the venue card beside them, in the same style
 function orgVenueHtml(ev, s, mapUrl) {
@@ -7448,7 +7533,7 @@ async function pageAdmin(tab, sub, params) {
       ${events.map((e) => `<tr>
         <td><a href="#/event/${esc(e.id)}"><strong>${esc(e.title)}</strong></a>${e.featured ? ' <span class="badge feat-badge" title="Shown in the flyer slider">★ Featured</span>' : ''}<div class="muted small">${esc(fmtShort(e.startsAt))} · ${esc(e.venue)}, ${esc(e.city)}</div></td>
         <td><a href="#/admin/user/${esc(e.organizerId)}">${esc(e.organizer)}</a><div class="muted small">${esc(e.organizerEmail)}</div></td>
-        <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span></td>
+        <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span>${ppBadge(e)}</td>
         <td>${e.stats.sold} / ${e.stats.capacity}</td>
         <td><strong>${money(e.stats.revenue)}</strong></td>
         <td><div class="actions">
@@ -7459,7 +7544,7 @@ async function pageAdmin(tab, sub, params) {
           ${e.status !== 'cancelled' ? assignOrgBtn(e, e.organizerId) : ''}
           ${e.status !== 'cancelled' ? `<button class="btn btn-sm ${e.featured ? 'btn-feat on' : 'btn-ghost btn-feat'}" data-feat="${esc(e.id)}" data-on="${e.featured ? 1 : 0}" title="${e.featured ? 'Remove from the flyer slider' : 'Show this flyer in the flyer slider'}">${e.featured ? '★ Featured' : '☆ Feature'}</button>` : ''}
           ${e.status !== 'published' ? `<button class="btn btn-green btn-sm" data-st="published" data-id="${esc(e.id)}">Publish</button>` : `<button class="btn btn-ghost btn-sm" data-st="draft" data-id="${esc(e.id)}">Unpublish</button>`}
-          ${e.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-del="${esc(e.id)}" data-sold="${e.stats.orders}">${e.stats.orders ? 'Cancel' : 'Delete'}</button>` : ''}
+          ${evManageBtns(e, true)}
         </div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><div class="big">🎪</div><h3>No events found</h3></div>'}`;
     document.getElementById('ef').onsubmit = (e) => { e.preventDefault(); go('#/admin/events?' + new URLSearchParams(new FormData(e.target))); };
     bindAssignOrg(body, reload);
@@ -7470,10 +7555,7 @@ async function pageAdmin(tab, sub, params) {
       const on = b.dataset.on !== '1';
       try { const r = await api(`/api/admin/events/${encodeURIComponent(b.dataset.feat)}/feature`, { method: 'POST', body: { featured: on } }); toast(on ? `★ Featured: this flyer is now in the slider (${r.count} featured)` : 'Removed from the flyer slider'); reload(); } catch (e) { toast(e.message, true); }
     }));
-    body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
-      if (!confirm(b.dataset.sold !== '0' ? 'This event has sales. Cancel it?' : 'Delete this event permanently?')) return;
-      try { const r = await api('/api/events/' + b.dataset.del, { method: 'DELETE' }); toast(r.cancelled ? 'Event cancelled' : 'Event deleted'); reload(); } catch (e) { toast(e.message, true); }
-    }));
+    bindEvManage(body, events, reload);
     return;
   }
 
@@ -7563,8 +7645,27 @@ async function pageAdmin(tab, sub, params) {
 // ---------- Admin · Organizers ----------
 async function adminOrganizers(body, params, reload) {
   const q = params.get('q') || '';
-  const { organizers, accounts } = await api('/api/admin/organizers?q=' + encodeURIComponent(q));
+  const [{ organizers, accounts }, { cfg: oc }] = await Promise.all([api('/api/admin/organizers?q=' + encodeURIComponent(q)), api('/api/admin/org-carousel')]);
   body.innerHTML = `
+    <div class="form-card oc-admin" id="ocAdmin">
+      <h3 style="margin-top:0">🎠 Organizer carousel <span class="badge ${oc.on ? 'published' : 'draft'}">${oc.on ? 'On' : 'Off'}</span></h3>
+      <p class="muted small" style="margin-top:-4px">A looping row of organizer cards on the home page, just above the featured flyer slider. Visitors tap a card to open that organizer's page with their events.</p>
+      ${errBox('ocErr')}
+      <form id="ocF">
+        <label class="check"><input type="checkbox" name="on" ${oc.on ? 'checked' : ''} /> <strong>Show the organizer carousel on the home page</strong></label>
+        <div class="row3" style="margin-top:10px">
+          <div class="field"><label>Title</label><input name="title" maxlength="80" value="${esc(oc.title)}" /></div>
+          <div class="field"><label>Scrolling speed</label><select name="speed">${[['slow', 'Slow'], ['normal', 'Normal'], ['fast', 'Fast']].map(([v, l]) => `<option value="${v}" ${oc.speed === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="field"><label>How many organizers (most)</label><input name="max" type="number" min="3" max="60" value="${esc(oc.max)}" /></div>
+        </div>
+        <div class="row">
+          <div class="field"><label>Which organizers</label><select name="show">${[['upcoming', 'Only organizers with upcoming events'], ['any', 'Organizers with any event (past too)'], ['all', 'Every organizer in the list']].map(([v, l]) => `<option value="${v}" ${oc.show === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          <div class="field" style="align-self:end"><label class="check"><input type="checkbox" name="logosOnly" ${oc.logosOnly ? 'checked' : ''} /> Only organizers with a logo</label></div>
+        </div>
+        <p class="muted small">Hide one organizer with its <strong>🎠</strong> button in the list below. Organizers with the most upcoming events come first.</p>
+        <div class="actions"><button class="btn btn-primary">Save carousel</button><a class="btn btn-ghost" href="#/" target="_blank" rel="noopener">View home page ↗</a></div>
+      </form>
+    </div>
     <form class="toolbar" id="dirSearch"><input name="q" placeholder="Search organizers…" value="${esc(q)}" /><button class="btn btn-blue">Search</button>
       <button type="button" class="btn btn-primary" id="dirNew" style="margin-left:auto">+ Add organizer</button></form>
     <div class="form-card dir-form hidden" id="dirForm"></div>
@@ -7575,9 +7676,20 @@ async function adminOrganizers(body, params, reload) {
         <td class="small">${esc(o.email || '—')}<div class="muted">${esc(o.phone || '')}</div></td>
         <td class="small">${o.account ? `<a href="#/admin/user/${esc(o.account.id)}">${esc(o.account.name)}</a><div class="muted">${esc(o.account.email)}</div>` : '<span class="muted">—</span>'}</td>
         <td>${o.events}<div class="muted small">${o.upcoming} upcoming</div></td><td>${o.ticketsSold}</td>
-        <td><div class="actions"><button class="btn btn-ghost btn-sm" data-edit="${esc(o.id)}">Edit</button><button class="btn btn-danger btn-sm" data-del="${esc(o.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div>`
+        <td><div class="actions"><button class="btn btn-ghost btn-sm" data-edit="${esc(o.id)}">Edit</button><button class="btn btn-sm ${o.carouselHidden ? 'btn-ghost' : 'btn-blue'}" data-carh="${esc(o.id)}" data-show="${o.carouselHidden ? 1 : 0}" title="${o.carouselHidden ? 'Hidden from the home page carousel. Press to show it.' : 'Shown in the home page carousel. Press to hide it.'}">🎠 ${o.carouselHidden ? 'Hidden' : 'In carousel'}</button><a class="btn btn-ghost btn-sm" href="#/org/${esc(o.id)}">Page</a><button class="btn btn-danger btn-sm" data-del="${esc(o.id)}">Delete</button></div></td></tr>`).join('')}</tbody></table></div>`
       : '<div class="empty"><div class="big">📣</div><h3>No organizers saved yet</h3><p class="muted">They are added automatically when events are created, or add one now.</p></div>'}`;
   document.getElementById('dirSearch').onsubmit = (e) => { e.preventDefault(); go('#/admin/organizers?' + new URLSearchParams(new FormData(e.target))); };
+  const ocF = document.getElementById('ocF');
+  ocF.onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      await api('/api/admin/org-carousel', { method: 'PUT', body: { on: ocF.on.checked, title: ocF.title.value, speed: ocF.speed.value, show: ocF.show.value, logosOnly: ocF.logosOnly.checked, max: Number(ocF.max.value) } });
+      toast('Organizer carousel saved'); reload();
+    } catch (err) { showErr('ocErr', err.message); }
+  };
+  body.querySelectorAll('[data-carh]').forEach((b) => (b.onclick = async () => {
+    try { await api('/api/admin/organizers/' + encodeURIComponent(b.dataset.carh) + '/carousel', { method: 'POST', body: { show: b.dataset.show === '1' } }); toast(b.dataset.show === '1' ? 'Shown in the carousel' : 'Hidden from the carousel'); reload(); } catch (err) { toast(err.message, true); }
+  }));
   const form = document.getElementById('dirForm');
   const open = (o) => {
     form.classList.remove('hidden');
@@ -8737,6 +8849,67 @@ async function mountSimilarEvents(el, ev, title) {
   </section>`;
   if (typeof tjFixLinks === 'function') tjFixLinks(el);
 }
+// ---------- v3.0.8: Organizer carousel (home page, just above the featured flyer slider) ----------
+const OC_SPEED = { slow: 7, normal: 4.5, fast: 2.6 };   // seconds per card
+function ocCard(o, dup) {
+  const initial = esc(String(o.name || '?').trim().charAt(0).toUpperCase());
+  return `<a class="oc-card" href="#/org/${esc(o.id)}"${dup ? ' aria-hidden="true" tabindex="-1"' : ''}>
+    <span class="oc-logo">${o.logoUrl ? `<img src="${esc(o.logoUrl)}" alt="" loading="lazy" />` : `<span aria-hidden="true">${initial}</span>`}</span>
+    <span class="oc-body"><span class="oc-name">${esc(o.name)}</span>
+      <span class="oc-meta">${o.upcoming ? `🎟️ ${o.upcoming} upcoming event${o.upcoming === 1 ? '' : 's'}` : o.events ? `${o.events} past event${o.events === 1 ? '' : 's'}` : 'Organizer'}</span>
+      ${o.description ? `<span class="oc-desc">${esc(o.description)}</span>` : ''}</span>
+  </a>`;
+}
+async function mountOrgCarousel(el) {
+  if (!el) return;
+  let data;
+  try { data = await api('/api/organizers/carousel'); } catch { el.remove(); return; }
+  if (!el.isConnected) return;
+  const list = (data.organizers || []);
+  if (!data.cfg || !data.cfg.on || !list.length) { el.remove(); return; }
+  // repeat short lists so the loop always fills the row, then add one copy for the seamless loop
+  let row = list.slice(); while (row.length < 8) row = row.concat(list);
+  const dur = Math.max(18, Math.round(row.length * (OC_SPEED[data.cfg.speed] || OC_SPEED.normal)));
+  el.innerHTML = `<section class="oc" aria-label="${esc(data.cfg.title)}">
+    <div class="oc-head"><h2>${esc(data.cfg.title)}</h2><p class="muted">Tap an organizer to see their events</p></div>
+    <div class="oc-view"><div class="oc-track" style="--oc-dur:${dur}s">${row.map((o, i) => ocCard(o, i >= list.length)).join('')}${row.map((o) => ocCard(o, true)).join('')}</div></div>
+  </section>`;
+  if (typeof tjFixLinks === 'function') tjFixLinks(el);
+}
+/** Public organizer page: logo, about, contact and social links, upcoming and past events. */
+async function pageOrg(id) {
+  let data;
+  try { data = await api('/api/organizers/' + encodeURIComponent(id)); }
+  catch { $app.innerHTML = '<div class="empty"><div class="big">🎤</div><h3>Organizer not found</h3><p class="muted">It may have been removed. <a href="#/">See all events</a></p></div>'; return; }
+  const { organizer: o, upcoming, past } = data;
+  document.title = o.name + ' · TicketJunkies';
+  const site = o.website ? (/^https?:\/\//i.test(o.website) ? o.website : 'https://' + o.website) : '';
+  const contact = [
+    site ? `<a href="${esc(site)}" target="_blank" rel="noopener">🌐 ${esc(o.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : '',
+    o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : '',
+    o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : '',
+  ].filter(Boolean).join('');
+  const socials = orgSocialsHtml(o);
+  $app.innerHTML = `
+    <div class="vn-page op-page">
+      <div class="op-head">
+        ${o.logoUrl ? `<img class="org-logo op-logo" src="${esc(o.logoUrl)}" alt="${esc(o.name)} logo" />` : `<span class="org-logo op-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
+        <div><div class="card-date">🎤 Organizer</div><h1 style="font-size:2.3rem;margin:4px 0">${esc(o.name)}</h1>
+          <div class="muted">${upcoming.length} upcoming event${upcoming.length === 1 ? '' : 's'}</div></div>
+        ${me?.role === 'admin' ? '<a class="btn btn-blue vn-edit" href="#/admin/organizers">✏️ Edit in Admin</a>' : ''}
+      </div>
+      ${o.description || contact || socials ? `<div class="event-layout op-about">
+        <div>${o.description ? `<h2>About ${esc(o.name)}</h2><div class="desc">${esc(o.description)}</div>` : ''}</div>
+        <div class="side-col">${contact || socials ? `<aside class="panel vn-contact"><h3 style="margin-top:0">Contact</h3>${contact ? `<div class="vn-lines">${contact}</div>` : ''}${socials}</aside>` : ''}</div>
+      </div>` : ''}
+      <div class="section-head" style="margin-top:34px"><h2>Upcoming Events by ${esc(o.name)}</h2><span class="muted small">${upcoming.length} event${upcoming.length === 1 ? '' : 's'}</span></div>
+      ${upcoming.length ? `<div class="grid">${upcoming.map(card).join('')}</div>` : '<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No upcoming events right now. Check back soon!</p></div>'}
+      ${past.length ? `<div class="section-head" style="margin-top:34px"><h2>Past Events</h2><span class="muted small">${past.length} event${past.length === 1 ? '' : 's'}</span></div><div class="pe-grid">${past.slice(0, 12).map(pastEventCard).join('')}</div>` : ''}
+    </div>`;
+  $app.querySelectorAll('.pe-desc').forEach((p) => { const b = p.nextElementSibling; if (b) b.hidden = p.scrollHeight <= p.clientHeight + 2; });
+  $app.querySelector('.op-page').addEventListener('click', (ev) => { const b = ev.target.closest('.pe-more'); if (!b) return; const c = b.closest('.pe-card'); b.textContent = c.classList.toggle('open') ? 'Show less' : 'Read more'; });
+  if (typeof tjFixLinks === 'function') tjFixLinks($app);
+}
 // ---------- Page sections (Admin → Settings → Page sections): show / hide, titles and order of each part ----------
 const PAGE_SECTIONS = {
   home: [
@@ -9065,6 +9238,7 @@ function notifSettingsHtml(settings) {
   const a = n.adminAlerts;
   const chk = (name, on, label) => `<label class="check"><input type="checkbox" name="${name}" ${on ? 'checked' : ''} /> ${label}</label>`;
   const pill = (on, ready) => on && ready ? '<span class="badge published">Connected</span>' : '<span class="badge draft">Preview mode</span>';
+  const multi = Array.isArray(n.mailMethods) && n.mailMethods.includes('smtp');
   return `
   <div class="form-card" style="max-width:820px;margin-top:20px">
     <h3>✉️ Email & text notifications</h3>
@@ -9079,14 +9253,35 @@ function notifSettingsHtml(settings) {
         <label style="font-weight:600;font-size:.9rem">Email me (admin) when:</label>
         <div class="checks">${chk('a_userSignup', a.userSignup, 'A user registers')}${chk('a_organizerSignup', a.organizerSignup, 'An organizer registers')}${chk('a_ticketSale', a.ticketSale, 'Tickets are sold')}${chk('a_eventCreated', a.eventCreated, 'An event is created')}</div>
       </div>
-      <div class="form-section"><h3>Email — Resend ${pill(n.emailEnabled, n.resendApiKey)}</h3>
-        <p class="muted small">Create a free account at <strong>resend.com</strong>, verify the ticketjunkies.com domain, then paste your API key.</p>
+      <div class="form-section"><h3>Email ${multi ? '' : '— Resend '}${pill(n.emailEnabled, multi || n.resendApiKey)}</h3>
+        ${multi ? `<p class="muted small">Emails sent straight from the web server often land in <strong>junk</strong>. For the best inbox delivery, send them through <strong>Resend</strong> (free at resend.com) or through <strong>your email account</strong> (SMTP details from your host or email provider).</p>
+        <div class="row">
+          <div class="field"><label>How emails are sent</label><select name="mailMethod" id="mailMethod">${[['auto', 'Automatic (Resend when a key is saved)'], ['resend', 'Resend (recommended)'], ['smtp', 'My email account (SMTP)'], ['host', 'The web server (PHP mail, often junk)']].map(([v, l]) => `<option value="${v}" ${(n.mailMethod || 'auto') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+            <span class="muted small">Right now: <strong>${esc({ resend: 'Resend', smtp: 'your email account (SMTP)', host: 'the web server (PHP mail)' }[n.mailActive] || n.mailActive)}</strong></span></div>
+          <div class="field"><label>From address</label><input name="emailFrom" value="${esc(n.emailFrom)}" /><span class="muted small">Use an address on your own domain, e.g. tickets@ticketjunkies.com</span></div>
+        </div>
+        <div class="row">
+          <div class="field mm-resend"><label>Resend API key</label><input name="resendApiKey" value="${esc(n.resendApiKey)}" placeholder="re_..." autocomplete="off" /><span class="muted small">At resend.com add and verify your domain first, then create an API key.</span></div>
+        </div>
+        <div class="mm-smtp">
+          <div class="row3">
+            <div class="field"><label>SMTP server</label><input name="smtpHost" value="${esc(n.smtpHost || '')}" placeholder="mail.ticketjunkies.com" autocomplete="off" /></div>
+            <div class="field"><label>Port</label><input name="smtpPort" type="number" min="1" max="65535" value="${esc(n.smtpPort || 587)}" /></div>
+            <div class="field"><label>Security</label><select name="smtpSecure">${[['tls', 'TLS / STARTTLS (port 587)'], ['ssl', 'SSL (port 465)'], ['none', 'None']].map(([v, l]) => `<option value="${v}" ${(n.smtpSecure || 'tls') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+          </div>
+          <div class="row">
+            <div class="field"><label>Username</label><input name="smtpUser" value="${esc(n.smtpUser || '')}" placeholder="tickets@ticketjunkies.com" autocomplete="off" /></div>
+            <div class="field"><label>Password</label><input name="smtpPass" type="password" value="${esc(n.smtpPass || '')}" autocomplete="new-password" /></div>
+          </div>
+        </div>` : `<p class="muted small">Create a free account at <strong>resend.com</strong>, verify the ticketjunkies.com domain, then paste your API key.</p>
         <div class="row">
           <div class="field"><label>Resend API key</label><input name="resendApiKey" value="${esc(n.resendApiKey)}" placeholder="re_..." autocomplete="off" /></div>
           <div class="field"><label>From address</label><input name="emailFrom" value="${esc(n.emailFrom)}" /></div>
-        </div>
+        </div>`}
         <div class="row"><div class="field"><label>Reply-to (optional)</label><input name="replyTo" value="${esc(n.replyTo)}" placeholder="support@ticketjunkies.com" /></div>
         <div class="field" style="align-self:end">${chk('emailEnabled', n.emailEnabled, '<strong>Send real emails</strong>')}</div></div>
+        <div class="mail-check"><button type="button" class="btn btn-blue btn-sm" id="mailCheck">🔍 Check my email setup</button> <span class="muted small">Looks up your domain's SPF, DKIM and DMARC records, the things Gmail, Outlook and Yahoo check before deciding inbox or junk.</span>
+          <div id="mailCheckBox" class="mail-check-box" hidden></div></div>
       </div>
       <div class="form-section"><h3>Text messages — Twilio ${pill(n.smsEnabled, n.twilioSid && n.twilioToken && n.twilioFrom)}</h3>
         <p class="muted small">Create an account at <strong>twilio.com</strong>, buy a phone number that can send SMS, then paste the details from your Twilio console.</p>
@@ -9116,6 +9311,7 @@ function bindNotifSettings() {
     try {
       await api('/api/admin/notifications', { method: 'PUT', body: {
         siteUrl: v('siteUrl'), adminEmail: v('adminEmail'), resendApiKey: v('resendApiKey'), emailFrom: v('emailFrom'), replyTo: v('replyTo'),
+        ...(f.elements.mailMethod ? { mailMethod: v('mailMethod'), smtpHost: v('smtpHost').trim(), smtpPort: Number(v('smtpPort')) || 587, smtpSecure: v('smtpSecure'), smtpUser: v('smtpUser').trim(), smtpPass: v('smtpPass') } : {}),
         twilioSid: v('twilioSid'), twilioToken: v('twilioToken'), twilioFrom: v('twilioFrom'),
         emailEnabled: c('emailEnabled'), smsEnabled: c('smsEnabled'),
         adminAlerts: { userSignup: c('a_userSignup'), organizerSignup: c('a_organizerSignup'), ticketSale: c('a_ticketSale'), eventCreated: c('a_eventCreated') },
@@ -9132,6 +9328,22 @@ function bindNotifSettings() {
     } catch (err) { toast(err.message, true); }
   };
   document.getElementById('testEmail').onclick = () => test('email');
+  // v3.0.8: show only the fields for the chosen sending method; deliverability check
+  const mm = f.elements.mailMethod;
+  const syncMm = () => { if (!mm) return; f.querySelector('.mm-smtp').hidden = mm.value !== 'smtp'; f.querySelector('.mm-resend').hidden = mm.value === 'smtp' || mm.value === 'host'; };
+  if (mm) { mm.onchange = syncMm; syncMm(); }
+  document.getElementById('mailCheck').onclick = async () => {
+    const box = document.getElementById('mailCheckBox');
+    box.hidden = false; box.innerHTML = '<span class="muted small">Checking your DNS…</span>';
+    try {
+      const r = await api('/api/admin/notifications/check');
+      const ic = (ok) => ok === true ? '✅' : ok === false ? '⚠️' : 'ℹ️';
+      const bad = r.checks.filter((c) => c.ok === false).length;
+      box.innerHTML = `<div class="mc-head ${bad ? 'warn' : 'ok'}">${bad ? `${bad} thing${bad > 1 ? 's' : ''} to fix${r.domain ? ' for <strong>' + esc(r.domain) + '</strong>' : ''}` : 'Everything looks good' + (r.domain ? ' for <strong>' + esc(r.domain) + '</strong>' : '')}</div>`
+        + r.checks.map((c) => `<div class="mc-row ${c.ok === false ? 'bad' : ''}"><span class="mc-ic">${ic(c.ok)}</span><div><strong>${esc(c.title)}</strong><div class="small">${c.detail}</div></div></div>`).join('')
+        + '<p class="muted small" style="margin:10px 0 0">Changes to DNS can take up to a few hours to show here. Your domain host (where ticketjunkies.com is registered) is where DNS records are added.</p>';
+    } catch (err) { box.innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+  };
   document.getElementById('testSms').onclick = () => test('sms');
 }
 
@@ -12247,7 +12459,10 @@ const TJ_WIDGETS = {
   // "TJ Seated Events" Elementor widget: seat maps, tables, booths and skyboxes (wording, points and picture set in Elementor)
   seating(el, o) { el.innerHTML = `<div class="seatp-wrap">${seatPromoHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
   // [tj_flyer_slider] shortcode / "TJ Flyer Slider" Elementor widget
-  slider(el, o) { return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget'); },
+  slider(el, o) {
+    if (document.body.classList.contains('home') && !document.getElementById('homeOrgs')) { const oc = document.createElement('div'); oc.id = 'homeOrgs'; oc.className = 'oc-wrap tj-root'; el.parentNode.insertBefore(oc, el); mountOrgCarousel(oc); }
+    return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget');
+  },
   // Full routed screens (event page, checkout, dashboards, admin …)
   screen(el, o) {
     if (TJ_SCREEN) { el.innerHTML = '<div class="notice">Only one TicketJunkies screen can be used per page.</div>'; return; }

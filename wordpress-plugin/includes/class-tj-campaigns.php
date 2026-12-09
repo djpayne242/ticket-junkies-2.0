@@ -188,7 +188,7 @@ class TJ_Campaigns {
     $batch = array_splice($c['queue'], 0, max(0, (int) $n));
     foreach ($batch as $r) {
       if (isset($un[$r['email']])) { $c['total'] = max(0, (int) $c['total'] - 1); continue; }
-      TJ_Notify::email(array('to' => $r['email'], 'subject' => $c['subject'], 'tag' => 'campaign', 'ref' => $c['id'], 'html' => self::email_html($c, $r, $ev),
+      TJ_Notify::email(array('to' => $r['email'], 'subject' => $c['subject'], 'tag' => 'campaign', 'ref' => $c['id'], 'html' => self::email_html($c, $r, $ev), 'unsub' => self::unsub_link($r['email']),
         'text' => $c['subject'] . "\n\n" . $c['message'] . "\n\n" . ($ev ? 'Get tickets: ' . TJ_Notify::event_link($ev) . "\n\n" : '') . 'Unsubscribe: ' . self::unsub_link($r['email'])));
       $c['sentCount'] = (int) $c['sentCount'] + 1;
     }
@@ -253,7 +253,7 @@ class TJ_Campaigns {
     $r('PUT', '/admin/campaign-settings', 'r_settings');
     $r('GET', '/admin/contacts', 'r_contacts');
     register_rest_route('tj/v1', '/admin/contacts\.csv', array('methods' => 'GET', 'permission_callback' => '__return_true', 'callback' => array(__CLASS__, 'r_contacts_csv')));
-    register_rest_route('tj/v1', '/unsubscribe', array('methods' => 'GET', 'permission_callback' => '__return_true', 'callback' => array(__CLASS__, 'r_unsubscribe')));
+    register_rest_route('tj/v1', '/unsubscribe', array('methods' => 'GET, POST', 'permission_callback' => '__return_true', 'callback' => array(__CLASS__, 'r_unsubscribe')));
   }
   private static function gate() {
     $u = TJ_Rest::current_user();

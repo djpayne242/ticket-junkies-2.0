@@ -18,7 +18,10 @@ const TJ_WIDGETS = {
   // "TJ Seated Events" Elementor widget: seat maps, tables, booths and skyboxes (wording, points and picture set in Elementor)
   seating(el, o) { el.innerHTML = `<div class="seatp-wrap">${seatPromoHtml(null, o)}</div>`; if (typeof tjFixLinks === 'function') tjFixLinks(el); },
   // [tj_flyer_slider] shortcode / "TJ Flyer Slider" Elementor widget
-  slider(el, o) { return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget'); },
+  slider(el, o) {
+    if (document.body.classList.contains('home') && !document.getElementById('homeOrgs')) { const oc = document.createElement('div'); oc.id = 'homeOrgs'; oc.className = 'oc-wrap tj-root'; el.parentNode.insertBefore(oc, el); mountOrgCarousel(oc); }
+    return mountFlyerSlider(el, '', sliderWidgetCfg(o), 'widget');
+  },
   // Full routed screens (event page, checkout, dashboards, admin …)
   screen(el, o) {
     if (TJ_SCREEN) { el.innerHTML = '<div class="notice">Only one TicketJunkies screen can be used per page.</div>'; return; }

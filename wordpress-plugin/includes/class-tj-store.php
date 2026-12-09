@@ -145,6 +145,7 @@ class TJ_Store {
       'notifications' => array(
         'siteUrl' => '' /* empty = follow home_url() */, 'adminEmail' => '', 'emailFrom' => 'TicketJunkies <tickets@ticketjunkies.com>', 'replyTo' => '',
         'emailEnabled' => false, 'resendApiKey' => '', 'smsEnabled' => false, 'twilioSid' => '', 'twilioToken' => '', 'twilioFrom' => '',
+        'mailMethod' => 'auto', 'smtpHost' => '', 'smtpPort' => 587, 'smtpSecure' => 'tls', 'smtpUser' => '', 'smtpPass' => '',
         'adminAlerts' => array('userSignup' => true, 'organizerSignup' => true, 'ticketSale' => true, 'eventCreated' => true),
       ),
       'cardHashKey' => '',
