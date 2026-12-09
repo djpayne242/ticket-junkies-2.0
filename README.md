@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 2.0.111 — Category title and auto-scroll
+
+- **Title above the category buttons.** Admin → Settings → Event categories → **Title above the buttons** (default "🏷️ Browse by Category"; leave it empty for no title). It shows on the home page and in the Category buttons widget, lined up with the buttons.
+- **Category buttons can scroll by themselves.** Turn on **Scroll the buttons automatically** and they become one row that moves along in a smooth loop. Set **Scroll speed** from 1 (slow) to 10 (fast). It pauses while the mouse is on it, after a tap or an arrow click, and for visitors who turned on "reduce motion". Clicking a moving button still picks that category.
+
 ## What's new in 2.0.110 — Flyer slideshows, a flyer for each day, "What are you creating?"
 
 - **Several flyers per event.** Organizers can upload up to 10 flyers (pick several at once). With 2 or more, the event page and event cards play them as a slideshow that slides from one flyer to the next every few seconds. On the event page guests can also use the ‹ › arrows, the dots, or swipe on a phone. Each flyer can have a short caption (for example "Day 2 · Saturday"), and organizers can reorder flyers or pick which one is the main flyer (used for sharing, tickets and emails).

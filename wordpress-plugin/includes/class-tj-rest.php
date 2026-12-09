@@ -2875,14 +2875,17 @@ class TJ_Rest {
   }
   // How the category buttons look and behave on the site
   public static $CAT_DISPLAY_DEFAULT = array('layout' => 'wrap', 'columns' => 4, 'phoneColumns' => 2, 'align' => 'left', 'style' => 'pill', 'size' => 'md', 'colors' => 'plain',
-    'showIcons' => false, 'showCounts' => false, 'showAll' => true, 'allLabel' => 'All', 'hover' => 'outline', 'click' => 'filter', 'toggle' => true, 'arrows' => true);
+    'showIcons' => false, 'showCounts' => false, 'showAll' => true, 'allLabel' => 'All', 'hover' => 'outline', 'click' => 'filter', 'toggle' => true, 'arrows' => true,
+    'title' => "\u{1F3F7}\u{FE0F} Browse by Category", 'autoScroll' => false, 'scrollSpeed' => 4);
   public static function clean_cat_display($r) {
     $d = self::$CAT_DISPLAY_DEFAULT; $r = is_array($r) ? $r : array();
     $opts = array('layout' => array('wrap', 'row', 'grid', 'stack'), 'align' => array('left', 'center'), 'style' => array('pill', 'tile', 'card', 'bubble'), 'size' => array('sm', 'md', 'lg'),
       'colors' => array('plain', 'category'), 'hover' => array('none', 'outline', 'lift', 'grow', 'glow', 'fill', 'shine', 'bounce'), 'click' => array('filter', 'jump'));
     foreach ($opts as $k => $list) if (isset($r[$k]) && in_array($r[$k], $list, true)) $d[$k] = $r[$k];
-    foreach (array('columns' => array(2, 8), 'phoneColumns' => array(1, 4)) as $k => $lim) if (isset($r[$k]) && is_numeric($r[$k])) $d[$k] = (int) min($lim[1], max($lim[0], round((float) $r[$k])));
-    foreach (array('showIcons', 'showCounts', 'showAll', 'toggle', 'arrows') as $k) if (isset($r[$k]) && is_bool($r[$k])) $d[$k] = $r[$k];
+    foreach (array('columns' => array(2, 8), 'phoneColumns' => array(1, 4), 'scrollSpeed' => array(1, 10)) as $k => $lim) if (isset($r[$k]) && is_numeric($r[$k])) $d[$k] = (int) min($lim[1], max($lim[0], round((float) $r[$k])));
+    foreach (array('showIcons', 'showCounts', 'showAll', 'toggle', 'arrows', 'autoScroll') as $k) if (isset($r[$k]) && is_bool($r[$k])) $d[$k] = $r[$k];
+    // title above the buttons ('' = no title)
+    if (isset($r['title']) && is_string($r['title'])) { $t = trim(preg_replace('/\s+/u', ' ', preg_replace('/[<>"\x00-\x1f\x7f]/', '', $r['title']))); $d['title'] = function_exists('mb_substr') ? mb_substr($t, 0, 60) : substr($t, 0, 60); }
     if (isset($r['allLabel']) && is_string($r['allLabel'])) { $l = trim(preg_replace('/\s+/u', ' ', str_replace(array('<', '>', '"'), '', $r['allLabel']))); $d['allLabel'] = $l !== '' ? (function_exists('mb_substr') ? mb_substr($l, 0, 24) : substr($l, 0, 24)) : 'All'; }
     return $d;
   }

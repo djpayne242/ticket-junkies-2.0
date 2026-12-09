@@ -3517,3 +3517,11 @@ body.seat-open { overflow: hidden; }
 @media (max-width: 820px) { .cp-grid { grid-template-columns: 1fr; } }
 /* RSVP-only form: no tickets or seating, RSVP is always on */
 .rsvp-only .ev-tickets, .rsvp-only .ev-seat, .rsvp-only .rsvp-on { display: none !important; }
+
+/* ---- category buttons: title + automatic scroll ---- */
+.cb-head { margin: 0 0 12px; }
+.cb-head.cb-a-center { justify-content: center; text-align: center; }
+.catbar.cb-auto { scroll-snap-type: none; scrollbar-width: none; overscroll-behavior-x: contain; }
+.catbar.cb-auto::-webkit-scrollbar { display: none; }
+.catbar.cb-auto:not(.cb-moving) .cb-dup { display: none; }
+.catbar.cb-auto.cb-moving { justify-content: flex-start; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }

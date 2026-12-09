@@ -3511,6 +3511,14 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 /* RSVP-only form: no tickets or seating, RSVP is always on */
 .tj-root .rsvp-only .ev-tickets, .tj-root .rsvp-only .ev-seat, .tj-root .rsvp-only .rsvp-on { display: none !important; }
 
+/* ---- category buttons: title + automatic scroll ---- */
+.tj-root .cb-head { margin: 0 0 12px; }
+.tj-root .cb-head.cb-a-center { justify-content: center; text-align: center; }
+.tj-root .catbar.cb-auto { scroll-snap-type: none; scrollbar-width: none; overscroll-behavior-x: contain; }
+.tj-root .catbar.cb-auto::-webkit-scrollbar { display: none; }
+.tj-root .catbar.cb-auto:not(.cb-moving) .cb-dup { display: none; }
+.tj-root .catbar.cb-auto.cb-moving { justify-content: flex-start; -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 28px), transparent 100%); }
+
 
 /* =========================================================
    WordPress / Elementor integration

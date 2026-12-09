@@ -6419,7 +6419,7 @@ function catIconMatches(text, limit = 40) {
 const suggestCatIcon = (name) => (catIconMatches(name, 1)[0] || {}).e || '';
 
 // ---------- category buttons on the site (look + behaviour set in Admin → Settings → Event categories) ----------
-const CAT_DISPLAY_BASE = { layout: 'wrap', columns: 4, phoneColumns: 2, align: 'left', style: 'pill', size: 'md', colors: 'plain', showIcons: false, showCounts: false, showAll: true, allLabel: 'All', hover: 'outline', click: 'filter', toggle: true, arrows: true };
+const CAT_DISPLAY_BASE = { layout: 'wrap', columns: 4, phoneColumns: 2, align: 'left', style: 'pill', size: 'md', colors: 'plain', showIcons: false, showCounts: false, showAll: true, allLabel: 'All', hover: 'outline', click: 'filter', toggle: true, arrows: true, title: '🏷️ Browse by Category', autoScroll: false, scrollSpeed: 4 };
 const catDisplayNow = () => ({ ...CAT_DISPLAY_BASE, ...((typeof META === 'object' && META && META.categoryDisplay) || {}) });
 // items: [{ cat, label?, icon? }] (cat '' = All). hrefFor(cat) gives the link. Returns the whole bar.
 function catButtonsHtml({ items, active = '', hrefFor, display, counts, preview = false }) {
@@ -6440,15 +6440,54 @@ function catButtonsHtml({ items, active = '', hrefFor, display, counts, preview 
       + `<span class="cb-txt">${esc(x.label || x.cat || 'All')}</span>`
       + (cnt !== null ? `<span class="cb-n">${cnt}</span>` : '') + '</a>';
   };
-  const cls = `chips catbar cb-l-${d.layout} cb-s-${d.style} cb-z-${d.size} cb-h-${d.hover} cb-c-${d.colors} cb-a-${d.align}`;
-  const bar = `<nav class="${cls}" style="--cb-cols:${d.columns};--cb-pcols:${d.phoneColumns}" aria-label="Event categories" data-cb-click="${d.click}">${list.map(btn).join('')}</nav>`;
-  if (d.layout !== 'row' || !d.arrows) return bar;
-  return `<div class="cb-rowwrap"><button type="button" class="cb-arrow cb-prev" data-cb-scroll="-1" aria-label="Scroll categories left">‹</button>${bar}<button type="button" class="cb-arrow cb-next" data-cb-scroll="1" aria-label="Scroll categories right">›</button></div>`;
+  // automatic scroll: one row that moves along by itself; a second copy of the buttons makes the loop seamless
+  const auto = !!d.autoScroll;
+  const lay = auto ? 'row' : d.layout;
+  const dup = auto ? list.map(btn).join('').replace(/<a class="chip cb-btn/g, '<a tabindex="-1" aria-hidden="true" class="chip cb-btn cb-dup') : '';
+  const head = d.title ? `<div class="section-head cb-head cb-a-${d.align}"><h2>${esc(d.title)}</h2></div>` : '';
+  const cls = `chips catbar cb-l-${lay}${auto ? ' cb-auto' : ''} cb-s-${d.style} cb-z-${d.size} cb-h-${d.hover} cb-c-${d.colors} cb-a-${d.align}`;
+  const bar = `<nav class="${cls}" style="--cb-cols:${d.columns};--cb-pcols:${d.phoneColumns}" aria-label="Event categories" data-cb-click="${d.click}"${auto ? ` data-cb-speed="${Number(d.scrollSpeed) || 4}"` : ''}>${list.map(btn).join('')}${dup}</nav>`;
+  if (lay !== 'row' || !d.arrows) return head + bar;
+  return head + `<div class="cb-rowwrap"><button type="button" class="cb-arrow cb-prev" data-cb-scroll="-1" aria-label="Scroll categories left">‹</button>${bar}<button type="button" class="cb-arrow cb-next" data-cb-scroll="1" aria-label="Scroll categories right">›</button></div>`;
+}
+// ---- automatic category scroll: speed 1 (slow) … 10 (fast). Pauses while the mouse is on it, after a tap or arrow click,
+// and for people who turned on "reduce motion" (then it is a normal row they can swipe).
+const CB_PX_PER_SEC = (s) => 8 + (Math.min(10, Math.max(1, Number(s) || 4)) - 1) * 13; // 8 … 125 px a second
+const CB_HOVER = window.matchMedia ? matchMedia('(hover: hover)') : { matches: true };
+const CB_CALM = window.matchMedia ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+const cbHold = (bar, ms) => { if (bar) bar._cbHold = Date.now() + ms; };
+{
+  let last = 0;
+  const tick = (t) => {
+    const dt = last ? Math.min(100, t - last) : 0; last = t;
+    if (!CB_CALM.matches) document.querySelectorAll('.catbar.cb-auto').forEach((bar) => {
+      const first = bar.querySelector('.cb-btn:not(.cb-dup)'), copy = bar.querySelector('.cb-dup');
+      if (!first || !copy) return;
+      const moving = bar.classList.contains('cb-moving');
+      if (!moving) { bar.classList.add('cb-moving'); bar._cbX = bar.scrollLeft; return; }
+      const loop = copy.offsetLeft - first.offsetLeft;
+      if (loop <= 0) return;
+      // few buttons on a wide screen: add more copies so the moving row never shows a gap
+      if (bar.scrollWidth - loop < bar.clientWidth + 8 && bar.querySelectorAll('.cb-dup').length < 400) {
+        bar.querySelectorAll('.cb-btn:not(.cb-dup)').forEach((b) => { const c = b.cloneNode(true); c.classList.add('cb-dup'); c.setAttribute('tabindex', '-1'); c.setAttribute('aria-hidden', 'true'); c.removeAttribute('aria-current'); bar.appendChild(c); });
+        return;
+      }
+      if (bar._cbX === undefined || Math.abs(bar.scrollLeft - Math.round(bar._cbX)) > 2) bar._cbX = bar.scrollLeft; // the visitor scrolled it
+      if ((bar._cbHold || 0) > Date.now() || (CB_HOVER.matches && bar.matches(':hover')) || bar.contains(document.activeElement)) return;
+      bar._cbX += CB_PX_PER_SEC(bar.dataset.cbSpeed) * dt / 1000;
+      if (bar._cbX >= loop) bar._cbX -= loop;
+      bar.scrollLeft = Math.round(bar._cbX);
+    });
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+  document.addEventListener('pointerdown', (e) => { const bar = e.target.closest && e.target.closest('.catbar.cb-auto'); if (bar) cbHold(bar, 4000); }, { passive: true });
+  document.addEventListener('wheel', (e) => { const bar = e.target.closest && e.target.closest('.catbar.cb-auto'); if (bar) cbHold(bar, 3000); }, { passive: true });
 }
 // Remember what a category click should do once the filtered page has drawn: keep the scroll spot, or jump to the events
 document.addEventListener('click', (e) => {
   const arrow = e.target.closest('[data-cb-scroll]');
-  if (arrow) { const bar = arrow.parentElement.querySelector('.catbar'); if (bar) bar.scrollBy({ left: Number(arrow.dataset.cbScroll) * Math.max(200, bar.clientWidth * 0.7), behavior: 'smooth' }); return; }
+  if (arrow) { const bar = arrow.parentElement.querySelector('.catbar'); if (bar) cbHold(bar, 4000); if (bar) bar.scrollBy({ left: Number(arrow.dataset.cbScroll) * Math.max(200, bar.clientWidth * 0.7), behavior: 'smooth' }); return; }
   const a = e.target.closest('.catbar a.cb-btn');
   if (!a || a.getAttribute('href') === '#') { if (a) e.preventDefault(); return; }
   try { sessionStorage.setItem('tjCatNav', JSON.stringify({ mode: a.closest('.catbar').dataset.cbClick, y: window.scrollY, t: Date.now() })); } catch {}
@@ -6495,8 +6534,10 @@ function categoriesSettingsHtml() {
         ${sel('hover', 'When the mouse is over a button', [['none', 'No effect'], ['outline', 'Coloured outline'], ['lift', 'Lift up with a shadow'], ['grow', 'Grow a little bigger'], ['glow', 'Glow'], ['fill', "Fill with the category's colours"], ['shine', 'Shine sweeps across'], ['bounce', 'Little bounce']])}
         ${sel('click', 'When a button is clicked', [['filter', 'Show only those events, stay in the same spot'], ['jump', 'Show only those events and jump down to them']])}
         <div class="field"><label>Name of the "All" button</label><input data-d="allLabel" maxlength="24" placeholder="All" /></div>
+        <div class="field"><label>Title above the buttons</label><input data-d="title" maxlength="60" placeholder="Leave empty for no title" /></div>
+        <div class="field cb-only-auto"><label>Scroll speed: <b id="cbSpeedV">4</b> <span class="muted small">(1 = slow, 10 = fast)</span></label><input type="range" min="1" max="10" step="1" data-d="scrollSpeed" aria-label="Scroll speed" /></div>
       </div>
-      <div class="checks">${chk('showIcons', 'Show icons on pill buttons')}${chk('showCounts', 'Show how many upcoming events each has')}${chk('showAll', 'Show the "All" button')}${chk('toggle', 'Clicking the chosen category again shows all events')}${chk('arrows', 'Arrow buttons on the scrolling row')}</div>
+      <div class="checks">${chk('showIcons', 'Show icons on pill buttons')}${chk('showCounts', 'Show how many upcoming events each has')}${chk('showAll', 'Show the "All" button')}${chk('toggle', 'Clicking the chosen category again shows all events')}${chk('arrows', 'Arrow buttons on the scrolling row')}${chk('autoScroll', 'Scroll the buttons automatically (one moving row)')}</div>
       <div class="cat-prevbox"><span class="muted small">Preview</span><div id="catPreview"></div></div>
     </div>
     <div class="cat-savebar">
@@ -6628,7 +6669,7 @@ async function bindCategoriesSettings() {
   // ----- display settings -----
   const disp = document.getElementById('catDisp');
   const fillDisp = () => disp.querySelectorAll('[data-d]').forEach((el) => { const v = display[el.dataset.d]; if (el.type === 'checkbox') el.checked = !!v; else el.value = v; });
-  const readDisp = () => disp.querySelectorAll('[data-d]').forEach((el) => { const k = el.dataset.d; display[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' ? Number(el.value) : el.value; });
+  const readDisp = () => disp.querySelectorAll('[data-d]').forEach((el) => { const k = el.dataset.d; display[k] = el.type === 'checkbox' ? el.checked : el.type === 'number' || el.type === 'range' ? Number(el.value) : el.value; });
   const drawPreview = () => {
     const styles = Object.fromEntries(list.map((c) => [c.name, [c.from, c.to, iconOf(c)]]));
     const saved = META.categoryStyles; META.categoryStyles = { ...(saved || {}), ...styles };
@@ -6636,7 +6677,9 @@ async function bindCategoriesSettings() {
     const counts = Object.fromEntries(list.map((c) => [c.name, (META.categoryCounts || {})[c.was] ?? 0]));
     document.getElementById('catPreview').innerHTML = catButtonsHtml({ items, active: items[1] ? items[1].cat : '', hrefFor: () => '#', display, counts, preview: true });
     META.categoryStyles = saved;
-    disp.querySelectorAll('.cb-only-grid').forEach((el) => (el.hidden = display.layout !== 'grid'));
+    disp.querySelectorAll('.cb-only-grid').forEach((el) => (el.hidden = display.layout !== 'grid' || !!display.autoScroll));
+    disp.querySelectorAll('.cb-only-auto').forEach((el) => (el.hidden = !display.autoScroll));
+    const sv = document.getElementById('cbSpeedV'); if (sv) sv.textContent = display.scrollSpeed || 4;
   };
   disp.addEventListener('input', () => { readDisp(); drawPreview(); say(''); });
   disp.addEventListener('change', () => { readDisp(); drawPreview(); });

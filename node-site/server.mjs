@@ -4848,7 +4848,7 @@ const categoryStyles = () => Object.fromEntries(categoryList().map((c) => [c.nam
 function categoryCounts() { const n = {}; for (const e of db.events) n[e.category] = (n[e.category] || 0) + 1; return n; }
 const categoriesOut = () => { const n = categoryCounts(); return categoryList().map((c) => ({ ...c, count: n[c.name] || 0 })); };
 // How the category buttons look and behave on the site (Admin → Settings → Event categories → Category buttons)
-const CAT_DISPLAY_DEFAULT = { layout: 'wrap', columns: 4, phoneColumns: 2, align: 'left', style: 'pill', size: 'md', colors: 'plain', showIcons: false, showCounts: false, showAll: true, allLabel: 'All', hover: 'outline', click: 'filter', toggle: true, arrows: true };
+const CAT_DISPLAY_DEFAULT = { layout: 'wrap', columns: 4, phoneColumns: 2, align: 'left', style: 'pill', size: 'md', colors: 'plain', showIcons: false, showCounts: false, showAll: true, allLabel: 'All', hover: 'outline', click: 'filter', toggle: true, arrows: true, title: '🏷️ Browse by Category', autoScroll: false, scrollSpeed: 4 };
 function cleanCatDisplay(raw) {
   const d = { ...CAT_DISPLAY_DEFAULT }, r = raw && typeof raw === 'object' ? raw : {};
   const pick = (k, opts) => { if (opts.includes(r[k])) d[k] = r[k]; };
@@ -4856,8 +4856,10 @@ function cleanCatDisplay(raw) {
   pick('size', ['sm', 'md', 'lg']); pick('colors', ['plain', 'category']); pick('hover', ['none', 'outline', 'lift', 'grow', 'glow', 'fill', 'shine', 'bounce']);
   pick('click', ['filter', 'jump']);
   const int = (k, lo, hi) => { const n = Math.round(Number(r[k])); if (Number.isFinite(n)) d[k] = Math.min(hi, Math.max(lo, n)); };
-  int('columns', 2, 8); int('phoneColumns', 1, 4);
-  for (const k of ['showIcons', 'showCounts', 'showAll', 'toggle', 'arrows']) if (typeof r[k] === 'boolean') d[k] = r[k];
+  int('columns', 2, 8); int('phoneColumns', 1, 4); int('scrollSpeed', 1, 10);
+  for (const k of ['showIcons', 'showCounts', 'showAll', 'toggle', 'arrows', 'autoScroll']) if (typeof r[k] === 'boolean') d[k] = r[k];
+  // title above the buttons ('' = no title)
+  if (typeof r.title === 'string') d.title = r.title.replace(/[<>"\u0000-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
   if (typeof r.allLabel === 'string') d.allLabel = r.allLabel.replace(/[<>"]/g, '').replace(/\s+/g, ' ').trim().slice(0, 24) || 'All';
   return d;
 }
