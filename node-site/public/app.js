@@ -3124,6 +3124,23 @@ function pageCreatePick(params) {
         <span class="cp-go">Not available yet</span></div>`}
     </div>
   </div></div>`;
+  // Admin: turn pay-per-view on right here (it keeps every other pay-per-view setting) and open the form
+  const ppvOff = $app.querySelector('.cp-soon[data-kind=ppv]');
+  if (ppvOff && me && me.role === 'admin') {
+    ppvOff.classList.remove('cp-soon'); ppvOff.removeAttribute('aria-disabled');
+    ppvOff.querySelector('small').textContent = 'Pay-per-view is switched off on this site. Turn it on to sell watch codes for a live stream (it starts in test mode until you connect Cloudflare Stream).';
+    ppvOff.querySelector('.badge').textContent = 'Off';
+    ppvOff.querySelector('.cp-go').innerHTML = '<button type="button" class="btn btn-green btn-sm" id="ppvTurnOn">✅ Turn on pay-per-view</button>';
+    $app.querySelector('#ppvTurnOn').onclick = async (e) => {
+      e.target.disabled = true;
+      try {
+        let r; try { r = await api('/api/admin/ppv-settings', { method: 'PUT', body: { on: true } }); } catch (er) { if (!er.status || [403, 404, 405, 406, 501].includes(er.status)) r = await api('/api/admin/ppv-settings', { method: 'POST', body: { on: true } }); else throw er; }
+        const s = r.settings; META.ppv = { ...(META.ppv || {}), on: s.on, test: s.mode === 'test', replayHours: s.replayHours, maxReplayHours: s.maxReplayHours, maxPerOrder: s.maxPerOrder, requireApproval: s.requireApproval };
+        if (!s.on) throw new Error('The setting did not save. Open Admin → Settings → Pay-per-view.');
+        toast('✅ Pay-per-view is on'); go(q('ppv'));
+      } catch (er) { toast(er.message, true); e.target.disabled = false; }
+    };
+  }
 }
 
 async function pageEventForm(id, kind) {

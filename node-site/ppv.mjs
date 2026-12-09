@@ -8,7 +8,7 @@ import crypto from 'node:crypto';
 
 export const CF_API = 'https://api.cloudflare.com/client/v4';
 export const PPV_DEFAULTS = {
-  on: false, mode: 'test', accountId: '', apiToken: '', customerCode: '', keyId: '', keyPem: '',
+  on: true, mode: 'test', accountId: '', apiToken: '', customerCode: '', keyId: '', keyPem: '',
   requireApproval: true, replayHours: 48, maxReplayHours: 720, maxPerOrder: 10, earlyMinutes: 30,
 };
 export const PPV_TIER_NAME = '📺 Watch code';

@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.1 — Pay-per-view ready right away
+
+- **Pay-per-view is now on by default** (in test mode), so **Create → 📺 Pay-per-view** works as soon as the plugin is updated. Before, it stayed "Not available yet" until it was switched on in Settings.
+- **Admins can turn it on from the Create page.** If pay-per-view is ever switched off, admins see a **✅ Turn on pay-per-view** button on the card (it keeps every other pay-per-view setting) that opens the pay-per-view form. Organizers still see "Not available yet" while it is off.
+
 ## What's new in 3.0.0 — 📺 Pay-per-view
 
 - **Pay-per-view events.** Create → **📺 Pay-per-view**. Set the price per watch code, how many codes are for sale, the most codes in one order and the replay hours (default 48, 0 = no replay). Buyers pay the usual service fee.

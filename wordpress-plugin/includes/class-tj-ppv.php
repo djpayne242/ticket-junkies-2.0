@@ -13,7 +13,7 @@ if (!defined('ABSPATH')) exit;
 class TJ_Ppv {
   const CF_API = 'https://api.cloudflare.com/client/v4';
   const TIER_NAME = "\u{1F4FA} Watch code";
-  public static $DEFAULTS = array('on' => false, 'mode' => 'test', 'accountId' => '', 'apiToken' => '', 'customerCode' => '', 'keyId' => '', 'keyPem' => '',
+  public static $DEFAULTS = array('on' => true, 'mode' => 'test', 'accountId' => '', 'apiToken' => '', 'customerCode' => '', 'keyId' => '', 'keyPem' => '',
     'requireApproval' => true, 'replayHours' => 48, 'maxReplayHours' => 720, 'maxPerOrder' => 10, 'earlyMinutes' => 30);
   public static $BAD_ORDER = array('refunded', 'cancelled', 'failed', 'awaiting_payment', 'pending');
 

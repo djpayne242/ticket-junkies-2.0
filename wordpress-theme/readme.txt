@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.1 =
+* Version number matches the TicketJunkies plugin 3.0.1 (pay-per-view on by default). No theme changes.
+
 = 3.0.0 =
 * Version number matches the TicketJunkies plugin 3.0.0 (pay-per-view). No theme changes.
 
