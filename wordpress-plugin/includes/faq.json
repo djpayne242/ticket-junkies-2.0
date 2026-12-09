@@ -198,6 +198,64 @@
     ]
   },
   {
+    "id": "faq-ppv",
+    "title": "Pay-per-view (watch online)",
+    "items": [
+      [
+        "What is a pay-per-view event?",
+        "A pay-per-view is a live event you watch online, such as a fight, concert, show or game. You buy a <strong>watch code</strong> and watch the live stream right on TicketJunkies, on the event's own watch page. Pay-per-view events have an orange glow on the home page so they are easy to spot."
+      ],
+      [
+        "How do I buy a watch code?",
+        "Open the pay-per-view event and buy a watch code like any other ticket. You can buy one code or several in one order (for example, one for each person who will watch on their own device). The usual service fee applies to paid codes."
+      ],
+      [
+        "Where do I find my watch code?",
+        "Your watch codes are in your order email and in {tickets}. Each code looks like <strong>TJ-1A2B3C4D</strong>. In My Tickets, press <strong>📺 Watch now</strong> to open the watch page."
+      ],
+      [
+        "How do I watch?",
+        "Open the event's watch page (from the event page, your email or <strong>📺 Watch now</strong> in My Tickets), type your watch code and press <strong>▶ Watch</strong>. The watch page opens about 30 minutes before the start, and the video starts on its own when the stream goes live. Keep the page open; you don't need to refresh."
+      ],
+      [
+        "Can I use my code on more than one device?",
+        "No. Each watch code works on <strong>one device</strong>: the first phone, computer, tablet or TV browser that uses it keeps it. To watch on two screens at the same time, buy two codes. Sharing a code won't work, because the second device is refused."
+      ],
+      [
+        "Can I leave and come back, or refresh the page?",
+        "Yes. On the same device you can refresh, close the page or come back later as often as you like. Use the same browser you watched in before, and the watch page remembers your code."
+      ],
+      [
+        "I got a new phone or my code says \"already linked to another device\". What do I do?",
+        "Contact the event organizer and ask them to <strong>reset your code</strong>. After the reset, your code works on the new device. You can also reach us through the {contact}."
+      ],
+      [
+        "Can I watch the replay if I miss it live?",
+        "Yes, if the organizer allows a replay. The replay is usually available for <strong>48 hours</strong> after the event ends (the organizer can change this) and plays on the same device as your code. The event page and watch page show exactly how long the replay is available."
+      ],
+      [
+        "The video won't play. What should I do?",
+        "Check that your internet connection is working, then refresh the page. If the event has not started yet, the page shows a countdown. If it says the stream is <strong>paused</strong>, the organizer or TicketJunkies has paused it; keep the page open and it comes back on its own. Still stuck? Contact the organizer or use the {contact}."
+      ],
+      [
+        "Can I get a refund for a watch code?",
+        "Refunds for watch codes follow our {refund} and the organizer's rules. A refunded code stops working right away."
+      ],
+      [
+        "How do I sell a pay-per-view as an organizer?",
+        "Choose <strong>+ Create Event → 📺 Pay-per-view</strong>. Set the price of a watch code, how many codes are for sale, the most codes in one order and the replay hours. TicketJunkies checks and approves every pay-per-view before it goes on sale, and you get an email when it is approved."
+      ],
+      [
+        "How do I stream my event?",
+        "After approval, open <strong>📺 Stream &amp; codes</strong> for your event. Copy the <strong>Server</strong> and <strong>Stream key</strong> into OBS Studio on a computer (Settings → Stream → Service: Custom) or into a phone streaming app such as Larix Broadcaster, then press <strong>Start Streaming</strong>. The page shows when your stream is reaching us. Start 10–15 minutes early to test, and keep your stream key secret."
+      ],
+      [
+        "Can I give free watch codes or help a viewer?",
+        "Yes. On <strong>📺 Stream &amp; codes</strong> you can make free codes (for press or sponsors), see which codes are in use, <strong>reset</strong> a code so a viewer can switch devices, and <strong>block</strong> a code that should stop working."
+      ]
+    ]
+  },
+  {
     "id": "faq-printed",
     "title": "Printed (physical) tickets",
     "items": [

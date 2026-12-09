@@ -27,6 +27,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'fill_once'));
     add_action('admin_init', array(__CLASS__, 'faq_once'), 9);
     add_action('admin_init', array(__CLASS__, 'faq_seating_once'), 10);
+    add_action('admin_init', array(__CLASS__, 'faq_ppv_once'), 11);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -518,7 +519,7 @@ class TJ_Pages {
       '{refund}' => '<a href="' . $u['refund'] . '">Refund Policy</a>', '{contact}' => '<a href="' . $u['contact'] . '">Contact Us page</a>', '{sell}' => '<a href="' . $u['sell'] . '">Create a free organizer account</a>');
     $toc = array();
     foreach ($groups as $g) $toc[$g['id']] = esc_html($g['title']);
-    $o = self::hero('Help', 'Frequently asked questions', 'Everything about buying, selling, printing and scanning tickets on TicketJunkies, in one place. Tap a question to see the answer.')
+    $o = self::hero('Help', 'Frequently asked questions', 'Everything about buying, selling, printing and scanning tickets, and watching pay-per-view, on TicketJunkies, in one place. Tap a question to see the answer.')
       . self::toc($toc);
     foreach ($groups as $g) {
       $o .= self::h2(esc_html($g['title']), $g['id']);
@@ -555,32 +556,43 @@ class TJ_Pages {
     if (!current_user_can('manage_options') || get_option('tj_faq_seating_v1') || !get_option('tj_faq_page_v1')) return;
     update_option('tj_faq_seating_v1', self::faq_add_seating(), false);
   }
+  /** Once (v3.0.3): adds the "Pay-per-view (watch online)" questions after the seating questions (before "Printed tickets").
+   *  The page before is kept in post meta _tj_faq_before_ppv. */
+  public static function faq_ppv_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_ppv_v1') || !get_option('tj_faq_page_v1')) return;
+    update_option('tj_faq_ppv_v1', self::faq_add_section('faq-ppv', 'Pay-per-view (watch online)', array('faq-seating', 'faq-create'), 'faq-printed', '_tj_faq_before_ppv'), false);
+  }
   public static function faq_add_seating() {
+    return self::faq_add_section('faq-seating', 'Assigned seating &amp; seat maps', array('faq-create'), 'faq-printed', '_tj_faq_before_seating');
+  }
+  /** Adds one question group from faq.json to an existing FAQ page (Elementor or block page), after the first of $after that is
+   *  on the page (else before $before, else before the last section), and adds it to the contents list. Nothing else changes. */
+  public static function faq_add_section($id, $title, $after, $before, $backup) {
     $p = self::find_page('faq');
     if (!$p) return 'no FAQ page';
     $full = self::content('faq');
-    if (!preg_match('~<!-- wp:heading \{"anchor":"faq-seating"\}.*?(?=<!-- wp:heading|<!-- wp:html -->\s*<div class="tj-info-band")~s', $full, $m)) return 'no seating questions';
+    if (!preg_match('~<!-- wp:heading \{"anchor":"' . preg_quote($id, '~') . '"\}.*?(?=<!-- wp:heading|<!-- wp:html -->\s*<div class="tj-info-band")~s', $full, $m)) return 'no questions for ' . $id;
     $chunk = $m[0];
-    $title = 'Assigned seating &amp; seat maps';
-    $li = '<li><a href="#faq-seating">' . $title . '</a></li>';
-    $add_toc = function ($html) use ($li) {
-      if (strpos($html, '#faq-seating') !== false) return $html;
-      $n = 0; $out = preg_replace('~(<a href="#faq-create">[^<]*</a></li>)~', '$1' . $li, $html, 1, $n);
+    $li = '<li><a href="#' . $id . '">' . $title . '</a></li>';
+    $add_toc = function ($html) use ($li, $id, $after) {
+      if (strpos($html, '#' . $id . '"') !== false) return $html;
+      $n = 0; $out = $html;
+      foreach ($after as $a) { $out = preg_replace('~(<a href="#' . preg_quote($a, '~') . '">[^<]*</a></li>)~', '$1' . $li, $html, 1, $n); if ($n) break; }
       if (!$n) $out = preg_replace('~</ol>~', $li . '</ol>', $html, 1, $n);
       return $out;
     };
     $raw = get_post_meta($p->ID, '_elementor_data', true);
     if (get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder' && is_string($raw) && $raw !== '') {
-      if (strpos($raw, 'faq-seating') !== false) return 'already there';
+      if (strpos($raw, '"' . $id . '"') !== false) return 'already there';
       $data = json_decode($raw, true);
       if (!is_array($data) || !class_exists('TJ_ElNative')) return 'unreadable';
       $built = TJ_ElNative::from_blocks($chunk, 'FAQ');
-      if (empty($built[0][0])) return 'no seating questions';
+      if (empty($built[0][0])) return 'no questions for ' . $id;
       $sec = $built[0][0];
       $sec['settings']['css_classes'] = 'tj-el-page tj-el-sec';
       $at = null;
-      foreach ($data as $i => $top) if (strpos(wp_json_encode($top), '"faq-create"') !== false) $at = $i + 1;
-      if ($at === null) foreach ($data as $i => $top) if (strpos(wp_json_encode($top), '"faq-printed"') !== false) { $at = $i; break; }
+      foreach ($after as $a) { foreach ($data as $i => $top) if (strpos(wp_json_encode($top), '"' . $a . '"') !== false) $at = $i + 1; if ($at !== null) break; }
+      if ($at === null) foreach ($data as $i => $top) if (strpos(wp_json_encode($top), '"' . $before . '"') !== false) { $at = $i; break; }
       if ($at === null) $at = max(0, count($data) - 1);
       array_splice($data, $at, 0, array($sec));
       $fix = function (array $els) use (&$fix, $add_toc) {
@@ -592,7 +604,7 @@ class TJ_Pages {
         return $els;
       };
       $data = $fix($data);
-      if (!get_post_meta($p->ID, '_tj_faq_before_seating', true)) update_post_meta($p->ID, '_tj_faq_before_seating', wp_slash($raw));
+      if (!get_post_meta($p->ID, $backup, true)) update_post_meta($p->ID, $backup, wp_slash($raw));
       update_post_meta($p->ID, '_elementor_data', wp_slash(wp_json_encode($data)));
       delete_post_meta($p->ID, '_elementor_css'); delete_post_meta($p->ID, '_elementor_element_cache');
       if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
@@ -600,12 +612,22 @@ class TJ_Pages {
       return 'added (Elementor)';
     }
     $c = (string) $p->post_content;
-    if (strpos($c, 'faq-seating') !== false) return 'already there';
-    $pos = strpos($c, '<!-- wp:heading {"anchor":"faq-printed"}');
+    if (strpos($c, '"' . $id . '"') !== false) return 'already there';
+    $pos = false;
+    foreach ($after as $a) { // just before the heading that follows the $after section
+      $s = strpos($c, '<!-- wp:heading {"anchor":"' . $a . '"}');
+      if ($s === false) continue;
+      $nx = strpos($c, '<!-- wp:heading', $s + 10);
+      $band = strpos($c, '<div class="tj-info-band"', $s);
+      if ($band !== false) $band = strrpos(substr($c, 0, $band), '<!-- wp:html -->');
+      $pos = $nx !== false && ($band === false || $nx < $band) ? $nx : $band;
+      if ($pos !== false) break;
+    }
+    if ($pos === false) $pos = strpos($c, '<!-- wp:heading {"anchor":"' . $before . '"}');
     if ($pos === false) { $pos = strpos($c, '<div class="tj-info-band"'); if ($pos !== false) $pos = strrpos(substr($c, 0, $pos), '<!-- wp:html -->'); }
     if ($pos === false) return 'place not found';
     $new = $add_toc(substr($c, 0, $pos)) . $chunk . substr($c, $pos);
-    if (!get_post_meta($p->ID, '_tj_faq_before_seating', true)) update_post_meta($p->ID, '_tj_faq_before_seating', wp_slash(wp_json_encode(array('content' => $c))));
+    if (!get_post_meta($p->ID, $backup, true)) update_post_meta($p->ID, $backup, wp_slash(wp_json_encode(array('content' => $c))));
     wp_update_post(array('ID' => $p->ID, 'post_content' => wp_slash($new)));
     do_action('litespeed_purge_all');
     return 'added';

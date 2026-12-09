@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.3 — Pay-per-view on the FAQ page
+
+- **New FAQ section "Pay-per-view (watch online)"** with 13 questions: what pay-per-view is, buying a watch code, where to find it, how to watch, one device per code, leaving and coming back, getting a code reset, replays, video problems, refunds, and for organizers how to sell, how to stream with OBS or a phone app, and free codes / resetting / blocking.
+- **Added to your existing FAQ page automatically** the first time an admin opens the WordPress dashboard after updating, right after "Assigned seating & seat maps" and in the contents list. Nothing else on the page changes, and the page before is kept as a backup (post meta `_tj_faq_before_ppv`). Works for both Elementor and block FAQ pages.
+
 ## What's new in 3.0.2 — Pay-per-view cards glow orange
 
 - **Pay-per-view events stand out.** On the home page (and every event grid) a pay-per-view card has an orange border and a soft orange glow that gently pulses (it stays still for visitors who turn on "reduce motion").

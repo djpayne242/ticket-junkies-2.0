@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.3 =
+* Version number matches the TicketJunkies plugin 3.0.3 (pay-per-view questions on the FAQ page). No theme changes.
+
 = 3.0.2 =
 * Version number matches the TicketJunkies plugin 3.0.2 (orange glow on pay-per-view cards). No theme changes.
 
