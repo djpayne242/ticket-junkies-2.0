@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.7 — roomier top menu, reCAPTCHA key tester
+
+- **Top menu spacing:** an even gap of 12–14 px between every menu box (no more boxes touching), and the boxes are a little smaller so everything still fits. If a long menu (admins) doesn't fit on one line, it moves to a tidy second row instead of squeezing. The phone menu buttons got more room too.
+- **reCAPTCHA: Test these keys.** Admin Panel → Settings → 🤖 Google reCAPTCHA now has **🔍 Test these keys**: it shows the real Google box with the keys you typed, and after you tick it, asks Google whether your secret key matches, with a plain-English answer (wrong secret, keys from different sites, wrong domain, wrong key type, or ✅ your keys work).
+- **Why the robot check was hidden on the live site:** it was still using Google's public **test keys**, which only work on test computers, so the site hides the box on a real domain. Add your own reCAPTCHA v2 "I'm not a robot" keys for ticketjunkies.com and it shows straight away.
+
 ## What's new in 3.0.6 — coloured top menu, Reports moved, stream starts by itself
 
 - **Reports removed from the top menu.** Admins open it from **Admin Panel → 📈 Reports**; organizers from the **📈 Sales reports** button on their Organizer Dashboard. (An existing Reports link in the WordPress header menu is hidden automatically.)

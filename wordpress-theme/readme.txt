@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.7 =
+* Phone menu: more room between the buttons, buttons a little smaller.
+
 = 3.0.6 =
 * Phone menu: Sell Tickets, Log In and the other plain links get their own coloured boxes, and every box pops out and glows when touched.
 

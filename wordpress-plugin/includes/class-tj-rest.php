@@ -242,6 +242,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/categories', 'r_admin_categories_put');
     self::route('POST', '/admin/categories', 'r_admin_categories_put'); // twin for hosts whose firewall blocks PUT
     self::route('PUT', '/admin/captcha', 'r_admin_captcha');
+    self::route('POST', '/admin/captcha/test', 'r_admin_captcha_test');
     self::route('PUT', '/admin/maps', 'r_admin_maps');
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
     self::route('PUT', '/admin/clock', 'r_admin_clock');
@@ -3030,6 +3031,32 @@ class TJ_Rest {
     return array('settings' => self::settings_view());
   }
 
+  /** v3.0.7: Admin → Settings → reCAPTCHA → Test these keys. Asks Google about one ticked box with the typed (or saved) secret key. */
+  public static function r_admin_captcha_test($c) {
+    self::require_admin();
+    $b = is_array($c['body']) ? $c['body'] : array();
+    $cap = self::settings()['captcha'];
+    $typed = isset($b['secretKey']) && is_string($b['secretKey']) ? trim($b['secretKey']) : '';
+    $secret = $typed !== '' && strpos($typed, '••••') !== 0 ? $typed : (string) $cap['secretKey'];
+    $token = isset($b['token']) && is_string($b['token']) ? $b['token'] : '';
+    if ($secret === '') self::fail(400, 'Type your Secret key first.');
+    if ($token === '' || strlen($token) > 4000) self::fail(400, 'Tick "I\'m not a robot" first.');
+    $res = wp_remote_post('https://www.google.com/recaptcha/api/siteverify', array('timeout' => 8, 'body' => array('secret' => $secret, 'response' => $token)));
+    if (is_wp_error($res)) self::fail(502, 'Could not reach Google to check the keys. Try again in a minute.');
+    $r = json_decode(wp_remote_retrieve_body($res), true);
+    $codes = is_array($r) && isset($r['error-codes']) ? (array) $r['error-codes'] : array();
+    if (!is_array($r) || empty($r['success'])) {
+      $why = array(
+        'invalid-input-secret' => 'Google says the Secret key is wrong. Copy it again from google.com/recaptcha/admin (the second key, not the Site key).',
+        'invalid-input-response' => "The Site key and Secret key don't belong together. Copy both keys from the same reCAPTCHA in google.com/recaptcha/admin.",
+        'timeout-or-duplicate' => 'The tick expired. Press Test these keys again.',
+        'bad-request' => 'Google could not read the request. Try again.',
+      );
+      return array('ok' => false, 'codes' => $codes, 'message' => isset($codes[0], $why[$codes[0]]) ? $why[$codes[0]] : 'Google did not accept the keys (' . ($codes ? implode(', ', $codes) : 'no reason given') . ').');
+    }
+    $saved = !empty($cap['enabled']) && (string) $cap['siteKey'] === (string) (isset($b['siteKey']) ? $b['siteKey'] : '') && (string) $cap['secretKey'] === $secret;
+    return array('ok' => true, 'hostname' => isset($r['hostname']) ? (string) $r['hostname'] : '', 'saved' => $saved);
+  }
   public static function r_admin_captcha($c) {
     self::require_admin();
     $b = $c['body'];

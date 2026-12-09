@@ -427,7 +427,7 @@ const Captcha = (() => {
   }));
   const dark = () => document.documentElement.getAttribute('data-theme') === 'dark';
   // Renders the checkbox into `el`; returns { token(), reset() }
-  function mount(el) {
+  function mount(el, keyOverride) {
     let widgetId = null, theme = '', solved = '';
     const fit = () => {
       const box = el.querySelector('.cap-fit'); if (!box) return;
@@ -444,7 +444,7 @@ const Captcha = (() => {
       box.className = 'cap-fit';
       el.appendChild(box);
       widgetId = window.grecaptcha.render(box, {
-        sitekey: META.captcha.siteKey,
+        sitekey: keyOverride || META.captcha.siteKey,
         theme,
         callback: (t) => { solved = t; el.closest('form')?.querySelector('.error')?.classList.add('hidden'); },
         'expired-callback': () => { solved = ''; },
@@ -7886,6 +7886,7 @@ function adminNewUser() {
 
 // ---------- maps & weather settings (admin) ----------
 // same rule as the servers: Google's test keys only run on a test computer
+const TJ_RECAPTCHA_TEST_SITE = '6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI'; // Google's public test site key
 const tjLocalHost = (h) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|0\.0\.0\.0|[^.]+|.+\.(local|test|localhost))$/i.test(String(h || ''));
 function captchaSettingsHtml(settings) {
   const c = { ...settings.captcha };
@@ -7909,6 +7910,13 @@ function captchaSettingsHtml(settings) {
         <a class="btn btn-ghost" href="#/register" target="_blank">Preview registration page ↗</a>
       </div>
     </form>
+    <div class="cap-try">
+      <h4 style="margin:18px 0 4px">🔍 Test your keys before saving</h4>
+      <p class="muted small" style="margin:0 0 10px">Shows the real Google box here with the site key typed above. Tick it, and we ask Google if your secret key matches. Works on <strong>${esc(location.hostname)}</strong> only if that domain is added to your keys in Google.</p>
+      <button type="button" class="btn btn-blue" id="capTry">🔍 Test these keys</button>
+      <div id="capTryBox" class="cap-try-box"></div>
+      <div id="capTryMsg" class="cap-try-msg hidden"></div>
+    </div>
   </div>`;
 }
 function bindCaptchaSettings() {
@@ -7925,6 +7933,30 @@ function bindCaptchaSettings() {
   };
   f.onsubmit = (e) => { e.preventDefault(); save({}); };
   const t = document.getElementById('capTest'); if (t) t.onclick = () => save({ useTestKeys: true });
+  // 🔍 Test these keys: Google draws the box with the typed site key; once ticked, the server checks the secret key with Google
+  const tryBtn = document.getElementById('capTry'), tryBox = document.getElementById('capTryBox'), tryMsg = document.getElementById('capTryMsg');
+  const say = (ok, html) => { tryMsg.className = 'cap-try-msg ' + (ok ? 'good' : 'bad'); tryMsg.innerHTML = html; };
+  if (tryBtn) tryBtn.onclick = () => {
+    const key = f.siteKey.value.trim();
+    tryMsg.className = 'cap-try-msg hidden';
+    if (!key) return say(false, 'Type your <strong>Site key</strong> first.');
+    if (key === TJ_RECAPTCHA_TEST_SITE && !tjLocalHost(location.hostname)) return say(false, "These are Google's <strong>test keys</strong>. They don't protect a real website, so the robot check stays hidden. Paste your own keys from <a href=\"https://www.google.com/recaptcha/admin/create\" target=\"_blank\" rel=\"noopener\">google.com/recaptcha/admin</a> (reCAPTCHA v2 → \"I'm not a robot\" Checkbox).");
+    tryBox.innerHTML = '<div class="captcha-box cap-wrap"></div>';
+    const wrap = tryBox.firstChild;
+    const cap = Captcha.mount(wrap, key);
+    say(true, 'Tick <strong>I\'m not a robot</strong> above. If the box shows a red "ERROR for site owner" message instead, read it: <em>Invalid domain</em> = add <strong>' + esc(location.hostname.replace(/^www\./, '')) + '</strong> to the key in Google; <em>Invalid key type</em> = the key is reCAPTCHA v3 or Enterprise, make a <strong>v2 "I\'m not a robot" Checkbox</strong> key instead.');
+    let tries = 0;
+    const poll = setInterval(async () => {
+      if (!wrap.isConnected || ++tries > 600) return clearInterval(poll);
+      const tok = cap.token(); if (!tok) return;
+      clearInterval(poll);
+      try {
+        const r = await api('/api/admin/captcha/test', { method: 'POST', body: { siteKey: key, secretKey: f.secretKey.value.trim(), token: tok } });
+        if (r.ok) say(true, '✅ <strong>Your keys work</strong> on ' + esc(r.hostname || location.hostname) + '. ' + (r.saved ? 'They are saved and the robot check is showing to visitors.' : 'Press <strong>Save reCAPTCHA settings</strong> to switch it on.'));
+        else say(false, '❌ ' + esc(r.message));
+      } catch (err) { say(false, '❌ ' + esc(err.message)); }
+    }, 500);
+  };
 }
 
 function mapsSettingsHtml(settings) {

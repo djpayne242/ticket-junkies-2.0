@@ -3645,6 +3645,26 @@ body.seat-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) { .nav > a, .nav > .nav-dd > a, .nav > button.link { transition: none; } .nav > a:hover, .nav > .nav-dd > a:hover, .nav > button.link:hover { transform: none; } }
 @media (max-width: 1000px) { .nav a.nav-box, .nav button.link.nav-box { margin-left: 0; } }
 .topbar.nav-tight .nav a.nav-box, .topbar.nav-tight .nav button.link.nav-box { padding: 7px 10px; margin-left: 3px; }
+/* v3.0.7 Admin → Settings → reCAPTCHA: Test these keys */
+.cap-try { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); }
+.cap-try-box { margin-top: 12px; max-width: 320px; }
+.cap-try-box .captcha-box { justify-content: flex-start; margin: 0; }
+.cap-try-box .captcha-box .cap-fit { transform-origin: top left; }
+.cap-try-msg { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: .9rem; line-height: 1.5; }
+.cap-try-msg.good { background: #e6fcf5; color: #0b5d45; border: 1px solid #96f2d7; }
+.cap-try-msg.bad { background: #fff5f5; color: #a61e1e; border: 1px solid #ffc9c9; }
+/* v3.0.7 desktop menu spacing: even gaps between the boxes (no stacked margins) and slightly smaller boxes */
+@media (min-width: 1001px) {
+  .nav, .topbar.nav-tight .nav { gap: 14px; }
+  .topbar.nav-tighter .nav { gap: 12px; }
+  .topbar.nav-2row .nav { gap: 10px 14px; }
+  .nav > a, .nav > button.link, .nav > .nav-dd > a { margin-left: 0 !important; padding: 6px 11px !important; font-size: .84rem !important; line-height: 1.25; border-radius: 9px; }
+  .topbar.nav-tighter .nav > a, .topbar.nav-tighter .nav > button.link, .topbar.nav-tighter .nav > .nav-dd > a { padding: 5px 9px !important; font-size: .8rem !important; }
+  .nav > a.ppv-nav-btn { padding: 4px 11px !important; }
+  .nav a.ppv-nav-btn .ppv-word { font-size: 1.22em; }
+  .nav .who { padding: 0 2px; font-size: .8rem; }
+  .nav > .nav-dd { gap: 2px; }
+}
 /* v3.0.5 Watch now (a pay-per-view that is live right now) */
 .ppv-watch-now, a.ppv-watch-now:visited { background: #e03131; color: #fff !important; border: 2px solid #e03131; font-weight: 800; cursor: pointer; text-decoration: none; animation: ppvWatchPulse 1.4s ease-in-out infinite; }
 .ppv-watch-now:hover, .ppv-watch-now:focus-visible { background: #c92a2a; border-color: #c92a2a; animation: none; }

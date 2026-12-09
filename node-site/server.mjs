@@ -4767,6 +4767,31 @@ route('PUT', '/api/admin/clock', ({ req, body }) => {
   return { settings: settingsView() };
 });
 
+// v3.0.7: Admin → Settings → reCAPTCHA → Test these keys. Asks Google about one ticked box with the typed (or saved) secret key.
+const CAP_WHY = {
+  'invalid-input-secret': 'Google says the <strong>Secret key</strong> is wrong. Copy it again from google.com/recaptcha/admin (the second key, not the Site key).',
+  'invalid-input-response': "The Site key and Secret key don't belong together. Copy both keys from the same reCAPTCHA in google.com/recaptcha/admin.",
+  'timeout-or-duplicate': 'The tick expired. Press Test these keys again.',
+  'bad-request': 'Google could not read the request. Try again.',
+};
+route('POST', '/api/admin/captcha/test', async ({ req, body }) => {
+  requireAdmin(req);
+  const c = db.settings.captcha;
+  const typed = typeof body.secretKey === 'string' ? body.secretKey.trim() : '';
+  const secret = typed && !typed.startsWith('••••') ? typed : c.secretKey;
+  const token = typeof body.token === 'string' ? body.token : '';
+  if (!secret) fail(400, 'Type your Secret key first.');
+  if (!token || token.length > 4000) fail(400, 'Tick "I\'m not a robot" first.');
+  let r;
+  try {
+    const res = await fetch('https://www.google.com/recaptcha/api/siteverify', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ secret, response: token }), signal: AbortSignal.timeout(8000) });
+    r = await res.json();
+  } catch { fail(502, 'Could not reach Google to check the keys. Try again in a minute.'); }
+  const codes = Array.isArray(r && r['error-codes']) ? r['error-codes'] : [];
+  if (!r || !r.success) return { ok: false, codes, message: (CAP_WHY[codes[0]] || 'Google did not accept the keys (' + (codes.join(', ') || 'no reason given') + ').').replace(/<[^>]+>/g, '') };
+  const saved = !!c.enabled && c.siteKey === String(body.siteKey || '') && c.secretKey === secret;
+  return { ok: true, hostname: r.hostname || '', saved };
+});
 route('PUT', '/api/admin/captcha', ({ req, body }) => {
   requireAdmin(req);
   const c = db.settings.captcha;
