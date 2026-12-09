@@ -3618,6 +3618,33 @@ body.seat-open { overflow: hidden; }
 @keyframes ppvNavFlash { 0%, 100% { background: #e03131; color: #fff; border-color: #e03131; box-shadow: 0 0 14px rgba(224, 49, 49, .6); transform: scale(1.04); } 50% { background: #fff; color: #e03131; border-color: #e03131; box-shadow: 0 0 5px rgba(224, 49, 49, .3); transform: scale(1); } }
 @keyframes ppvWordFlash { 0%, 100% { color: #fff; text-shadow: 0 2px 0 #8f1d1d, 0 0 10px rgba(255, 255, 255, .55); transform: scale(1.18) translateY(-2px); } 50% { color: #e03131; text-shadow: 0 2px 0 rgba(0, 0, 0, .18), 0 0 8px rgba(224, 49, 49, .35); transform: scale(1.08) translateY(-1px); } }
 @media (prefers-reduced-motion: reduce) { .nav a.ppv-nav-btn, .nav a.ppv-nav-btn .ppv-word { animation: none; } }
+.ppv-soundnote { margin-top: 10px; padding: 10px 14px; border-radius: 10px; background: #fff4e6; color: #7a3d00; border: 1px solid #ffd8a8; font-weight: 600; font-size: .92rem; }
+/* v3.0.6 top menu: every item in its own coloured box; on hover it pops out and glows in its own colour */
+.nav a.events-link { --nb: #84d65f; }
+.nav a.admin-link { --nb: #3b82f6; }
+.nav a.btn-primary { --nb: #eb742a; }
+.nav a.tickets-link { --nb: #ffffff; }
+.nav a.ppv-nav-btn { --nb: #e03131; }
+.nav a.nav-box, .nav button.link.nav-box { --nb: #1098ad; background: var(--nb); color: #fff; border: 1px solid rgba(255, 255, 255, .14); padding: 8px 14px; margin-left: 6px; font-weight: 700; text-decoration: none; }
+.nav a.nav-box.nb-scan { --nb: #0ca678; }
+.nav a.nav-box.nb-pos { --nb: #f59f00; color: #1b1300; }
+.nav a.nav-box.nb-login { --nb: #4c6ef5; }
+.nav a.nav-box.nb-sell { --nb: #ae3ec9; }
+.nav button.link.nav-box.nb-out { --nb: #5c6b80; }
+.nav a.events-link.nb-dash, .nav a.events-link.nb-dash.active, .nav a.nav-box.nb-dash { --nb: #7048e8; background: #7048e8; color: #fff; }
+.nav a.nav-box.active { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .55); }
+.nav > a, .nav > .nav-dd > a, .nav > button.link { transition: transform .18s ease, box-shadow .18s ease, filter .18s ease, background-color .18s ease; }
+.nav > a.btn:hover, .nav > a.nav-box:hover, .nav > button.link.nav-box:hover, .nav > .nav-dd > a.btn:hover, .nav > .nav-dd > a.nav-box:hover,
+.nav > a.btn:focus-visible, .nav > a.nav-box:focus-visible, .nav > button.link.nav-box:focus-visible {
+  position: relative; z-index: 3; transform: translateY(-2px) scale(1.07); filter: brightness(1.08); text-decoration: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--nb, #1098ad) 45%, transparent), 0 6px 18px color-mix(in srgb, var(--nb, #1098ad) 70%, transparent), 0 0 22px color-mix(in srgb, var(--nb, #1098ad) 55%, transparent);
+}
+.nav a.nav-box:hover, .nav button.link.nav-box:hover { background: var(--nb); color: #fff; }
+.nav a.nav-box.nb-pos:hover { color: #1b1300; }
+.nav a.events-link.nb-dash:hover { background: #7048e8; color: #fff; }
+@media (prefers-reduced-motion: reduce) { .nav > a, .nav > .nav-dd > a, .nav > button.link { transition: none; } .nav > a:hover, .nav > .nav-dd > a:hover, .nav > button.link:hover { transform: none; } }
+@media (max-width: 1000px) { .nav a.nav-box, .nav button.link.nav-box { margin-left: 0; } }
+.topbar.nav-tight .nav a.nav-box, .topbar.nav-tight .nav button.link.nav-box { padding: 7px 10px; margin-left: 3px; }
 /* v3.0.5 Watch now (a pay-per-view that is live right now) */
 .ppv-watch-now, a.ppv-watch-now:visited { background: #e03131; color: #fff !important; border: 2px solid #e03131; font-weight: 800; cursor: pointer; text-decoration: none; animation: ppvWatchPulse 1.4s ease-in-out infinite; }
 .ppv-watch-now:hover, .ppv-watch-now:focus-visible { background: #c92a2a; border-color: #c92a2a; animation: none; }
@@ -3632,7 +3659,7 @@ body.seat-open { overflow: hidden; }
 .org-me-logo { flex: 0 0 64px; width: 64px; height: 64px; font-size: 1.6rem; }
 .org-me-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .org-me-text strong { font-size: 1.2rem; }
-.org-profile-form { max-width: 760px; margin: 0 auto; }
+.org-profile-form { max-width: none; }
 .org-profile-form .org-new-logo { flex-wrap: wrap; }
 @media (max-width: 600px) { .org-me { flex-wrap: wrap; } .org-me .btn { width: 100%; text-align: center; } }
 /* ---- Log in & security → landing pages per account type ---- */

@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.6 — coloured top menu, Reports moved, stream starts by itself
+
+- **Reports removed from the top menu.** Admins open it from **Admin Panel → 📈 Reports**; organizers from the **📈 Sales reports** button on their Organizer Dashboard. (An existing Reports link in the WordPress header menu is hidden automatically.)
+- **Every top-menu item has its own coloured box:** Organizer Dashboard purple, Ticket Scanner teal, POS gold, Sell Tickets violet, Log In blue, Log Out slate (HOME, Admin Panel, Create Event, My Tickets and Get PPV keep their colours). Hovering an item makes it **pop out and glow** in its own colour. The phone menu uses the same coloured boxes.
+- **The pay-per-view stream starts by itself** on the watch page. When the viewer has just tapped (entered their code or pressed Watch) it starts with sound; if they haven't tapped anything yet, the browser only allows it to start muted, and a note shows how to turn the sound on.
+- **FAQ page updated:** answers now say **Organizer Dashboard** (not My Events), explain the **Get PPV** button, the **🔴 Watch now** button and that the stream starts by itself; new questions: *Where is my Organizer Dashboard?*, *How do I change my organizer name or logo?* and *Where are my sales reports?* Existing FAQ pages are updated once automatically (the page before is kept as a backup).
+- **My organizer info** page now uses the same full-width layout as the other organizer pages.
+
 ## What's new in 3.0.5 — organizers list, organizer info & logo, Organizer Dashboard, Get PPV, Watch now
 
 - **Organizer sign-ups now go into Admin → Organizers** straight away, linked to their account (they still show under Users too). Organizer accounts that signed up before are added automatically after the update.

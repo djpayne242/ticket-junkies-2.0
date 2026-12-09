@@ -29,6 +29,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_seating_once'), 10);
     add_action('admin_init', array(__CLASS__, 'faq_ppv_once'), 11);
     add_action('admin_init', array(__CLASS__, 'faq_rsvp_once'), 12);
+    add_action('admin_init', array(__CLASS__, 'faq_v306_once'), 13);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -567,6 +568,78 @@ class TJ_Pages {
   public static function faq_rsvp_once() {
     if (!current_user_can('manage_options') || get_option('tj_faq_rsvp_v1') || !get_option('tj_faq_page_v1')) return;
     update_option('tj_faq_rsvp_v1', self::faq_add_section('faq-rsvp', 'RSVP (Yes / Maybe / No replies)', array('faq-create'), 'faq-seating', '_tj_faq_before_rsvp'), false);
+  }
+  /** Once (v3.0.6): brings answers up to date (Organizer Dashboard, Get PPV, Watch now, the stream starts by itself)
+   *  and adds the new organizer questions. The page before is kept in post meta _tj_faq_before_306. */
+  public static function faq_v306_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v306') || !get_option('tj_faq_page_v1')) return;
+    update_option('tj_faq_v306', self::faq_sync_items(
+      array("Can I change my event after it's published?", 'How do I share my RSVP link?', 'Where do I manage the seat maps for all events?', 'How do I watch?', 'How do I sell a pay-per-view as an organizer?'),
+      array(array('How do I start selling tickets?', 'Where is my Organizer Dashboard?'), array('Where is my Organizer Dashboard?', 'How do I change my organizer name or logo?'), array('How do I get paid?', 'Where are my sales reports?')),
+      '_tj_faq_before_306'), false);
+  }
+  /** Updates answers ($update: question titles) and adds questions ($add: [after title, new title]) on the existing FAQ page,
+   *  using the text in faq.json. Works on Elementor and block pages; nothing else on the page changes. */
+  public static function faq_sync_items($update, $add, $backup) {
+    $p = self::find_page('faq');
+    if (!$p) return 'no FAQ page';
+    $groups = json_decode((string) file_get_contents(TJ_DIR . 'includes/faq.json'), true);
+    if (!is_array($groups)) return 'no faq.json';
+    $u = array('home' => esc_url(self::url('home')), 'sell' => esc_url(self::url('sell')), 'signup' => esc_url(self::url('signup')), 'tickets' => esc_url(self::url('tickets')),
+      'contact' => esc_url(self::url('contact')), 'refund' => esc_url(self::url('refund')));
+    $links = array('{home}' => '<a href="' . $u['home'] . '">home page</a>', '{signup}' => '<a href="' . $u['signup'] . '">create one</a>', '{tickets}' => '<a href="' . $u['tickets'] . '">My Tickets</a>',
+      '{refund}' => '<a href="' . $u['refund'] . '">Refund Policy</a>', '{contact}' => '<a href="' . $u['contact'] . '">Contact Us page</a>', '{sell}' => '<a href="' . $u['sell'] . '">Create a free organizer account</a>');
+    $ans = array();
+    foreach ($groups as $g) foreach ($g['items'] as $it) $ans[$it[0]] = '<p>' . strtr($it[1], $links) . '</p>';
+    $same = function ($a, $b) { return trim(html_entity_decode(wp_strip_all_tags((string) $a), ENT_QUOTES)) === trim(html_entity_decode((string) $b, ENT_QUOTES)); };
+    $done = 0;
+    $raw = get_post_meta($p->ID, '_elementor_data', true);
+    if (get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder' && is_string($raw) && $raw !== '') {
+      $data = json_decode($raw, true);
+      if (!is_array($data)) return 'unreadable';
+      $walk = function (array $els) use (&$walk, $update, $add, $ans, $same, &$done) {
+        foreach ($els as &$e) {
+          if (($e['widgetType'] ?? '') === 'toggle' && !empty($e['settings']['tabs']) && is_array($e['settings']['tabs'])) {
+            $tabs = $e['settings']['tabs'];
+            foreach ($tabs as &$t) foreach ($update as $q) if (isset($ans[$q]) && $same($t['tab_title'] ?? '', $q)) { $t['tab_content'] = $ans[$q]; $done++; }
+            unset($t);
+            foreach ($add as $pair) {
+              list($after, $q) = $pair;
+              if (!isset($ans[$q])) continue;
+              $have = false; foreach ($tabs as $t) if ($same($t['tab_title'] ?? '', $q)) $have = true;
+              if ($have) continue;
+              foreach ($tabs as $i => $t) if ($same($t['tab_title'] ?? '', $after)) { array_splice($tabs, $i + 1, 0, array(array('_id' => substr(md5($q . microtime()), 0, 7), 'tab_title' => $q, 'tab_content' => $ans[$q]))); $done++; break; }
+            }
+            $e['settings']['tabs'] = $tabs;
+          }
+          if (!empty($e['elements']) && is_array($e['elements'])) $e['elements'] = $walk($e['elements']);
+        }
+        unset($e);
+        return $els;
+      };
+      $data = $walk($data);
+      if (!$done) return 'nothing to change';
+      if (!get_post_meta($p->ID, $backup, true)) update_post_meta($p->ID, $backup, wp_slash($raw));
+      update_post_meta($p->ID, '_elementor_data', wp_slash(wp_json_encode($data)));
+      delete_post_meta($p->ID, '_elementor_css'); delete_post_meta($p->ID, '_elementor_element_cache');
+      if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+      do_action('litespeed_purge_all');
+      return 'updated ' . $done . ' (Elementor)';
+    }
+    $c = (string) $p->post_content; $orig = $c;
+    $one = function ($q) use ($ans) { return '<details class="tj-faq"><summary>' . esc_html($q) . '</summary><div class="tj-faq-a">' . $ans[$q] . '</div></details>'; };
+    $re = function ($q) { return '~<details class="tj-faq"><summary>' . preg_quote(esc_html($q), '~') . '</summary><div class="tj-faq-a">.*?</div></details>~s'; };
+    foreach ($update as $q) if (isset($ans[$q])) { $n = 0; $c = preg_replace_callback($re($q), function () use ($one, $q) { return $one($q); }, $c, 1, $n); $done += $n; }
+    foreach ($add as $pair) {
+      list($after, $q) = $pair;
+      if (!isset($ans[$q]) || preg_match($re($q), $c)) continue;
+      $n = 0; $c = preg_replace_callback($re($after), function ($m) use ($one, $q) { return $m[0] . $one($q); }, $c, 1, $n); $done += $n;
+    }
+    if (!$done || $c === $orig) return 'nothing to change';
+    if (!get_post_meta($p->ID, $backup, true)) update_post_meta($p->ID, $backup, wp_slash(wp_json_encode(array('content' => $orig))));
+    wp_update_post(array('ID' => $p->ID, 'post_content' => wp_slash($c)));
+    do_action('litespeed_purge_all');
+    return 'updated ' . $done;
   }
   public static function faq_add_seating() {
     return self::faq_add_section('faq-seating', 'Assigned seating &amp; seat maps', array('faq-create'), 'faq-printed', '_tj_faq_before_seating');

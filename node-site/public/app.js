@@ -562,21 +562,33 @@ function ppvNavBtn(h) {
   const on = (h || '').startsWith(PPV_FORM) ? ' active' : '';
   return `<a href="${href}" class="btn btn-sm ppv-nav-btn${on}" title="${org ? 'Create a pay-per-view event' : 'Create an organizer account to sell pay-per-view'}" aria-label="Get PPV (pay-per-view)">📺 Get <span class="ppv-word">PPV</span></a>`;
 }
+// v3.0.6: every plain menu link sits in its own coloured box (colour picked from where it goes)
+function navBoxCls(u) {
+  const x = String(u || '');
+  if (/^#\/scan\b/.test(x)) return 'nav-box nb-scan';
+  if (/^#\/pos\b/.test(x)) return 'nav-box nb-pos';
+  if (/^#\/login\b/.test(x)) return 'nav-box nb-login';
+  if (/^#\/register\?role=organizer/.test(x)) return 'nav-box nb-sell';
+  if (/^#\/dashboard\b/.test(x)) return 'nav-box nb-dash';
+  return 'nav-box nb-other';
+}
+const NAV_HIDE = /^#\/(admin\/)?reports\b/; // Reports lives in the Admin Panel (organizers: Organizer Dashboard → Sales reports)
 function renderMenuNav(items, h) {
   const role = me ? me.role : 'guest';
   const fixUrl = (u) => (role === 'admin' && u === '#/reports' ? '#/admin/reports' : u);
   const one = (it, sub) => {
     if (it.u === '#tj-who') return me ? `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>` : '';
-    if (it.u === '#tj-logout') return me ? `<button class="link" id="logoutBtn">${esc(it.t || 'Log Out')}</button>` : '';
+    if (it.u === '#tj-logout') return me ? `<button class="link nav-box nb-out" id="logoutBtn">${esc(it.t || 'Log Out')}</button>` : '';
     const u = fixUrl(it.u || '#/');
+    if (NAV_HIDE.test(u)) return '';
     const active = u.startsWith('#/') && u !== '#/' && h.startsWith(u.split('?')[0]);
-    const look = sub ? '' : NAV_LOOK[it.look] || '';
+    const look = sub ? '' : (NAV_LOOK[it.look] || navBoxCls(u)) + (u === '#/dashboard' && NAV_LOOK[it.look] ? ' nb-dash' : '');
     const cls = [look, active ? 'active' : ''].filter(Boolean).join(' ');
     const white = !sub && (it.look === 'orange' || it.look === 'blue');
     return `<a href="${esc(u)}"${cls ? ` class="${cls}"` : ''}${white ? ' style="color:#fff"' : ''}${it.blank ? ' target="_blank" rel="noopener"' : ''}>${esc(u === '#/dashboard' && /^my events$/i.test(String(it.t || '').trim()) ? '📊 Organizer Dashboard' : it.t)}</a>`;
   };
-  const parts = items.filter((it) => navShows(it.show, role)).map((it) => {
-    const kids = (it.kids || []).filter((k) => navShows(k.show, role));
+  const parts = items.filter((it) => navShows(it.show, role) && !(NAV_HIDE.test(fixUrl(it.u || '')) && !(it.kids || []).length)).map((it) => {
+    const kids = (it.kids || []).filter((k) => navShows(k.show, role) && !NAV_HIDE.test(fixUrl(k.u || '')));
     if (!kids.length) return one(it);
     return `<div class="nav-dd">${one(it)}<button type="button" class="nav-dd-btn" aria-label="More links" aria-expanded="false">▾</button><div class="nav-dd-menu">${kids.map((k) => one(k, true)).join('')}</div></div>`;
   });
@@ -595,13 +607,13 @@ function renderNav() {
   document.documentElement.classList.toggle('tj-is-scanner', !!(me && me.role === 'scanner'));
   renderAppTabs();
   const h = location.hash || '#/';
-  const link = (href, label) => `<a href="${href}" class="${h.startsWith(href) && href !== '#/' ? 'active' : ''}">${label}</a>`;
+  const link = (href, label) => `<a href="${href}" class="${navBoxCls(href)}${h.startsWith(href) && href !== '#/' ? ' active' : ''}">${label}</a>`;
   // WordPress: the header links come from the menu "TicketJunkies header" (Appearance → Menus / Customize → Menus)
   if (typeof TJ !== 'undefined' && Array.isArray(TJ.navMenu) && TJ.navMenu.length) { renderMenuNav(TJ.navMenu, h); return; }
   let html = `<a href="#/" class="btn btn-green btn-sm events-link home-link">HOME</a>` + ppvNavBtn(h);
   if (me && me.role === 'scanner') {
     // Door scanner: the scanner and Log Out only
-    $nav.innerHTML = link('#/scan', '📷 Ticket Scanner') + `<span class="who">${esc(me.name)}<span class="role-pill scanner">${ROLE_LABEL.scanner}</span></span><button class="link" id="logoutBtn">Log Out</button>`;
+    $nav.innerHTML = link('#/scan', '📷 Ticket Scanner') + `<span class="who">${esc(me.name)}<span class="role-pill scanner">${ROLE_LABEL.scanner}</span></span><button class="link nav-box nb-out" id="logoutBtn">Log Out</button>`;
     fitNav();
     document.getElementById('logoutBtn').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); goLanding(landingFor('scanner', 'out')); };
     return;
@@ -610,12 +622,11 @@ function renderNav() {
     html += link('#/register?role=organizer', 'Sell Tickets') + link('#/login', 'Log In') + `<a href="#/register" class="btn btn-primary btn-sm" style="color:#fff">Sign Up</a>`;
   } else {
     if (me.role === 'admin') html += `<a href="#/admin" class="btn btn-blue btn-sm admin-link" style="color:#fff">⚙ Admin Panel</a>`;
-    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link${h.startsWith('#/dashboard') || h.startsWith('#/org-profile') ? ' active' : ''}">📊 Organizer Dashboard</a>` + link('#/scan', '📷 Ticket Scanner') + link('#/pos', '🧾 POS') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
-    if (me.role === 'organizer' || me.role === 'admin') { const rh = me.role === 'admin' ? '#/admin/reports' : '#/reports'; html += `<a href="${rh}" class="${h.startsWith(rh) ? 'active' : ''}">📈 Reports</a>`; }
+    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link nb-dash${h.startsWith('#/dashboard') || h.startsWith('#/org-profile') ? ' active' : ''}">📊 Organizer Dashboard</a>` + link('#/scan', '📷 Ticket Scanner') + link('#/pos', '🧾 POS') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
     // My Events sits in a TicketJunkies-green box; My Tickets / My Dashboard sits in a white box
     html += `<a href="#/tickets" class="btn btn-sm tickets-link${h.startsWith('#/tickets') ? ' active' : ''}">${me.role === 'user' ? '🎟️ My Dashboard' : '🎟️ My Tickets'}</a>`;
     html += `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>`;
-    html += `<button class="link" id="logoutBtn">Log Out</button>`;
+    html += `<button class="link nav-box nb-out" id="logoutBtn">Log Out</button>`;
   }
   html += a2hsNav();
   $nav.innerHTML = html;
@@ -4584,7 +4595,11 @@ async function pageWatch(id, params) {
       else if (r.state === 'over') stage.innerHTML = ppvStageMsg(ev, '⏹', 'This pay-per-view has ended', r.window.replayHours ? 'The replay time is over.' : 'There was no replay for this event.');
       else if (r.state === 'stopped') stage.innerHTML = ppvStageMsg(ev, '⏸', 'Viewing is paused', 'The organizer paused this pay-per-view. Keep this page open; it comes back by itself.');
       else if (r.state === 'cancelled') stage.innerHTML = ppvStageMsg(ev, '✖', 'This event was cancelled', 'Contact the organizer about a refund.');
-      else if (r.playback && r.playback.iframe) stage.innerHTML = `<iframe class="ppv-player" src="${esc(r.playback.iframe)}" title="${esc(ev.title)} video" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`;
+      else if (r.playback && r.playback.iframe) {
+        const a = ppvAutoplay(r.playback.iframe);
+        stage.innerHTML = `<iframe class="ppv-player" src="${esc(a.src)}" title="${esc(ev.title)} video" allow="accelerometer; gyroscope; autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen></iframe>`
+          + (a.muted ? '<div class="ppv-soundnote" id="ppvSound">🔇 The video started without sound (your browser needs a tap first). Tap the 🔈 speaker in the player to turn the sound on.</div>' : '');
+      }
       else if (r.playback && r.playback.test) stage.innerHTML = `<div class="ppv-test"><span class="ppv-live">${r.state === 'replay' ? '🔁 REPLAY' : '● LIVE'}</span><div class="ppv-test-in"><div class="big">📺</div><h2>Test stream</h2><p>Pay-per-view is in <strong>test mode</strong>. When the site is connected to Cloudflare Stream, the ${r.state === 'replay' ? 'replay' : 'live video'} plays right here.</p></div></div>`;
       else stage.innerHTML = ppvStageMsg(ev, '⚠️', 'The video could not load', esc((r.playback && r.playback.error) || 'Please try again in a minute.'));
       if (r.state === 'starting') { const s = document.createElement('div'); s.className = 'ppv-startnote'; s.innerHTML = `Starts in <strong id="ppvCd"></strong>`; stage.appendChild(s); countdown(r.window.startsAt); }
@@ -4592,6 +4607,13 @@ async function pageWatch(id, params) {
     schedule(r.state === 'soon' ? 60000 : 45000); // keeps checking: a reset, block or pause shows up here
   }
   if (code) redeem(!!fromUrl); else askCode();
+}
+// v3.0.6: the stream starts by itself. Browsers only allow sound after the viewer has tapped the page (e.g. pressed Watch),
+// so it starts muted only when they haven't yet; the viewer turns the sound on with the player's speaker button.
+function ppvAutoplay(src) {
+  const tapped = !!(navigator.userActivation && navigator.userActivation.hasBeenActive);
+  const add = 'autoplay=true' + (tapped ? '' : '&muted=true');
+  return { src: src + (src.includes('?') ? '&' : '?') + add, muted: !tapped };
 }
 const cleanPpvCode = (c) => { const x = String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return x ? (x.startsWith('TJ') ? 'TJ-' + x.slice(2) : 'TJ-' + x).slice(0, 11) : ''; };
 const ppvStageLocked = (ev, note) => `<div class="ppv-poster">${cover({ ...ev, flyers: [] }, 'big')}<div class="ppv-overlay"><div class="ppv-lock">${note ? esc(note) : '🔒 Enter your code to watch'}</div></div></div>`;

@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.6 =
+* Phone menu: Sell Tickets, Log In and the other plain links get their own coloured boxes, and every box pops out and glows when touched.
+
 = 3.0.5 =
 * Phone menu: the Get PPV button keeps its pop-out PPV word, flashing red and white.
 

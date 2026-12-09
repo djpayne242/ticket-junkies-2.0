@@ -112,6 +112,14 @@
         "{sell}. Then click <strong>+ Create Event</strong>, fill in the steps and publish. Your event page is ready to share straight away."
       ],
       [
+        "Where is my Organizer Dashboard?",
+        "Log in and press <strong>📊 Organizer Dashboard</strong> in the top menu. It has your events and sales, the door scanner and door staff, printed tickets, coupon codes, emails to your guests and payout requests."
+      ],
+      [
+        "How do I change my organizer name or logo?",
+        "Open your <strong>📊 Organizer Dashboard</strong> and press <strong>✏️ Edit my organizer info</strong> at the top. You can change your organizer or promoter name, upload your logo (PNG, JPG, WEBP or GIF, up to 5 MB) and add a short description, contact email, phone and website. Your logo and description show on your event pages, and a new name is changed on your events too."
+      ],
+      [
         "What does it cost to sell tickets?",
         "Creating an organizer account and events is free. Buyers pay a small service fee per paid ticket on top of your price. Free events have no fees."
       ],
@@ -122,6 +130,10 @@
       [
         "How do I get paid?",
         "Open your organizer dashboard and use <strong>Request a payout</strong> for your ticket sales. Add your payout details once and we take care of the rest."
+      ],
+      [
+        "Where are my sales reports?",
+        "Open your <strong>📊 Organizer Dashboard</strong> and press <strong>📈 Sales reports</strong> to see and download your sales. TicketJunkies admins find every report in <strong>Admin Panel → 📈 Reports</strong>."
       ],
       [
         "Can I message my guests?",
@@ -151,7 +163,7 @@
       ],
       [
         "Can I change my event after it's published?",
-        "Yes. Open the event from <strong>My Events</strong> and click <strong>Edit event</strong>. Tickets that are already sold stay valid."
+        "Yes. Open your <strong>📊 Organizer Dashboard</strong> and click <strong>Edit</strong> next to the event. Tickets that are already sold stay valid."
       ],
       [
         "Can I sell on paper only?",
@@ -197,7 +209,7 @@
       ],
       [
         "How do I share my RSVP link?",
-        "Open <strong>📩 RSVPs</strong> for your event from My Events and press <strong>🔗 Copy RSVP link</strong> (or <strong>Copy invite link</strong> for a private event). Paste it in a text, email, WhatsApp or social post."
+        "Open <strong>📩 RSVPs</strong> for your event from your <strong>📊 Organizer Dashboard</strong> and press <strong>🔗 Copy RSVP link</strong> (or <strong>Copy invite link</strong> for a private event). Paste it in a text, email, WhatsApp or social post."
       ],
       [
         "Where do I see who replied?",
@@ -239,7 +251,7 @@
       ],
       [
         "Where do I manage the seat maps for all events?",
-        "Admins can open <strong>Admin Panel → Seating</strong> to see every upcoming event with its seat count and open any seat map in the designer. Organizers edit theirs from <strong>My Events → Edit event</strong>, step 3."
+        "Admins can open <strong>Admin Panel → Seating</strong> to see every upcoming event with its seat count and open any seat map in the designer. Organizers edit theirs from <strong>📊 Organizer Dashboard → Edit</strong>, step 3."
       ],
       [
         "How do I choose my seats when I buy?",
@@ -269,7 +281,7 @@
       ],
       [
         "How do I watch?",
-        "Open the event's watch page (from the event page, your email or <strong>📺 Watch now</strong> in My Tickets), type your watch code and press <strong>▶ Watch</strong>. The watch page opens about 30 minutes before the start, and the video starts on its own when the stream goes live. Keep the page open; you don't need to refresh."
+        "While a pay-per-view is live, its card on the home page and its event page show a red <strong>🔴 Watch now</strong> button. Press it (or <strong>📺 Watch now</strong> in My Tickets, or the link in your email), type your watch code and press <strong>▶ Watch</strong>. The watch page opens about 30 minutes before the start, and the video <strong>starts playing by itself</strong> when the stream goes live, so you don't need to press play. If your browser starts it without sound, tap the 🔈 speaker in the player. Keep the page open; you don't need to refresh."
       ],
       [
         "Can I use my code on more than one device?",
@@ -297,7 +309,7 @@
       ],
       [
         "How do I sell a pay-per-view as an organizer?",
-        "Choose <strong>+ Create Event → 📺 Pay-per-view</strong>. Set the price of a watch code, how many codes are for sale, the most codes in one order and the replay hours. TicketJunkies checks and approves every pay-per-view before it goes on sale, and you get an email when it is approved."
+        "Press the flashing <strong>📺 Get PPV</strong> button at the top of the site (or <strong>+ Create Event → 📺 Pay-per-view</strong>). No organizer account yet? The button takes you to create one first, then straight to the form. Set the price of a watch code, how many codes are for sale, the most codes in one order and the replay hours. TicketJunkies checks and approves every pay-per-view before it goes on sale, and you get an email when it is approved."
       ],
       [
         "How do I stream my event?",

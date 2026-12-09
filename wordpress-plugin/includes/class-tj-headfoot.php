@@ -43,7 +43,7 @@ class TJ_HeadFoot {
     return [
       ['HOME', '#/', 'all', 'green'], ['Sell Tickets', '#/register?role=organizer', 'guest', 'plain'], ['Log In', '#/login', 'guest', 'plain'], ['Sign Up', '#/register', 'guest', 'orange'],
       ['⚙ Admin Panel', '#/admin', 'admin', 'blue'], ['📊 Organizer Dashboard', '#/dashboard', 'org', 'green'], ['📷 Ticket Scanner', '#/scan', 'staff', 'plain'], ['🧾 POS', '#/pos', 'org', 'plain'],
-      ['+ Create Event', '#/create', 'org', 'orange'], ['📈 Reports', '#/reports', 'org', 'plain'], ['🎟️ My Dashboard', '#/tickets', 'user', 'white'], ['🎟️ My Tickets', '#/tickets', 'org', 'white'],
+      ['+ Create Event', '#/create', 'org', 'orange'], ['🎟️ My Dashboard', '#/tickets', 'user', 'white'], ['🎟️ My Tickets', '#/tickets', 'org', 'white'],
       ['Your name', '#tj-who', 'in', 'plain'], ['Log Out', '#tj-logout', 'in', 'plain'],
     ];
   }

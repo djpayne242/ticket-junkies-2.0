@@ -78,6 +78,13 @@
         x = document.createElement('button'); x.type = 'button'; x.className = 'tjt-plain tjt-mm-btn';
         x.addEventListener('click', function () { el.click(); });
       } else return;
+      // v3.0.6: plain links that have their own colour box in the header keep it here
+      if (/(^|\s)nav-box(\s|$)/.test(el.className || '')) {
+        var cs = getComputedStyle(el);
+        x.className += ' is-cta is-box';
+        x.style.setProperty('--mm-box', cs.backgroundColor);
+        x.style.setProperty('--mm-box-ink', cs.color);
+      }
       x.textContent = t;
       // v3.0.5: "Get PPV" keeps its pop-out PPV word in the phone menu
       if (/ppv-nav-btn/.test(el.className || '') && /PPV$/.test(t)) { x.textContent = t.replace(/PPV$/, ''); var w = document.createElement('span'); w.className = 'tjt-ppv-word'; w.textContent = 'PPV'; x.appendChild(w); }
