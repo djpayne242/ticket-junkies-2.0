@@ -976,7 +976,7 @@ class TJ_Rest {
       'hero' => $s['hero'],
       'pages' => $s['pages'],
       'forms' => class_exists('TJ_Forms') ? TJ_Forms::all_public() : (object) array(),
-      'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword']),
+      'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword'], 'landing' => self::landing_view($s['security'])),
       'ppv' => class_exists('TJ_Ppv') ? TJ_Ppv::meta() : array('on' => false),
       'weatherPlace' => array('name' => $m['weatherPlace'], 'lat' => $m['weatherLat'], 'lng' => $m['weatherLng']),
     );
@@ -2865,6 +2865,15 @@ class TJ_Rest {
 
   // ---------- settings ----------
   private static $SECRET_KEYS = array('resendApiKey', 'twilioToken');
+  /** Landing pages after log in / log out (empty = the app's default for that account type). */
+  public static function landing_view($sec) {
+    $out = array();
+    foreach (array('admin', 'organizer', 'user', 'scanner') as $r) {
+      $row = isset($sec['landing'][$r]) && is_array($sec['landing'][$r]) ? $sec['landing'][$r] : array();
+      $out[$r] = array('in' => isset($row['in']) ? (string) $row['in'] : '', 'out' => isset($row['out']) ? (string) $row['out'] : '');
+    }
+    return $out;
+  }
   public static function settings_view() {
     $s = self::settings();
     $n = $s['notifications'];
@@ -3090,6 +3099,21 @@ class TJ_Rest {
       $sec[$k] = (int) $n;
     }
     if (self::has($b, 'allowReset')) $sec['allowReset'] = (bool) $b['allowReset'];
+    if (self::has($b, 'landing')) {
+      // Landing pages after log in / log out, per account type: an app page (#/…), a site page (/…) or a web address (https://…); empty = default
+      $L = is_array($b['landing']) ? $b['landing'] : array();
+      $names = array('admin' => 'Administrators', 'organizer' => 'Organizers', 'user' => 'Attendees', 'scanner' => 'Door staff');
+      $land = array();
+      foreach ($names as $r => $nm) {
+        $land[$r] = array();
+        foreach (array('in', 'out') as $w) {
+          $v = isset($L[$r]) && is_array($L[$r]) && isset($L[$r][$w]) && is_string($L[$r][$w]) ? trim($L[$r][$w]) : '';
+          if ($v !== '' && !preg_match('~^(#/|/(?!/)|https?://)[^\s"\'<>\\\\]{0,299}$~', $v)) self::fail(400, $nm . ' ' . ($w === 'in' ? 'after logging in' : 'after logging out') . ': use a page of your site starting with / or a web address starting with https://');
+          $land[$r][$w] = $v;
+        }
+      }
+      $sec['landing'] = $land;
+    }
     $s['security'] = $sec;
     TJ_Store::save_settings($s);
     return array('settings' => self::settings_view());

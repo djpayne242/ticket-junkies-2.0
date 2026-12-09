@@ -3602,6 +3602,20 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .card.ppv-card:hover { animation: none; }
 @media (prefers-reduced-motion: reduce) { .tj-root .card.ppv-card { animation: none; } }
 
+/* ---- 📺 "Get Pay Per View" header button: flashes red ↔ white ---- */
+.tj-root .nav a.ppv-nav-btn, .tj-root .nav a.ppv-nav-btn:visited { background: #e03131; color: #fff; border: 2px solid #e03131; font-weight: 800; white-space: nowrap; animation: ppvNavFlash 1.1s ease-in-out infinite; text-decoration: none; }
+.tj-root .nav a.ppv-nav-btn:hover, .tj-root .nav a.ppv-nav-btn:focus-visible { animation: none; background: #c92a2a; color: #fff; border-color: #c92a2a; }
+@keyframes ppvNavFlash { 0%, 100% { background: #e03131; color: #fff; border-color: #e03131; box-shadow: 0 0 12px rgba(224, 49, 49, .55); } 50% { background: #fff; color: #e03131; border-color: #e03131; box-shadow: 0 0 4px rgba(224, 49, 49, .25); } }
+@media (prefers-reduced-motion: reduce) { .tj-root .nav a.ppv-nav-btn { animation: none; } }
+/* ---- Log in & security → landing pages per account type ---- */
+.tj-root .land-grid { display: grid; gap: 10px; margin: 6px 0 16px; }
+.tj-root .land-head, .tj-root .land-row { display: grid; grid-template-columns: 190px 1fr 1fr; gap: 12px; align-items: start; }
+.tj-root .land-head span { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.tj-root .land-row > strong { padding-top: 9px; }
+.tj-root .land-cell { display: grid; gap: 6px; }
+.tj-root .land-cell select, .tj-root .land-cell input { width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--field-line); background: var(--card); color: var(--ink); font: inherit; }
+@media (max-width: 700px) { .tj-root .land-head { display: none; } .tj-root .land-row { grid-template-columns: 1fr; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); } .tj-root .land-row > strong { padding-top: 0; } .tj-root .land-row .land-cell:nth-of-type(1)::before { content: 'After logging in'; font-size: .78rem; font-weight: 700; color: var(--muted); } .tj-root .land-row .land-cell:nth-of-type(2)::before { content: 'After logging out'; font-size: .78rem; font-weight: 700; color: var(--muted); } }
+
 
 /* =========================================================
    WordPress / Elementor integration

@@ -3608,3 +3608,17 @@ body.seat-open { overflow: hidden; }
 @keyframes ppvCardGlow { 0%, 100% { box-shadow: 0 0 0 2px var(--orange), 0 0 18px 3px rgba(235, 116, 42, .45); } 50% { box-shadow: 0 0 0 2px var(--orange), 0 0 30px 7px rgba(235, 116, 42, .75); } }
 .card.ppv-card:hover { animation: none; }
 @media (prefers-reduced-motion: reduce) { .card.ppv-card { animation: none; } }
+
+/* ---- 📺 "Get Pay Per View" header button: flashes red ↔ white ---- */
+.nav a.ppv-nav-btn, .nav a.ppv-nav-btn:visited { background: #e03131; color: #fff; border: 2px solid #e03131; font-weight: 800; white-space: nowrap; animation: ppvNavFlash 1.1s ease-in-out infinite; text-decoration: none; }
+.nav a.ppv-nav-btn:hover, .nav a.ppv-nav-btn:focus-visible { animation: none; background: #c92a2a; color: #fff; border-color: #c92a2a; }
+@keyframes ppvNavFlash { 0%, 100% { background: #e03131; color: #fff; border-color: #e03131; box-shadow: 0 0 12px rgba(224, 49, 49, .55); } 50% { background: #fff; color: #e03131; border-color: #e03131; box-shadow: 0 0 4px rgba(224, 49, 49, .25); } }
+@media (prefers-reduced-motion: reduce) { .nav a.ppv-nav-btn { animation: none; } }
+/* ---- Log in & security → landing pages per account type ---- */
+.land-grid { display: grid; gap: 10px; margin: 6px 0 16px; }
+.land-head, .land-row { display: grid; grid-template-columns: 190px 1fr 1fr; gap: 12px; align-items: start; }
+.land-head span { font-size: .78rem; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+.land-row > strong { padding-top: 9px; }
+.land-cell { display: grid; gap: 6px; }
+.land-cell select, .land-cell input { width: 100%; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--field-line); background: var(--card); color: var(--ink); font: inherit; }
+@media (max-width: 700px) { .land-head { display: none; } .land-row { grid-template-columns: 1fr; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); } .land-row > strong { padding-top: 0; } .land-row .land-cell:nth-of-type(1)::before { content: 'After logging in'; font-size: .78rem; font-weight: 700; color: var(--muted); } .land-row .land-cell:nth-of-type(2)::before { content: 'After logging out'; font-size: .78rem; font-weight: 700; color: var(--muted); } }

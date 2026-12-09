@@ -160,6 +160,60 @@
     ]
   },
   {
+    "id": "faq-rsvp",
+    "title": "RSVP (Yes / Maybe / No replies)",
+    "items": [
+      [
+        "What is an RSVP on TicketJunkies?",
+        "An RSVP lets guests tell the host whether they are coming: <strong>Yes</strong>, <strong>Maybe</strong> or <strong>No</strong>. It is great for weddings, birthdays, baby showers, reunions, launches, meetings and private parties where you need a head count but no tickets."
+      ],
+      [
+        "How do I reply to an RSVP?",
+        "Open the RSVP link the host shared (or the event page and press the RSVP button), choose Yes, Maybe or No, and fill in your name and email. If the host allows it, add the names of the extra guests coming with you. You get a confirmation by email."
+      ],
+      [
+        "Do I need an account to RSVP?",
+        "No. Anyone with the link can reply with just a name and email. An account is only needed to buy tickets."
+      ],
+      [
+        "Can I change my reply?",
+        "Yes. Open the same RSVP link and reply again with the <strong>same email</strong>. Your new answer replaces the old one, so the host always sees your latest reply."
+      ],
+      [
+        "Can I bring someone with me?",
+        "Only if the host allows extra guests. The reply form shows how many people you can add (up to 10), and asks for their names."
+      ],
+      [
+        "Why does it say RSVPs are closed?",
+        "The host may have set an <strong>RSVP by</strong> date that has passed, the event may have ended or been cancelled, or the event has reached its reply limit. Contact the host if you still want to come."
+      ],
+      [
+        "How do I create an RSVP as a host?",
+        "Choose <strong>+ Create Event → 📩 RSVP</strong>. Add the event details, date and place, then set the RSVP options: an optional <strong>RSVP by</strong> date, how many extra guests each reply can bring, and which questions to ask (phone number, dietary needs, accessibility needs, a note to the host). No tickets are needed. You can also turn on <strong>Collect RSVPs for this event</strong> on a normal ticketed event."
+      ],
+      [
+        "Can I make my RSVP private (invite only)?",
+        "Yes. Choose <strong>🔒 Private</strong> and the event is hidden from the site; only people with your private invite link can open it and reply. A <strong>🌍 Public</strong> RSVP is listed on the site so anyone can reply."
+      ],
+      [
+        "How do I share my RSVP link?",
+        "Open <strong>📩 RSVPs</strong> for your event from My Events and press <strong>🔗 Copy RSVP link</strong> (or <strong>Copy invite link</strong> for a private event). Paste it in a text, email, WhatsApp or social post."
+      ],
+      [
+        "Where do I see who replied?",
+        "Open <strong>📩 RSVPs</strong> for your event. You see every reply with the guest's answer, extra guests, contact details and answers to your questions, plus totals for Yes, Maybe and No. Press <strong>⬇ Export CSV</strong> to download the list for a spreadsheet, or use <strong>✉️ Email guests</strong> to send them a message."
+      ],
+      [
+        "Can I check RSVP guests in at the door?",
+        "Yes. Guests who replied Yes can be checked in at the door with <strong>📷 Door check-in</strong>, and the replies list shows who has arrived."
+      ],
+      [
+        "How many RSVPs can I collect for free?",
+        "Every event can take up to <strong>20 RSVP replies for free</strong>. For more, get <strong>♾️ Unlimited RSVP</strong>: unlimited replies on all your events for 30 days for $30. It does not renew by itself, so you are never charged again unless you buy it again."
+      ]
+    ]
+  },
+  {
     "id": "faq-seating",
     "title": "Assigned seating & seat maps",
     "items": [

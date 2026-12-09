@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.4 =
+* The "Get Pay Per View" button from the TicketJunkies plugin header also flashes red and white in the theme's phone menu.
+
 = 3.0.3 =
 * Version number matches the TicketJunkies plugin 3.0.3 (pay-per-view questions on the FAQ page). No theme changes.
 

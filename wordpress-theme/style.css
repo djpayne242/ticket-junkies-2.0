@@ -4,7 +4,7 @@ Theme URI: https://github.com/djpayne242/ticket-junkies-2.0
 Author: Dj Payne Events
 Author URI: https://ticketjunkies.com
 Description: The official theme for the TicketJunkies event ticketing plugin. Light and fast, built for Elementor and WooCommerce, with day/night mode, your brand colours and fonts in Appearance → Customize → TicketJunkies Theme. Updates arrive from GitHub together with the plugin. Put your own changes in the "TicketJunkies Child" theme so updates never overwrite them.
-Version: 3.0.3
+Version: 3.0.4
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
@@ -253,6 +253,11 @@ html.tjt-mm-open, html.tjt-mm-open body { overflow: hidden; }
 .tjt-mm-list .tjt-cta > a:hover, .tjt-mm-acct a.is-cta:hover { filter: brightness(.94); background: var(--mm-accent); color: #fff; }
 .tjt-mm-acct a.is-cta.is-blue:hover { background: var(--tjt-secondary); }
 .tjt-mm-acct a.is-cta.is-green:hover { background: #84d65f; color: #12161f; }
+/* "Get Pay Per View" (from the TicketJunkies plugin header) flashes red and white in the phone menu too */
+.tjt-mm-acct a.is-cta.is-ppv { background: #e03131; color: #fff; border: 2px solid #e03131; font-weight: 800; animation: tjtPpvFlash 1.1s ease-in-out infinite; }
+.tjt-mm-acct a.is-cta.is-ppv:hover { animation: none; background: #c92a2a; color: #fff; filter: none; }
+@keyframes tjtPpvFlash { 0%, 100% { background: #e03131; color: #fff; } 50% { background: #fff; color: #e03131; } }
+@media (prefers-reduced-motion: reduce) { .tjt-mm-acct a.is-cta.is-ppv { animation: none; } }
 .tjt-mm-sub { width: 40px; height: 40px; border: 0; border-radius: 10px; background: none; color: var(--mm-ink); font-size: 1em; cursor: pointer; transition: transform .2s; }
 .tjt-mm-list li.is-open > .tjt-mm-sub { transform: rotate(180deg); }
 .tjt-mm-btn { width: 100%; border: 0; background: none; text-align: left; font-family: inherit; cursor: pointer; }

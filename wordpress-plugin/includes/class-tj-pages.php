@@ -28,6 +28,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_once'), 9);
     add_action('admin_init', array(__CLASS__, 'faq_seating_once'), 10);
     add_action('admin_init', array(__CLASS__, 'faq_ppv_once'), 11);
+    add_action('admin_init', array(__CLASS__, 'faq_rsvp_once'), 12);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -519,7 +520,7 @@ class TJ_Pages {
       '{refund}' => '<a href="' . $u['refund'] . '">Refund Policy</a>', '{contact}' => '<a href="' . $u['contact'] . '">Contact Us page</a>', '{sell}' => '<a href="' . $u['sell'] . '">Create a free organizer account</a>');
     $toc = array();
     foreach ($groups as $g) $toc[$g['id']] = esc_html($g['title']);
-    $o = self::hero('Help', 'Frequently asked questions', 'Everything about buying, selling, printing and scanning tickets, and watching pay-per-view, on TicketJunkies, in one place. Tap a question to see the answer.')
+    $o = self::hero('Help', 'Frequently asked questions', 'Everything about buying, selling, printing and scanning tickets, RSVPs and pay-per-view on TicketJunkies, in one place. Tap a question to see the answer.')
       . self::toc($toc);
     foreach ($groups as $g) {
       $o .= self::h2(esc_html($g['title']), $g['id']);
@@ -561,6 +562,11 @@ class TJ_Pages {
   public static function faq_ppv_once() {
     if (!current_user_can('manage_options') || get_option('tj_faq_ppv_v1') || !get_option('tj_faq_page_v1')) return;
     update_option('tj_faq_ppv_v1', self::faq_add_section('faq-ppv', 'Pay-per-view (watch online)', array('faq-seating', 'faq-create'), 'faq-printed', '_tj_faq_before_ppv'), false);
+  }
+  /** Once (v3.0.4): adds the "RSVP" questions after "Creating an event". The page before is kept in post meta _tj_faq_before_rsvp. */
+  public static function faq_rsvp_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_rsvp_v1') || !get_option('tj_faq_page_v1')) return;
+    update_option('tj_faq_rsvp_v1', self::faq_add_section('faq-rsvp', 'RSVP (Yes / Maybe / No replies)', array('faq-create'), 'faq-seating', '_tj_faq_before_rsvp'), false);
   }
   public static function faq_add_seating() {
     return self::faq_add_section('faq-seating', 'Assigned seating &amp; seat maps', array('faq-create'), 'faq-printed', '_tj_faq_before_seating');

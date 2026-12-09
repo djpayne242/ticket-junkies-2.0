@@ -72,7 +72,8 @@
         x = document.createElement('a'); x.href = el.getAttribute('href') || '#';
         var h = x.getAttribute('href');
         if (h.charAt(0) === '#' && h !== '#/' && here.indexOf(h.split('?')[0]) === 0) x.className = 'is-current';
-        if (/btn-primary|admin-link|events-link/.test(el.className)) x.className += ' is-cta' + (/admin-link/.test(el.className) ? ' is-blue' : /events-link/.test(el.className) ? ' is-green' : '');
+        if (/ppv-nav-btn/.test(el.className)) x.className += ' is-cta is-ppv';
+        else if (/btn-primary|admin-link|events-link/.test(el.className)) x.className += ' is-cta' + (/admin-link/.test(el.className) ? ' is-blue' : /events-link/.test(el.className) ? ' is-green' : '');
       } else if (el.tagName === 'BUTTON') {
         x = document.createElement('button'); x.type = 'button'; x.className = 'tjt-plain tjt-mm-btn';
         x.addEventListener('click', function () { el.click(); });

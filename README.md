@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.4 — Get Pay Per View button, landing pages, RSVP FAQ
+
+- **📺 Get Pay Per View button in the top menu**, flashing red and white (steady red for visitors who turn on "reduce motion"). Organizers and admins go straight to the pay-per-view form; visitors and attendees go to create an organizer account and then land on the form. It also shows in the phone menu, and hides while pay-per-view is switched off and for door staff.
+- **Landing pages after log in and log out, per account type.** Admin → Settings → **🔐 Log in & security → 🏁 Landing pages**: choose where Administrators, Organizers, Attendees and Door staff go after logging in and after logging out (Home, Admin Panel, My Events, Create Event, Create a pay-per-view, Reports, Ticket Scanner, POS, My Tickets, Log In page, or any site page / web address). Someone in the middle of buying tickets still returns to their cart after logging in.
+- **New FAQ section "RSVP (Yes / Maybe / No replies)"** with 12 questions for guests and hosts, added to your existing FAQ page automatically (after "Creating an event") the first time an admin opens the WordPress dashboard. The page before is kept as a backup (post meta `_tj_faq_before_rsvp`).
+
 ## What's new in 3.0.3 — Pay-per-view on the FAQ page
 
 - **New FAQ section "Pay-per-view (watch online)"** with 13 questions: what pay-per-view is, buying a watch code, where to find it, how to watch, one device per code, leaving and coming back, getting a code reset, replays, video problems, refunds, and for organizers how to sell, how to stream with OBS or a phone app, and free codes / resetting / blocking.

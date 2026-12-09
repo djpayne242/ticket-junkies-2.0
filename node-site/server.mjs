@@ -1166,7 +1166,7 @@ route('GET', '/api/meta', ({ req }) => {
     hero: heroSettings(),
     pages: pagesSettings(),
     forms: formsPublic(),
-    security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword },
+    security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword, landing: SEC().landing || {} },
     ppv: (() => { const c = ppvCfg(); return { on: c.on, test: c.mode === 'test', replayHours: c.replayHours, maxReplayHours: c.maxReplayHours, maxPerOrder: c.maxPerOrder, requireApproval: c.requireApproval }; })(),
     weatherPlace: { name: m.weatherPlace, lat: m.weatherLat, lng: m.weatherLng },
   };
@@ -3706,6 +3706,21 @@ route('PUT', '/api/admin/security', ({ req, body }) => {
   int('resetMinutes', 10, 1440, 'Reset links must work for between 10 minutes and 1 day');
   int('minPassword', 8, 64, 'Minimum password length must be between 8 and 64');
   if (body.allowReset !== undefined) s.allowReset = !!body.allowReset;
+  if (body.landing !== undefined) {
+    // Landing pages after log in / log out, per account type: a page of the app (#/…), a site page (/…) or a web address (https://…); empty = default
+    const L = body.landing && typeof body.landing === 'object' ? body.landing : {};
+    const NAMES = { admin: 'Administrators', organizer: 'Organizers', user: 'Attendees', scanner: 'Door staff' };
+    const land = {};
+    for (const r of Object.keys(NAMES)) {
+      land[r] = {};
+      for (const w of ['in', 'out']) {
+        const v = typeof (L[r] || {})[w] === 'string' ? L[r][w].trim() : '';
+        if (v && !/^(#\/|\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,299}$/.test(v)) fail(400, `${NAMES[r]} ${w === 'in' ? 'after logging in' : 'after logging out'}: use a page of your site starting with / or a web address starting with https://`);
+        land[r][w] = v;
+      }
+    }
+    s.landing = land;
+  }
   db.settings.security = s;
   saveDb();
   return { settings: settingsView() };

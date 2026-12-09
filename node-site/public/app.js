@@ -536,6 +536,16 @@ function a2hsNav() {
   if (inApp || (me && me.role === 'scanner')) return '';
   return '<button type="button" class="link nav-a2hs" data-install="main">📲 Add to Home Screen</button>';
 }
+// Flashing "Get Pay Per View" header button: organizers and admins go straight to the pay-per-view form;
+// everyone else goes to create an organizer account first, then lands on the form.
+const PPV_FORM = '#/create?type=ppv';
+function ppvNavBtn(h) {
+  if (!META.ppv || !META.ppv.on || (me && me.role === 'scanner')) return '';
+  const org = me && (me.role === 'organizer' || me.role === 'admin');
+  const href = org ? PPV_FORM : '#/register?role=organizer&next=' + encodeURIComponent(PPV_FORM);
+  const on = (h || '').startsWith(PPV_FORM) ? ' active' : '';
+  return `<a href="${href}" class="btn btn-sm ppv-nav-btn${on}" title="${org ? 'Create a pay-per-view event' : 'Create an organizer account to sell pay-per-view'}">📺 Get Pay Per View</a>`;
+}
 function renderMenuNav(items, h) {
   const role = me ? me.role : 'guest';
   const fixUrl = (u) => (role === 'admin' && u === '#/reports' ? '#/admin/reports' : u);
@@ -549,17 +559,19 @@ function renderMenuNav(items, h) {
     const white = !sub && (it.look === 'orange' || it.look === 'blue');
     return `<a href="${esc(u)}"${cls ? ` class="${cls}"` : ''}${white ? ' style="color:#fff"' : ''}${it.blank ? ' target="_blank" rel="noopener"' : ''}>${esc(it.t)}</a>`;
   };
-  $nav.innerHTML = items.filter((it) => navShows(it.show, role)).map((it) => {
+  const parts = items.filter((it) => navShows(it.show, role)).map((it) => {
     const kids = (it.kids || []).filter((k) => navShows(k.show, role));
     if (!kids.length) return one(it);
     return `<div class="nav-dd">${one(it)}<button type="button" class="nav-dd-btn" aria-label="More links" aria-expanded="false">▾</button><div class="nav-dd-menu">${kids.map((k) => one(k, true)).join('')}</div></div>`;
-  }).join('') + a2hsNav();
+  });
+  if (!items.some((it) => /type=ppv/.test(it.u || ''))) parts.splice(parts.length ? 1 : 0, 0, ppvNavBtn(h));
+  $nav.innerHTML = parts.join('') + a2hsNav();
   $nav.querySelectorAll('.nav-dd-btn').forEach((b) => {
     b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const dd = b.closest('.nav-dd'); const open = !dd.classList.contains('open'); $nav.querySelectorAll('.nav-dd.open').forEach((x) => x.classList.remove('open')); dd.classList.toggle('open', open); b.setAttribute('aria-expanded', open ? 'true' : 'false'); };
   });
   fitNav();
   const lo = document.getElementById('logoutBtn');
-  if (lo) lo.onclick = async () => { const wasScanner = me && me.role === 'scanner'; try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go(wasScanner ? '#/login' : '#/'); };
+  if (lo) lo.onclick = async () => { const was = me ? me.role : 'user'; try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); goLanding(landingFor(was, 'out')); };
 }
 document.addEventListener('click', (e) => { if (!e.target.closest('.nav-dd')) document.querySelectorAll('.nav-dd.open').forEach((x) => x.classList.remove('open')); });
 function renderNav() {
@@ -570,12 +582,12 @@ function renderNav() {
   const link = (href, label) => `<a href="${href}" class="${h.startsWith(href) && href !== '#/' ? 'active' : ''}">${label}</a>`;
   // WordPress: the header links come from the menu "TicketJunkies header" (Appearance → Menus / Customize → Menus)
   if (typeof TJ !== 'undefined' && Array.isArray(TJ.navMenu) && TJ.navMenu.length) { renderMenuNav(TJ.navMenu, h); return; }
-  let html = `<a href="#/" class="btn btn-green btn-sm events-link home-link">HOME</a>`;
+  let html = `<a href="#/" class="btn btn-green btn-sm events-link home-link">HOME</a>` + ppvNavBtn(h);
   if (me && me.role === 'scanner') {
     // Door scanner: the scanner and Log Out only
     $nav.innerHTML = link('#/scan', '📷 Ticket Scanner') + `<span class="who">${esc(me.name)}<span class="role-pill scanner">${ROLE_LABEL.scanner}</span></span><button class="link" id="logoutBtn">Log Out</button>`;
     fitNav();
-    document.getElementById('logoutBtn').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go('#/login'); };
+    document.getElementById('logoutBtn').onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); goLanding(landingFor('scanner', 'out')); };
     return;
   }
   if (!me) {
@@ -593,8 +605,8 @@ function renderNav() {
   $nav.innerHTML = html;
   fitNav();
   const lo = document.getElementById('logoutBtn');
-  // Everyone (admin, organizer, attendee) goes to the home page after logging out
-  if (lo) lo.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); go('#/'); };
+  // After logging out: the landing page set for that role (default: the home page)
+  if (lo) lo.onclick = async () => { const was = me ? me.role : 'user'; try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); goLanding(landingFor(was, 'out')); };
 }
 document.getElementById('menuBtn').onclick = () => $nav.classList.toggle('open');
 // Desktop keeps the menu across the top: when the links don't fit on one line (e.g. an organizer on a laptop),
@@ -2253,7 +2265,17 @@ const minPw = () => (META.security && META.security.minPassword) || 8;
 const resetAllowed = () => !META.security || META.security.allowReset !== false;
 const forgotUrl = () => (window.TJ_CONFIG && TJ_CONFIG.lostPassword) || '#/forgot';
 const durText = (min) => (min % 1440 === 0 ? `${min / 1440} day${min === 1440 ? '' : 's'}` : min % 60 === 0 ? `${min / 60} hour${min === 60 ? '' : 's'}` : `${min} minute${min === 1 ? "" : "s"}`);
-const homeFor = (u) => ({ organizer: '#/dashboard', admin: '#/admin', scanner: '#/scan' }[u.role] || '#/tickets');
+// Where people land after logging in / out (Admin → Settings → Log in & security → Landing pages; empty = the default below)
+const LAND_DEF = { admin: ['#/admin', '#/'], organizer: ['#/dashboard', '#/'], user: ['#/tickets', '#/'], scanner: ['#/scan', '#/login'] };
+const LAND_OK = /^(#\/|\/(?!\/)|https?:\/\/)[^\s"'<>\\]{0,299}$/;
+function landingFor(role, when) {
+  const r = LAND_DEF[role] ? role : 'user';
+  const v = META.security && META.security.landing && META.security.landing[r] && META.security.landing[r][when];
+  return typeof v === 'string' && LAND_OK.test(v) ? v : LAND_DEF[r][when === 'out' ? 1 : 0];
+}
+// A page of the app (#/…) opens in place; a site page (/about/) or web address opens normally
+function goLanding(u) { if (u.startsWith('#/')) go(u); else location.href = u; }
+const homeFor = (u) => landingFor(u.role, 'in');
 
 function pageLogin(params) {
   const next = params.get('next') || '';
@@ -2279,7 +2301,7 @@ function pageLogin(params) {
       me = user; toast(`Welcome back, ${user.name.split(' ')[0]}!`);
       // Admins → Admin Panel, organizers → Organizer Dashboard, attendees → My Ticket Dashboard.
       // Only a purchase in progress (checkout, cart, an order or ticket link) returns to where the person was.
-      go(next && /^#\/(checkout|cart|order|t|print|create)[/?]/.test(next + '/') ? next : homeFor(user));
+      if (next && /^#\/(checkout|cart|order|t|print|create)[/?]/.test(next + '/')) go(next); else goLanding(homeFor(user));
     } catch (err) { showErr('loginErr', err.message); }
   };
 }
@@ -2328,7 +2350,7 @@ function pageReset(params) {
     try {
       const { user } = await api('/api/auth/reset', { method: 'POST', body: { token, password: f.password.value } });
       me = user; renderNav(); toast("Password changed. You're logged in.");
-      go(homeFor(user));
+      goLanding(homeFor(user));
     } catch (err) { showErr('rErr', err.message); }
   };
 }
@@ -2339,6 +2361,7 @@ function pageRegister(params) {
   $app.innerHTML = `
     <div class="form-page signup"><div class="form-card">
       <h1 class="display" style="font-size:2rem">Create your account</h1>
+      ${/type=ppv/.test(next) ? `<div class="notice gate-notice">📺 <strong>Sell pay-per-view on TicketJunkies.</strong> Create your free <strong>organizer</strong> account and you'll go straight to the pay-per-view form.${me && me.role === 'user' ? " You're logged in with an attendee account, so use a different email for your organizer account." : ''} Already an organizer? <a href="#/login?next=${encodeURIComponent(next)}">Log in</a>.</div>` : ''}
       ${params.get('from') === 'checkout' ? '<div class="notice gate-notice">🎟️ <strong>Almost there!</strong> Create your free attendee account to finish checking out. Your tickets are still selected, and every purchase will be saved in your personal ticket dashboard.</div>' : '<p class="muted">Choose how you\'ll use TicketJunkies.</p>'}
       ${errBox('regErr')}
       <form id="regForm">
@@ -7810,6 +7833,9 @@ function securitySettingsHtml(settings) {
         <div class="field"><label>Reset link works for</label><select name="resetMinutes">${opt(RESET_LIST, s.resetMinutes)}</select></div>
         <div class="field"><label>Shortest password allowed</label><select name="minPassword">${opt(PWLEN_LIST, s.minPassword)}</select><span class="muted small">For new accounts and password changes.</span></div>
       </div>
+      <h4 class="sec-sub">🏁 Landing pages after log in &amp; log out</h4>
+      <p class="muted small" style="margin-top:-4px">Pick where each kind of account goes right after logging in and after logging out. Choose <strong>Another page or web address…</strong> to type any page of your site (for example <code>/about/</code>) or a full web address. Someone in the middle of buying tickets still goes back to their cart after logging in.</p>
+      <div class="land-grid" id="landGrid">${landingRowsHtml(s.landing || {})}</div>
       <div style="display:flex;gap:10px;flex-wrap:wrap">
         <button class="btn btn-primary">Save log-in settings</button>
         <button type="button" class="btn btn-danger" id="kickAll">🚪 Log everyone else out now</button>
@@ -7818,17 +7844,51 @@ function securitySettingsHtml(settings) {
     </form>
   </div>`;
 }
+const LAND_ROLES = [['admin', '⚙ Administrators'], ['organizer', '📣 Organizers'], ['user', '🎟️ Attendees'], ['scanner', '📷 Door staff (scanner)']];
+const LAND_PAGES = {
+  admin: [['#/', '🏠 Home page'], ['#/admin', '⚙ Admin Panel'], ['#/dashboard', '📋 My Events'], ['#/create', '➕ Create Event'], ['#/create?type=ppv', '📺 Create a pay-per-view'], ['#/admin/reports', '📈 Reports'], ['#/scan', '📷 Ticket Scanner'], ['#/pos', '🧾 POS'], ['#/tickets', '🎟️ My Tickets'], ['#/login', '🔑 Log In page']],
+  organizer: [['#/', '🏠 Home page'], ['#/dashboard', '📋 My Events'], ['#/create', '➕ Create Event'], ['#/create?type=ppv', '📺 Create a pay-per-view'], ['#/reports', '📈 Reports'], ['#/scan', '📷 Ticket Scanner'], ['#/pos', '🧾 POS'], ['#/tickets', '🎟️ My Tickets'], ['#/login', '🔑 Log In page']],
+  user: [['#/', '🏠 Home page'], ['#/tickets', '🎟️ My Dashboard'], ['#/calendar', '📅 Events calendar'], ['#/login', '🔑 Log In page']],
+  scanner: [['#/scan', '📷 Ticket Scanner'], ['#/', '🏠 Home page'], ['#/login', '🔑 Log In page']],
+};
+function landingRowsHtml(cur) {
+  const label = (role, v) => { const p = LAND_PAGES[role].find(([k]) => k === v); return p ? p[1].replace(/^\S+\s/, '') : v; };
+  const sel = (role, when) => {
+    const v = (cur[role] && cur[role][when]) || '';
+    const known = !v || LAND_PAGES[role].some(([k]) => k === v);
+    const def = LAND_DEF[role][when === 'out' ? 1 : 0];
+    return `<div class="land-cell"><select data-land="${role}.${when}" aria-label="${role} ${when === 'in' ? 'after log in' : 'after log out'}">
+      <option value="" ${!v ? 'selected' : ''}>Default (${esc(label(role, def))})</option>
+      ${LAND_PAGES[role].map(([k, t]) => `<option value="${esc(k)}" ${v === k ? 'selected' : ''}>${esc(t)}</option>`).join('')}
+      <option value="custom" ${!known ? 'selected' : ''}>🔗 Another page or web address…</option></select>
+      <input type="text" class="land-custom${known ? ' hidden' : ''}" data-land-custom="${role}.${when}" maxlength="300" placeholder="/about/  or  https://…" value="${known ? '' : esc(v)}" spellcheck="false" autocapitalize="none" /></div>`;
+  };
+  return `<div class="land-head"><span>Account</span><span>After logging in</span><span>After logging out</span></div>` + LAND_ROLES.map(([r, t]) => `<div class="land-row"><strong>${t}</strong>${sel(r, 'in')}${sel(r, 'out')}</div>`).join('');
+}
+function readLanding() {
+  const out = {};
+  for (const [r] of LAND_ROLES) {
+    out[r] = {};
+    for (const w of ['in', 'out']) {
+      const s = document.querySelector(`[data-land="${r}.${w}"]`); if (!s) continue;
+      out[r][w] = s.value === 'custom' ? document.querySelector(`[data-land-custom="${r}.${w}"]`).value.trim() : s.value;
+    }
+  }
+  return out;
+}
 function bindSecuritySettings() {
   const f = document.getElementById('secForm');
   if (!f) return;
+  f.querySelectorAll('[data-land]').forEach((s) => (s.onchange = () => { const c = f.querySelector(`[data-land-custom="${s.dataset.land}"]`); c.classList.toggle('hidden', s.value !== 'custom'); if (s.value === 'custom') c.focus(); }));
   f.onsubmit = async (e) => {
     e.preventDefault();
     const n = (k) => Number(f.elements.namedItem(k).value);
-    const body = { sessionHours: n('sessionHours'), adminSessionHours: n('adminSessionHours'), idleMinutes: n('idleMinutes'), maxAttempts: n('maxAttempts'), lockMinutes: n('lockMinutes'), resetMinutes: n('resetMinutes'), minPassword: n('minPassword'), allowReset: f.elements.namedItem('allowReset').checked };
+    const body = { sessionHours: n('sessionHours'), adminSessionHours: n('adminSessionHours'), idleMinutes: n('idleMinutes'), maxAttempts: n('maxAttempts'), lockMinutes: n('lockMinutes'), resetMinutes: n('resetMinutes'), minPassword: n('minPassword'), allowReset: f.elements.namedItem('allowReset').checked, landing: readLanding() };
+    for (const [r, t] of LAND_ROLES) for (const w of ['in', 'out']) { const v = body.landing[r][w]; if (v && !LAND_OK.test(v)) return showErr('secErr', `${t.replace(/^\S+\s/, '')} ${w === 'in' ? 'after logging in' : 'after logging out'}: type a page of your site starting with / (like /about/) or a web address starting with https://`); }
     try {
       const r = await api('/api/admin/security', { method: 'PUT', body });
       const s = r.settings.security;
-      META.security = { idleMinutes: s.idleMinutes, allowReset: s.allowReset, minPassword: s.minPassword };
+      META.security = { idleMinutes: s.idleMinutes, allowReset: s.allowReset, minPassword: s.minPassword, landing: s.landing || {} };
       toast('Log-in settings saved');
     } catch (err) { showErr('secErr', err.message); }
   };
