@@ -274,6 +274,8 @@ class TJ_Rest {
     self::route('GET', '/admin/notifications/check', 'r_admin_mail_check');
     self::route('POST', '/admin/notifications/test', 'r_admin_notifications_test');
     self::route('GET', '/admin/notifications', 'r_admin_notifications');
+    self::route('POST', '/admin/notifications/bulk', 'r_admin_notifications_bulk');
+    self::route('POST', '/admin/notifications/empty-trash', 'r_admin_notifications_empty');
     self::route('GET', '/admin/notifications/:id', 'r_admin_notification');
     self::route('GET', '/admin/reports', 'r_admin_reports');
     self::route('GET', '/admin/reports/export', 'r_admin_export');
@@ -3835,15 +3837,45 @@ class TJ_Rest {
     self::require_admin();
     $channel = (string) self::q($c, 'channel');
     $q = strtolower((string) self::q($c, 'q'));
-    $out = array();
+    $trash = self::q($c, 'box') === 'trash';
+    $out = array(); $tc = 0;
     foreach (TJ_Store::messages() as $m) {
+      $isT = !empty($m['trashedAt']);
+      if ($isT) $tc++;
+      if ($isT !== $trash) continue;
+      if (count($out) >= 200) continue;
       if ($channel !== '' && $m['channel'] !== $channel) continue;
       if ($q !== '' && strpos(strtolower(implode(' ', array(self::g($m, 'to', ''), self::g($m, 'subject', ''), self::g($m, 'tag', '')))), $q) === false) continue;
       unset($m['html']);
       $out[] = $m;
-      if (count($out) >= 200) break;
     }
-    return array('notifications' => $out);
+    return array('notifications' => $out, 'trashCount' => $tc);
+  }
+  /** v3.0.9: trash / restore / delete forever, for one or many messages. Only trashed messages can be deleted forever. */
+  public static function r_admin_notifications_bulk($c) {
+    self::require_admin();
+    $b = is_array($c['body']) ? $c['body'] : array();
+    $action = (string) self::g($b, 'action', '');
+    if (!in_array($action, array('trash', 'restore', 'delete'), true)) self::fail(400, 'Choose trash, restore or delete');
+    $ids = array_slice(array_values(array_unique(array_filter((array) self::g($b, 'ids', array()), 'is_string'))), 0, 500);
+    if (!$ids) self::fail(400, 'Select at least one message');
+    $n = 0; $del = array(); $now = TJ_Store::now_iso();
+    foreach ($ids as $id) {
+      $m = TJ_Store::get_message($id);
+      if (!$m) continue;
+      $isT = !empty($m['trashedAt']);
+      if ($action === 'delete') { if ($isT) $del[] = $id; continue; }
+      if ($action === 'trash' && !$isT) { $m['trashedAt'] = $now; TJ_Store::update_message($m); $n++; }
+      elseif ($action === 'restore' && $isT) { unset($m['trashedAt']); TJ_Store::update_message($m); $n++; }
+    }
+    if ($del) $n = TJ_Store::delete_messages($del);
+    return array('ok' => true, 'count' => $n);
+  }
+  public static function r_admin_notifications_empty($c) {
+    self::require_admin();
+    $del = array();
+    foreach (TJ_Store::messages() as $m) if (!empty($m['trashedAt'])) $del[] = $m['id'];
+    return array('ok' => true, 'count' => $del ? TJ_Store::delete_messages($del) : 0);
   }
   public static function r_admin_notification($c) {
     self::require_admin();

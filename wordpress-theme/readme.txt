@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.9 =
+* Released together with plugin 3.0.9 (Emails & Texts trash).
+
 = 3.0.8 =
 * Released together with plugin 3.0.8 (organizer carousel, organizer pages, email delivery fixes).
 

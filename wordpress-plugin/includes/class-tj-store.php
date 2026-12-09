@@ -353,6 +353,15 @@ class TJ_Store {
     foreach ((array) $rows as $r) { $m = self::decode($r); if ($m) $out[] = $m; }
     return $out;
   }
+  /** v3.0.9: delete messages from the log forever. */
+  public static function delete_messages($ids) {
+    global $wpdb;
+    $ids = array_values(array_filter(array_map('strval', (array) $ids)));
+    if (!$ids) return 0;
+    $t = self::table('messages');
+    $ph = implode(',', array_fill(0, count($ids), '%s'));
+    return (int) $wpdb->query($wpdb->prepare("DELETE FROM $t WHERE id IN ($ph)", $ids));
+  }
   public static function get_message($id) {
     global $wpdb;
     $r = $wpdb->get_var($wpdb->prepare('SELECT data FROM ' . self::table('messages') . ' WHERE id = %s', $id));

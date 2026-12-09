@@ -9273,36 +9273,87 @@ function bindNotifSettings() {
 
 async function adminMessages(body, params) {
   const channel = params.get('channel') || '', q = params.get('q') || '';
-  const { notifications } = await api(`/api/admin/notifications?channel=${encodeURIComponent(channel)}&q=${encodeURIComponent(q)}`);
+  const box = params.get('box') === 'trash' ? 'trash' : 'inbox';
+  const { notifications, trashCount = 0 } = await api(`/api/admin/notifications?channel=${encodeURIComponent(channel)}&q=${encodeURIComponent(q)}&box=${box}`);
   const st = { sent: 'published', preview: 'draft', failed: 'cancelled', pending: 'draft' };
+  const T = box === 'trash';
+  const boxHref = (b) => '#/admin/messages?' + new URLSearchParams({ ...(channel ? { channel } : {}), ...(q ? { q } : {}), ...(b === 'trash' ? { box: 'trash' } : {}) });
   body.innerHTML = `
+    <div class="msg-tabs" role="tablist">
+      <a class="msg-tab ${T ? '' : 'on'}" href="${boxHref('inbox')}" role="tab" aria-selected="${!T}">✉️ All messages</a>
+      <a class="msg-tab ${T ? 'on' : ''}" href="${boxHref('trash')}" role="tab" aria-selected="${T}">🗑 Trash${trashCount ? ` <span class="msg-count">${trashCount}</span>` : ''}</a>
+    </div>
     <form class="toolbar" id="mf">
+      ${T ? '<input type="hidden" name="box" value="trash" />' : ''}
       <input name="q" placeholder="Search recipient, subject or type…" value="${esc(q)}" />
       <select name="channel">${[['', 'Emails & texts'], ['email', 'Emails only'], ['sms', 'Texts only']].map(([v, l]) => `<option value="${v}" ${v === channel ? 'selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn btn-blue">Filter</button>
       <a class="btn btn-ghost" href="#/admin/settings" style="margin-left:auto">⚙ Connect email / SMS</a>
     </form>
-    <p class="muted small">Every email and text the site sends is logged here (latest 300). <strong>Preview</strong> = not sent because the provider is not connected yet.</p>
-    ${notifications.length ? `<div class="table-wrap"><table><thead><tr><th>When</th><th>Type</th><th>To</th><th>Subject / message</th><th>Status</th><th></th></tr></thead><tbody>
-    ${notifications.map((n) => `<tr>
-      <td class="small">${esc(fmtShort(n.createdAt))}</td>
+    <p class="muted small">${T ? 'Messages in the trash. <strong>↩ Restore</strong> puts them back; <strong>Delete forever</strong> removes them for good. Deleting only clears this log: it never cancels tickets or orders.' : 'Every email and text the site sends is logged here (latest 300). <strong>Preview</strong> = not sent because the provider is not connected yet.'}</p>
+    ${notifications.length ? `<div class="msg-bulk" id="msgBulk">
+      <label class="check"><input type="checkbox" id="msgAll" /> Select all</label>
+      <span class="muted small" id="msgSel">0 selected</span>
+      ${T ? `<button type="button" class="btn btn-ghost btn-sm" data-bulk="restore" disabled>↩ Restore</button>
+        <button type="button" class="btn btn-danger btn-sm" data-bulk="delete" disabled>✖ Delete forever</button>
+        <button type="button" class="btn btn-danger btn-sm" id="msgEmpty" style="margin-left:auto">🗑 Empty trash (${trashCount})</button>`
+      : '<button type="button" class="btn btn-ghost btn-sm" data-bulk="trash" disabled>🗑 Move to trash</button>'}
+    </div>
+    <div class="table-wrap"><table><thead><tr><th class="msg-ck" aria-label="Select"></th><th>When</th><th>Type</th><th>To</th><th>Subject / message</th><th>Status</th><th></th></tr></thead><tbody>
+    ${notifications.map((n) => `<tr data-row="${esc(n.id)}">
+      <td class="msg-ck"><input type="checkbox" data-pick="${esc(n.id)}" aria-label="Select this message" /></td>
+      <td class="small">${esc(fmtShort(n.createdAt))}${T && n.trashedAt ? `<div class="muted">Trashed ${esc(fmtShort(n.trashedAt))}</div>` : ''}</td>
       <td>${n.channel === 'sms' ? '📱 Text' : '✉️ Email'}<div class="muted small">${esc(n.tag || '')}</div></td>
       <td class="small">${esc(n.to)}</td>
       <td>${esc(n.subject || '')}${n.attachments && n.attachments.length ? `<div class="muted small">📎 ${n.attachments.length} QR attachment${n.attachments.length > 1 ? 's' : ''}</div>` : ''}</td>
       <td><span class="badge ${st[n.status] || 'draft'}" title="${esc(n.detail || '')}">${esc(n.status)}</span></td>
-      <td><button class="btn btn-ghost btn-sm" data-view="${esc(n.id)}">View</button></td></tr>`).join('')}
-    </tbody></table></div>` : '<div class="empty"><div class="big">✉️</div><h3>No messages yet</h3><p class="muted">Messages appear here when users register, events are created or tickets are sold.</p></div>'}
+      <td><div class="actions"><button class="btn btn-ghost btn-sm" data-view="${esc(n.id)}">View</button>${T
+        ? `<button class="btn btn-ghost btn-sm" data-one="restore" data-id="${esc(n.id)}" title="Put back in All messages">↩ Restore</button><button class="btn btn-danger btn-sm" data-one="delete" data-id="${esc(n.id)}" title="Delete forever">✖ Delete</button>`
+        : `<button class="btn btn-ghost btn-sm msg-trash" data-one="trash" data-id="${esc(n.id)}" title="Move to trash" aria-label="Move to trash">🗑</button>`}</div></td></tr>`).join('')}
+    </tbody></table></div>` : (T ? '<div class="empty"><div class="big">🗑</div><h3>The trash is empty</h3><p class="muted">Messages you move to the trash show here until you delete them forever.</p></div>' : '<div class="empty"><div class="big">✉️</div><h3>No messages yet</h3><p class="muted">Messages appear here when users register, events are created or tickets are sold.</p></div>')}
     <div id="msgView"></div>`;
   document.getElementById('mf').onsubmit = (e) => { e.preventDefault(); go('#/admin/messages?' + new URLSearchParams(new FormData(e.target))); };
+  // v3.0.9: trash / restore / delete forever
+  const reloadMsgs = () => adminMessages(body, params);
+  const picks = () => [...body.querySelectorAll('[data-pick]:checked')].map((x) => x.dataset.pick);
+  const syncSel = () => {
+    const n = picks().length, all = body.querySelectorAll('[data-pick]').length;
+    const sel = document.getElementById('msgSel'); if (sel) sel.textContent = `${n} selected`;
+    const a = document.getElementById('msgAll'); if (a) { a.checked = n > 0 && n === all; a.indeterminate = n > 0 && n < all; }
+    body.querySelectorAll('[data-bulk]').forEach((b) => (b.disabled = !n));
+    body.querySelectorAll('tr[data-row]').forEach((tr) => tr.classList.toggle('msg-picked', !!tr.querySelector('[data-pick]:checked')));
+  };
+  body.querySelectorAll('[data-pick]').forEach((c) => (c.onchange = syncSel));
+  const allBox = document.getElementById('msgAll');
+  if (allBox) allBox.onchange = () => { body.querySelectorAll('[data-pick]').forEach((c) => (c.checked = allBox.checked)); syncSel(); };
+  const word = (n) => `${n} message${n === 1 ? '' : 's'}`;
+  const doAct = async (action, ids) => {
+    if (!ids.length) return;
+    if (action === 'delete' && !confirm(`Delete ${word(ids.length)} forever? This can't be undone.`)) return;
+    try {
+      const r = await api('/api/admin/notifications/bulk', { method: 'POST', body: { action, ids } });
+      toast(action === 'trash' ? `🗑 ${word(r.count)} moved to the trash` : action === 'restore' ? `↩ ${word(r.count)} restored` : `✖ ${word(r.count)} deleted forever`);
+      reloadMsgs();
+    } catch (err) { toast(err.message, true); }
+  };
+  body.querySelectorAll('[data-bulk]').forEach((b) => (b.onclick = () => doAct(b.dataset.bulk, picks())));
+  body.querySelectorAll('[data-one]').forEach((b) => (b.onclick = () => doAct(b.dataset.one, [b.dataset.id])));
+  const empty = document.getElementById('msgEmpty');
+  if (empty) empty.onclick = async () => {
+    if (!confirm(`Empty the trash? ${word(trashCount)} will be deleted forever. This can't be undone.`)) return;
+    try { const r = await api('/api/admin/notifications/empty-trash', { method: 'POST' }); toast(`🗑 Trash emptied (${word(r.count)} deleted)`); reloadMsgs(); } catch (err) { toast(err.message, true); }
+  };
   body.querySelectorAll('[data-view]').forEach((b) => (b.onclick = async () => {
     const { notification: n } = await api('/api/admin/notifications/' + b.dataset.view);
     const v = document.getElementById('msgView');
     v.innerHTML = `<div class="panel" style="margin-top:20px">
-      <div class="section-head"><div><h3 style="margin:0">${esc(n.subject || 'Text message')}</h3><div class="muted small">To ${esc(n.to)} · ${esc(fmtShort(n.createdAt))} · ${esc(n.status)}${n.detail ? ' — ' + esc(n.detail) : ''}</div></div><button class="btn btn-ghost btn-sm" id="closeMsg">Close</button></div>
+      <div class="section-head"><div><h3 style="margin:0">${esc(n.subject || 'Text message')}</h3><div class="muted small">To ${esc(n.to)} · ${esc(fmtShort(n.createdAt))} · ${esc(n.status)}${n.detail ? ' — ' + esc(n.detail) : ''}</div></div>
+        <div class="actions">${n.trashedAt ? `<button class="btn btn-ghost btn-sm" data-vact="restore">↩ Restore</button><button class="btn btn-danger btn-sm" data-vact="delete">✖ Delete forever</button>` : '<button class="btn btn-ghost btn-sm" data-vact="trash">🗑 Move to trash</button>'}<button class="btn btn-ghost btn-sm" id="closeMsg">Close</button></div></div>
       ${n.channel === 'email' ? '<iframe id="msgFrame" sandbox="" style="width:100%;height:720px;border:1px solid #e5e7eb;border-radius:12px;background:#fff"></iframe>' : `<div class="sms-bubble">${esc(n.text)}</div>`}
     </div>`;
     if (n.channel === 'email') document.getElementById('msgFrame').srcdoc = n.html || '';
     document.getElementById('closeMsg').onclick = () => (v.innerHTML = '');
+    v.querySelectorAll('[data-vact]').forEach((x) => (x.onclick = () => doAct(x.dataset.vact, [n.id])));
     v.scrollIntoView({ behavior: 'smooth' });
   }));
 }

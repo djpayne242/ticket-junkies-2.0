@@ -5039,8 +5039,38 @@ route('GET', '/api/admin/notifications', ({ req, query }) => {
   requireAdmin(req);
   const channel = query.get('channel') || '';
   const q = (query.get('q') || '').toLowerCase();
-  const list = db.notifications.filter((n) => (!channel || n.channel === channel) && (!q || [n.to, n.subject, n.tag].join(' ').toLowerCase().includes(q)));
-  return { notifications: list.slice(0, 200).map(({ html, ...rest }) => rest) };
+  const box = query.get('box') === 'trash' ? 'trash' : 'inbox';
+  const list = db.notifications.filter((n) => (box === 'trash' ? !!n.trashedAt : !n.trashedAt) && (!channel || n.channel === channel) && (!q || [n.to, n.subject, n.tag].join(' ').toLowerCase().includes(q)));
+  return { notifications: list.slice(0, 200).map(({ html, ...rest }) => rest), trashCount: db.notifications.filter((n) => n.trashedAt).length };
+});
+// v3.0.9: trash / restore / delete forever, for one or many messages; empty the whole trash
+route('POST', '/api/admin/notifications/bulk', ({ req, body }) => {
+  requireAdmin(req);
+  const action = body.action;
+  if (!['trash', 'restore', 'delete'].includes(action)) fail(400, 'Choose trash, restore or delete');
+  const ids = new Set((Array.isArray(body.ids) ? body.ids : []).filter((x) => typeof x === 'string').slice(0, 500));
+  if (!ids.size) fail(400, 'Select at least one message');
+  let n = 0;
+  if (action === 'delete') {
+    const before = db.notifications.length;
+    // only messages already in the trash can be deleted forever
+    const keep = db.notifications.filter((m) => !(ids.has(m.id) && m.trashedAt));
+    n = before - keep.length;
+    db.notifications.length = 0; db.notifications.push(...keep);
+  } else {
+    const now = new Date().toISOString();
+    for (const m of db.notifications) if (ids.has(m.id)) { if (action === 'trash' && !m.trashedAt) { m.trashedAt = now; n++; } else if (action === 'restore' && m.trashedAt) { delete m.trashedAt; n++; } }
+  }
+  saveDb();
+  return { ok: true, count: n };
+});
+route('POST', '/api/admin/notifications/empty-trash', ({ req }) => {
+  requireAdmin(req);
+  const before = db.notifications.length;
+  const keep = db.notifications.filter((m) => !m.trashedAt);
+  db.notifications.length = 0; db.notifications.push(...keep);
+  saveDb();
+  return { ok: true, count: before - keep.length };
 });
 
 route('GET', '/api/admin/notifications/:id', ({ req, params }) => {

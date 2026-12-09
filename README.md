@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.9 — Emails & Texts trash
+
+- **Admin Panel → Emails & Texts** now has an **✉️ All messages** tab and a **🗑 Trash** tab (with a count).
+- Tick one or many emails and texts (or **Select all**) and press **🗑 Move to trash**, or use the 🗑 button on a single row or inside an opened message.
+- In **Trash**: **↩ Restore** puts messages back, **✖ Delete forever** removes them for good (with a confirm), and **🗑 Empty trash** clears everything in it. Only messages already in the trash can be deleted forever.
+- Deleting only clears the message log; it never cancels tickets, orders or RSVPs. Admins only.
+
 ## What's new in 3.0.8 — emails out of junk, manage every event, organizer carousel
 
 - **Emails land in the inbox, not junk.** Every WordPress email (tickets, receipts, organizer and admin emails) now goes out with a bounce address on your own domain, a Message-ID on your domain, a full plain-text copy and no "PHPMailer" tag. Admin Panel → Settings → Email lets you send through **Resend** or **your email account (SMTP)** instead of the web server, and **🔍 Check my email setup** shows your SPF, DKIM, DMARC and server-name status in plain English. Promotional emails carry one-click unsubscribe headers (Gmail and Yahoo rules).
