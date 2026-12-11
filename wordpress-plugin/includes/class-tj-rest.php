@@ -1248,6 +1248,7 @@ class TJ_Rest {
   private static function search_filters($c) {
     $date = (string) self::q($c, 'date'); $year = (string) self::q($c, 'year'); $time = (string) self::q($c, 'time');
     return array(
+      'ev' => TJ_Directory::norm(self::q($c, 'ev')), // v3.0.17: event name
       'organizer' => TJ_Directory::norm(self::q($c, 'organizer')), 'venue' => TJ_Directory::norm(self::q($c, 'venue')),
       'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : '',
       'year' => preg_match('/^\d{4}$/', $year) ? $year : '',
@@ -1261,6 +1262,7 @@ class TJ_Rest {
     return array(($m[1] ?? '') !== '' ? (float) $m[1] : 0.0, ($m[2] ?? '') !== '' ? (float) $m[2] : INF);
   }
   private static function matches_filters($e, $f) {
+    if (!empty($f['ev']) && TJ_Directory::norm($e['title']) !== $f['ev']) return false;
     if ($f['organizer'] !== '') { $ok = false; foreach (TJ_Directory::event_organizers($e) as $n) if (TJ_Directory::norm($n) === $f['organizer']) $ok = true; if (!$ok) return false; }
     if ($f['venue'] !== '') { $ok = false; foreach (TJ_Directory::event_venue_names($e) as $n) if (TJ_Directory::norm($n) === $f['venue']) $ok = true; if (!$ok) return false; }
     if (!empty($f['price'])) {
@@ -1326,15 +1328,17 @@ class TJ_Rest {
   /** Choices for the search dropdowns, from events people can buy tickets for right now. */
   public static function r_search_options($c) {
     $now = self::now_ms();
-    $orgs = array(); $venues = array(); $years = array(wp_date('Y') => true);
+    $orgs = array(); $venues = array(); $years = array(wp_date('Y') => true); $evs = array();
     foreach (TJ_Store::events() as $e) {
       if ($e['status'] !== 'published' || !(TJ_Store::ts_ms($e['endsAt']) > $now)) continue;
+      $k = TJ_Directory::norm($e['title']); if ($k !== '' && !isset($evs[$k]) && self::g($e, 'visibility', 'public') !== 'private') $evs[$k] = trim($e['title']);
       foreach (TJ_Directory::event_organizers($e) as $n) { $k = TJ_Directory::norm($n); if ($k !== '' && !isset($orgs[$k])) $orgs[$k] = $n; }
       foreach (TJ_Directory::event_venue_names($e) as $n) { $k = TJ_Directory::norm($n); if ($k !== '' && !isset($venues[$k])) $venues[$k] = $n; }
       $p = self::site_parts($e['startsAt']); $years[$p['year']] = true;
     }
     $o = array_values($orgs); natcasesort($o); $v = array_values($venues); natcasesort($v); $y = array_map('strval', array_keys($years)); sort($y);
-    return array('organizers' => array_values($o), 'venues' => array_values($v), 'years' => $y);
+    $ev = array_values($evs); natcasesort($ev);
+    return array('events' => array_values($ev), 'organizers' => array_values($o), 'venues' => array_values($v), 'years' => $y);
   }
 
   public static function r_event_get($c) {

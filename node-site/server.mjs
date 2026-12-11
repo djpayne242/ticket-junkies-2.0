@@ -1503,9 +1503,10 @@ function searchFilters(query) {
   // v3.0.16: price range "free" | "<min>-<max>"
   const pv = String(query.get('price') || ''); const pm = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/.exec(pv);
   const price = pv === 'free' ? [0, 0] : pm && (pm[1] || pm[2]) ? [pm[1] ? Number(pm[1]) : 0, pm[2] ? Number(pm[2]) : Infinity] : null;
-  return { organizer: norm(query.get('organizer')), venue: norm(query.get('venue')), date, year, time, price };
+  return { ev: norm(query.get('ev')), organizer: norm(query.get('organizer')), venue: norm(query.get('venue')), date, year, time, price };
 }
 function matchesFilters(e, f) {
+  if (f.ev && norm(e.title) !== f.ev) return false; // v3.0.17: event name (all dates of a series)
   if (f.organizer && !eventOrganizers(e).some((n) => norm(n) === f.organizer)) return false;
   if (f.venue && !eventVenueNames(e).some((n) => norm(n) === f.venue)) return false;
   if (f.price) { const ts = (e.tiers || []).filter(isPublicTier); const ps = ts.length ? ts.map((t) => Number(t.price) || 0) : [0]; if (!ps.some((p) => p >= f.price[0] && p <= f.price[1])) return false; }
@@ -1520,14 +1521,15 @@ function matchesFilters(e, f) {
 const upcomingPublished = () => db.events.filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() > Date.now());
 // Choices for the search dropdowns, taken from events people can buy tickets for right now
 route('GET', '/api/search-options', () => {
-  const orgs = new Map(), venues = new Map(), years = new Set([String(new Date().getFullYear())]);
+  const orgs = new Map(), venues = new Map(), years = new Set([String(new Date().getFullYear())]), evs = new Map();
   for (const e of upcomingPublished()) {
+    if (e.visibility !== 'private' && e.title && !evs.has(norm(e.title))) evs.set(norm(e.title), e.title.trim());
     for (const n of eventOrganizers(e)) if (!orgs.has(norm(n))) orgs.set(norm(n), n);
     for (const n of eventVenueNames(e)) if (!venues.has(norm(n))) venues.set(norm(n), n);
     years.add(siteParts(e.startsAt).year);
   }
   const abc = (a, b) => a.localeCompare(b);
-  return { organizers: [...orgs.values()].sort(abc), venues: [...venues.values()].sort(abc), years: [...years].sort() };
+  return { events: [...evs.values()].sort(abc), organizers: [...orgs.values()].sort(abc), venues: [...venues.values()].sort(abc), years: [...years].sort() };
 });
 
 // Calendar of events: every published event on the days it takes place (Nassau time).

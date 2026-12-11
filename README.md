@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.17 — Search filters show by default, Event filter
+
+- **Home page search shows every filter by default**: Event, Category, Organizer, Venue, Date and Price are open straight away (one row on desktop, two columns on phones). **⚙️ Filters** still hides / shows them.
+- **New Event filter**: pick an event by name (lists upcoming published events; all dates of a series show). Works in the search, the events list and the API (`?ev=<event name>`, not case-sensitive).
+- FAQ updated (live page updates once when an admin opens the WordPress dashboard; old page in post meta `_tj_faq_before_317`).
+
 ## What's new in 3.0.16 — Search filters & price, move a deleted organizer's data, pages tidied up
 
 - **⚙️ Filters button in the search**: the home page search keeps just the search box until you press **⚙️ Filters** (category, organizer, venue, date and the new **Price**). A small number shows how many filters are on.

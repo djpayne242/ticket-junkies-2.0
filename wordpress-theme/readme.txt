@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.17 =
+* Released together with plugin 3.0.17 (search filters show by default, Event filter). No theme changes.
+
 = 3.0.16 =
 * Pages built with the Elementor Canvas template (e.g. Thank You) now show the same Elementor footer as every other page.
 

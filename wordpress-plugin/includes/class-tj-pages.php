@@ -38,6 +38,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v314_once'), 19);
     add_action('admin_init', array(__CLASS__, 'faq_v315_once'), 20);
     add_action('admin_init', array(__CLASS__, 'faq_v316_once'), 21);
+    add_action('admin_init', array(__CLASS__, 'faq_v317_once'), 22);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -603,6 +604,11 @@ class TJ_Pages {
       array('Can I change my reply?', 'Why does it say RSVPs are closed?', 'How do I create an RSVP as a host?', 'How do I share my RSVP link?', 'Where do I see who replied?', 'How many RSVPs can I collect for free?'),
       array(array('Why does it say RSVPs are closed?', 'What is the RSVP waitlist?'), array('Where do I see who replied?', 'How do I manage my RSVPs and change a reply?'), array('How do I manage my RSVPs and change a reply?', 'How do I send an update to my RSVP guests?')),
       '_tj_faq_before_310'), false);
+  }
+  /** Once (v3.0.17): search filters show by default + Event filter. Runs after v3.0.16 added the item. Page before: post meta _tj_faq_before_317. */
+  public static function faq_v317_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v317') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v316')) return;
+    update_option('tj_faq_v317', self::faq_sync_items(array('Can I search for events by price?'), array(), '_tj_faq_before_317'), false);
   }
   /** Once (v3.0.16): search by price, moving a deleted organizer's events. The page before is kept in post meta _tj_faq_before_316. */
   public static function faq_v316_once() {

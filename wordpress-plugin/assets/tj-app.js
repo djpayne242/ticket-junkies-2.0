@@ -1068,7 +1068,7 @@ async function routePage() {
 window.addEventListener('hashchange', route);
 
 // ---------- search form (keyword, category, organizer, venue, date, year, time of day) ----------
-const SEARCH_KEYS = ['q', 'category', 'organizer', 'venue', 'date', 'year', 'time', 'price'];
+const SEARCH_KEYS = ['q', 'ev', 'category', 'organizer', 'venue', 'date', 'year', 'time', 'price']; // v3.0.17: ev = event name
 // v3.0.16: search by ticket price. Values: free | <min>-<max> (either side may be empty)
 const PRICE_OPTS = [['free', 'Free'], ['0-25', 'Under $25'], ['25-50', '$25 – $50'], ['50-100', '$50 – $100'], ['100-', '$100 and up']];
 function priceRange(v) {
@@ -1098,15 +1098,16 @@ function searchFormHtml(v, o = {}) {
   // Elementor "TJ Event Search": which filters show, their labels and the layout (all optional)
   const L = (k, d) => esc(o[k] || d);
   const filters = [
+    o.showEvent === false ? '' : sel('ev', L('eventLabel', 'Event'), 'All events', keep([], v.ev), v.ev),
     o.showCategory === false ? '' : sel('category', L('categoryLabel', 'Category'), 'All categories', META.categories, v.category),
     o.showOrganizer === false ? '' : sel('organizer', L('organizerLabel', 'Organizer'), 'All organizers', keep([], v.organizer), v.organizer),
     o.showVenue === false ? '' : sel('venue', L('venueLabel', 'Venue'), 'All venues', keep([], v.venue), v.venue),
     o.showDate === false ? '' : `<label class="sf sf-date"><span>${L('dateLabel', 'Date')}</span><input type="date" name="date" value="${esc(v.date)}" min="${esc(todayLocalIso())}" aria-label="Event date" /></label>`,
     o.showPrice === false ? '' : `<label class="sf sf-price"><span>${L('priceLabel', 'Price')}</span><select name="price">${opt('', 'Any price', v.price)}${(v.price && !PRICE_OPTS.some(([k]) => k === v.price) && priceRange(v.price) ? [[v.price, priceLabel(v.price)]] : []).concat(PRICE_OPTS).map(([k, l]) => opt(k, l, v.price)).join('')}${opt('custom', 'Custom range…', '')}</select></label>`,
   ].filter(Boolean);
-  // v3.0.16: the filters sit behind a ⚙️ Filters button (open when a filter is in use)
+  // v3.0.17: every filter shows by default; the ⚙️ Filters button hides / shows them
   const nOn = SEARCH_KEYS.filter((k) => k !== 'q' && v[k]).length;
-  const open = o.filtersOpen === true || nOn > 0;
+  const open = o.filtersOpen !== false || nOn > 0;
   const pr = priceRange(v.price);
   return `<form class="search search-adv${o.layout === 'inline' ? ' sf-inline' : ''}" role="search">
     <div class="sf-main">
@@ -1161,7 +1162,7 @@ function wireSearchForm(form, v, onGo) {
       const all = cur && !list.some((x) => norm(x) === norm(cur)) ? [cur, ...list] : list;
       s.innerHTML = s.options[0].outerHTML + all.map((x) => `<option value="${esc(x)}" ${norm(x) === norm(cur) ? 'selected' : ''}>${esc(x)}</option>`).join('');
     };
-    fill('organizer', opts.organizers || []); fill('venue', opts.venues || []); fill('year', opts.years || []);
+    fill('ev', opts.events || []); fill('organizer', opts.organizers || []); fill('venue', opts.venues || []); fill('year', opts.years || []);
   });
 }
 function norm(x) { return String(x || '').trim().toLowerCase().replace(/\s+/g, ' '); }
