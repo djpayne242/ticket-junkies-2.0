@@ -31,6 +31,31 @@ const fmtTime = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'nu
 const multiDay = (ev) => ev.schedule === 'multi' || (ev.endsAt && new Date(ev.endsAt).toDateString() !== new Date(ev.startsAt).toDateString() && new Date(ev.endsAt) - new Date(ev.startsAt) > 20 * 3600000);
 const fmtDay = (iso) => new Date(iso).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
 const cardWhen = (ev) => multiDay(ev) ? `${fmtDay(ev.startsAt)} – ${fmtDay(ev.endsAt)}` : fmtShort(ev.startsAt);
+// v3.0.12: layout style of the Organizer Dashboard and Admin Panel, chosen by each person (saved on their account)
+const LAYOUTS = {
+  dash: [['big', 'Big buttons', 'Large coloured buttons with a short description, one under the other.'], ['tiles', 'Tiles', 'Coloured squares side by side, so everything fits on one screen.'], ['compact', 'Compact', 'Small buttons in a row; your events come up right away.'], ['side', 'Sidebar', 'Your tools in a menu on the left, events and sales on the right.']],
+  admin: [['cards', 'Cards', 'Two columns of cards with a short description.'], ['tiles', 'Tiles', 'Small square tiles, four or more in a row.'], ['compact', 'Compact', 'Small buttons with just the names; the page comes up right away.'], ['side', 'Sidebar', 'The menu on the left, the page you opened on the right.']],
+};
+const curLayout = (which) => { const v = me && me[which === 'admin' ? 'adminLayout' : 'dashLayout']; return LAYOUTS[which].some((x) => x[0] === v) ? v : LAYOUTS[which][0][0]; };
+function layoutPicker(which) {
+  const cur = curLayout(which), name = LAYOUTS[which].find((x) => x[0] === cur)[1];
+  return `<div class="lay-pick" data-which="${which}"><button type="button" class="btn btn-ghost btn-sm lay-btn" aria-expanded="false">🎨 Layout: <strong>${esc(name)}</strong> ▾</button>
+    <div class="lay-pop form-card" hidden><h3>🎨 Layout style</h3><p class="muted small">Pick how this page looks for you. It's saved on your account.</p>
+    <div class="lay-grid">${LAYOUTS[which].map(([v, t, d]) => `<label class="rl-opt"><input type="radio" name="lay-${which}" value="${v}" ${v === cur ? 'checked' : ''} /><span class="rl-pv lp lp-${v}" aria-hidden="true">${'<i></i>'.repeat(6)}</span><b>${esc(t)}</b><small>${esc(d)}</small></label>`).join('')}</div></div></div>`;
+}
+function bindLayoutPicker(root, rerender) {
+  root.querySelectorAll('.lay-pick').forEach((w) => {
+    const btn = w.querySelector('.lay-btn'), pop = w.querySelector('.lay-pop');
+    btn.onclick = () => { pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden)); };
+    w.querySelectorAll('input[type=radio]').forEach((r) => (r.onchange = async () => {
+      const which = w.dataset.which;
+      try { const d = await api('/api/auth/layout', { method: 'PUT', body: { which, layout: r.value } }); if (d.user) Object.assign(me, d.user); toast('Layout saved ✓'); rerender(); }
+      catch (e) { toast(e.message, true); }
+    }));
+  });
+}
+// v3.0.12: shared (was only inside the event form, so the RSVP settings crashed with an RSVP-by date)
+function isoToLocalInput(iso) { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; }
 const toLocalInput = (iso) => { const d = new Date(iso); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
 
 // Speed: data the page was sent with (TJ_CONFIG.preload / TJ_PRELOAD) is used for the first seconds after it opens,
@@ -2773,6 +2798,8 @@ async function pageDashboard() {
         <div class="muted small">${P.description ? esc(P.description.length > 140 ? P.description.slice(0, 140) + '…' : P.description) : (P.logoUrl ? 'Add a short description. It shows on your event pages.' : 'Add your logo and a short description. They show on your event pages.')}</div></div>
       <a class="btn btn-primary btn-sm" href="#/org-profile" id="orgMeEdit">✏️ Edit my organizer info</a>
     </div>` : ''}
+    <div class="lay-bar">${layoutPicker('dash')}</div>
+    <div class="dash-wrap dl-${curLayout('dash')}"><nav class="dash-tools" aria-label="Organizer tools">
     <a class="dash-scan" href="#/scan">
       <span class="ds-icon" aria-hidden="true">📷</span>
       <span class="ds-text"><strong>Door Scanner</strong><span>Scan tickets, see who's checked in and manage your guest list</span></span>
@@ -2813,6 +2840,7 @@ async function pageDashboard() {
       <span class="ds-text"><strong>Request a payout</strong><span>Ask for a payout of your ticket sales and see the status of your requests</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
+    </nav><div class="dash-main">
     <div class="section-head"><div><h1>Organizer Dashboard</h1><div class="muted">${esc(me.organization || me.name)}</div></div><div class="actions"><a class="btn btn-ghost" href="#/reports">📈 Sales reports</a><a class="btn btn-primary" href="#/create">+ Create Event</a></div></div>
     <div class="stats">
       <div class="stat"><div class="muted small">Events</div><div class="num">${events.length}</div></div>
@@ -2821,7 +2849,8 @@ async function pageDashboard() {
       <div class="stat"><div class="muted small">Checked in</div><div class="num">${sum('checkedIn').toLocaleString()}</div></div>
     </div>
     ${events.length ? `<div class="table-wrap"><table><thead><tr><th>Event</th><th>Status</th><th>Sold</th><th>Revenue</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`
-      : `<div class="empty"><div class="big">📣</div><h2>Create your first event</h2><p class="muted">Set up your event page and ticket types in a few minutes.</p><a class="btn btn-primary" href="#/create">+ Create Event</a></div>`}`;
+      : `<div class="empty"><div class="big">📣</div><h2>Create your first event</h2><p class="muted">Set up your event page and ticket types in a few minutes.</p><a class="btn btn-primary" href="#/create">+ Create Event</a></div>`}</div></div>`;
+  bindLayoutPicker($app, () => pageDashboard());
   const setStatus = async (id, status) => {
     try { await api('/api/events/' + id, { method: 'PUT', body: { status } }); toast(status === 'published' ? 'Event is live!' : 'Event unpublished'); pageDashboard(); }
     catch (e) { toast(e.message, true); }
@@ -5290,7 +5319,7 @@ function rsvpEventsTable(events, admin) {
       <td>${rsvpStateBadge(e)}${e.deadline && !e.closed ? `<div class="muted small">Reply by ${esc(fmtShort(e.deadline))}</div>` : ''}${e.capacity ? `<div class="muted small">Limit ${e.counts.people} / ${e.capacity}</div>` : ''}</td>
       <td data-l="✅ Yes"><strong>${e.counts.yes}</strong><div class="muted small">${e.counts.people} people</div></td>
       <td data-l="🤔 Maybe"><strong>${e.counts.maybe}</strong></td><td data-l="❌ No"><strong>${e.counts.no}</strong></td><td data-l="⏳ Waitlist"><strong>${e.counts.waitlist}</strong></td>
-      <td><div class="actions rsvp-mgr-acts"><a class="btn btn-blue btn-sm" href="#/rsvps/${esc(e.id)}">📋 Results</a>${e.on ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}?do=edit">✏️ Edit RSVP</a>` : ''}${e.counts.total ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}?do=notify">📣 Notify guests</a>` : ''}</div></td></tr>`).join('')}
+      <td><div class="actions rsvp-mgr-acts"><a class="btn btn-blue btn-sm" href="#/rsvps/${esc(e.id)}">📋 Results</a>${e.on ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}?do=edit">✏️ Edit RSVP</a>` : ''}<a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">📝 Edit event</a>${e.counts.total ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}?do=notify">📣 Notify guests</a>` : ''}</div></td></tr>`).join('')}
   </tbody></table></div><p class="muted small hidden" id="rmNone">No RSVP events match.</p>`;
 }
 function bindRsvpSearch(root) {
@@ -5314,7 +5343,7 @@ async function pageRsvpManager() {
     </div>
     <div class="form-card">
       <h3>📋 ${d.admin ? 'All RSVP events' : 'Your RSVP events'}</h3>
-      <p class="muted small">Open <strong>📋 Results</strong> for the guest list (search, filter, export, change a reply or move waitlist guests in), <strong>✏️ Edit RSVP</strong> to change the reply date, guest limit or questions, and <strong>📣 Notify guests</strong> to email an update${M.messageSms ? ' (and a text)' : ''} to everyone or one group.</p>
+      <p class="muted small">Open <strong>📋 Results</strong> for the guest list (search, filter, export, change a reply or move waitlist guests in), <strong>✏️ Edit RSVP</strong> to change the reply date, guest limit or questions, <strong>📝 Edit event</strong> to change the name, flyer, description, date, place or public / private, and <strong>📣 Notify guests</strong> to email an update${M.messageSms ? ' (and a text)' : ''} to everyone or one group.</p>
       ${d.events.length ? `<div class="toolbar rsvp-tools"><input type="search" id="rmQ" placeholder="Search events…" aria-label="Search RSVP events" /></div>${rsvpEventsTable(d.events, d.admin)}`
         : `<div class="empty" style="padding:30px 16px"><div class="big">📭</div><h2>No RSVP events yet</h2><p class="muted">Create an RSVP to invite guests and collect their replies. They show up here.</p>${M.on !== false ? '<a class="btn btn-primary" href="#/create?type=rsvp">+ Create an RSVP</a>' : ''}</div>`}
     </div>
@@ -7696,9 +7725,10 @@ const ADMIN_MENU = [
 ].sort((x, y) => x[2].localeCompare(y[2], 'en', { sensitivity: 'base' })); // shown A–Z by name
 function adminShell(tab, inner) {
   $app.innerHTML = `
-    <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div></div>
-    <nav class="admin-menu" aria-label="Admin Panel menu">${ADMIN_MENU.map(([k, i, l, d]) => `<a href="#/admin/${k}" class="am-card${tab === k ? ' active' : ''}"${tab === k ? ' aria-current="page"' : ''}><span class="am-ico" aria-hidden="true">${i}</span><span class="am-txt"><strong>${l}</strong><span>${d}</span></span></a>`).join('')}</nav>
-    <div id="adminBody">${inner}</div>`;
+    <div class="section-head"><div><h1>Admin Panel</h1><div class="muted">Full control of TicketJunkies.com — users, organizers, events, orders and settings.</div></div><div class="actions">${layoutPicker('admin')}</div></div>
+    <div class="admin-wrap al-${curLayout('admin')}"><nav class="admin-menu" aria-label="Admin Panel menu">${ADMIN_MENU.map(([k, i, l, d]) => `<a href="#/admin/${k}" class="am-card${tab === k ? ' active' : ''}"${tab === k ? ' aria-current="page"' : ''}><span class="am-ico" aria-hidden="true">${i}</span><span class="am-txt"><strong>${l}</strong><span>${d}</span></span></a>`).join('')}</nav>
+    <div id="adminBody">${inner}</div></div>`;
+  bindLayoutPicker($app, () => route());
 }
 
 async function refundOrder(id, after) {

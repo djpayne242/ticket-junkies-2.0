@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.12 =
+* Released together with plugin 3.0.12 (dashboard layout styles, RSVP edit fix). No theme changes.
+
 = 3.0.11 =
 * Released together with plugin 3.0.11 (RSVP flyer look, organizer welcome email). No theme changes.
 

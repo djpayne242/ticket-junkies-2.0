@@ -300,7 +300,7 @@ function checkPassword(pw, label = 'Password') {
 const durLabel = (min) => min % 1440 === 0 ? `${min / 1440} day${min === 1440 ? '' : 's'}` : min % 60 === 0 ? `${min / 60} hour${min === 60 ? '' : 's'}` : `${min} minute${min === 1 ? "" : "s"}`;
 const sha256 = (t) => crypto.createHash('sha256').update(String(t)).digest('hex');
 const loginFails = new Map(); // email -> { count, until }
-const publicUser = (u) => u && ({ id: u.id, name: u.name, email: u.email, phone: u.phone || '', role: u.role, organization: u.organization, suspended: !!u.suspended, ...(u.role === 'scanner' ? { username: u.username || '', scannerFor: (() => { const r = scannerRec(u); const o = scannerOrg(r); return o ? o.organization || o.name : ''; })() } : {}) });
+const publicUser = (u) => u && ({ id: u.id, name: u.name, email: u.email, phone: u.phone || '', role: u.role, organization: u.organization, suspended: !!u.suspended, dashLayout: u.dashLayout || '', adminLayout: u.adminLayout || '', ...(u.role === 'scanner' ? { username: u.username || '', scannerFor: (() => { const r = scannerRec(u); const o = scannerOrg(r); return o ? o.organization || o.name : ''; })() } : {}) });
 const requireUser = (req) => currentUser(req) || fail(401, 'Please log in first');
 function requireOrganizer(req) {
   const u = requireUser(req);
@@ -1353,6 +1353,16 @@ route('POST', '/api/auth/logout', ({ req, res }) => {
 });
 
 route('GET', '/api/auth/me', ({ req }) => ({ user: publicUser(currentUser(req)) }));
+// v3.0.12: each organizer / admin picks the layout style of their dashboard (saved on the account)
+const DASH_LAYOUTS = ['big', 'tiles', 'compact', 'side'], ADMIN_LAYOUTS = ['cards', 'tiles', 'compact', 'side'];
+route('PUT', '/api/auth/layout', ({ req, body }) => {
+  const u = currentUser(req) || fail(401, 'Please log in first');
+  const which = body.which === 'admin' ? 'admin' : 'dash', v = String(body.layout || '');
+  if (which === 'admin' ? u.role !== 'admin' : (u.role !== 'organizer' && u.role !== 'admin')) fail(403, 'Not allowed');
+  if (!(which === 'admin' ? ADMIN_LAYOUTS : DASH_LAYOUTS).includes(v)) fail(400, 'Unknown layout');
+  u[which === 'admin' ? 'adminLayout' : 'dashLayout'] = v; saveDb();
+  return { user: publicUser(u) };
+});
 
 // ---------- password reset ----------
 function sendReset(u, byAdmin = false) {

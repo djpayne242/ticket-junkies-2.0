@@ -170,6 +170,7 @@ class TJ_Rest {
     self::route('POST', '/auth/login', 'r_login');
     self::route('POST', '/auth/logout', 'r_logout');
     self::route('GET', '/auth/me', 'r_me');
+    self::route('PUT', '/auth/layout', 'r_layout');
     self::route('GET', '/events', 'r_events');
     self::route('GET', '/past-events', 'r_past_events');
     self::route('POST', '/events', 'r_event_create');
@@ -371,7 +372,7 @@ class TJ_Rest {
   }
   public static function public_user($u) {
     if (!$u) return null;
-    return array('id' => $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'phone' => $u['phone'] ? $u['phone'] : '', 'role' => $u['role'], 'organization' => $u['organization'], 'scannerFor' => $u['role'] === 'scanner' ? (($o = self::scanner_org(self::scanner_rec($u))) ? ($o['organization'] ? $o['organization'] : $o['name']) : '') : null, 'suspended' => (bool) $u['suspended']);
+    return array('id' => $u['id'], 'name' => $u['name'], 'email' => $u['email'], 'phone' => $u['phone'] ? $u['phone'] : '', 'role' => $u['role'], 'organization' => $u['organization'], 'scannerFor' => $u['role'] === 'scanner' ? (($o = self::scanner_org(self::scanner_rec($u))) ? ($o['organization'] ? $o['organization'] : $o['name']) : '') : null, 'suspended' => (bool) $u['suspended'], 'dashLayout' => (string) get_user_meta($u['id'], 'tj_dash_layout', true), 'adminLayout' => (string) get_user_meta($u['id'], 'tj_admin_layout', true));
   }
   private static function require_user() { $u = self::current_user(); if (!$u) self::fail(401, 'Please log in first'); return $u; }
   private static function require_organizer() {
@@ -1101,6 +1102,15 @@ class TJ_Rest {
   }
 
   public static function r_me($c) { return array('user' => self::public_user(self::current_user())); }
+  /** v3.0.12: each organizer / admin picks the layout style of their dashboard (user meta tj_dash_layout / tj_admin_layout). */
+  public static function r_layout($c) {
+    $u = self::require_user(); $b = $c['body'];
+    $which = (isset($b['which']) && $b['which'] === 'admin') ? 'admin' : 'dash'; $v = isset($b['layout']) ? (string) $b['layout'] : '';
+    if ($which === 'admin' ? $u['role'] !== 'admin' : ($u['role'] !== 'organizer' && $u['role'] !== 'admin')) self::fail(403, 'Not allowed');
+    if (!in_array($v, $which === 'admin' ? array('cards', 'tiles', 'compact', 'side') : array('big', 'tiles', 'compact', 'side'), true)) self::fail(400, 'Unknown layout');
+    update_user_meta($u['id'], $which === 'admin' ? 'tj_admin_layout' : 'tj_dash_layout', $v);
+    return array('user' => self::public_user(self::current_user()));
+  }
 
   // =====================================================================
   // events

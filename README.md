@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.12 — Dashboard layout styles and RSVP edit fix
+
+- **Fix:** editing an RSVP event that has an "RSVP by" date (for example a private RSVP opened from **Admin → Events → Edit**) failed with "isoToLocalInput is not defined". The same error also stopped organizers from opening **✏️ Edit RSVP**. Both work now.
+- Organizers can fully edit their RSVP events: a new **📝 Edit event** button in **📩 RSVP** (next to Results / Edit RSVP / Notify guests) opens the event editor (name, flyer, description, date, place, public / private). **Edit** in My Events works too.
+- **🎨 Layout** on the **Organizer Dashboard**: Big buttons, Tiles, Compact or Sidebar. On the **Admin Panel**: Cards, Tiles, Compact or Sidebar (menu on the left on every admin page). Each choice has a small preview and is saved on the person's account (`dashLayout` / `adminLayout`; WP user meta `tj_dash_layout` / `tj_admin_layout`, route PUT /auth/layout). Phones get a stacked version of each.
+- FAQ: Organizer Dashboard and RSVP management answers updated; live FAQ page updated once when an admin opens the WordPress dashboard (old page in post meta `_tj_faq_before_312`).
+
 ## What's new in 3.0.11 — RSVP flyer look and organizer welcome email
 
 - **RSVP event page flyer**: by default the flyer now **fills the whole flyer area** at the top of the page in its own shape — nothing cut off, no empty bars (a very tall flyer gets a soft blurred copy of itself at the sides on wide screens; on phones it is full width).
