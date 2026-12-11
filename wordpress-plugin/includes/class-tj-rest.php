@@ -1252,11 +1252,24 @@ class TJ_Rest {
       'date' => preg_match('/^\d{4}-\d{2}-\d{2}$/', $date) ? $date : '',
       'year' => preg_match('/^\d{4}$/', $year) ? $year : '',
       'time' => in_array($time, array('morning', 'afternoon', 'evening', 'night'), true) ? $time : '',
+      'price' => self::price_range((string) self::q($c, 'price')), // v3.0.16
     );
+  }
+  private static function price_range($v) {
+    if ($v === 'free') return array(0.0, 0.0);
+    if (!preg_match('/^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/', $v, $m) || (empty($m[1]) && empty($m[2]) && ($m[1] ?? '') === '' && ($m[2] ?? '') === '')) return null;
+    return array(($m[1] ?? '') !== '' ? (float) $m[1] : 0.0, ($m[2] ?? '') !== '' ? (float) $m[2] : INF);
   }
   private static function matches_filters($e, $f) {
     if ($f['organizer'] !== '') { $ok = false; foreach (TJ_Directory::event_organizers($e) as $n) if (TJ_Directory::norm($n) === $f['organizer']) $ok = true; if (!$ok) return false; }
     if ($f['venue'] !== '') { $ok = false; foreach (TJ_Directory::event_venue_names($e) as $n) if (TJ_Directory::norm($n) === $f['venue']) $ok = true; if (!$ok) return false; }
+    if (!empty($f['price'])) {
+      $ps = array();
+      foreach ((array) $e['tiers'] as $t) if ((isset($t['visibility']) ? $t['visibility'] : '') !== 'private' && empty($t['cancelled']) && empty($t['deleted'])) $ps[] = (float) $t['price'];
+      if (!$ps) $ps = array(0.0);
+      $ok = false; foreach ($ps as $p) if ($p >= $f['price'][0] && $p <= $f['price'][1]) $ok = true;
+      if (!$ok) return false;
+    }
     if ($f['date'] !== '' || $f['year'] !== '' || $f['time'] !== '') {
       $s = self::site_parts($e['startsAt']);
       if ($f['year'] !== '' && $s['year'] !== $f['year']) return false;
@@ -2723,21 +2736,63 @@ class TJ_Rest {
   public static function r_admin_user_delete($c) {
     $admin = self::require_admin();
     $u = self::find_user($c['params']['id']);
-    $r = self::delete_account($u, $admin);
-    return array('ok' => true, 'archived' => true, 'organizerProfileDeleted' => $r['profiles'] > 0, 'eventsWithSales' => $r['eventsWithSales'], 'eventsTakenOffline' => $r['eventsTakenOffline']);
+    $r = self::delete_account($u, $admin, (int) self::q($c, 'moveTo'));
+    return array('ok' => true, 'archived' => true, 'organizerProfileDeleted' => $r['profiles'] > 0, 'eventsWithSales' => $r['eventsWithSales'], 'eventsTakenOffline' => $r['eventsTakenOffline'], 'movedTo' => $r['movedTo'], 'moved' => $r['moved']);
+  }
+  /** v3.0.16: another organizer / admin takes over the deleted organizer's events (with orders, tickets and sales), coupons,
+   *  email campaigns, door scanner staff, staff badges, printed-ticket orders and POS products / sales.
+   *  Payout requests stay with the archived account (they hold the person's own name and ID). */
+  private static function move_organizer_data($u, $to) {
+    $n = array('events' => 0, 'coupons' => 0, 'campaigns' => 0, 'scanners' => 0, 'badges' => 0, 'prints' => 0, 'posProducts' => 0, 'posSales' => 0);
+    $from = (int) $u['id']; $tid = (int) $to['id'];
+    $fromName = $u['organization'] !== '' ? $u['organization'] : $u['name']; $toName = $to['organization'] !== '' ? $to['organization'] : $to['name'];
+    $now = TJ_Store::now_iso(); $first = null;
+    foreach (TJ_Store::events() as $e) {
+      if ((int) $e['organizerId'] !== $from) continue;
+      $e['organizerId'] = $tid;
+      $names = TJ_Directory::event_organizers($e); $sw = array();
+      foreach ($names ? $names : array($toName) as $nm) { $nm2 = TJ_Directory::norm($nm) === TJ_Directory::norm($fromName) ? $toName : $nm; if (!in_array($nm2, $sw, true)) $sw[] = $nm2; }
+      $e['organizers'] = $sw; $e['organizerName'] = $sw[0]; $e['updatedAt'] = $now;
+      TJ_Store::save_event($e); $n['events']++; if (!$first) $first = $e['id'];
+    }
+    if ($first) TJ_Directory::sync_event(TJ_Store::get_event($first), $to);
+    global $wpdb;
+    $n['coupons'] = (int) $wpdb->query($wpdb->prepare("UPDATE $wpdb->postmeta SET meta_value = %s WHERE meta_key = '_tj_owner' AND meta_value = %s", (string) $tid, (string) $from));
+    $mv = function ($opt, $field, $as_string = false) use ($from, $tid) {
+      $l = get_option($opt, array()); if (!is_array($l)) return 0; $k = 0;
+      foreach ($l as $i => $x) if (is_array($x) && isset($x[$field]) && (string) $x[$field] === (string) $from) { $l[$i][$field] = $as_string ? (string) $tid : $tid; $k++; }
+      if ($k) update_option($opt, $l, false);
+      return $k;
+    };
+    $n['campaigns'] = $mv('tj_campaigns', 'ownerId');
+    $n['scanners'] = $mv('tj_scanners', 'orgId');
+    $n['badges'] = $mv('tj_badges', 'orgId');
+    $n['prints'] = $mv('tj_print_orders', 'orgId');
+    $n['posProducts'] = $mv('tj_pos_products', 'ownerId', true);
+    $n['posSales'] = $mv('tj_pos_sales', 'ownerId', true);
+    return $n;
   }
   /** v3.0.15: deletes a login account (also one with orders or sales) but keeps its data for admins.
    *  The WordPress user stays as an archived "Deleted account" (role tj_deleted, no rights, random password, placeholder email and
    *  username so the person can sign up again). Orders, tickets, events with sales and reports keep pointing at it.
    *  The organizer profile and Door Scanner staff logins are removed; upcoming events with no sales are taken offline (draft). */
-  public static function delete_account($u, $admin) {
+  public static function delete_account($u, $admin, $move_to = 0) {
     if ($u['id'] === $admin['id']) self::fail(400, "You can't delete your own account");
     if ($u['role'] === 'deleted') self::fail(409, 'This account was already deleted');
+    $to = null; $moved = null;
+    if ($move_to) {
+      $to = TJ_Store::user_by_id((int) $move_to);
+      if (!$to) self::fail(400, 'Choose who gets their events and data');
+      if ((int) $to['id'] === (int) $u['id']) self::fail(400, 'Choose a different account to move their data to');
+      if ($to['role'] !== 'organizer' && $to['role'] !== 'admin') self::fail(400, 'Data can only be moved to an organizer or administrator account');
+      if (!empty($to['suspended'])) self::fail(400, 'That account is suspended');
+    }
     if ($u['role'] === 'admin') {
       $others = 0;
       foreach (TJ_Notify::active_admins() as $a) if ($a['id'] !== $u['id']) $others++;
       if ($others < 1) self::fail(400, 'At least one active administrator is required');
     }
+    if ($to) $moved = self::move_organizer_data($u, $to);
     $theirs = array(); $sold = array(); $myOrders = 0;
     foreach (TJ_Store::events() as $e) if ((int) $e['organizerId'] === (int) $u['id']) $theirs[$e['id']] = $e;
     foreach (TJ_Store::orders() as $o) { $sold[$o['eventId']] = true; if ((int) $o['userId'] === (int) $u['id']) $myOrders++; }
@@ -2761,7 +2816,8 @@ class TJ_Rest {
     self::kill_sessions($u['id']);
     $wpu = get_userdata($u['id']);
     update_user_meta($u['id'], 'tj_deleted', array('at' => $at, 'by' => $admin['name'], 'byId' => (int) $admin['id'], 'email' => $u['email'], 'phone' => (string) $u['phone'], 'role' => $u['role'],
-      'username' => $wpu ? (string) $wpu->user_login : '', 'orders' => $myOrders, 'events' => count($theirs), 'eventsWithSales' => $kept, 'eventsTakenOffline' => $hidden, 'profiles' => $snap));
+      'username' => $wpu ? (string) $wpu->user_login : '', 'orders' => $myOrders, 'events' => count($theirs), 'eventsWithSales' => $kept, 'eventsTakenOffline' => $hidden, 'profiles' => $snap)
+      + ($to ? array('movedTo' => array('id' => (int) $to['id'], 'name' => $to['organization'] !== '' ? $to['organization'] : $to['name'], 'email' => $to['email']), 'moved' => $moved) : array()));
     if (!get_role('tj_deleted')) add_role('tj_deleted', 'Deleted account (archived)', array());
     $ph = 'deleted-' . (int) $u['id'];
     add_filter('send_password_change_email', '__return_false', 99); add_filter('send_email_change_email', '__return_false', 99); // no "your account changed" emails
@@ -2773,7 +2829,12 @@ class TJ_Rest {
     delete_user_meta($u['id'], 'tj_login_keep'); delete_user_meta($u['id'], 'tj_login_close');
     self::kill_sessions($u['id']);
     TJ_Store::flush_users();
-    return array('profiles' => $profiles, 'events' => count($theirs), 'eventsWithSales' => $kept, 'eventsTakenOffline' => $hidden);
+    if ($to && $moved['events'] && !empty($to['email']) && (int) $to['id'] !== (int) $admin['id']) {
+      $who = $snap ? $snap[0]['name'] : ($u['organization'] !== '' ? $u['organization'] : $u['name']);
+      $msg = $moved['events'] . ' event' . ($moved['events'] === 1 ? '' : 's') . ' from ' . $who . ($moved['events'] === 1 ? ' was' : ' were') . ' moved to your account by a TicketJunkies administrator, with their tickets and sales. You can now edit them, see sales and check guests in.';
+      TJ_Notify::mail($to['email'], 'Events moved to your account', array('tag' => 'organizer.eventAssigned', 'heading' => 'Events were moved to you', 'preheader' => $msg, 'body' => '<p>' . TJ_Notify::h($msg) . '</p>', 'cta' => array('label' => 'Open dashboard', 'url' => TJ_Notify::site() . '/#/dashboard')));
+    }
+    return array('profiles' => $profiles, 'events' => count($theirs), 'eventsWithSales' => $kept, 'eventsTakenOffline' => $hidden, 'movedTo' => $to ? array('id' => (int) $to['id'], 'name' => $to['organization'] !== '' ? $to['organization'] : $to['name']) : null, 'moved' => $moved);
   }
   /** Removes the Admin → Organizers profile(s) linked to a login account; returns how many. */
   public static function unlink_organizer_profiles($uid) {
@@ -3078,7 +3139,7 @@ class TJ_Rest {
     if (!$found) self::fail(404, 'Organizer not found');
     // v3.0.14: an organizer profile linked to a login account is deleted together with that account
     $acct = !empty($found['userId']) ? TJ_Store::user_by_id((int) $found['userId']) : null;
-    if ($acct && $acct['role'] !== 'admin' && $acct['role'] !== 'deleted') { $r = self::delete_account($acct, $admin); return array('ok' => true, 'accountDeleted' => true, 'archived' => true, 'eventsWithSales' => $r['eventsWithSales'], 'eventsTakenOffline' => $r['eventsTakenOffline']); }
+    if ($acct && $acct['role'] !== 'admin' && $acct['role'] !== 'deleted') { $r = self::delete_account($acct, $admin, (int) self::q($c, 'moveTo')); return array('ok' => true, 'accountDeleted' => true, 'archived' => true, 'eventsWithSales' => $r['eventsWithSales'], 'eventsTakenOffline' => $r['eventsTakenOffline'], 'movedTo' => $r['movedTo'], 'moved' => $r['moved']); }
     TJ_Directory::save_organizers($keep);
     return array('ok' => true, 'accountDeleted' => false);
   }

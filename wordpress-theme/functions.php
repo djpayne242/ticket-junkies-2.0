@@ -158,7 +158,10 @@ add_action('wp_footer', function () {
   if (is_admin()) return;
   if (tjt_plugin_active() && method_exists('TJ_Frontend', 'is_editor') && TJ_Frontend::is_editor() && !is_singular()) return;
   $GLOBALS['tjt_footer_done'] = true;
-  get_template_part('template-parts/site-footer');
+  // v3.0.16: same footer as every other page (Customize → Footer design: "My Elementor template" when set)
+  $tjt_el = function_exists('tjt_footer_template_html') ? tjt_footer_template_html() : '';
+  if ($tjt_el !== '') echo '<div class="tjt-el-footer-wrap">' . $tjt_el . '</div>'; // phpcs:ignore -- Elementor output
+  else get_template_part('template-parts/site-footer');
 }, 0);
 
 /* Back to top (v2.0.61): a round green button in the bottom-right corner that shows after scrolling down. */

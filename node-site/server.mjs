@@ -1500,11 +1500,15 @@ function searchFilters(query) {
   const date = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') || '') ? query.get('date') : '';
   const year = /^\d{4}$/.test(query.get('year') || '') ? query.get('year') : '';
   const time = TIME_SLOTS[query.get('time')] ? query.get('time') : '';
-  return { organizer: norm(query.get('organizer')), venue: norm(query.get('venue')), date, year, time };
+  // v3.0.16: price range "free" | "<min>-<max>"
+  const pv = String(query.get('price') || ''); const pm = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/.exec(pv);
+  const price = pv === 'free' ? [0, 0] : pm && (pm[1] || pm[2]) ? [pm[1] ? Number(pm[1]) : 0, pm[2] ? Number(pm[2]) : Infinity] : null;
+  return { organizer: norm(query.get('organizer')), venue: norm(query.get('venue')), date, year, time, price };
 }
 function matchesFilters(e, f) {
   if (f.organizer && !eventOrganizers(e).some((n) => norm(n) === f.organizer)) return false;
   if (f.venue && !eventVenueNames(e).some((n) => norm(n) === f.venue)) return false;
+  if (f.price) { const ts = (e.tiers || []).filter(isPublicTier); const ps = ts.length ? ts.map((t) => Number(t.price) || 0) : [0]; if (!ps.some((p) => p >= f.price[0] && p <= f.price[1])) return false; }
   if (f.date || f.year || f.time) {
     const s = siteParts(e.startsAt);
     if (f.year && s.year !== f.year) return false;
@@ -3745,10 +3749,43 @@ route('PUT', '/api/admin/users/:id', ({ req, body, params }) => {
 // Events with sales stay exactly as they are (tickets keep working; admins can assign them to another organizer).
 // Upcoming events with no sales are taken offline (saved as drafts). Door Scanner staff logins are removed.
 const DELETED_DOMAIN = '@deleted.invalid';
-function deleteAccount(u, admin) {
+// v3.0.16: optional moveTo = another organizer / admin account that takes over their events (with orders, tickets and
+// sales), coupons, email campaigns, door scanner staff, staff badges, printed-ticket orders and POS products / sales.
+// Payout requests stay with the archived account (they hold the person's own name and ID).
+function moveOrganizerData(u, to) {
+  const n = { events: 0, coupons: 0, campaigns: 0, scanners: 0, badges: 0, prints: 0, posProducts: 0, posSales: 0 };
+  const fromName = u.organization || u.name, toName = to.organization || to.name, now = new Date().toISOString();
+  for (const e of db.events.filter((x) => x.organizerId === u.id)) {
+    e.organizerId = to.id;
+    const names = eventOrganizers(e);
+    e.organizers = [...new Set(names.length ? names.map((x) => (norm(x) === norm(fromName) ? toName : x)) : [toName])];
+    e.organizerName = e.organizers[0]; e.updatedAt = now; n.events++;
+  }
+  for (const c of db.coupons || []) if (c.ownerId === u.id) { c.ownerId = to.id; n.coupons++; }
+  for (const c of db.campaigns || []) if (c.ownerId === u.id) { c.ownerId = to.id; n.campaigns++; }
+  for (const s of db.scanners || []) if (s.orgId === u.id) { s.orgId = to.id; n.scanners++; }
+  for (const b of db.badges || []) if (b.orgId === u.id) { b.orgId = to.id; n.badges++; }
+  for (const p of db.printOrders || []) if (p.orgId === u.id) { p.orgId = to.id; n.prints++; }
+  for (const p of db.posProducts || []) if (String(p.ownerId) === posOwnerKey(u)) { p.ownerId = posOwnerKey(to); n.posProducts++; }
+  for (const s of db.posSales || []) if (String(s.ownerId) === posOwnerKey(u)) { s.ownerId = posOwnerKey(to); n.posSales++; }
+  const first = db.events.find((x) => x.organizerId === to.id);
+  if (first && n.events) syncDirectory(first, to);
+  return n;
+}
+function moveTarget(u, toId) {
+  if (!toId) return null;
+  const to = db.users.find((x) => x.id === toId) || fail(400, 'Choose who gets their events and data');
+  if (to.id === u.id) fail(400, 'Choose a different account to move their data to');
+  if (to.role !== 'organizer' && to.role !== 'admin') fail(400, 'Data can only be moved to an organizer or administrator account');
+  if (to.suspended) fail(400, 'That account is suspended');
+  return to;
+}
+function deleteAccount(u, admin, moveToId = '') {
   if (u.id === admin.id) fail(400, "You can't delete your own account");
   if (u.role === 'deleted') fail(409, 'This account was already deleted');
   if (u.role === 'admin' && activeAdmins().filter((x) => x.id !== u.id).length < 1) fail(400, 'At least one active administrator is required');
+  const to = moveTarget(u, moveToId);
+  const moved = to ? moveOrganizerData(u, to) : null;
   const now = Date.now(), at = new Date().toISOString();
   const theirEvents = db.events.filter((e) => e.organizerId === u.id);
   const sold = new Set(db.orders.map((o) => o.eventId));
@@ -3761,19 +3798,24 @@ function deleteAccount(u, admin) {
   for (const s of (db.scanners || []).filter((x) => x.orgId === u.id)) removeScannerAccount(s);
   db.organizers = (db.organizers || []).filter((o) => o.userId !== u.id);
   u.deleted = { at, by: admin.name, byId: admin.id, email: u.email, phone: u.phone || '', role: u.role, username: u.username || '',
+    ...(to ? { movedTo: { id: to.id, name: to.organization || to.name, email: to.email }, moved } : {}),
     orders: db.orders.filter((o) => o.userId === u.id).length, events: theirEvents.length, eventsWithSales: kept, eventsTakenOffline: hidden,
     profiles: profiles.map((p) => JSON.parse(JSON.stringify(p))) };
   Object.assign(u, { role: 'deleted', suspended: true, email: `deleted-${u.id}${DELETED_DOMAIN}`, phone: '', username: '', passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')), updatedAt: at });
   delete u.loginKeep; delete u.loginClose;
   killSessions(u.id);
   saveDb();
-  return { profiles: profiles.length, events: theirEvents.length, eventsWithSales: kept, eventsTakenOffline: hidden };
+  if (to && moved.events && to.email && to.id !== admin.id) {
+    const msg = `${moved.events} event${moved.events === 1 ? '' : 's'} from ${u.deleted.profiles[0]?.name || u.organization || u.name} ${moved.events === 1 ? 'was' : 'were'} moved to your account by a TicketJunkies administrator, with their tickets and sales. You can now edit them, see sales and check guests in.`;
+    mail(to.email, 'Events moved to your account', { tag: 'organizer.eventAssigned', heading: 'Events were moved to you', preheader: msg, body: `<p>${h(msg)}</p>`, cta: { label: 'Open dashboard', url: `${site()}/#/dashboard` } });
+  }
+  return { profiles: profiles.length, events: theirEvents.length, eventsWithSales: kept, eventsTakenOffline: hidden, movedTo: to ? { id: to.id, name: to.organization || to.name } : null, moved };
 }
-route('DELETE', '/api/admin/users/:id', ({ req, params }) => {
+route('DELETE', '/api/admin/users/:id', ({ req, params, query }) => {
   const admin = requireAdmin(req);
   const u = db.users.find((x) => x.id === params.id) || fail(404, 'User not found');
-  const r = deleteAccount(u, admin);
-  return { ok: true, archived: true, organizerProfileDeleted: r.profiles > 0, eventsWithSales: r.eventsWithSales, eventsTakenOffline: r.eventsTakenOffline };
+  const r = deleteAccount(u, admin, query.get('moveTo') || '');
+  return { ok: true, archived: true, organizerProfileDeleted: r.profiles > 0, eventsWithSales: r.eventsWithSales, eventsTakenOffline: r.eventsTakenOffline, movedTo: r.movedTo, moved: r.moved };
 });
 
 // Admin: assign an event (all dates of a recurring series) to a different organizer account
@@ -3978,13 +4020,13 @@ route('PUT', '/api/admin/organizers/:id', ({ req, body, params }) => {
   saveDb();
   return { organizer: organizerView(o), eventsUpdated: changed };
 });
-route('DELETE', '/api/admin/organizers/:id', ({ req, params }) => {
+route('DELETE', '/api/admin/organizers/:id', ({ req, params, query }) => {
   const admin = requireAdmin(req);
   const i = (db.organizers || []).findIndex((x) => x.id === params.id);
   if (i < 0) fail(404, 'Organizer not found');
   // v3.0.14: an organizer profile linked to a login account is deleted together with that account
   const acct = db.organizers[i].userId ? db.users.find((u) => u.id === db.organizers[i].userId) : null;
-  if (acct && acct.role !== 'admin' && acct.role !== 'deleted') { const r = deleteAccount(acct, admin); return { ok: true, accountDeleted: true, archived: true, eventsWithSales: r.eventsWithSales, eventsTakenOffline: r.eventsTakenOffline }; }
+  if (acct && acct.role !== 'admin' && acct.role !== 'deleted') { const r = deleteAccount(acct, admin, query.get('moveTo') || ''); return { ok: true, accountDeleted: true, archived: true, eventsWithSales: r.eventsWithSales, eventsTakenOffline: r.eventsTakenOffline, movedTo: r.movedTo, moved: r.moved }; }
   db.organizers.splice(i, 1); saveDb();
   return { ok: true, accountDeleted: false };
 });

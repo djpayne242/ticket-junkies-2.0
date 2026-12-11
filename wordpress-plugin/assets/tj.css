@@ -3991,6 +3991,43 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root #evLinksCard .el-help ol { padding-left: 20px; display: grid; gap: 8px; margin: 12px 0 8px; }
 .tj-root #evLinksCard code { word-break: break-all; }
 
+/* ===== v3.0.16: search ⚙️ Filters button + price ===== */
+.tj-root .search-adv .sf-toggle { flex: none; width: auto; display: inline-flex; align-items: center; gap: 6px; padding: 0 16px; white-space: nowrap; border: 1px solid var(--line); }
+.tj-root .search-adv .sf-toggle[aria-expanded="true"], .tj-root .search-adv .sf-toggle.on { border-color: var(--orange); color: var(--orange); }
+.tj-root .search-adv .sf-count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--orange); color: #fff; font-size: .72rem; font-weight: 800; }
+.tj-root .search-adv .sf-grid.hidden { display: none; }
+.tj-root .search-adv .sf-grid { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+.tj-root .search-adv .sf-pc { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px; border: 1px dashed var(--orange); border-radius: 10px; font-size: .88rem; }
+.tj-root .search-adv .sf-pc.hidden { display: none; }
+.tj-root .search-adv .sf-pc input { width: 110px; min-width: 0; margin: 0; padding: 7px 10px; }
+.tj-root .search-adv .sf-pc .sf-pc-t { font-weight: 700; }
+@media (max-width: 640px) { .tj-root .search-adv .sf-toggle .sf-tl { display: none; } .tj-root .search-adv .sf-toggle { padding: 0 12px; } .tj-root .search-adv .sf-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .tj-root .search-adv .sf-pc input { flex: 1 1 80px; width: auto; } }
+.tj-root .events-map .em-fbtn { position: relative; flex: none; width: 38px; height: 38px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--ink); font-size: 1rem; cursor: pointer; }
+.tj-root .events-map .em-fbtn.on, .tj-root .events-map .em-fbtn[aria-expanded="true"] { border-color: var(--orange); }
+.tj-root .events-map .em-fcount { position: absolute; top: -6px; right: -6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; background: var(--orange); color: #fff; font-size: .68rem; font-weight: 800; line-height: 18px; text-align: center; }
+.tj-root .events-map .em-fcount[hidden] { display: none; }
+.tj-root .events-map .em-fpanel { position: absolute; top: 66px; left: 12px; z-index: 1001; display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; width: min(420px, calc(100% - 24px)); padding: 10px; border-radius: 14px; background: var(--card, #fff); border: 1px solid var(--line); box-shadow: 0 6px 22px rgba(10, 20, 40, .3); }
+.tj-root .events-map .em-fpanel[hidden] { display: none; }
+.tj-root .events-map .em-fpanel label { flex: 1 1 150px; display: flex; flex-direction: column; gap: 3px; margin: 0; font-size: .68rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.tj-root .events-map .em-fpanel select { margin: 0; padding: 7px 10px; font-size: .9rem; text-transform: none; letter-spacing: 0; }
+.tj-root .events-map .em-freset { height: 36px; padding: 0 12px; border: 0; border-radius: 10px; background: transparent; color: var(--orange); font: inherit; font-weight: 800; font-size: .85rem; cursor: pointer; }
+@media (max-width: 1000px) { .tj-root .events-map .em-fpanel { top: 112px; } }
+@media (max-width: 640px) { .tj-root .events-map .em-fpanel { top: 104px; left: 10px; width: calc(100% - 20px); } }
+
+/* ===== v3.0.16: coupon "Show" filter fits phones ===== */
+.tj-root .cpn-filter { min-width: 0; max-width: 100%; }
+.tj-root .cpn-filter select { flex: 1 1 auto; min-width: 0; text-overflow: ellipsis; }
+
+/* ===== v3.0.16: delete account dialog ===== */
+.tj-root .del-acct .del-choice { margin: 0; padding: 0; border: 0; display: grid; gap: 8px; }
+.tj-root .del-acct .del-choice legend { font-weight: 800; margin-bottom: 6px; }
+.tj-root .del-acct .del-opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
+.tj-root .del-acct .del-opt:has(input:checked) { border-color: var(--orange); background: rgba(235, 116, 42, .06); }
+.tj-root .del-acct .del-opt input { margin-top: 3px; flex: none; }
+.tj-root .del-acct .del-opt > span { display: flex; flex-direction: column; gap: 2px; }
+.tj-root .del-acct .del-to { margin: 4px 0 0; }
+.tj-root .del-acct .del-to.hidden { display: none; }
+
 
 /* =========================================================
    WordPress / Elementor integration
@@ -4163,8 +4200,8 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 }
 /* header designed in Elementor (Customize → Header → My Elementor template) */
 .tj-el-header.tj-el-sticky { position: sticky; top: 0; z-index: 9990; }
-.admin-bar .tj-el-header.tj-el-sticky { top: 32px; }
-@media (max-width: 782px) { .admin-bar .tj-el-header.tj-el-sticky { top: 0; } }
+/* v3.0.16: no empty strip under the WordPress toolbar (the page already starts below the toolbar, so the header needs no extra offset) */
+.admin-bar .tj-el-header.tj-el-sticky { top: 0; }
 .tj-el-header .tj-site-header { position: relative; top: auto; }
 .elementor-widget-tj_site_header .tj-site-header { position: relative; top: auto; z-index: 5; }
 
@@ -4174,3 +4211,23 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 
 /* seat picker open: stop the page behind it from scrolling */
 body.seat-open { overflow: hidden; }
+
+/* ===== v3.0.16: every page in the TicketJunkies look ===== */
+/* theme pages (archives, search, WooCommerce account / cart) use the same 1600 px width as the rest of the site */
+body.tjt { --tjt-width: 1640px; }
+/* WooCommerce log in / register / lost password: a TicketJunkies card */
+body.woocommerce-account:not(.logged-in) .woocommerce, body.woocommerce-lost-password .woocommerce { max-width: 520px; margin: 30px auto 50px; }
+body.woocommerce-account:not(.logged-in) .woocommerce-MyAccount-content, body.woocommerce-account:not(.logged-in) .entry-header, body.woocommerce-account .woocommerce > h2 { text-align: center; }
+.woocommerce form.woocommerce-form-login, .woocommerce form.woocommerce-form-register, .woocommerce form.lost_reset_password, .woocommerce form.woocommerce-ResetPassword {
+  margin: 0; padding: 26px 24px; border: 1px solid var(--line); border-top: 4px solid var(--orange, #eb742a); border-radius: var(--radius, 14px); background: var(--card); box-shadow: var(--shadow); }
+.woocommerce form.woocommerce-form-login .button, .woocommerce form.lost_reset_password .button, .woocommerce form.woocommerce-ResetPassword .button { width: 100%; margin-top: 8px; }
+.woocommerce form .password-input { display: block; position: relative; }
+.woocommerce form .password-input .show-password-input { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+/* empty cart: one TicketJunkies card ("Browse events"), no empty "New in store" list */
+.wp-block-woocommerce-empty-cart-block { max-width: 640px; margin: 30px auto 50px; padding: 34px 26px; border: 1px solid var(--line); border-radius: var(--radius, 14px); background: var(--card); box-shadow: var(--shadow); text-align: center; }
+.wp-block-woocommerce-empty-cart-block > h2:not(.wc-block-cart__empty-cart__title), .wp-block-woocommerce-empty-cart-block > .wp-block-separator,
+.wp-block-woocommerce-empty-cart-block > .wp-block-woocommerce-product-new, .wp-block-woocommerce-empty-cart-block > .wc-block-grid, .wp-block-woocommerce-empty-cart-block > div[data-block-name="woocommerce/product-new"] { display: none !important; }
+.woocommerce .cart-empty.woocommerce-info { max-width: 640px; margin: 30px auto 14px; }
+.woocommerce .return-to-shop { text-align: center; }
+/* Thank-you card */
+.tj-thanks-page { padding: 30px 10px 60px; }

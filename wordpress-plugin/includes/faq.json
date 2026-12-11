@@ -8,6 +8,10 @@
         "Find your event on the {home} or with the search bar, then open it. In the <strong>Tickets</strong> box, choose how many of each ticket type you want, fill in the name, email and mobile number for each ticket, then go to your cart and check out."
       ],
       [
+        "Can I search for events by price?",
+        "Yes. In the search box on the home page, press <strong>⚙️ Filters</strong> and pick a <strong>Price</strong>: Free, Under $25, $25 – $50, $50 – $100 or $100 and up. You can also choose <strong>Custom range…</strong> and type your own lowest and highest price. The filters also let you search by category, organizer, venue and date. On the <strong>Live Events on the Map</strong>, press <strong>⚙️</strong> next to the map search to show only events in your price range or category."
+      ],
+      [
         "Do I need an account to buy tickets?",
         "Yes. A free TicketJunkies account keeps all your tickets in one place. You can {signup} from any event page with <strong>Register now</strong>, or during checkout. It only takes a minute."
       ],
@@ -435,7 +439,7 @@
       ],
       [
         "How do I delete an account?",
-        "Contact us and we will delete it for you. Once it is deleted you can no longer log in, and you are free to sign up again with the same email. An organizer's login account and their organizer profile are linked, so deleting one deletes both, along with their door scanner staff logins. Upcoming events with no sales are taken offline. Events with ticket sales stay live, so every ticket keeps working. For our records, TicketJunkies keeps the details of past orders, tickets, events and sales."
+        "Contact us and we will delete it for you. Once it is deleted you can no longer log in, and you are free to sign up again with the same email. An organizer's login account and their organizer profile are linked, so deleting one deletes both, along with their door scanner staff logins. Upcoming events with no sales are taken offline. Events with ticket sales stay live, so every ticket keeps working. For our records, TicketJunkies keeps the details of past orders, tickets, events and sales. When an organizer is deleted, TicketJunkies can also move their events (with all tickets and sales) to another organizer, so nothing is lost and every ticket keeps working."
       ],
       [
         "How do I contact TicketJunkies?",

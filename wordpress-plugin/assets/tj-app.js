@@ -674,6 +674,8 @@ const PW_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden=
 function addPwToggles(root = document) {
   root.querySelectorAll('input[type=password]:not([data-pw])').forEach((inp) => {
     inp.dataset.pw = '1';
+    // v3.0.16: WooCommerce / WordPress forms already have their own show-password button
+    if (inp.closest('.password-input, .wp-pwd, form.woocommerce-form-login, form.woocommerce-form-register, form.woocommerce-ResetPassword, form.woocommerce-EditAccountForm, form.lost_reset_password, form.checkout') || inp.classList.contains('woocommerce-Input') || (inp.parentNode && inp.parentNode.querySelector('.show-password-input, .wp-hide-pw'))) return;
     const wrap = document.createElement('span'); wrap.className = 'pw-wrap';
     inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
     const b = document.createElement('button');
@@ -1066,7 +1068,23 @@ async function routePage() {
 window.addEventListener('hashchange', route);
 
 // ---------- search form (keyword, category, organizer, venue, date, year, time of day) ----------
-const SEARCH_KEYS = ['q', 'category', 'organizer', 'venue', 'date', 'year', 'time'];
+const SEARCH_KEYS = ['q', 'category', 'organizer', 'venue', 'date', 'year', 'time', 'price'];
+// v3.0.16: search by ticket price. Values: free | <min>-<max> (either side may be empty)
+const PRICE_OPTS = [['free', 'Free'], ['0-25', 'Under $25'], ['25-50', '$25 – $50'], ['50-100', '$50 – $100'], ['100-', '$100 and up']];
+function priceRange(v) {
+  if (!v) return null; if (v === 'free') return [0, 0];
+  const m = /^(\d+(?:\.\d+)?)?-(\d+(?:\.\d+)?)?$/.exec(String(v)); if (!m || (!m[1] && !m[2])) return null;
+  return [m[1] ? Number(m[1]) : 0, m[2] ? Number(m[2]) : Infinity];
+}
+const priceLabel = (v) => { const p = PRICE_OPTS.find(([k]) => k === v); if (p) return p[1]; const r = priceRange(v); return !r ? '' : r[1] === Infinity ? `$${r[0]} and up` : `$${r[0]} – $${r[1]}`; };
+/** Does an event have a ticket in this price range? (public ticket types; RSVP / no tickets = free) */
+function priceMatch(e, v) {
+  const r = priceRange(v); if (!r) return true;
+  if (!Array.isArray(e.tiers)) return true;
+  const ts = e.tiers.filter((t) => t.visibility !== 'private' && !t.cancelled);
+  const prices = ts.length ? ts.map((t) => Number(t.price) || 0) : [0];
+  return prices.some((p) => p >= r[0] && p <= r[1]);
+}
 const SEARCH_TIMES = [['morning', 'Morning (5 AM – 12 PM)'], ['afternoon', 'Afternoon (12 – 5 PM)'], ['evening', 'Evening (5 – 9 PM)'], ['night', 'Late night (9 PM – 5 AM)']];
 function searchValues(src) { const v = {}; for (const k of SEARCH_KEYS) v[k] = (src && (src.get ? src.get(k) : src[k])) || ''; return v; }
 function searchParams(v, over = {}) { const p = new URLSearchParams(); for (const k of SEARCH_KEYS) { const x = k in over ? over[k] : v[k]; if (x) p.set(k, x); } return p; }
@@ -1084,14 +1102,21 @@ function searchFormHtml(v, o = {}) {
     o.showOrganizer === false ? '' : sel('organizer', L('organizerLabel', 'Organizer'), 'All organizers', keep([], v.organizer), v.organizer),
     o.showVenue === false ? '' : sel('venue', L('venueLabel', 'Venue'), 'All venues', keep([], v.venue), v.venue),
     o.showDate === false ? '' : `<label class="sf sf-date"><span>${L('dateLabel', 'Date')}</span><input type="date" name="date" value="${esc(v.date)}" min="${esc(todayLocalIso())}" aria-label="Event date" /></label>`,
+    o.showPrice === false ? '' : `<label class="sf sf-price"><span>${L('priceLabel', 'Price')}</span><select name="price">${opt('', 'Any price', v.price)}${(v.price && !PRICE_OPTS.some(([k]) => k === v.price) && priceRange(v.price) ? [[v.price, priceLabel(v.price)]] : []).concat(PRICE_OPTS).map(([k, l]) => opt(k, l, v.price)).join('')}${opt('custom', 'Custom range…', '')}</select></label>`,
   ].filter(Boolean);
+  // v3.0.16: the filters sit behind a ⚙️ Filters button (open when a filter is in use)
+  const nOn = SEARCH_KEYS.filter((k) => k !== 'q' && v[k]).length;
+  const open = o.filtersOpen === true || nOn > 0;
+  const pr = priceRange(v.price);
   return `<form class="search search-adv${o.layout === 'inline' ? ' sf-inline' : ''}" role="search">
     <div class="sf-main">
       <input name="q" aria-label="Search" placeholder="${esc(o.placeholder || 'Search events, venues, organizers…')}" value="${esc(v.q)}" />
+      ${filters.length ? `<button type="button" class="btn btn-ghost sf-toggle${nOn ? ' on' : ''}" aria-expanded="${open}" title="Show or hide filters"><span class="sf-ico" aria-hidden="true">⚙️</span><span class="sf-tl">${esc(o.filtersText || 'Filters')}</span>${nOn ? `<span class="sf-count">${nOn}</span>` : ''}</button>` : ''}
       <button class="btn btn-primary">${esc(o.button || 'Search')}</button>
     </div>
-    ${filters.length ? `<div class="sf-grid${filters.length < 4 ? ' sf-n' + filters.length : ''}">
+    ${filters.length ? `<div class="sf-grid${filters.length < 4 ? ' sf-n' + filters.length : ''}${open ? '' : ' hidden'}">
       ${filters.join('\n      ')}
+      <div class="sf-pc hidden"><span class="sf-pc-t">Price from</span><input type="number" min="0" step="1" inputmode="decimal" class="sf-pmin" placeholder="$ min" value="${pr && pr[0] ? esc(pr[0]) : ''}" aria-label="Lowest price" /><span>to</span><input type="number" min="0" step="1" inputmode="decimal" class="sf-pmax" placeholder="$ max" value="${pr && pr[1] !== Infinity && v.price !== 'free' ? esc(pr[1]) : ''}" aria-label="Highest price" /><button type="button" class="btn btn-blue btn-sm sf-pgo">Apply</button></div>
     </div>` : ''}
     <div class="sf-foot ${searchActive(v) ? '' : 'hidden'}"><a href="#" class="sf-clear">${esc(o.clearText || '✕ Clear search')}</a></div>
   </form>`;
@@ -1101,11 +1126,29 @@ function wireSearchForm(form, v, onGo) {
   const submit = () => {
     const f = new FormData(form); const nv = {};
     for (const k of SEARCH_KEYS) nv[k] = String(f.get(k) || '').trim();
+    if (nv.price === 'custom') nv.price = v.price || '';
     onGo(searchParams(nv));
   };
   form.onsubmit = (e) => { e.preventDefault(); submit(); };
+  // v3.0.16: ⚙️ Filters button + custom price range
+  const tg = form.querySelector('.sf-toggle'), grid = form.querySelector('.sf-grid');
+  if (tg && grid) tg.onclick = () => { const op = grid.classList.toggle('hidden') === false; tg.setAttribute('aria-expanded', String(op)); if (op) { const f1 = grid.querySelector('select, input'); if (f1) f1.focus(); } };
+  const ps = form.querySelector('select[name=price]'), pc = form.querySelector('.sf-pc');
+  if (ps && pc) {
+    const goCustom = () => {
+      const a = form.querySelector('.sf-pmin').value.trim(), b = form.querySelector('.sf-pmax').value.trim();
+      if (!a && !b) { toast('Enter a lowest and/or highest price', true); return; }
+      if (a && b && Number(a) > Number(b)) { toast('The lowest price is higher than the highest price', true); return; }
+      const val = `${a ? Number(a) : ''}-${b ? Number(b) : ''}`;
+      const nv = searchValues(new FormData(form)); nv.price = val; nv.q = String(new FormData(form).get('q') || '').trim();
+      onGo(searchParams(nv));
+    };
+    form.querySelector('.sf-pgo').onclick = goCustom;
+    pc.querySelectorAll('input').forEach((i) => i.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); goCustom(); } }));
+    ps.addEventListener('change', (e) => { if (ps.value === 'custom') { e.stopImmediatePropagation(); pc.classList.remove('hidden'); form.querySelector('.sf-pmin').focus(); } else pc.classList.add('hidden'); });
+  }
   // dropdowns search straight away; the keyword box waits for Enter / Search
-  form.querySelectorAll('select, input[type=date]').forEach((x) => x.addEventListener('change', submit));
+  form.querySelectorAll('select, input[type=date]').forEach((x) => x.addEventListener('change', () => { if (x.name === 'price' && x.value === 'custom') return; submit(); }));
   // the date box also searches once a full date has been typed
   const dt = form.querySelector('input[type=date]');
   if (dt) { let last = dt.value; dt.addEventListener('input', () => { if (dt.value !== last && (dt.value === '' || /^\d{4}-\d{2}-\d{2}$/.test(dt.value))) { last = dt.value; submit(); } }); dt.addEventListener('change', () => { last = dt.value; }); }
@@ -8264,6 +8307,8 @@ async function adminOrganizers(body, params, reload) {
   body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
     const o = organizers.find((x) => x.id === b.dataset.del);
     const linked = o.account && o.account.id !== me.id;
+    // v3.0.16: linked organizer → the delete dialog (keep their data, or move it to another organizer / admin)
+    if (linked) return openDeleteAccount({ id: o.account.id, name: o.account.name, email: o.account.email, role: 'organizer', events: 1, profile: o.name }, '/api/admin/organizers/' + o.id, (r) => { toast(r.accountDeleted ? deletedToast(r, true) : 'Organizer removed'); reload(); });
     if (!confirm(linked ? `Delete "${o.name}"?\n\nThis organizer is linked to the login account of ${o.account.name} (${o.account.email}). The organizer profile AND that account are both deleted: they can no longer log in, their door scanner staff are removed and upcoming events with no sales are taken offline. Events with sales stay live.\n\nTheir orders, tickets, events and sales are kept for admins in Users → 🗄️ Deleted accounts.` : `Remove "${o.name}" from the saved organizers list? Events that use this name keep it.`)) return;
     try { const r = await api('/api/admin/organizers/' + o.id, { method: 'DELETE' }); toast(r.accountDeleted ? deletedToast(r, true) : 'Organizer removed'); reload(); } catch (err) { toast(err.message, true); }
   }));
@@ -8509,7 +8554,8 @@ async function adminUserDetail(id) {
     catch (err) { toast(err.message, true); }
   };
   const del = document.getElementById('delUser');
-  if (del) del.onclick = async () => {
+  if (del) del.onclick = () => openDeleteAccount({ id: u.id, name: u.name, email: u.email, role: u.role, events: u.events }, '/api/admin/users/' + u.id, (r) => { toast(deletedToast(r, r.organizerProfileDeleted)); go('#/admin/user/' + u.id); });
+  if (del && false) del.onclick = async () => {
     if (!confirm(`Delete ${u.name}'s account?\n\nThey can no longer log in${u.role === 'organizer' || u.role === 'admin' ? ', and their organizer profile and door scanner staff are removed. Upcoming events with no sales are taken offline (saved as drafts); events with sales stay live' : ''}.\n\nTheir orders, tickets${u.role === 'organizer' || u.role === 'admin' ? ', events and sales' : ''} are kept for admins in Users → 🗄️ Deleted accounts.`)) return;
     try { const r = await api('/api/admin/users/' + u.id, { method: 'DELETE' }); toast(deletedToast(r, r.organizerProfileDeleted)); go('#/admin/user/' + u.id); }
     catch (err) { showErr('uErr', err.message); }
@@ -8517,7 +8563,45 @@ async function adminUserDetail(id) {
 }
 
 // v3.0.15: a deleted (archived) account: the details as they were, kept for admins
-const deletedToast = (r, profile) => `Account deleted${profile ? ' with its organizer profile' : ''}. Data kept in Deleted accounts${r.eventsTakenOffline ? ` · ${r.eventsTakenOffline} unsold event${r.eventsTakenOffline === 1 ? '' : 's'} taken offline` : ''}${r.eventsWithSales ? ` · ${r.eventsWithSales} event${r.eventsWithSales === 1 ? '' : 's'} with sales kept live` : ''}`;
+const deletedToast = (r, profile) => r.movedTo ? `Account deleted. ${r.moved && r.moved.events ? r.moved.events + ' event' + (r.moved.events === 1 ? '' : 's') + ' and their data' : 'Their data'} moved to ${r.movedTo.name}` : `Account deleted${profile ? ' with its organizer profile' : ''}. Data kept in Deleted accounts${r.eventsTakenOffline ? ` · ${r.eventsTakenOffline} unsold event${r.eventsTakenOffline === 1 ? '' : 's'} taken offline` : ''}${r.eventsWithSales ? ` · ${r.eventsWithSales} event${r.eventsWithSales === 1 ? '' : 's'} with sales kept live` : ''}`;
+// v3.0.16: delete an account; organizers / admins: keep their data in Deleted accounts, or move it to another organizer / admin
+async function openDeleteAccount(a, endpoint, done) {
+  document.getElementById('delAcctModal')?.remove();
+  const orgish = a.role === 'organizer' || a.role === 'admin' || a.events > 0;
+  let opts = '';
+  if (orgish) {
+    const [o1, o2] = await Promise.all([api('/api/admin/users?role=organizer'), api('/api/admin/users?role=admin')].map((p) => p.catch(() => ({ users: [] }))));
+    opts = [...o1.users, ...o2.users].filter((x) => String(x.id) !== String(a.id) && !x.suspended).sort((x, y) => (x.organization || x.name).localeCompare(y.organization || y.name))
+      .map((x) => `<option value="${esc(x.id)}">${esc(x.organization || x.name)}${x.organization ? ` (${esc(x.name)})` : ''}${x.role === 'admin' ? ' · admin' : ''} · ${esc(x.email)}</option>`).join('');
+  }
+  const wrap = document.createElement('div');
+  wrap.id = 'delAcctModal'; wrap.className = 'modal-backdrop tj-root';
+  wrap.innerHTML = `<div class="modal del-acct" role="dialog" aria-modal="true" aria-label="Delete account">
+    <div class="modal-head"><h3>🗑️ Delete account</h3><button class="modal-x" aria-label="Close">×</button></div>
+    <p style="margin:0 0 4px"><strong>${esc(a.profile || a.name)}</strong>${a.profile && a.profile !== a.name ? ` · ${esc(a.name)}` : ''}</p>
+    <p class="muted small" style="margin:0 0 14px">${esc(a.email || '')}<br>They can no longer log in${orgish ? ', and their organizer profile is removed' : ''}. Their own ticket orders stay on record.</p>
+    ${orgish ? `<fieldset class="del-choice"><legend>What happens to their events and data?</legend>
+      <label class="del-opt"><input type="radio" name="delMode" value="keep" checked /> <span><strong>Keep it in 🗄️ Deleted accounts</strong><span class="muted small">Events with sales stay live, upcoming events with no sales are taken offline, door scanner staff are removed. Admins can still see everything.</span></span></label>
+      <label class="del-opt"><input type="radio" name="delMode" value="move" ${opts ? '' : 'disabled'} /> <span><strong>Move it to another organizer or admin</strong><span class="muted small">${opts ? 'Their events (with tickets, orders and sales), coupons, email campaigns, door scanner staff, staff badges, printed-ticket orders and POS products & sales move to the account you choose. Payout requests stay in the archive.' : 'There are no other organizer or admin accounts to move it to.'}</span></span></label>
+      ${opts ? `<div class="field del-to hidden"><label for="delMoveTo">Move to</label><select id="delMoveTo"><option value="">Choose an organizer or admin…</option>${opts}</select></div>` : ''}
+    </fieldset>` : ''}
+    <div class="actions" style="justify-content:flex-end;margin-top:16px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button type="button" class="btn btn-danger" id="delAcctGo">Delete account</button></div>
+  </div>`;
+  tjFloat().appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap || e.target.closest('.modal-x,[data-x]')) close(); };
+  const to = wrap.querySelector('.del-to');
+  wrap.querySelectorAll('input[name=delMode]').forEach((r) => (r.onchange = () => { const mv = wrap.querySelector('input[name=delMode]:checked').value === 'move'; if (to) { to.classList.toggle('hidden', !mv); if (mv) wrap.querySelector('#delMoveTo').focus(); } wrap.querySelector('#delAcctGo').textContent = mv ? 'Move data & delete account' : 'Delete account'; }));
+  const go2 = wrap.querySelector('#delAcctGo');
+  go2.onclick = async () => {
+    const mode = (wrap.querySelector('input[name=delMode]:checked') || {}).value || 'keep';
+    let q = '';
+    if (mode === 'move') { const sel = wrap.querySelector('#delMoveTo'); if (!sel.value) { toast('Choose who gets their events and data', true); sel.focus(); return; } q = '?moveTo=' + encodeURIComponent(sel.value); }
+    go2.disabled = true; go2.textContent = 'Deleting…';
+    try { const r = await api(endpoint + q, { method: 'DELETE' }); close(); assignOrgList = null; done(r); }
+    catch (err) { toast(err.message, true); go2.disabled = false; go2.textContent = mode === 'move' ? 'Move data & delete account' : 'Delete account'; }
+  };
+}
 function deletedAccountCard(u) {
   const d = u.deleted, p = (d.profiles || [])[0];
   const row = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
@@ -8530,6 +8614,7 @@ function deletedAccountCard(u) {
       ${row('Events', d.events ? `${d.events}${d.eventsWithSales ? ` · ${d.eventsWithSales} with sales (kept live)` : ''}${d.eventsTakenOffline ? ` · ${d.eventsTakenOffline} unsold taken offline` : ''}` : '')}
       ${p ? row('Organizer profile', `<strong>${esc(p.name)}</strong>${p.email ? ' · ' + esc(p.email) : ''}${p.phone ? ' · ' + esc(p.phone) : ''}${p.website ? ' · ' + esc(p.website) : ''}${p.description ? `<div class="muted small">${esc(p.description)}</div>` : ''}`) : ''}
     </tbody></table></div>
+    ${d.movedTo ? `<p class="notice small">➡️ Their events and data were moved to <a href="#/admin/user/${esc(d.movedTo.id)}"><strong>${esc(d.movedTo.name)}</strong></a>${d.moved ? ` (${[['events', 'event'], ['coupons', 'coupon'], ['campaigns', 'email campaign'], ['scanners', 'door staff'], ['badges', 'staff badge'], ['prints', 'printed-ticket order'], ['posProducts', 'POS product'], ['posSales', 'POS sale']].filter(([k]) => d.moved[k]).map(([k, l]) => d.moved[k] + ' ' + l + (d.moved[k] === 1 || k === 'scanners' ? '' : 's')).join(', ') || 'nothing to move'})` : ''}.</p>` : ''}
     ${d.eventsWithSales ? '<p class="muted small">Tip: use <strong>Assign to organizer…</strong> under Events posted to hand their live events to another organizer.</p>' : ''}
   </div>`;
 }

@@ -107,8 +107,14 @@ const TJGeo = (() => {
     el.innerHTML = `<form class="em-search" role="search" novalidate${mo.showSearch === false ? ' style="display:none"' : ''}>
         <input type="search" class="em-q" placeholder="Search events, venues or places…" aria-label="Search the map for events" maxlength="80" autocomplete="off" />
         <button type="button" class="em-clear" aria-label="Clear the search" hidden>✕</button>
+        <button type="button" class="em-fbtn" aria-expanded="false" aria-label="Filters" title="Filters">⚙️<span class="em-fcount" hidden></span></button>
         <button type="submit" class="em-go">🔍 <span>Search</span></button>
       </form>
+      <div class="em-fpanel" hidden>
+        <label><span>Price</span><select class="em-price"><option value="">Any price</option>${(typeof PRICE_OPTS !== 'undefined' ? PRICE_OPTS : []).map(([k, l]) => `<option value="${k}">${l}</option>`).join('')}</select></label>
+        <label><span>Category</span><select class="em-cat"><option value="">All categories</option>${[...new Set(pool.map((e) => e.category).filter(Boolean))].sort().map((c) => `<option>${escH(c)}</option>`).join('')}</select></label>
+        <button type="button" class="em-freset">Clear filters</button>
+      </div>
       <div class="em-types" role="group" aria-label="Map view"${mo.showTypes === false ? ' style="display:none"' : ''}>${MAP_TYPES.map(([k, l]) => `<button type="button" class="em-type" data-type="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
       <div class="em-msg" role="status" hidden></div>
       <div class="em-canvas"></div>`;
@@ -128,7 +134,20 @@ const TJGeo = (() => {
     const form = el.querySelector('.em-search'), input = el.querySelector('.em-q'), clear = el.querySelector('.em-clear'), go = el.querySelector('.em-go'), msg = el.querySelector('.em-msg');
     const say = (html) => { msg.hidden = !html; msg.innerHTML = html || ''; };
     let seq = 0;
-    const reset = () => { seq++; input.value = ''; clear.hidden = true; go.disabled = false; say(''); ctl.show(pinsOf(events), fitAll); };
+    // v3.0.16: ⚙️ filters (price, category) apply to the pins and to searches
+    const fbtn = el.querySelector('.em-fbtn'), fpanel = el.querySelector('.em-fpanel'), fPrice = el.querySelector('.em-price'), fCat = el.querySelector('.em-cat'), fCount = el.querySelector('.em-fcount');
+    const flt = (list) => list.filter((e) => (!fCat.value || e.category === fCat.value) && (typeof priceMatch !== 'function' || priceMatch(e, fPrice.value)));
+    const fN = () => (fPrice.value ? 1 : 0) + (fCat.value ? 1 : 0);
+    fbtn.onclick = () => { fpanel.hidden = !fpanel.hidden; fbtn.setAttribute('aria-expanded', String(!fpanel.hidden)); };
+    const refilter = () => {
+      const n = fN(); fCount.hidden = !n; fCount.textContent = n || ''; fbtn.classList.toggle('on', !!n);
+      if (input.value.trim()) { form.requestSubmit ? form.requestSubmit() : form.onsubmit(new Event('submit')); return; }
+      const shown = flt(events); ctl.show(pinsOf(shown), fitAll);
+      say(n ? `<b>${shown.length}</b> event${shown.length === 1 ? '' : 's'} match your filters${[fPrice.value ? fPrice.options[fPrice.selectedIndex].text : '', fCat.value].filter(Boolean).map((x) => ' · ' + escH(x)).join('')}` : '');
+    };
+    fPrice.onchange = refilter; fCat.onchange = refilter;
+    el.querySelector('.em-freset').onclick = () => { fPrice.value = ''; fCat.value = ''; refilter(); };
+    const reset = () => { seq++; input.value = ''; clear.hidden = true; go.disabled = false; say(''); ctl.show(pinsOf(flt(events)), fitAll); if (fN()) refilter(); };
     clear.onclick = () => { reset(); input.focus(); };
     input.addEventListener('input', () => { clear.hidden = !input.value; if (!input.value) reset(); });
     form.onsubmit = async (ev) => {
@@ -138,7 +157,7 @@ const TJGeo = (() => {
       const my = ++seq;
       clear.hidden = false;
       const words = normT(q).split(' ').filter(Boolean);
-      const hits = pool.filter((e) => { const t = evText(e); return words.every((w) => t.includes(' ' + w) || (w.length > 3 && t.includes(w))); });
+      const hits = flt(pool).filter((e) => { const t = evText(e); return words.every((w) => t.includes(' ' + w) || (w.length > 3 && t.includes(w))); });
       const pinned = pinsOf(hits);
       const s = (n) => (n === 1 ? '' : 's');
       if (pinned.length) {

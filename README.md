@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.16 — Search filters & price, move a deleted organizer's data, pages tidied up
+
+- **⚙️ Filters button in the search**: the home page search keeps just the search box until you press **⚙️ Filters** (category, organizer, venue, date and the new **Price**). A small number shows how many filters are on.
+- **Search by price**: Any, Free, Under $25, $25 – $50, $50 – $100, $100 and up, or **Custom range…** (your own lowest / highest). Works on the home page search, the events search and the API (`?price=free`, `?price=10-30`, `?price=100-`). Matches any public ticket type; events with no tickets count as free.
+- **Live Events on the Map**: a **⚙️** button next to the map search filters the pins (and search results) by price and category, with a count and **Clear filters**.
+- **Delete an organizer → move their data**: the delete dialog (Users and Organizers) now asks what happens to their events and data: keep it in 🗄️ Deleted accounts (as before), or **move it to another organizer or admin**. Moved: events (with tickets, orders and sales; organizer name updated), coupons, email campaigns, door scanner staff, staff badges, printed-ticket orders and POS products & sales. The new owner gets an email. Payout requests stay in the archive. The archive card shows where everything went.
+- **Pages tidied up (site check)**: WooCommerce product pages go to the event page (printed-ticket product → Organizer → Printed tickets); the Shop and product categories go to the home page events; leftover `ticket-cart-2` copies go to the real Ticket Cart; empty cart says **Browse events**; an empty Thank You page shows a TicketJunkies thank-you card with the site footer; **wp-login.php** and the My Account login / lost-password forms use the dark TicketJunkies look with one show-password button; no empty strip under the WordPress toolbar for logged-in admins; coupon filter fits phones. Admins can still open the raw WooCommerce page with `?tj_raw=1`.
+- FAQ updated (live page updates once when an admin opens the WordPress dashboard; old page in post meta `_tj_faq_before_316`).
+
 ## What's new in 3.0.15 — Collapsible settings, stay logged in, deleted accounts archive, security check look, event-name links
 
 - **Admin → Settings: minimize / expand** every section (− / + on each title, or click the title), plus **Minimize all / Expand all**. Remembered per browser.
