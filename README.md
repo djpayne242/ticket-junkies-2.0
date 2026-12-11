@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.14 — Event link & QR, logo in every QR code, show password, linked account delete
+
+- **Event link & QR code for organizers**: when an event is created, the organizer's "event created" email includes the event's own link and QR code (PNG attached), and a **🎉 Your event is saved** pop-up shows them right away. **🔗 Link & QR** in My Events and Admin → Events opens it any time: copy the link, **⬇ Download PNG** or **⬇ Download SVG**, share. Private RSVPs use their invite link (only shown with the invite key or to the organizer); drafts work once published. Routes /qr/event.png|svg?id=…[&k=…][&dl=1] (WP: tj/v1/qr/event.png|svg).
+- **TicketJunkies logo in the middle of every QR code** (tickets, RSVP passes, staff badges, printed tickets, e-ticket PDFs, event QR codes). Codes now use error correction level H so they still scan (checked with the door scanner's reader); very long texts fall back to level M without the logo. Logo file: qr-logo.json (Node) / includes/qr-logo.json (WP).
+- **Show password**: every password box has a 👁 button to show / hide what was typed (log in, sign up, reset, admin user forms, door scanner invite, SMTP and stream settings).
+- **Linked account delete**: an organizer's login account and organizer profile are deleted together. Admin → Organizers → Delete on a linked profile also deletes the account; Admin → Users → Delete (and WordPress → Users) also removes the organizer profile, unsold events and the organizer's door scanner staff logins. Accounts with orders or sales are still refused (suspend instead).
+- FAQ: event link & QR, logo in QR codes, show password, deleting accounts; live FAQ page updated once when an admin opens the WordPress dashboard (old page in post meta `_tj_faq_before_314`).
+
 ## What's new in 3.0.13 — RSVP QR pass by email and text, RSVP by time
 
 - **RSVP pass**: every guest who replies **Yes** gets their own code (TJR-XXXXXXXX). The confirmation email shows the QR code with the RSVP details (event, date and time, place, reply, guests) and attaches it as an image; the page right after replying shows it too.

@@ -19,6 +19,8 @@ class TJ_Rest {
   // =====================================================================
   public static function init() {
     add_action('rest_api_init', array(__CLASS__, 'register_routes'));
+    // v3.0.14: deleting a user in WordPress → Users also removes their organizer profile (Admin → Organizers)
+    add_action('deleted_user', function ($id) { TJ_Rest::unlink_organizer_profiles((int) $id); });
     // Speed: anything that changes what visitors see empties the short data cache
     foreach (array('tj_event_saved', 'tj_event_deleted', 'tj_data_changed') as $hk) add_action($hk, array(__CLASS__, 'bump_cache'));
     $watch = function ($name) { if (in_array($name, array('tj_settings', 'tj_venues', 'tj_organizers', 'tj_cities', 'tj_ui', 'tj_pages', 'tj_protect'), true)) TJ_Rest::bump_cache(); };
@@ -286,6 +288,7 @@ class TJ_Rest {
     self::route('GET', '/tickets/:id/pdf', 'r_ticket_pdf');
     // QR images (served at /qr/... in the Node app)
     self::route('GET', '/qr/event.svg', 'r_qr_event');
+    self::route('GET', '/qr/event.png', 'r_qr_event_png');
     self::$routes[] = array('GET', '/qr/(?P<code>TJ-[0-9A-Fa-f]{8})\.(?P<ext>png|svg)', 'r_qr_code');
     self::$routes[] = array('GET', '/qr/(?P<code>TJB-[0-9A-Fa-f]{10})\.(?P<ext>png|svg)', 'r_qr_code');
     self::$routes[] = array('GET', '/qr/(?P<code>TJR-[0-9A-Fa-f]{8})\.(?P<ext>png|svg)', 'r_qr_code');
@@ -2655,6 +2658,12 @@ class TJ_Rest {
   public static function r_admin_user_delete($c) {
     $admin = self::require_admin();
     $u = self::find_user($c['params']['id']);
+    $r = self::delete_account($u, $admin);
+    return array('ok' => true, 'organizerProfileDeleted' => $r['profiles'] > 0, 'eventsDeleted' => $r['events']);
+  }
+  /** v3.0.14: deletes a login account with everything linked to it: organizer profile, unsold events, Door Scanner staff logins.
+   *  Accounts with orders or sales are refused (suspend them instead). */
+  public static function delete_account($u, $admin) {
     if ($u['id'] === $admin['id']) self::fail(400, "You can't delete your own account");
     if ($u['role'] === 'admin') {
       $others = 0;
@@ -2664,14 +2673,29 @@ class TJ_Rest {
     $theirs = array();
     foreach (TJ_Store::events() as $e) if ($e['organizerId'] === $u['id']) $theirs[$e['id']] = true;
     foreach (TJ_Store::orders() as $o) {
-      if ($o['userId'] === $u['id'] || isset($theirs[$o['eventId']])) self::fail(409, 'This account has orders or event sales on record, so it cannot be deleted. Suspend it instead.');
+      if ($o['userId'] === $u['id'] || isset($theirs[$o['eventId']])) self::fail(409, $u['name'] . "'s account has orders or event sales on record, so it cannot be deleted. Suspend it in Users instead.");
     }
     foreach (array_keys($theirs) as $id) TJ_Store::delete_event($id);
-    self::kill_sessions($u['id']);
+    // door scanner staff of this organizer
+    $sl = self::scanners_load(); $keepS = array();
     require_once ABSPATH . 'wp-admin/includes/user.php';
+    foreach ($sl as $s) {
+      if ((int) self::g($s, 'orgId', 0) !== (int) $u['id']) { $keepS[] = $s; continue; }
+      if (!empty($s['userId'])) { $wpu = get_userdata((int) $s['userId']); if ($wpu && in_array('tj_scanner', (array) $wpu->roles, true)) { self::kill_sessions((int) $s['userId']); wp_delete_user((int) $s['userId']); } }
+    }
+    if (count($keepS) !== count($sl)) self::scanners_save($keepS);
+    $profiles = self::unlink_organizer_profiles((int) $u['id']);
+    self::kill_sessions($u['id']);
     wp_delete_user($u['id']);
     TJ_Store::flush_users();
-    return array('ok' => true);
+    return array('profiles' => $profiles, 'events' => count($theirs));
+  }
+  /** Removes the Admin → Organizers profile(s) linked to a login account; returns how many. */
+  public static function unlink_organizer_profiles($uid) {
+    $all = TJ_Directory::organizers(); $keep = array();
+    foreach ($all as $x) if (empty($x['userId']) || (int) $x['userId'] !== (int) $uid) $keep[] = $x;
+    if (count($keep) !== count($all)) TJ_Directory::save_organizers($keep);
+    return count($all) - count($keep);
   }
 
   // ---------- saved organizers & venues ----------
@@ -2963,12 +2987,15 @@ class TJ_Rest {
     return array('organizer' => self::organizer_view($all[$i]), 'eventsUpdated' => $n);
   }
   public static function r_admin_organizer_delete($c) {
-    self::require_admin();
-    $all = TJ_Directory::organizers(); $keep = array(); $found = false;
-    foreach ($all as $x) { if ($x['id'] === $c['params']['id']) { $found = true; continue; } $keep[] = $x; }
+    $admin = self::require_admin();
+    $all = TJ_Directory::organizers(); $keep = array(); $found = null;
+    foreach ($all as $x) { if ($x['id'] === $c['params']['id']) { $found = $x; continue; } $keep[] = $x; }
     if (!$found) self::fail(404, 'Organizer not found');
+    // v3.0.14: an organizer profile linked to a login account is deleted together with that account
+    $acct = !empty($found['userId']) ? TJ_Store::user_by_id((int) $found['userId']) : null;
+    if ($acct && $acct['role'] !== 'admin') { $r = self::delete_account($acct, $admin); return array('ok' => true, 'accountDeleted' => true, 'eventsDeleted' => $r['events']); }
     TJ_Directory::save_organizers($keep);
-    return array('ok' => true);
+    return array('ok' => true, 'accountDeleted' => false);
   }
   public static function r_admin_venues($c) {
     self::require_admin();
@@ -4247,11 +4274,21 @@ class TJ_Rest {
     self::send_binary($png ? 'image/png' : 'image/svg+xml', $png ? TJ_QR::png($code, 10) : TJ_QR::svg($code), null, 'public, max-age=31536000, immutable');
   }
   /** QR code of an event's share link (for posters / flyers) */
-  public static function r_qr_event($c) {
+  public static function r_qr_event_png($c) { self::r_qr_event($c, true); }
+  public static function r_qr_event($c, $png = false) {
     $id = (string) self::q($c, 'id');
-    if (!preg_match('/^evt_[0-9a-f]+$/', $id) || !TJ_Store::get_event($id)) self::qr_plain(404, 'Not found');
+    $ev = preg_match('/^evt_[0-9a-f]+$/', $id) ? TJ_Store::get_event($id) : null;
+    if (!$ev) self::qr_plain(404, 'Not found');
     if (!class_exists('TJ_QR')) self::fail(500, 'QR codes are not available');
-    self::send_binary('image/svg+xml', TJ_QR::svg(self::share_url($id)), null, 'public, max-age=3600');
+    // v3.0.14: PNG too, ?dl=1 downloads; private events give their invite link only with the right k (or to the organizer / admin)
+    $u = self::current_user();
+    $own = $u && ((int) $u['id'] === (int) $ev['organizerId'] || $u['role'] === 'admin');
+    $priv = $ev['status'] === 'private';
+    $key = is_array($ev['rsvp'] ?? null) ? (string) ($ev['rsvp']['key'] ?? '') : '';
+    $needKey = $priv && !empty($ev['rsvp']['on']) && $key !== ''; // the private invite link is secret
+    $link = $needKey && !$own && !hash_equals($key, (string) self::q($c, 'k')) ? TJ_Notify::event_link($ev) : TJ_Notify::event_share_link($ev);
+    $name = TJ_Notify::event_qr_name($ev) . ($png ? '.png' : '.svg');
+    self::send_binary($png ? 'image/png' : 'image/svg+xml', $png ? TJ_QR::png($link, 12) : TJ_QR::svg($link), self::q($c, 'dl') ? $name : null, $priv ? 'private, no-store' : 'public, max-age=3600');
   }
 
   // =====================================================================

@@ -378,6 +378,24 @@ export function toPdf(model) {
 // design: 'classic' | 'flyer' | 'night' | 'minimal' (Admin Panel → Ticket Designs)
 // flyer:  { data, width, height, comps } from jpegInfo() — the event flyer as a JPEG on this server, or null
 
+// v3.0.14: the TicketJunkies logo in the middle of every QR code (same square as qr.mjs → qrLogoBox)
+let QR_LOGO = null;
+function qrLogoPdf() {
+  if (QR_LOGO === null) {
+    try {
+      const j = JSON.parse(fs.readFileSync(new URL('./qr-logo.json', import.meta.url), 'utf8')); const raw = zlib.inflateSync(Buffer.from(j.rgba, 'base64'));
+      const rgb = Buffer.alloc(j.w * j.h * 3), al = Buffer.alloc(j.w * j.h);
+      for (let i = 0; i < j.w * j.h; i++) { rgb[i * 3] = raw[i * 4]; rgb[i * 3 + 1] = raw[i * 4 + 1]; rgb[i * 3 + 2] = raw[i * 4 + 2]; al[i] = raw[i * 4 + 3]; }
+      QR_LOGO = { w: j.w, h: j.h, rgb: zlib.deflateSync(rgb), alpha: zlib.deflateSync(al) };
+    } catch { QR_LOGO = false; }
+  }
+  return QR_LOGO || null;
+}
+function qrLogoBoxOf(m) { if (!m || m.ecl !== 'H' || !qrLogoPdf()) return null; const n = m.length; let s = Math.round(n * 0.24); if ((n - s) % 2) s++; return { x: (n - s) / 2, y: (n - s) / 2, s, pad: 0.45 }; }
+const inBox = (b, c, r) => !!b && c >= b.x && c < b.x + b.s && r >= b.y && r < b.y + b.s;
+/** PDF objects for the logo: returns the image object number (with soft mask) or 0 */
+function addQrLogo(add) { const L = qrLogoPdf(); if (!L) return 0; const a = add({ stream: L.alpha, dict: `<< /Type /XObject /Subtype /Image /Width ${L.w} /Height ${L.h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${L.alpha.length} >>` }); return add({ stream: L.rgb, dict: `<< /Type /XObject /Subtype /Image /Width ${L.w} /Height ${L.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ${a} 0 R /Length ${L.rgb.length} >>` }); }
+
 /** Width, height and colour components of a JPEG (from its SOF marker), or null when it isn't a usable baseline/progressive JPEG. */
 export function jpegInfo(buf) {
   if (!Buffer.isBuffer(buf) || buf.length < 12 || buf[0] !== 0xff || buf[1] !== 0xd8) return null;
@@ -401,6 +419,7 @@ export function jpegInfo(buf) {
 }
 
 export function ticketsPdf(order, ev, qrMatrix, { site = '', design = 'classic', flyer = null } = {}) {
+  let usedQL = false;
   const W = 612, H = 792;
   const D = ['classic', 'flyer', 'night', 'minimal'].includes(design) ? design : 'classic';
   const img = flyer && flyer.data && flyer.width > 0 && flyer.height > 0 && [1, 3, 4].includes(flyer.comps) ? flyer : null;
@@ -494,8 +513,10 @@ export function ticketsPdf(order, ev, qrMatrix, { site = '', design = 'classic',
     const qx = (W - size) / 2, qy = y - size;
     if (night) fillRR(qx - 12, qy - 12, size + 24, size + 24, 12, 'FFFFFF'); else rect(qx, qy, size, size, 'FFFFFF');
     ops.push(`${rgb('000000')} rg`);
-    m.forEach((row, r) => row.forEach((dark, c) => { if (dark) ops.push(`${(qx + (c + 4) * mod).toFixed(2)} ${(qy + size - (r + 5) * mod).toFixed(2)} ${(mod + 0.05).toFixed(2)} ${(mod + 0.05).toFixed(2)} re`); }));
+    const lb = qrLogoBoxOf(m);
+    m.forEach((row, r) => row.forEach((dark, c) => { if (dark && !inBox(lb, c, r)) ops.push(`${(qx + (c + 4) * mod).toFixed(2)} ${(qy + size - (r + 5) * mod).toFixed(2)} ${(mod + 0.05).toFixed(2)} ${(mod + 0.05).toFixed(2)} re`); }));
     ops.push('f');
+    if (lb) { const ls = (lb.s - lb.pad * 2) * mod; ops.push(`q ${ls.toFixed(2)} 0 0 ${ls.toFixed(2)} ${(qx + (4 + lb.x + lb.pad) * mod).toFixed(2)} ${(qy + size - (4 + lb.y + lb.pad) * mod - ls).toFixed(2)} cm /QL Do Q`); usedQL = true; }
     // code
     const codeY = qy - (night ? 42 : 34);
     const cb = winAnsi(t.code); ops.push(`BT /F3 22 Tf ${rgb(C.code)} rg ${((W - cb.length * 13.2) / 2).toFixed(2)} ${codeY} Td ${pdfStr(cb)} Tj ET`);
@@ -519,11 +540,12 @@ export function ticketsPdf(order, ev, qrMatrix, { site = '', design = 'classic',
   const f3 = add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
   const info = add(`<< /Title ${pdfStr(winAnsi('Tickets - ' + (ev.title || '')))} /Producer (TicketJunkies.com) >>`);
   // the flyer is stored once and shared by every page
+  const ql = usedQL ? addQrLogo(add) : 0;
   const im = img ? add({ stream: img.data, dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.comps === 1 ? 'DeviceGray' : img.comps === 4 ? 'DeviceCMYK' : 'DeviceRGB'}${img.comps === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : ''} /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.data.length} >>` }) : 0;
   const kids = pages.map((content) => {
     const d = zlib.deflateSync(Buffer.from(content, 'latin1'));
     const cs = add({ stream: d, dict: `<< /Length ${d.length} /Filter /FlateDecode >>` });
-    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R >>${im ? ` /XObject << /Im1 ${im} 0 R >>` : ''} >> /Contents ${cs} 0 R >>`);
+    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R >>${im || ql ? ` /XObject <<${im ? ` /Im1 ${im} 0 R` : ''}${ql ? ` /QL ${ql} 0 R` : ''} >>` : ''} >> /Contents ${cs} 0 R >>`);
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;
@@ -551,6 +573,7 @@ function printLogo() {
   return PRINT_LOGO;
 }
 export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {}) {
+  let usedQL = false;
   const logo = printLogo();
   const { W, H, MX, MY, GX, GY, COLS, ROWS, STUB } = PRINT_SHEET;
   const TW = (W - 2 * MX - (COLS - 1) * GX) / COLS, TH = (H - 2 * MY - (ROWS - 1) * GY) / ROWS, MW = TW - STUB;
@@ -681,8 +704,10 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
       const qx = sx + (STUB - qs) / 2, qy = y + TH - 22 - qs;
       rect(qx, qy, qs, qs, 'FFFFFF');
       const dots = [];
-      m.forEach((r, ri) => r.forEach((dark, ci) => { if (dark) dots.push(`${f2(qx + (ci + 2) * mod)} ${f2(qy + qs - (ri + 3) * mod)} ${f2(mod + 0.04)} ${f2(mod + 0.04)} re`); }));
+      const lb = qrLogoBoxOf(m);
+      m.forEach((r, ri) => r.forEach((dark, ci) => { if (dark && !inBox(lb, ci, ri)) dots.push(`${f2(qx + (ci + 2) * mod)} ${f2(qy + qs - (ri + 3) * mod)} ${f2(mod + 0.04)} ${f2(mod + 0.04)} re`); }));
       ops.push(`${rgb('000000')} rg ${dots.join(' ')} f`);
+      if (lb) { const ls = (lb.s - lb.pad * 2) * mod; ops.push(`q ${f2(ls)} 0 0 ${f2(ls)} ${f2(qx + (2 + lb.x + lb.pad) * mod)} ${f2(qy + qs - (2 + lb.y + lb.pad) * mod - ls)} cm /QL Do Q`); usedQL = true; }
       const cb = winAnsi(t.code);
       txt(sx + (STUB - cb.length * 4.5) / 2, qy - 10, cb, 7.5, true, C.stubText, 'F3');
       const nb = winAnsi('No. ' + String(t.no).padStart(4, '0'));
@@ -725,12 +750,13 @@ export function printSheetPdf(tickets, ev, design, qrMatrix, bg = null, meta = {
   const ims = [...imgs.values()].map((m) => { const j = m.info; return ` /${m.name} ${add({ stream: j.data, dict: `<< /Type /XObject /Subtype /Image /Width ${j.width} /Height ${j.height} /ColorSpace /${j.comps === 1 ? 'DeviceGray' : j.comps === 4 ? 'DeviceCMYK' : 'DeviceRGB'}${j.comps === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : ''} /BitsPerComponent 8 /Filter /DCTDecode /Length ${j.data.length} >>` })} 0 R`; }).join('');
   const info = add(`<< /Title ${pdfStr(winAnsi('Printed tickets - ' + (ev.title || '')))} /Producer (TicketJunkies.com) >>`);
   const lg = logo ? add({ stream: logo.alpha, dict: `<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ${logo.alpha.length} >>` }) : 0;
+  const ql = usedQL ? addQrLogo(add) : 0;
   const lgi = logo ? add({ stream: logo.rgb, dict: `<< /Type /XObject /Subtype /Image /Width ${logo.w} /Height ${logo.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ${lg} 0 R /Length ${logo.rgb.length} >>` }) : 0;
   const im = img ? add({ stream: img.data, dict: `<< /Type /XObject /Subtype /Image /Width ${img.width} /Height ${img.height} /ColorSpace /${img.comps === 1 ? 'DeviceGray' : img.comps === 4 ? 'DeviceCMYK' : 'DeviceRGB'}${img.comps === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : ''} /BitsPerComponent 8 /Filter /DCTDecode /Length ${img.data.length} >>` }) : 0;
   const kids = pages.map((content) => {
     const d = zlib.deflateSync(Buffer.from(content, 'latin1'));
     const cs = add({ stream: d, dict: `<< /Length ${d.length} /Filter /FlateDecode >>` });
-    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R /F4 ${f4} 0 R /F5 ${f5} 0 R >> /ExtGState << /GS1 ${gs} 0 R${gas} >>${im || lgi || ims ? ` /XObject <<${im ? ` /Im1 ${im} 0 R` : ''}${lgi ? ` /Im2 ${lgi} 0 R` : ''}${ims} >>` : ''} >> /Contents ${cs} 0 R >>`);
+    return add(`<< /Type /Page /Parent ${pagesObj} 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /Font << /F1 ${f1} 0 R /F2 ${f2b} 0 R /F3 ${f3} 0 R /F4 ${f4} 0 R /F5 ${f5} 0 R >> /ExtGState << /GS1 ${gs} 0 R${gas} >>${im || lgi || ims || ql ? ` /XObject <<${im ? ` /Im1 ${im} 0 R` : ''}${lgi ? ` /Im2 ${lgi} 0 R` : ''}${ql ? ` /QL ${ql} 0 R` : ''}${ims} >>` : ''} >> /Contents ${cs} 0 R >>`);
   });
   objs[catalog - 1] = `<< /Type /Catalog /Pages ${pagesObj} 0 R >>`;
   objs[pagesObj - 1] = `<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`;

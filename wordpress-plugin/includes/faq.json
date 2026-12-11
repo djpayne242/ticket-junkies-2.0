@@ -78,6 +78,10 @@
       [
         "Can I share or copy my ticket?",
         "Please don't. Every QR code scans in only once. If a copy of your ticket is scanned first, the real ticket will show <strong>Already checked in</strong> at the door."
+      ],
+      [
+        "Why is there a logo in the middle of the QR code?",
+        "All TicketJunkies QR codes (tickets, RSVP passes, staff badges, printed tickets and event QR codes) have the TicketJunkies logo in the middle, so you know they are ours. The codes are built to work with the logo there: they scan normally with any phone camera and with the Ticket Scanner."
       ]
     ]
   },
@@ -109,7 +113,11 @@
     "items": [
       [
         "How do I start selling tickets?",
-        "{sell}. Then click <strong>+ Create Event</strong>, fill in the steps and publish. Your event page is ready to share straight away."
+        "{sell}. Then click <strong>+ Create Event</strong>, fill in the steps and publish. Your event page is ready to share straight away: right after you save, you get your event's own <strong>link and QR code</strong> on screen and by email."
+      ],
+      [
+        "Where do I find my event link and QR code?",
+        "Every event gets its own link and QR code. They pop up right after you create the event, and we email them to you too (with the QR code attached as an image). Any time later, press <strong>🔗 Link &amp; QR</strong> next to the event in <strong>My Events</strong> to copy the link or download the QR code as a <strong>PNG</strong> (for flyers, posters and social posts) or <strong>SVG</strong> (for printers and designers). Anyone who scans it with a phone camera lands on your event. For a private RSVP, it is your private invite link. A draft event's link starts working when you publish it."
       ],
       [
         "What do I get when I sign up as an organizer?",
@@ -411,7 +419,11 @@
       ],
       [
         "I forgot my password.",
-        "On the Log In page, click <strong>Forgot your password?</strong> and follow the link we email you."
+        "On the Log In page, click <strong>Forgot your password?</strong> and follow the link we email you. Tip: press the <strong>👁 eye</strong> in any password box to see what you typed, and press it again to hide it."
+      ],
+      [
+        "How do I delete an account?",
+        "Contact us and we will delete it for you. An organizer's login account and their organizer profile are linked: deleting one deletes both, together with events that have no sales and their door scanner staff. Accounts with ticket orders or sales on record are kept for the records and can be suspended instead."
       ],
       [
         "How do I contact TicketJunkies?",

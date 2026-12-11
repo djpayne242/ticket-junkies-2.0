@@ -596,7 +596,7 @@ function openShare(ev, going = false, view = 'main') {
       ${view === 'qr' ? `
         <div class="share-qr"><img loading="lazy" decoding="async" src="${TJ.rest}qr/event.svg?id=${esc(ev.id)}" alt="QR code linking to ${esc(ev.title)}" /></div>
         <p class="muted small" style="text-align:center">Anyone who scans this with a phone camera lands on the event page. Put it on flyers, posters and screens at the venue.</p>
-        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="${TJ.rest}qr/event.svg?id=${esc(ev.id)}" download="${esc(ev.title.replace(/[^\w]+/g, '-'))}-QR.svg">⬇ Download QR</a><button class="btn btn-ghost btn-sm" id="qrBack">← Back to sharing</button></div>`
+        <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap"><a class="btn btn-primary btn-sm" href="${TJ.rest}qr/event.png?id=${esc(ev.id)}&dl=1" download="${esc(eventQrFile(ev))}.png">⬇ Download PNG</a><a class="btn btn-ghost btn-sm" href="${TJ.rest}qr/event.svg?id=${esc(ev.id)}&dl=1" download="${esc(eventQrFile(ev))}.svg">⬇ SVG</a><button class="btn btn-ghost btn-sm" id="qrBack">← Back to sharing</button></div>`
       : `
         ${preview}
         <div class="share-grid">
@@ -619,6 +619,73 @@ function openShare(ev, going = false, view = 'main') {
   const inp = wrap.querySelector('.share-link input'); if (inp) inp.onclick = () => inp.select();
 }
 window.addEventListener('hashchange', () => document.getElementById('shareModal')?.remove());
+// v3.0.14: every password box gets a 👁 show / hide button (added automatically, also to boxes drawn later)
+const PW_EYE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const PW_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.5 18.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
+function addPwToggles(root = document) {
+  root.querySelectorAll('input[type=password]:not([data-pw])').forEach((inp) => {
+    inp.dataset.pw = '1';
+    const wrap = document.createElement('span'); wrap.className = 'pw-wrap';
+    inp.parentNode.insertBefore(wrap, inp); wrap.appendChild(inp);
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'pw-eye'; b.innerHTML = PW_EYE; b.setAttribute('aria-label', 'Show password'); b.setAttribute('aria-pressed', 'false'); b.title = 'Show password';
+    b.onclick = () => { const show = inp.type === 'password'; inp.type = show ? 'text' : 'password'; b.innerHTML = show ? PW_EYE_OFF : PW_EYE; const t = show ? 'Hide password' : 'Show password'; b.setAttribute('aria-label', t); b.title = t; b.setAttribute('aria-pressed', String(show)); inp.focus({ preventScroll: true }); };
+    wrap.appendChild(b);
+    // hide again when the form is sent, so the password isn't left showing
+    if (inp.form) inp.form.addEventListener('submit', () => { if (inp.type === 'text') b.click(); });
+  });
+}
+{
+  let pwQueued = false;
+  new MutationObserver(() => { if (pwQueued) return; pwQueued = true; queueMicrotask(() => { pwQueued = false; addPwToggles(); }); }).observe(document.documentElement, { childList: true, subtree: true });
+  document.addEventListener('DOMContentLoaded', () => addPwToggles());
+}
+// v3.0.14: "🔗 Link & QR" — the event's own link and QR code (shown after creating an event and from My Events / Admin → Events)
+function eventLinkOf(ev) {
+  if (ev.status === 'private') return ev.rsvp && ev.rsvp.on ? rsvpInviteUrl(ev) : (typeof tjRouteUrl === 'function' ? tjRouteUrl('#/event/' + ev.id) : `${location.origin}/#/event/${ev.id}`);
+  return shareUrl(ev);
+}
+const eventQrQ = (ev) => `id=${encodeURIComponent(ev.id)}${ev.status === 'private' && ev.rsvp && ev.rsvp.key ? '&k=' + encodeURIComponent(ev.rsvp.key) : ''}`;
+const eventQrFile = (ev) => (String(ev.title || 'event').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'event') + '-QR';
+function openEventQr(ev, fresh = false) {
+  document.getElementById('evQrModal')?.remove();
+  const link = eventLinkOf(ev), q = eventQrQ(ev), name = eventQrFile(ev);
+  const note = ev.status === 'draft' ? '<div class="notice">📝 This event is a <strong>draft</strong>. The link and QR code start working when you publish it.</div>'
+    : ev.status === 'private' ? `<div class="notice">🔒 ${ev.rsvp && ev.rsvp.on ? 'Private RSVP: this is your <strong>invite link</strong>. Only people with it can reply.' : 'Private event: the link opens it only for you and your team.'}</div>` : '';
+  const wrap = document.createElement('div');
+  wrap.id = 'evQrModal'; wrap.className = 'modal-backdrop';
+  wrap.innerHTML = `
+    <div class="modal evqr-modal" role="dialog" aria-modal="true" aria-label="Event link and QR code">
+      <div class="modal-head"><h3>${fresh ? '🎉 Your event is saved' : '🔗 Event link &amp; QR code'}</h3><button class="modal-x" aria-label="Close">×</button></div>
+      <p class="muted small">${fresh ? 'Here is the link and QR code just for <strong>' + esc(ev.title) + '</strong>. ' : '<strong>' + esc(ev.title) + '</strong>. '}Share the link, or put the QR code on flyers, posters and screens: anyone who scans it with a phone camera lands on your event.</p>
+      ${note}
+      <div class="evqr-img"><img src="${TJ.rest}qr/event.png?${q}" width="240" height="240" alt="QR code for ${esc(ev.title)}" /></div>
+      <div class="share-link"><input readonly value="${esc(link)}" aria-label="Event link" /><button class="btn btn-blue btn-sm" data-eq="copy">Copy</button></div>
+      <div class="actions evqr-acts">
+        <a class="btn btn-primary btn-sm" href="${TJ.rest}qr/event.png?${q}&dl=1" download="${esc(name)}.png">⬇ Download PNG</a>
+        <a class="btn btn-ghost btn-sm" href="${TJ.rest}qr/event.svg?${q}&dl=1" download="${esc(name)}.svg">⬇ Download SVG</a>
+        ${navigator.share ? '<button type="button" class="btn btn-ghost btn-sm" data-eq="share">📤 Share</button>' : ''}
+        <a class="btn btn-ghost btn-sm" href="${esc(link)}" target="_blank" rel="noopener">Open link ↗</a>
+      </div>
+      ${fresh ? '<p class="muted small" style="margin:10px 0 0">We also emailed this link and QR code to you. Find it again any time with <strong>🔗 Link &amp; QR</strong> in My Events.</p>' : ''}
+    </div>`;
+  tjFloat().appendChild(wrap);
+  const close = () => { wrap.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  wrap.onclick = (e) => { if (e.target === wrap) close(); };
+  wrap.querySelector('.modal-x').onclick = close;
+  wrap.querySelector('.share-link input').onclick = (e) => e.target.select();
+  wrap.querySelector('[data-eq=copy]').onclick = async () => toast((await copyText(link)) ? '✓ Link copied' : link);
+  const sh = wrap.querySelector('[data-eq=share]'); if (sh) sh.onclick = () => navigator.share({ title: ev.title, url: link }).catch(() => {});
+}
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-evqr]');
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  try { const { event } = await api('/api/events/' + encodeURIComponent(b.dataset.evqr)); openEventQr(event); }
+  catch (err) { toast(err.message, true); }
+});
 // Share icons on event cards and dashboard rows (event delegation)
 document.addEventListener('click', async (e) => {
   const b = e.target.closest('[data-share]');
@@ -855,6 +922,8 @@ async function route() {
   lastRoutePath = rp;
   tjKeepFooterDown(true);
   try { await routePage(); } finally { hidePreloader(); tjKeepFooterDown(); }
+  // v3.0.14: right after creating an event, show its link & QR code once
+  try { const nid = sessionStorage.getItem('tj_new_event'); if (nid) { sessionStorage.removeItem('tj_new_event'); const { event } = await api('/api/events/' + encodeURIComponent(nid)); openEventQr(event, true); } } catch {}
 }
 // Keeps the footer at the bottom of the screen at all times. While a page is loading, the content area
 // fills the whole screen so the footer stays out of sight (it never pops up in the middle); once loaded,
@@ -2855,6 +2924,7 @@ async function pageDashboard() {
       <td><div class="actions">
         <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+        <button type="button" class="btn btn-ghost btn-sm" data-evqr="${esc(e.id)}">🔗 Link &amp; QR</button>
         ${e.ppv ? `<a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">📺 Stream &amp; codes${e.ppv.review === 'pending' ? ' · ⏳ awaiting approval' : e.ppv.review === 'rejected' ? ' · ❌ needs changes' : ''}</a>` : ''}
                 ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
         ${e.status !== 'draft' ? `<a class="btn btn-ghost btn-sm" href="#/campaigns?event=${esc(e.id)}">✉️ Email guests</a>` : ''}
@@ -4697,6 +4767,7 @@ async function pageEventForm(id, kind) {
     const btn = document.getElementById('saveBtn'); btn.disabled = true;
     try {
       const { event, created, assignedTo, ppvNote, rsvpNotified } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
+      if (!ev) try { sessionStorage.setItem('tj_new_event', event.id); } catch {}
       if (ppvOnly) { toast(ppvNote === 'pending' ? '⏳ Saved and sent to the admin for approval. You get an email when it is approved.' : ev ? 'Changes saved' : event.status === 'published' ? 'Your pay-per-view is live! 🎉' : 'Pay-per-view saved'); return go('#/ppv/' + event.id); }
       toast(assignedTo ? `Changes saved. The event now shows on ${assignedTo.name}'s My Events.` : ev ? 'Changes saved' + (rsvpNotified ? ` · ${rsvpNotified} RSVP guest${rsvpNotified === 1 ? '' : 's'} told about the change` : '') : (created > 1 ? `${created} shows created${event.status === 'published' ? ' and live! 🎉' : ' as drafts'}` : (event.status === 'published' ? 'Your event is live! 🎉' : 'Draft saved')));
       // came from "Order printed tickets": go straight on to ordering them for the new event
@@ -7893,6 +7964,7 @@ async function pageAdmin(tab, sub, params) {
         <td><div class="actions">
           <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
           <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+          <button type="button" class="btn btn-ghost btn-sm" data-evqr="${esc(e.id)}">🔗 Link &amp; QR</button>
           ${e.ppv ? `<a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">📺 Pay-per-view${e.ppv.review === 'pending' ? ' · ⏳ approve' : ''}</a>` : ''}
                   ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
           ${e.status !== 'cancelled' ? assignOrgBtn(e, e.organizerId) : ''}
@@ -8076,8 +8148,9 @@ async function adminOrganizers(body, params, reload) {
   body.querySelectorAll('[data-edit]').forEach((b) => (b.onclick = () => open(organizers.find((o) => o.id === b.dataset.edit))));
   body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
     const o = organizers.find((x) => x.id === b.dataset.del);
-    if (!confirm(`Remove "${o.name}" from the saved organizers list? Events that use this name keep it.`)) return;
-    try { await api('/api/admin/organizers/' + o.id, { method: 'DELETE' }); toast('Organizer removed'); reload(); } catch (err) { toast(err.message, true); }
+    const linked = o.account && o.account.id !== me.id;
+    if (!confirm(linked ? `Delete "${o.name}"?\n\nThis organizer is linked to the login account of ${o.account.name} (${o.account.email}). The organizer profile AND that account are both deleted, with their unsold events and door scanner staff. Accounts with sales can't be deleted (suspend them in Users instead).` : `Remove "${o.name}" from the saved organizers list? Events that use this name keep it.`)) return;
+    try { const r = await api('/api/admin/organizers/' + o.id, { method: 'DELETE' }); toast(r.accountDeleted ? 'Organizer and their account deleted' : 'Organizer removed'); reload(); } catch (err) { toast(err.message, true); }
   }));
 }
 
@@ -8321,8 +8394,8 @@ async function adminUserDetail(id) {
   };
   const del = document.getElementById('delUser');
   if (del) del.onclick = async () => {
-    if (!confirm(`Permanently delete ${u.name}'s account?`)) return;
-    try { await api('/api/admin/users/' + u.id, { method: 'DELETE' }); toast('Account deleted'); go('#/admin/users'); }
+    if (!confirm(`Permanently delete ${u.name}'s account?${u.role === 'organizer' || u.role === 'admin' ? '\n\nTheir organizer profile, unsold events and door scanner staff are deleted too.' : ''}`)) return;
+    try { const r = await api('/api/admin/users/' + u.id, { method: 'DELETE' }); toast(r.organizerProfileDeleted ? 'Account and organizer profile deleted' : 'Account deleted'); go('#/admin/users'); }
     catch (err) { showErr('uErr', err.message); }
   };
 }

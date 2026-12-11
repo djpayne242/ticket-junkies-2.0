@@ -4,9 +4,14 @@
  * plus PNG and SVG renderers. Port of qr.mjs; produces the identical module matrix. No GD required.
  */
 final class TJ_QR {
-	const ECC_PER_BLOCK_M = array(0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26);
-	const NUM_BLOCKS_M = array(0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5);
-	const FORMAT_ECL_M = 0;
+	// v3.0.14: level H (30 %) so the TicketJunkies logo fits in the middle; level M (no logo) only when the text is too long for H
+	const ECL = array(
+		'H' => array('ecc' => array(0, 17, 28, 22, 16, 22, 28, 26, 26, 24, 28), 'blocks' => array(0, 1, 1, 2, 4, 4, 4, 5, 6, 8, 8), 'fmt' => 2),
+		'M' => array('ecc' => array(0, 10, 16, 26, 18, 24, 16, 18, 22, 22, 26), 'blocks' => array(0, 1, 1, 1, 2, 2, 4, 4, 4, 5, 5), 'fmt' => 0),
+	);
+	/** Level of the most recent matrix() ('H' or 'M'); logo_box() uses it. */
+	public static $last_ecl = 'H';
+	private static $logo = null;
 
 	private static function gf_mul(int $x, int $y): int {
 		$z = 0;
@@ -52,8 +57,8 @@ final class TJ_QR {
 		return $r;
 	}
 
-	private static function data_codewords(int $ver): int {
-		return intdiv(self::raw_data_modules($ver), 8) - self::ECC_PER_BLOCK_M[$ver] * self::NUM_BLOCKS_M[$ver];
+	private static function data_codewords(int $ver, string $ecl = 'M'): int {
+		return intdiv(self::raw_data_modules($ver), 8) - self::ECL[$ecl]['ecc'][$ver] * self::ECL[$ecl]['blocks'][$ver];
 	}
 
 	private static function alignment_positions(int $ver): array {
@@ -83,15 +88,15 @@ final class TJ_QR {
 	}
 
 	/** @return bool[][] rows of modules, true = dark */
-	public static function matrix(string $text): array {
+	public static function matrix(string $text, string $level = 'H'): array {
 		$bytes = array_values(unpack('C*', $text) ?: array());
 		$nb = count($bytes);
-		$ver = 1;
-		for (; $ver <= 10; $ver++) {
-			$cc = $ver <= 9 ? 8 : 16;
-			if (4 + $cc + $nb * 8 <= self::data_codewords($ver) * 8) break;
-		}
-		if ($ver > 10) throw new InvalidArgumentException('QR payload too long');
+		$fits = function ($e) use ($nb) { for ($v = 1; $v <= 10; $v++) if (4 + ($v <= 9 ? 8 : 16) + $nb * 8 <= self::data_codewords($v, $e) * 8) return $v; return 0; };
+		$ecl = $level === 'M' ? 'M' : 'H';
+		if (!$fits($ecl)) $ecl = 'M';
+		$ver = $fits($ecl);
+		if (!$ver) throw new InvalidArgumentException('QR payload too long');
+		$E = self::ECL[$ecl];
 
 		// --- data bit stream ---
 		$bits = array();
@@ -101,7 +106,7 @@ final class TJ_QR {
 		$push(0x4, 4);
 		$push($nb, $ver <= 9 ? 8 : 16);
 		foreach ($bytes as $b) $push($b, 8);
-		$cap = self::data_codewords($ver) * 8;
+		$cap = self::data_codewords($ver, $ecl) * 8;
 		$push(0, min(4, $cap - count($bits)));
 		$push(0, (8 - (count($bits) % 8)) % 8);
 		for ($pad = 0xec; count($bits) < $cap; $pad ^= 0xec ^ 0x11) $push($pad, 8);
@@ -113,8 +118,8 @@ final class TJ_QR {
 		}
 
 		// --- error correction + interleave ---
-		$num_blocks = self::NUM_BLOCKS_M[$ver];
-		$ecc_len = self::ECC_PER_BLOCK_M[$ver];
+		$num_blocks = $E['blocks'][$ver];
+		$ecc_len = $E['ecc'][$ver];
 		$raw_cw = intdiv(self::raw_data_modules($ver), 8);
 		$num_short = $num_blocks - ($raw_cw % $num_blocks);
 		$short_len = intdiv($raw_cw, $num_blocks);
@@ -156,8 +161,9 @@ final class TJ_QR {
 			if (($i === 0 && $j === 0) || ($i === 0 && $j === $last) || ($i === $last && $j === 0)) continue;
 			for ($dy = -2; $dy <= 2; $dy++) for ($dx = -2; $dx <= 2; $dx++) $setF($ap[$i] + $dx, $ap[$j] + $dy, max(abs($dx), abs($dy)) !== 1);
 		}
-		$drawFormat = function ($mask) use ($setF, $size) {
-			$d = (self::FORMAT_ECL_M << 3) | $mask;
+		$fmtBits = $E['fmt'];
+		$drawFormat = function ($mask) use ($setF, $size, $fmtBits) {
+			$d = ($fmtBits << 3) | $mask;
 			$rem = $d;
 			for ($i = 0; $i < 10; $i++) $rem = ($rem << 1) ^ (($rem >> 9) * 0x537);
 			$b = (($d << 10) | $rem) ^ 0x5412;
@@ -224,7 +230,36 @@ final class TJ_QR {
 			$applyMask($m);
 		}
 		$applyMask($best); $drawFormat($best);
+		self::$last_ecl = $ecl;
 		return $mod;
+	}
+
+	// ---------- logo in the middle (includes/qr-logo.json, same as the Node app) ----------
+	/** array('w','h','rgba' raw string,'png' string) or null */
+	public static function logo() {
+		if (self::$logo === null) {
+			self::$logo = false;
+			$f = __DIR__ . '/qr-logo.json';
+			$j = is_readable($f) ? json_decode((string) file_get_contents($f), true) : null;
+			if (is_array($j) && !empty($j['rgba'])) { $raw = @gzuncompress(base64_decode($j['rgba'])); if (is_string($raw) && strlen($raw) === $j['w'] * $j['h'] * 4) self::$logo = array('w' => (int) $j['w'], 'h' => (int) $j['h'], 'rgba' => $raw, 'png' => base64_decode($j['png'])); }
+		}
+		return self::$logo ?: null;
+	}
+	/** White square (in modules) kept for the logo in the code matrix() just made, or null. */
+	public static function logo_box(array $m) {
+		if (self::$last_ecl !== 'H' || !self::logo()) return null;
+		$n = count($m); $s = (int) round($n * 0.24); if (($n - $s) % 2) $s++;
+		return array('x' => ($n - $s) / 2, 'y' => ($n - $s) / 2, 's' => $s, 'pad' => 0.45);
+	}
+	private static function in_box($b, $x, $y) { return $b && $x >= $b['x'] && $x < $b['x'] + $b['s'] && $y >= $b['y'] && $y < $b['y'] + $b['s']; }
+	/** Logo as PDF image streams: array('w','h','rgb' deflated,'alpha' deflated) or null */
+	public static function logo_pdf() {
+		static $c = null;
+		if ($c === null) {
+			$c = false; $L = self::logo();
+			if ($L) { $n = $L['w'] * $L['h']; $rgb = ''; $al = ''; for ($i = 0; $i < $n; $i++) { $rgb .= substr($L['rgba'], $i * 4, 3); $al .= $L['rgba'][$i * 4 + 3]; } $c = array('w' => $L['w'], 'h' => $L['h'], 'rgb' => gzcompress($rgb), 'alpha' => gzcompress($al)); }
+		}
+		return $c ?: null;
 	}
 
 	// ---------- renderers ----------
@@ -234,33 +269,50 @@ final class TJ_QR {
 	}
 
 	/** 8-bit grayscale PNG, built by hand (no GD). */
+	/** RGB PNG with the logo in the middle, built by hand (no GD). */
 	public static function png(string $text, int $scale = 8, int $margin = 4): string {
 		$m = self::matrix($text);
 		$n = count($m);
 		$scale = max(1, $scale); $margin = max(0, $margin);
 		$px = ($n + $margin * 2) * $scale;
-		$white = "\0" . str_repeat("\xff", $px);
-		$raw = '';
+		$box = self::logo_box($m); $L = $box ? self::logo() : null;
+		$rows = array();
 		for ($my = -$margin; $my < $n + $margin; $my++) {
-			if ($my < 0 || $my >= $n) { $raw .= str_repeat($white, $scale); continue; }
-			$row = "\0";
+			$row = '';
 			for ($mx = -$margin; $mx < $n + $margin; $mx++) {
-				$dark = $mx >= 0 && $mx < $n && $m[$my][$mx];
-				$row .= str_repeat($dark ? "\x00" : "\xff", $scale);
+				$dark = $mx >= 0 && $mx < $n && $my >= 0 && $my < $n && $m[$my][$mx] && !self::in_box($box, $mx, $my);
+				$row .= str_repeat($dark ? "\x00\x00\x00" : "\xff\xff\xff", $scale);
 			}
-			$raw .= str_repeat($row, $scale);
+			for ($k = 0; $k < $scale; $k++) $rows[] = $row;
 		}
-		$ihdr = pack('NN', $px, $px) . "\x08\x00\x00\x00\x00";
+		if ($box) {
+			$x0 = ($margin + $box['x'] + $box['pad']) * $scale; $y0 = ($margin + $box['y'] + $box['pad']) * $scale; $side = ($box['s'] - $box['pad'] * 2) * $scale;
+			for ($y = (int) floor($y0); $y < (int) ceil($y0 + $side); $y++) {
+				$ly = min($L['h'] - 1, max(0, (int) floor((($y + 0.5 - $y0) / $side) * $L['h'])));
+				for ($x = (int) floor($x0); $x < (int) ceil($x0 + $side); $x++) {
+					$lx = min($L['w'] - 1, max(0, (int) floor((($x + 0.5 - $x0) / $side) * $L['w'])));
+					$li = ($ly * $L['w'] + $lx) * 4; $a = ord($L['rgba'][$li + 3]) / 255;
+					$px3 = '';
+					for ($k = 0; $k < 3; $k++) $px3 .= chr((int) round(ord($L['rgba'][$li + $k]) * $a + 255 * (1 - $a)));
+					$rows[$y] = substr_replace($rows[$y], $px3, $x * 3, 3);
+				}
+			}
+		}
+		$raw = "\0" . implode("\0", $rows);
+		$ihdr = pack('NN', $px, $px) . "\x08\x02\x00\x00\x00";
 		return "\x89PNG\r\n\x1a\n" . self::chunk('IHDR', $ihdr) . self::chunk('IDAT', gzcompress($raw)) . self::chunk('IEND', '');
 	}
 
 	public static function svg(string $text, int $margin = 4): string {
 		$m = self::matrix($text);
+		$box = self::logo_box($m);
 		$n = count($m) + $margin * 2;
 		$path = '';
 		foreach ($m as $y => $row) foreach ($row as $x => $dark) {
-			if ($dark) $path .= 'M' . ($x + $margin) . ' ' . ($y + $margin) . 'h1v1h-1z';
+			if ($dark && !self::in_box($box, $x, $y)) $path .= 'M' . ($x + $margin) . ' ' . ($y + $margin) . 'h1v1h-1z';
 		}
-		return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $n . ' ' . $n . '" shape-rendering="crispEdges"><rect width="' . $n . '" height="' . $n . '" fill="#fff"/><path d="' . $path . '" fill="#000"/></svg>';
+		$logo = '';
+		if ($box) { $L = self::logo(); $logo = '<image x="' . ($margin + $box['x'] + $box['pad']) . '" y="' . ($margin + $box['y'] + $box['pad']) . '" width="' . ($box['s'] - $box['pad'] * 2) . '" height="' . ($box['s'] - $box['pad'] * 2) . '" href="data:image/png;base64,' . base64_encode($L['png']) . '" preserveAspectRatio="xMidYMid meet"/>'; }
+		return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' . $n . ' ' . $n . '" shape-rendering="crispEdges"><rect width="' . $n . '" height="' . $n . '" fill="#fff"/><path d="' . $path . '" fill="#000"/>' . $logo . '</svg>';
 	}
 }

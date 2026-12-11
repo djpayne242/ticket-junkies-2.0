@@ -3922,6 +3922,19 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .rsvp-by-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px); gap: 8px; }
 @media (max-width: 420px) { .tj-root .rsvp-by-row { grid-template-columns: minmax(0, 1fr) minmax(0, 120px); } }
 
+/* ===== v3.0.14: event link & QR pop-up ===== */
+.tj-root .evqr-modal { max-width: 460px; }
+.tj-root .evqr-img { display: flex; justify-content: center; margin: 12px 0; }
+.tj-root .evqr-img img { width: 240px; height: 240px; max-width: 70vw; max-height: 70vw; padding: 10px; background: #fff; border-radius: 14px; box-shadow: 0 6px 20px rgba(0, 0, 0, .25); }
+.tj-root .evqr-acts { justify-content: center; flex-wrap: wrap; margin-top: 12px; }
+
+/* ===== v3.0.14: show / hide password ===== */
+.tj-root .pw-wrap { position: relative; display: block; width: 100%; }
+.tj-root .pw-wrap > input { width: 100%; padding-right: 46px !important; }
+.tj-root .pw-eye { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: grid; place-items: center; width: 38px; height: 38px; padding: 0; margin: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; }
+.tj-root .pw-eye:hover, .tj-root .pw-eye:focus-visible { color: var(--orange); background: rgba(235, 116, 42, .1); }
+.tj-root .pw-eye[aria-pressed="true"] { color: var(--blue); }
+
 
 /* =========================================================
    WordPress / Elementor integration

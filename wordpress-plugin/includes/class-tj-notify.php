@@ -209,6 +209,26 @@ class TJ_Notify {
     return '<h3 style="font-size:15px;margin:20px 0 8px">👥 Attendees (' . count($o['tickets']) . ')</h3><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr><th ' . $th . '>#</th><th ' . $th . '>Attendee</th><th ' . $th . '>Ticket</th><th ' . $th . '>Code</th></tr>' . $rows . '</table>';
   }
   public static function event_link($ev) { return self::route('#/event/' . $ev['id']); }
+  // v3.0.14: the one link of an event to share / put in its QR code (private RSVP → invite link, other private events → event page)
+  public static function event_share_link($ev) {
+    $rs = isset($ev['rsvp']) && is_array($ev['rsvp']) ? $ev['rsvp'] : array();
+    if ($ev['status'] === 'private') return !empty($rs['on']) && !empty($rs['key']) ? self::route('#/rsvp/' . $ev['id'] . '/' . $rs['key']) : self::route('#/event/' . $ev['id']);
+    return TJ_Rest::share_url($ev['id']);
+  }
+  public static function event_qr_name($ev) { $n = trim(preg_replace('/[^A-Za-z0-9_]+/', '-', (string) $ev['title']), '-'); return substr($n !== '' ? $n : 'event', 0, 60) . '-QR'; }
+  public static function event_qr_mail($ev) {
+    $link = self::event_share_link($ev);
+    $rs = isset($ev['rsvp']) && is_array($ev['rsvp']) ? $ev['rsvp'] : array();
+    $q = 'id=' . $ev['id'] . ($ev['status'] === 'private' && !empty($rs['key']) ? '&k=' . $rs['key'] : '');
+    $note = $ev['status'] === 'draft' ? ' It starts working when you publish the event.' : ($ev['status'] === 'private' ? (!empty($rs['on']) ? ' This is your private invite link: only people with it can RSVP.' : ' Your event is private, so this link opens it only for you.') : '');
+    $html = '<div style="margin:18px 0;padding:18px;border:2px dashed #376eb8;border-radius:14px;text-align:center;background:#f4f8fd">'
+      . '<div style="font:700 13px Arial,sans-serif;letter-spacing:.08em;color:#376eb8;text-transform:uppercase">Your event link &amp; QR code</div>'
+      . '<img src="' . self::h(rest_url('tj/v1/qr/event.png') . '?' . $q) . '" width="220" height="220" alt="QR code for ' . self::h($ev['title']) . '" style="display:block;margin:12px auto;width:220px;height:220px;border:0" />'
+      . '<div style="font:700 15px Arial,sans-serif;word-break:break-all"><a href="' . self::h($link) . '" style="color:#376eb8">' . self::h($link) . '</a></div>'
+      . '<div style="font:13px Arial,sans-serif;color:#4b5563;margin-top:8px">Share the link, or put the QR code on flyers, posters and screens. Anyone who scans it with a phone camera lands on your event.' . self::h($note) . ' The QR code is attached as an image, and you can download it any time from <strong>🔗 Link &amp; QR</strong> in My Events.</div></div>';
+    $att = class_exists('TJ_QR') ? array(array('filename' => self::event_qr_name($ev) . '.png', 'content' => TJ_QR::png($link, 12))) : array();
+    return array('html' => $html, 'attachments' => $att);
+  }
   private static function first_name($name) { $p = preg_split('/\s+/', trim((string) $name)); return $p[0]; }
   private static function ref($o) { return strtoupper(substr($o['id'], -8)); }
   private static function s($n) { return $n > 1 ? 's' : ''; }
@@ -727,17 +747,19 @@ class TJ_Notify {
       ))),
       'cta' => array('label' => 'Review event', 'url' => self::event_link($ev)),
     ));
+    $qrm = self::event_qr_mail($ev);
     if ($p && $ev['status'] === 'private') self::mail($p['email'], 'Private event saved: ' . $ev['title'], array(
       'tag' => 'organizer.eventCreated', 'heading' => 'Your private event is saved', 'preheader' => 'It is not listed on the site. Sell it with printed tickets.',
-      'body' => '<p>Your event is <strong>private</strong>: it is not listed on TicketJunkies.com and is not sold online. Order printed tickets for it from <strong>Printed Tickets</strong> in your dashboard.</p>' . self::detail_table(self::ev_rows($ev)),
+      'body' => '<p>Your event is <strong>private</strong>: it is not listed on TicketJunkies.com and is not sold online. Order printed tickets for it from <strong>Printed Tickets</strong> in your dashboard.</p>' . $qrm['html'] . self::detail_table(self::ev_rows($ev)), 'attachments' => $qrm['attachments'],
       'cta' => array('label' => 'Order printed tickets', 'url' => self::route('#/print?event=' . $ev['id'])),
     ));
     elseif ($p) self::mail($p['email'], $live ? 'Your event is live: ' . $ev['title'] : 'Draft saved: ' . $ev['title'], array(
       'tag' => 'organizer.eventCreated',
       'heading' => $live ? 'Your event is live! 🎉' : 'Your event draft is saved',
       'preheader' => $live ? 'Tickets are now on sale.' : 'Publish it when you are ready to sell.',
-      'body' => '<p>' . ($live ? 'Tickets for your event are now on sale on TicketJunkies.com. Share the link with your fans!' : 'Your event is saved as a draft and is only visible to you. Publish it from your dashboard to start selling.') . '</p>' . self::detail_table(self::ev_rows($ev)) . ($actor && $actor['id'] !== $ev['organizerId'] ? '<p style="color:#6b7280">This event was created for you by a TicketJunkies administrator.</p>' : ''),
+      'body' => '<p>' . ($live ? 'Tickets for your event are now on sale on TicketJunkies.com. Share the link with your fans!' : 'Your event is saved as a draft and is only visible to you. Publish it from your dashboard to start selling.') . '</p>' . $qrm['html'] . self::detail_table(self::ev_rows($ev)) . ($actor && $actor['id'] !== $ev['organizerId'] ? '<p style="color:#6b7280">This event was created for you by a TicketJunkies administrator.</p>' : ''),
       'cta' => $live ? array('label' => 'View event page', 'url' => self::event_link($ev)) : array('label' => 'Open dashboard', 'url' => self::route('#/dashboard')),
+      'attachments' => $qrm['attachments'],
     ));
   }
 

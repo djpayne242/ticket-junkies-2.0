@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.14 =
+* Released together with plugin 3.0.14 (event link & QR, logo in QR codes, show password, linked account delete). No theme changes.
+
 = 3.0.13 =
 * Released together with plugin 3.0.13 (RSVP QR pass by email and text, RSVP by time). No theme changes.
 

@@ -767,8 +767,15 @@ final class TJ_Export {
 	}
 
 	// opts: design 'classic'|'flyer'|'night'|'minimal' (Admin Panel → Ticket Designs); flyer: jpeg_info() of the event flyer, or null
+	/** v3.0.14: the TicketJunkies logo image (with soft mask) for the middle of QR codes; returns its object number or 0 */
+	private static function add_qr_logo($add) {
+		$L = TJ_QR::logo_pdf(); if (!$L) return 0;
+		$a = $add(array('stream' => $L['alpha'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $L['w'] . ' /Height ' . $L['h'] . ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($L['alpha']) . ' >>'));
+		return $add(array('stream' => $L['rgb'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $L['w'] . ' /Height ' . $L['h'] . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ' . $a . ' 0 R /Length ' . strlen($L['rgb']) . ' >>'));
+	}
+	private static function qr_in_box($b, $c, $r) { return $b && $c >= $b['x'] && $c < $b['x'] + $b['s'] && $r >= $b['y'] && $r < $b['y'] + $b['s']; }
 	public static function tickets_pdf(array $order, array $ev, string $site = '', array $opts = array()): string {
-		$W = 612; $H = 792;
+		$W = 612; $H = 792; $usedQL = false;
 		$design = isset($opts['design']) && is_string($opts['design']) ? $opts['design'] : 'classic';
 		$fl = isset($opts['flyer']) ? $opts['flyer'] : null;
 		$img = is_array($fl) && !empty($fl['data']) && $fl['width'] > 0 && $fl['height'] > 0 && in_array($fl['comps'], array(1, 3, 4), true) ? $fl : null;
@@ -870,7 +877,7 @@ final class TJ_Export {
 			$y -= $night ? 40 : 38;
 			// QR (as big as the room allows)
 			$code = self::jstr(self::g($t, 'code'), '');
-			$m = TJ_QR::matrix($code); $n = count($m);
+			$m = TJ_QR::matrix($code); $n = count($m); $lb = TJ_QR::logo_box($m);
 			$size = max(140, min($minimal ? 220 : 250, $y - ($bottom + ($night ? 146 : 130))));
 			$mod = $size / ($n + 8);
 			$qx = ($W - $size) / 2; $qy = $y - $size;
@@ -878,9 +885,10 @@ final class TJ_Export {
 			$ops[] = self::rgb('000000') . ' rg';
 			$ms = self::f2($mod + 0.05);
 			foreach ($m as $r => $row) foreach ($row as $c => $dark) {
-				if ($dark) $ops[] = self::f2($qx + ($c + 4) * $mod) . ' ' . self::f2($qy + $size - ($r + 5) * $mod) . ' ' . $ms . ' ' . $ms . ' re';
+				if ($dark && !self::qr_in_box($lb, $c, $r)) $ops[] = self::f2($qx + ($c + 4) * $mod) . ' ' . self::f2($qy + $size - ($r + 5) * $mod) . ' ' . $ms . ' ' . $ms . ' re';
 			}
 			$ops[] = 'f';
+			if ($lb) { $ls = ($lb['s'] - $lb['pad'] * 2) * $mod; $ops[] = 'q ' . self::f2($ls) . ' 0 0 ' . self::f2($ls) . ' ' . self::f2($qx + (4 + $lb['x'] + $lb['pad']) * $mod) . ' ' . self::f2($qy + $size - (4 + $lb['y'] + $lb['pad']) * $mod - $ls) . ' cm /QL Do Q'; $usedQL = true; }
 			$codeY = $qy - ($night ? 42 : 34);
 			$cb = self::win_ansi($code);
 			$ops[] = 'BT /F3 22 Tf ' . self::rgb($C['code']) . ' rg ' . self::f2(($W - strlen($cb) * 13.2) / 2) . ' ' . self::js_num($codeY) . ' Td ' . self::pdf_str($cb) . ' Tj ET';
@@ -911,13 +919,14 @@ final class TJ_Export {
 		$f2 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>');
 		$f3 = $add('<< /Type /Font /Subtype /Type1 /BaseFont /Courier-Bold /Encoding /WinAnsiEncoding >>');
 		// the flyer is stored once and shared by every page
+		$ql = $usedQL ? self::add_qr_logo($add) : 0;
 		$im = $img ? $add(array('stream' => $img['data'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $img['width'] . ' /Height ' . $img['height'] . ' /ColorSpace /' . ($img['comps'] === 1 ? 'DeviceGray' : ($img['comps'] === 4 ? 'DeviceCMYK' : 'DeviceRGB')) . ($img['comps'] === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : '') . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($img['data']) . ' >>')) : 0;
 		$info = $add('<< /Title ' . self::pdf_str(self::win_ansi('Tickets - ' . self::jstr(self::g($ev, 'title'), ''))) . ' /Producer (TicketJunkies.com) >>');
 		$kids = array();
 		foreach ($pages as $content) {
 			$d = gzcompress($content);
 			$cs = $add(array('stream' => $d, 'dict' => '<< /Length ' . strlen($d) . ' /Filter /FlateDecode >>'));
-			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $f2 . ' 0 R /F3 ' . $f3 . ' 0 R >>' . ($im ? ' /XObject << /Im1 ' . $im . ' 0 R >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
+			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $f2 . ' 0 R /F3 ' . $f3 . ' 0 R >>' . ($im || $ql ? ' /XObject <<' . ($im ? ' /Im1 ' . $im . ' 0 R' : '') . ($ql ? ' /QL ' . $ql . ' 0 R' : '') . ' >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
 		}
 		$objs[$catalog - 1] = '<< /Type /Catalog /Pages ' . $pages_obj . ' 0 R >>';
 		$objs[$pages_obj - 1] = '<< /Type /Pages /Kids [' . implode(' ', array_map(function ($k) { return $k . ' 0 R'; }, $kids)) . '] /Count ' . count($kids) . ' >>';
@@ -937,7 +946,7 @@ final class TJ_Export {
 		return self::$print_logo;
 	}
 	public static function print_sheet_pdf(array $tickets, array $ev, array $design, $bg = null, array $meta = array()): string {
-		$logo = self::print_logo();
+		$logo = self::print_logo(); $usedQL = false;
 		$W = 612; $H = 792; $MX = 24; $MY = 28; $GX = 12; $GY = 8; $COLS = 2; $ROWS = 5; $STUB = 84;
 		$TW = ($W - 2 * $MX - ($COLS - 1) * $GX) / $COLS; $TH = ($H - 2 * $MY - ($ROWS - 1) * $GY) / $ROWS; $MW = $TW - $STUB;
 		$img = is_array($bg) && !empty($bg['data']) && $bg['width'] > 0 && $bg['height'] > 0 && in_array($bg['comps'], array(1, 3, 4), true) ? $bg : null;
@@ -1070,12 +1079,13 @@ final class TJ_Export {
 				$rect($sx, $y, $STUB, $TH, $C['stub']);
 				$ac = self::win_ansi('ADMIT ONE');
 				$txt($sx + ($STUB - self::text_w($ac, 6.5, true)) / 2, $y + $TH - 14, $ac, 6.5, true, $C['stubText']);
-				$m = TJ_QR::matrix((string) $t['code']); $n = count($m); $qs = 58; $mod = $qs / ($n + 4);
+				$m = TJ_QR::matrix((string) $t['code']); $n = count($m); $qs = 58; $mod = $qs / ($n + 4); $lb = TJ_QR::logo_box($m);
 				$qx = $sx + ($STUB - $qs) / 2; $qy = $y + $TH - 22 - $qs;
 				$rect($qx, $qy, $qs, $qs, 'FFFFFF');
 				$dots = array();
-				foreach ($m as $ri => $r) foreach ($r as $ci => $dark) if ($dark) $dots[] = $f2($qx + ($ci + 2) * $mod) . ' ' . $f2($qy + $qs - ($ri + 3) * $mod) . ' ' . $f2($mod + 0.04) . ' ' . $f2($mod + 0.04) . ' re';
+				foreach ($m as $ri => $r) foreach ($r as $ci => $dark) if ($dark && !self::qr_in_box($lb, $ci, $ri)) $dots[] = $f2($qx + ($ci + 2) * $mod) . ' ' . $f2($qy + $qs - ($ri + 3) * $mod) . ' ' . $f2($mod + 0.04) . ' ' . $f2($mod + 0.04) . ' re';
 				$ops[] = self::rgb('000000') . ' rg ' . implode(' ', $dots) . ' f';
+				if ($lb) { $ls = ($lb['s'] - $lb['pad'] * 2) * $mod; $ops[] = 'q ' . $f2($ls) . ' 0 0 ' . $f2($ls) . ' ' . $f2($qx + (2 + $lb['x'] + $lb['pad']) * $mod) . ' ' . $f2($qy + $qs - (2 + $lb['y'] + $lb['pad']) * $mod - $ls) . ' cm /QL Do Q'; $usedQL = true; }
 				$cb = self::win_ansi((string) $t['code']);
 				$txt($sx + ($STUB - strlen($cb) * 4.5) / 2, $qy - 10, $cb, 7.5, true, $C['stubText'], 'F3');
 				$nb = self::win_ansi('No. ' . str_pad((string) $t['no'], 4, '0', STR_PAD_LEFT));
@@ -1119,6 +1129,7 @@ final class TJ_Export {
 		$ims = '';
 		foreach ($imgs as $imx) { $j = $imx['info']; $ims .= ' /' . $imx['name'] . ' ' . $add(array('stream' => $j['data'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $j['width'] . ' /Height ' . $j['height'] . ' /ColorSpace /' . ($j['comps'] === 1 ? 'DeviceGray' : ($j['comps'] === 4 ? 'DeviceCMYK' : 'DeviceRGB')) . ($j['comps'] === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : '') . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($j['data']) . ' >>')) . ' 0 R'; }
 		$info = $add('<< /Title ' . self::pdf_str(self::win_ansi('Printed tickets - ' . (string) self::g($ev, 'title', ''))) . ' /Producer (TicketJunkies.com) >>');
+		$ql = $usedQL ? self::add_qr_logo($add) : 0;
 		$lg = $logo ? $add(array('stream' => $logo['alpha'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $logo['w'] . ' /Height ' . $logo['h'] . ' /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /Length ' . strlen($logo['alpha']) . ' >>')) : 0;
 		$lgi = $logo ? $add(array('stream' => $logo['rgb'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $logo['w'] . ' /Height ' . $logo['h'] . ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /FlateDecode /SMask ' . $lg . ' 0 R /Length ' . strlen($logo['rgb']) . ' >>')) : 0;
 		$im = $img ? $add(array('stream' => $img['data'], 'dict' => '<< /Type /XObject /Subtype /Image /Width ' . $img['width'] . ' /Height ' . $img['height'] . ' /ColorSpace /' . ($img['comps'] === 1 ? 'DeviceGray' : ($img['comps'] === 4 ? 'DeviceCMYK' : 'DeviceRGB')) . ($img['comps'] === 4 ? ' /Decode [1 0 1 0 1 0 1 0]' : '') . ' /BitsPerComponent 8 /Filter /DCTDecode /Length ' . strlen($img['data']) . ' >>')) : 0;
@@ -1126,7 +1137,7 @@ final class TJ_Export {
 		foreach ($pages as $content) {
 			$d = gzcompress($content);
 			$cs = $add(array('stream' => $d, 'dict' => '<< /Length ' . strlen($d) . ' /Filter /FlateDecode >>'));
-			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $fb . ' 0 R /F3 ' . $f3 . ' 0 R /F4 ' . $f4 . ' 0 R /F5 ' . $f5 . ' 0 R >> /ExtGState << /GS1 ' . $gs . ' 0 R' . $gas . ' >>' . ($im || $lgi || $ims !== '' ? ' /XObject <<' . ($im ? ' /Im1 ' . $im . ' 0 R' : '') . ($lgi ? ' /Im2 ' . $lgi . ' 0 R' : '') . $ims . ' >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
+			$kids[] = $add('<< /Type /Page /Parent ' . $pages_obj . ' 0 R /MediaBox [0 0 ' . $W . ' ' . $H . '] /Resources << /Font << /F1 ' . $f1 . ' 0 R /F2 ' . $fb . ' 0 R /F3 ' . $f3 . ' 0 R /F4 ' . $f4 . ' 0 R /F5 ' . $f5 . ' 0 R >> /ExtGState << /GS1 ' . $gs . ' 0 R' . $gas . ' >>' . ($im || $lgi || $ql || $ims !== '' ? ' /XObject <<' . ($im ? ' /Im1 ' . $im . ' 0 R' : '') . ($lgi ? ' /Im2 ' . $lgi . ' 0 R' : '') . ($ql ? ' /QL ' . $ql . ' 0 R' : '') . $ims . ' >>' : '') . ' >> /Contents ' . $cs . ' 0 R >>');
 		}
 		$objs[$catalog - 1] = '<< /Type /Catalog /Pages ' . $pages_obj . ' 0 R >>';
 		$objs[$pages_obj - 1] = '<< /Type /Pages /Kids [' . implode(' ', array_map(function ($k) { return $k . ' 0 R'; }, $kids)) . '] /Count ' . count($kids) . ' >>';

@@ -797,6 +797,26 @@ function attendeeTable(o) {
   return `<h3 style="font-size:15px;margin:20px 0 8px">👥 Attendees (${o.tickets.length})</h3><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse;font-size:13px"><tr><th ${th}>#</th><th ${th}>Attendee</th><th ${th}>Ticket</th><th ${th}>Code</th></tr>${rows}</table>`;
 }
 const eventLink = (ev) => `${site()}/#/event/${ev.id}`;
+// v3.0.14: the one link of an event to share / put in its QR code. Private RSVPs use their invite link, other private events their event page.
+function eventShareLink(ev, base = site()) {
+  if (ev.status === 'private') return ev.rsvp && ev.rsvp.on && ev.rsvp.key ? `${base}/#/rsvp/${ev.id}/${ev.rsvp.key}` : `${base}/#/event/${ev.id}`;
+  return base + (ev.slug ? eventPath(ev) : `/e/${ev.id}`); // same address as the Share link
+}
+const eventQrQuery = (ev) => `id=${ev.id}${ev.status === 'private' && ev.rsvp && ev.rsvp.key ? '&k=' + ev.rsvp.key : ''}`;
+const eventQrName = (ev) => `${String(ev.title || 'event').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'event'}-QR`;
+/** Email block: the event's link and QR code (the PNG is attached too). */
+function eventQrMail(ev) {
+  const link = eventShareLink(ev);
+  const note = ev.status === 'draft' ? ' It starts working when you publish the event.' : ev.status === 'private' ? (ev.rsvp && ev.rsvp.on ? ' This is your private invite link: only people with it can RSVP.' : ' Your event is private, so this link opens it only for you.') : '';
+  return {
+    html: `<div style="margin:18px 0;padding:18px;border:2px dashed #376eb8;border-radius:14px;text-align:center;background:#f4f8fd">
+      <div style="font:700 13px Arial,sans-serif;letter-spacing:.08em;color:#376eb8;text-transform:uppercase">Your event link &amp; QR code</div>
+      <img src="${site()}/qr/event.png?${eventQrQuery(ev)}" width="220" height="220" alt="QR code for ${h(ev.title)}" style="display:block;margin:12px auto;width:220px;height:220px;border:0" />
+      <div style="font:700 15px Arial,sans-serif;word-break:break-all"><a href="${h(link)}" style="color:#376eb8">${h(link)}</a></div>
+      <div style="font:13px Arial,sans-serif;color:#4b5563;margin-top:8px">Share the link, or put the QR code on flyers, posters and screens. Anyone who scans it with a phone camera lands on your event.${note} The QR code is attached as an image, and you can download it any time from <strong>🔗 Link &amp; QR</strong> in My Events.</div></div>`,
+    attachments: [{ filename: eventQrName(ev) + '.png', content: qrPng(link, 12) }],
+  };
+}
 const evRows = (ev) => [['Event', `<strong>${h(ev.title)}</strong>`], ['When', h(when(ev.startsAt))], ['Where', h([ev.venue, ev.address, ev.city].filter(Boolean).join(', '))]];
 
 function mail(to, subject, { heading, preheader, body, cta, footerNote, tag, attachments, after, replyTo }) {
@@ -853,18 +873,20 @@ const Notify = {
       body: detailTable([...evRows(ev), ['Organizer', `${h((ev?.organizerName || p?.organization || p?.name))}<br><span style="color:#6b7280;font-weight:400">${h(p?.email)}</span>`], ['Status', live ? 'Published' : 'Draft'], ['Tickets', ev.tiers.map((t) => `${h(t.name)} — ${t.price ? money(t.price) : 'Free'} × ${t.quantity}`).join('<br>')]]),
       cta: { label: 'Review event', url: eventLink(ev) },
     });
+    const qrm = eventQrMail(ev);
     if (p && ev.status === 'private') mail(p.email, `Private event saved: ${ev.title}`, {
       tag: 'organizer.eventCreated', heading: 'Your private event is saved',
       preheader: 'It is not listed on the site. Sell it with printed tickets.',
-      body: `<p>Your event is <strong>private</strong>: it is not listed on TicketJunkies.com and is not sold online. Order printed tickets for it from <strong>Printed Tickets</strong> in your dashboard.</p>${detailTable(evRows(ev))}`,
+      body: `<p>Your event is <strong>private</strong>: it is not listed on TicketJunkies.com and is not sold online. Order printed tickets for it from <strong>Printed Tickets</strong> in your dashboard.</p>${qrm.html}${detailTable(evRows(ev))}`, attachments: qrm.attachments,
       cta: { label: 'Order printed tickets', url: `${site()}/#/print?event=${ev.id}` },
     });
     else if (p) mail(p.email, live ? `Your event is live: ${ev.title}` : `Draft saved: ${ev.title}`, {
       tag: 'organizer.eventCreated',
       heading: live ? 'Your event is live! 🎉' : 'Your event draft is saved',
       preheader: live ? 'Tickets are now on sale.' : 'Publish it when you are ready to sell.',
-      body: `<p>${live ? 'Tickets for your event are now on sale on TicketJunkies.com. Share the link with your fans!' : 'Your event is saved as a draft and is only visible to you. Publish it from your dashboard to start selling.'}</p>${detailTable(evRows(ev))}${actor && actor.id !== ev.organizerId ? '<p style="color:#6b7280">This event was created for you by a TicketJunkies administrator.</p>' : ''}`,
+      body: `<p>${live ? 'Tickets for your event are now on sale on TicketJunkies.com. Share the link with your fans!' : 'Your event is saved as a draft and is only visible to you. Publish it from your dashboard to start selling.'}</p>${qrm.html}${detailTable(evRows(ev))}${actor && actor.id !== ev.organizerId ? '<p style="color:#6b7280">This event was created for you by a TicketJunkies administrator.</p>' : ''}`,
       cta: live ? { label: 'View event page', url: eventLink(ev) } : { label: 'Open dashboard', url: `${site()}/#/dashboard` },
+      attachments: qrm.attachments,
     });
   },
 
@@ -3651,20 +3673,29 @@ route('PUT', '/api/admin/users/:id', ({ req, body, params }) => {
   return { user: adminUser(u) };
 });
 
-route('DELETE', '/api/admin/users/:id', ({ req, params }) => {
-  const admin = requireAdmin(req);
-  const u = db.users.find((x) => x.id === params.id) || fail(404, 'User not found');
+// v3.0.14: deleting an account also deletes everything linked to it: its organizer profile (Admin → Organizers),
+// its own events (only when nothing was sold) and its Door Scanner staff logins. Accounts with orders or sales are kept (suspend them instead).
+function deleteAccount(u, admin) {
   if (u.id === admin.id) fail(400, "You can't delete your own account");
   if (u.role === 'admin' && activeAdmins().filter((x) => x.id !== u.id).length < 1) fail(400, 'At least one active administrator is required');
   const theirEvents = db.events.filter((e) => e.organizerId === u.id);
   if (db.orders.some((o) => o.userId === u.id) || theirEvents.some((e) => db.orders.some((o) => o.eventId === e.id))) {
-    fail(409, 'This account has orders or event sales on record, so it cannot be deleted. Suspend it instead.');
+    fail(409, `${u.name}'s account has orders or event sales on record, so it cannot be deleted. Suspend it in Users instead.`);
   }
+  const profiles = (db.organizers || []).filter((o) => o.userId === u.id);
+  for (const s of (db.scanners || []).filter((x) => x.orgId === u.id)) removeScannerAccount(s);
+  db.organizers = (db.organizers || []).filter((o) => o.userId !== u.id);
   db.events = db.events.filter((e) => e.organizerId !== u.id);
   db.users = db.users.filter((x) => x.id !== u.id);
   killSessions(u.id);
   saveDb();
-  return { ok: true };
+  return { profiles: profiles.length, events: theirEvents.length };
+}
+route('DELETE', '/api/admin/users/:id', ({ req, params }) => {
+  const admin = requireAdmin(req);
+  const u = db.users.find((x) => x.id === params.id) || fail(404, 'User not found');
+  const r = deleteAccount(u, admin);
+  return { ok: true, organizerProfileDeleted: r.profiles > 0, eventsDeleted: r.events };
 });
 
 // Admin: assign an event (all dates of a recurring series) to a different organizer account
@@ -3870,11 +3901,14 @@ route('PUT', '/api/admin/organizers/:id', ({ req, body, params }) => {
   return { organizer: organizerView(o), eventsUpdated: changed };
 });
 route('DELETE', '/api/admin/organizers/:id', ({ req, params }) => {
-  requireAdmin(req);
+  const admin = requireAdmin(req);
   const i = (db.organizers || []).findIndex((x) => x.id === params.id);
   if (i < 0) fail(404, 'Organizer not found');
+  // v3.0.14: an organizer profile linked to a login account is deleted together with that account
+  const acct = db.organizers[i].userId ? db.users.find((u) => u.id === db.organizers[i].userId) : null;
+  if (acct && acct.role !== 'admin') { const r = deleteAccount(acct, admin); return { ok: true, accountDeleted: true, eventsDeleted: r.events }; }
   db.organizers.splice(i, 1); saveDb();
-  return { ok: true };
+  return { ok: true, accountDeleted: false };
 });
 
 route('GET', '/api/admin/venues', ({ req, query }) => {
@@ -6248,12 +6282,23 @@ const server = http.createServer(async (req, res) => {
   }
   const share = /^\/e\/(evt_[0-9a-f]+)\/?$/.exec(url.pathname);
   if (share) return sharePage(req, res, share[1]);
-  if (url.pathname === '/qr/event.svg') {
-    // QR code of an event's share link (for posters / flyers)
+  const evq = /^\/qr\/event\.(svg|png)$/.exec(url.pathname);
+  if (evq) {
+    // QR code of an event's link (for posters / flyers); ?dl=1 downloads it. Private events: the invite link only with the right k (or for the organizer / admin)
     const id = url.searchParams.get('id') || '';
-    if (!/^evt_[0-9a-f]+$/.test(id) || !db.events.some((e) => e.id === id)) { res.writeHead(404); return res.end('Not found'); }
-    res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'Cache-Control': 'public, max-age=3600' });
-    return res.end(qrSvg(`${requestOrigin(req)}/e/${id}`));
+    const ev = /^evt_[0-9a-f]+$/.test(id) ? db.events.find((e) => e.id === id) : null;
+    if (!ev) { res.writeHead(404); return res.end('Not found'); }
+    const viewer = currentUser(req);
+    const own = !!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin');
+    const k = url.searchParams.get('k') || '';
+    const priv = ev.status === 'private';
+    const needKey = priv && ev.rsvp && ev.rsvp.on && ev.rsvp.key; // the private invite link is secret
+    const link = needKey && !own && k !== ev.rsvp.key ? `${requestOrigin(req)}/#/event/${id}` : eventShareLink(ev, requestOrigin(req));
+    const png = evq[1] === 'png';
+    const hd = { 'Content-Type': png ? 'image/png' : 'image/svg+xml', 'Cache-Control': priv ? 'private, no-store' : 'public, max-age=3600' };
+    if (url.searchParams.get('dl')) hd['Content-Disposition'] = `attachment; filename="${eventQrName(ev)}.${evq[1]}"`;
+    res.writeHead(200, hd);
+    return res.end(png ? qrPng(link, 12) : qrSvg(link));
   }
   const pretty = /^\/event\/([a-z0-9][a-z0-9-]*)\/?$/.exec(url.pathname);
   if (pretty && (req.method === 'GET' || req.method === 'HEAD')) return prettyEventPage(req, res, pretty[1]);
