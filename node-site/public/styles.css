@@ -3766,3 +3766,37 @@ tr.msg-picked td { background: rgba(235, 116, 42, .08); }
 tr[data-row] td:last-child .actions { flex-wrap: nowrap; justify-content: flex-end; }
 @media (max-width: 720px) { tr[data-row] td:last-child .actions { flex-wrap: wrap; justify-content: flex-start; } }
 tr[data-row] td:last-child .actions .btn { white-space: nowrap; }
+/* v3.0.10 RSVP: organizer menu, RSVP manager, per-event tools, Admin → RSVP */
+.nav a.nav-box.nb-rsvp { --nb: #d6336c; }
+.dash-scan.dash-rsvp { margin-top: -6px; background: linear-gradient(120deg, #d6336c, #a61e4d); }
+.stats.rsvp-stats { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.rsvp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; }
+.rsvp-tools input[type="search"] { flex: 1 1 260px; max-width: 460px; }
+.rsvp-tools select { width: auto; min-width: 200px; }
+.rsvp-mgr .rsvp-tools, .rsvp-admin .rsvp-tools { justify-content: center; }
+.rsvp-badge.waitlist { background: #e7e5ff; color: #4535a8; }
+.rsvp-row-acts { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: nowrap; }
+.rsvp-mgr-table td { vertical-align: top; }
+.rsvp-mgr-acts { justify-content: flex-end; flex-wrap: wrap; gap: 6px; }
+.rsvp-sent { margin-top: 18px; }
+.rsvp-sent h3 { margin: 0 0 4px; }
+.rsvp-sent-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.rsvp-sent-list li { border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; overflow-wrap: anywhere; }
+.rsvp-notify-chg { margin: 4px 0 14px; }
+.rsvp-modal .modal { max-width: 620px; }
+.rsvp-modal.wide .modal { max-width: 860px; }
+.rsvp-modal .row { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+#rsvpQMode { margin-top: 6px; width: auto; }
+.rsvp-resp.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.rsvp-resp.n1 { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 640px) {
+  .rsvp-tools input[type="search"], .rsvp-tools select { flex: 1 1 100%; max-width: none; width: 100%; }
+  .rsvp-mgr-table thead { display: none; }
+  .rsvp-mgr-table, .rsvp-mgr-table tbody, .rsvp-mgr-table tr, .rsvp-mgr-table td { display: block; width: 100%; }
+  .rsvp-mgr-table tr { border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; margin-bottom: 10px; }
+  .rsvp-mgr-table td { border: 0; padding: 4px 0; }
+  .rsvp-mgr-table td[data-l] { display: inline-block; width: auto; margin-right: 16px; }
+  .rsvp-mgr-table td[data-l]::before { content: attr(data-l) " "; color: var(--muted); font-weight: 600; font-size: .85rem; }
+  .rsvp-mgr-table td[data-l] .muted { display: inline; margin-left: 4px; }
+  .rsvp-mgr-acts { justify-content: flex-start; }
+}

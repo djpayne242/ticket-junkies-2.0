@@ -71,7 +71,8 @@
       if (el.tagName === 'A') {
         x = document.createElement('a'); x.href = el.getAttribute('href') || '#';
         var h = x.getAttribute('href');
-        if (h.charAt(0) === '#' && h !== '#/' && here.indexOf(h.split('?')[0]) === 0) x.className = 'is-current';
+        var also = el.getAttribute('data-also'); // v3.0.10: 📩 RSVP is also lit on an event's RSVP page (#/rsvps/…)
+        if (h.charAt(0) === '#' && h !== '#/' && (here.indexOf(h.split('?')[0]) === 0 || (also && here.indexOf(also) === 0))) x.className = 'is-current';
         if (/ppv-nav-btn/.test(el.className)) x.className += ' is-cta is-ppv';
         else if (/btn-primary|admin-link|events-link/.test(el.className)) x.className += ' is-cta' + (/admin-link/.test(el.className) ? ' is-blue' : /events-link/.test(el.className) ? ' is-green' : '');
       } else if (el.tagName === 'BUTTON') {

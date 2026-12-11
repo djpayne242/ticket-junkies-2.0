@@ -567,10 +567,16 @@ function navBoxCls(u) {
   const x = String(u || '');
   if (/^#\/scan\b/.test(x)) return 'nav-box nb-scan';
   if (/^#\/pos\b/.test(x)) return 'nav-box nb-pos';
+  if (/^#\/rsvp-manager\b/.test(x)) return 'nav-box nb-rsvp';
   if (/^#\/login\b/.test(x)) return 'nav-box nb-login';
   if (/^#\/register\?role=organizer/.test(x)) return 'nav-box nb-sell';
   if (/^#\/dashboard\b/.test(x)) return 'nav-box nb-dash';
   return 'nav-box nb-other';
+}
+// v3.0.10: organizers' RSVP menu (their RSVP events, results, changes and updates to guests). Also lit on an event's RSVP page.
+function rsvpNavLink(h) {
+  const on = h.startsWith('#/rsvp-manager') || h.startsWith('#/rsvps/');
+  return `<a href="#/rsvp-manager" class="nav-box nb-rsvp${on ? ' active' : ''}" data-also="#/rsvps/">📩 RSVP</a>`;
 }
 const NAV_HIDE = /^#\/(admin\/)?reports\b/; // Reports lives in the Admin Panel (organizers: Organizer Dashboard → Sales reports)
 function renderMenuNav(items, h) {
@@ -593,6 +599,15 @@ function renderMenuNav(items, h) {
     return `<div class="nav-dd">${one(it)}<button type="button" class="nav-dd-btn" aria-label="More links" aria-expanded="false">▾</button><div class="nav-dd-menu">${kids.map((k) => one(k, true)).join('')}</div></div>`;
   });
   if (!items.some((it) => /type=ppv/.test(it.u || ''))) parts.splice(parts.length ? 1 : 0, 0, ppvNavBtn(h));
+  if ((role === 'organizer' || role === 'admin') && !items.some((it) => /^#\/rsvp-manager\b/.test(it.u || '') || (it.kids || []).some((k) => /^#\/rsvp-manager\b/.test(k.u || '')))) {
+    const after = (re) => parts.findIndex((p) => re.test(p));
+    let j = after(/href="#\/pos\b/);
+    if (j < 0) j = after(/href="#\/scan\b/);
+    if (j < 0) j = after(/href="#\/dashboard\b/);
+    const lo = parts.findIndex((p) => /logoutBtn|nb-out/.test(p));
+    const k = j >= 0 ? j + 1 : lo >= 0 ? lo : parts.length;
+    parts.splice(k, 0, rsvpNavLink(h));
+  }
   $nav.innerHTML = parts.join('') + a2hsNav();
   $nav.querySelectorAll('.nav-dd-btn').forEach((b) => {
     b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); const dd = b.closest('.nav-dd'); const open = !dd.classList.contains('open'); $nav.querySelectorAll('.nav-dd.open').forEach((x) => x.classList.remove('open')); dd.classList.toggle('open', open); b.setAttribute('aria-expanded', open ? 'true' : 'false'); };
@@ -622,7 +637,7 @@ function renderNav() {
     html += link('#/register?role=organizer', 'Sell Tickets') + link('#/login', 'Log In') + `<a href="#/register" class="btn btn-primary btn-sm" style="color:#fff">Sign Up</a>`;
   } else {
     if (me.role === 'admin') html += `<a href="#/admin" class="btn btn-blue btn-sm admin-link" style="color:#fff">⚙ Admin Panel</a>`;
-    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link nb-dash${h.startsWith('#/dashboard') || h.startsWith('#/org-profile') ? ' active' : ''}">📊 Organizer Dashboard</a>` + link('#/scan', '📷 Ticket Scanner') + link('#/pos', '🧾 POS') + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
+    if (me.role === 'organizer' || me.role === 'admin') html += `<a href="#/dashboard" class="btn btn-green btn-sm events-link nb-dash${h.startsWith('#/dashboard') || h.startsWith('#/org-profile') ? ' active' : ''}">📊 Organizer Dashboard</a>` + link('#/scan', '📷 Ticket Scanner') + link('#/pos', '🧾 POS') + rsvpNavLink(h) + `<a href="#/create" class="btn btn-primary btn-sm" style="color:#fff">+ Create Event</a>`;
     // My Events sits in a TicketJunkies-green box; My Tickets / My Dashboard sits in a white box
     html += `<a href="#/tickets" class="btn btn-sm tickets-link${h.startsWith('#/tickets') ? ' active' : ''}">${me.role === 'user' ? '🎟️ My Dashboard' : '🎟️ My Tickets'}</a>`;
     html += `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>`;
@@ -786,7 +801,8 @@ async function routePage() {
     if (!a) return await pageHome(params);
     if (a === 'event' && b) return await pageEvent(b);
     if (a === 'rsvp' && b) return await pageRsvp(b, c);
-    if (a === 'rsvps' && b) return needLogin('organizer') || (await pageRsvps(b));
+    if (a === 'rsvps' && b) return needLogin('organizer') || (await pageRsvps(b, params));
+    if (a === 'rsvp-manager') return needLogin('organizer') || (await pageRsvpManager(params));
     if (a === 'watch' && b) return await pageWatch(b, params);
     if (a === 'ppv' && b) return needLogin('organizer') || (await pagePpv(b));
     if (a === 'venue' && b) return await pageVenue(b);
@@ -2777,6 +2793,11 @@ async function pageDashboard() {
       <span class="ds-text"><strong>Printed Tickets</strong><span>Order paper tickets for your event, each with its own QR code that scans once at the door</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
+    <a class="dash-scan dash-rsvp" href="#/rsvp-manager">
+      <span class="ds-icon" aria-hidden="true">📩</span>
+      <span class="ds-text"><strong>RSVP</strong><span>See who's coming to your RSVP events, change replies, move waitlist guests in and send updates to your guests</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
     <a class="dash-scan dash-mail" href="#/campaigns">
       <span class="ds-icon" aria-hidden="true">📣</span>
       <span class="ds-text"><strong>Email your guests</strong><span>Send or schedule emails to people who bought tickets to your events, and promote your next event</span></span>
@@ -3304,9 +3325,11 @@ function pageCreatePick(params) {
       <a class="cp-opt" href="${q('event')}" data-kind="event"><span class="cp-ic" aria-hidden="true">🎟️</span><b>Event</b>
         <small>Sell tickets (or give free ones) for a concert, music night, party, art show, comedy, festival, sports, workshop or class.</small>
         <span class="cp-go">Create an event →</span></a>
-      <a class="cp-opt" href="${q('rsvp')}" data-kind="rsvp"><span class="cp-ic" aria-hidden="true">📩</span><b>RSVP</b>
+      ${META.rsvp && META.rsvp.on === false ? `<div class="cp-opt cp-soon" data-kind="rsvp" aria-disabled="true"><span class="cp-ic" aria-hidden="true">📩</span><b>RSVP <span class="badge">Off</span></b>
+        <small>RSVP is turned off on this site right now.${me && me.role === 'admin' ? ' Turn it on in Admin → RSVP.' : ''}</small>
+        <span class="cp-go">${me && me.role === 'admin' ? '<a href="#/admin/rsvp">Open RSVP settings →</a>' : 'Not available right now'}</span></div>` : `<a class="cp-opt" href="${q('rsvp')}" data-kind="rsvp"><span class="cp-ic" aria-hidden="true">📩</span><b>RSVP</b>
         <small>Invite guests and collect <strong>Yes / Maybe / No</strong> replies: wedding, birthday, baby shower, reunion, launch, meeting or private party. No tickets needed.</small>
-        <span class="cp-go">Create an RSVP →</span></a>
+        <span class="cp-go">Create an RSVP →</span></a>`}
       ${META.ppv && META.ppv.on ? `<a class="cp-opt" href="${q('ppv')}" data-kind="ppv"><span class="cp-ic" aria-hidden="true">📺</span><b>Pay-per-view</b>
         <small>Sell watch codes for a live stream on your event's own watch page: a fight, concert, show or game. Each code works on one device${META.ppv.requireApproval && me.role !== 'admin' ? '. An admin approves it before it goes on sale' : ''}.</small>
         <span class="cp-go">Create a pay-per-view →</span></a>` : `<div class="cp-opt cp-soon" data-kind="ppv" aria-disabled="true"><span class="cp-ic" aria-hidden="true">📺</span><b>Pay-per-view <span class="badge">Not available yet</span></b>
@@ -3341,7 +3364,7 @@ async function pageEventForm(id, kind) {
   const PPV = { replayHours: 48, maxReplayHours: 720, maxPerOrder: 10, requireApproval: true, ...((typeof META === 'object' && META.ppv) || {}) };
   const def = new Date(Date.now() + 14 * 86400000); def.setHours(20, 0, 0, 0);
   const defEnd = new Date(def.getTime() + 4 * 3600000);
-  const v = ev || { title: '', category: META.categories[0], description: '', startsAt: def.toISOString(), endsAt: defEnd.toISOString(), venue: '', address: '', city: '', imageUrl: '', status: 'published', tiers: rsvpOnly ? [] : ppvOnly ? [{ name: '📺 Watch code', price: 10, quantity: 1000, sold: 0, maxPerPerson: PPV.maxPerOrder }] : [{ name: 'General Admission', price: 25, quantity: 100, sold: 0 }], ...(rsvpOnly ? { rsvp: { on: true, maxGuests: 0, ask: {} } } : {}), ...(ppvOnly ? { format: 'virtual', ppv: { on: true, replayHours: PPV.replayHours, maxPerOrder: PPV.maxPerOrder } } : {}) };
+  const v = ev || { title: '', category: META.categories[0], description: '', startsAt: def.toISOString(), endsAt: defEnd.toISOString(), venue: '', address: '', city: '', imageUrl: '', status: 'published', tiers: rsvpOnly ? [] : ppvOnly ? [{ name: '📺 Watch code', price: 10, quantity: 1000, sold: 0, maxPerPerson: PPV.maxPerOrder }] : [{ name: 'General Admission', price: 25, quantity: 100, sold: 0 }], ...(rsvpOnly ? { rsvp: { on: true, maxGuests: (META.rsvp || {}).defaultMaxGuests || 0, capacity: (META.rsvp || {}).defaultCapacity || 0, ask: {} } } : {}), ...(ppvOnly ? { format: 'virtual', ppv: { on: true, replayHours: PPV.replayHours, maxPerOrder: PPV.maxPerOrder } } : {}) };
   const isoToLocalInput = (iso) => { if (!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; const z = (n) => String(n).padStart(2, '0'); return `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())}T${z(d.getHours())}:${z(d.getMinutes())}`; };
   const splitLocal = (iso) => { const v2 = isoToLocalInput(iso); return v2 ? v2.split('T') : ['', '']; };
   let tiers = v.tiers.filter((t) => !t.deleted).map((t) => { const [ssDate, ssTime] = splitLocal(t.salesStart), [seDate, seTime] = splitLocal(t.salesEnd); return { ...t, kind: tierKindOf(t), suggested: t.suggested ?? '', ssDate, ssTime, seDate, seTime, addons: (t.addons || []).map((a) => ({ ...a, choicesText: (a.choices || []).join(', ') })) }; });
@@ -3361,7 +3384,7 @@ async function pageEventForm(id, kind) {
     <div class="form-page event-form"><div class="form-card">
       ${ev ? '' : '<a class="small cp-back" href="#/create">← Change what you\'re creating</a>'}
       <h1 class="display" style="font-size:2rem">${ev ? (ppvOnly ? '📺 Edit pay-per-view' : 'Edit event') : rsvpOnly ? '📩 Create an RSVP' : ppvOnly ? '📺 Create a pay-per-view' : 'Create an event'}</h1>
-      <p class="muted">${ppvOnly ? 'Sell watch codes for your live stream. Viewers watch on the event\'s own watch page, one device per code.' : ev ? 'Update your event details and ticket types.' : rsvpOnly ? 'Invite guests and collect Yes / Maybe / No replies. Free for up to 20 replies per event.' : 'Fill in the details — you can edit everything later.'}</p>
+      <p class="muted">${ppvOnly ? 'Sell watch codes for your live stream. Viewers watch on the event\'s own watch page, one device per code.' : ev ? 'Update your event details and ticket types.' : rsvpOnly ? `Invite guests and collect their replies.${(META.rsvp || {}).planOn === false ? '' : ` Free for up to ${(META.rsvp || {}).free || 20} replies per event.`}` : 'Fill in the details — you can edit everything later.'}</p>
       ${errBox('evErr')}
       <form id="evForm"${rsvpOnly ? ' class="rsvp-only"' : ppvOnly ? ' class="ppv-only"' : ''}>
         <div class="ev-stack">
@@ -3510,7 +3533,7 @@ async function pageEventForm(id, kind) {
           ${PPV.requireApproval && me.role !== 'admin' && !(ev && ev.ppv && ev.ppv.approved) ? '<div class="notice">⏳ An admin checks every pay-per-view before it goes on sale. Choose <strong>Published</strong> below; it goes live as soon as it is approved, and you get an email.</div>' : ''}
           <div class="rsvp-free-note">🎥 After saving, open <strong>📺 Stream setup</strong> to get your stream key for OBS or a phone app.</div>
         </div>`; })() : ''}
-        <div class="form-section ev-rsvp"><h3>📩 RSVP</h3>
+        <div class="form-section ev-rsvp${META.rsvp && META.rsvp.on === false && !v.rsvp ? ' hidden' : ''}"><h3>📩 RSVP</h3>
           <p class="muted small" style="margin-top:-8px">Ask guests to reply <strong>Yes</strong>, <strong>Maybe</strong> or <strong>No</strong>. ${rsvpOnly ? 'Choose who can reply and what the form asks.' : 'Use RSVP on its own (delete the ticket types) or together with tickets.'} Everyone who says Yes goes on your door guest list.</p>
           <label class="check rsvp-on"><input type="checkbox" id="rsvpOn" ${v.rsvp ? 'checked' : ''} /> <strong>Collect RSVPs for this event</strong></label>
           <div id="rsvpBody" class="rsvp-set${v.rsvp ? '' : ' hidden'}">
@@ -3518,15 +3541,8 @@ async function pageEventForm(id, kind) {
               <label class="fmt-opt"><input type="radio" name="rsvpAccess" value="public" ${v.status !== 'private' ? 'checked' : ''} /><span><b>🌍 Public</b><small>Listed on the site. Anyone can RSVP.</small></span></label>
               <label class="fmt-opt"><input type="radio" name="rsvpAccess" value="private" ${v.status === 'private' ? 'checked' : ''} /><span><b>🔒 Private</b><small>Invite only: hidden from the site. Only people with your invite link can RSVP.</small></span></label>
             </div></div>
-            <div class="row">
-              <div class="field"><label for="rsvpBy">RSVP by <span class="muted small">(optional)</span></label><input type="date" id="rsvpBy" value="${esc(v.rsvp && v.rsvp.deadline ? isoToLocalInput(v.rsvp.deadline).split('T')[0] : '')}" /><span class="muted small">Replies close at the end of this day.</span></div>
-              <div class="field"><label for="rsvpMax">Extra guests per reply</label><select id="rsvpMax">${Array.from({ length: 11 }, (_, i) => `<option value="${i}" ${(v.rsvp ? v.rsvp.maxGuests || 0 : 0) === i ? 'selected' : ''}>${i === 0 ? 'None (just the guest)' : `Up to ${i}`}</option>`).join('')}</select><span class="muted small">Guests type in the name of each person they bring.</span></div>
-            </div>
-            <div class="field"><label>Questions on the RSVP form</label>
-              <p class="muted small" style="margin:0 0 8px">Always asked: first and last name, email, and Yes / Maybe / No (plus the name of each extra guest).</p>
-              <div class="rsvp-asks">${['phone', 'dietary', 'accessibility', 'note'].map((k) => `<label class="rsvp-ask"><span>${RSVP_ASK_LABEL[k]}</span><select data-rsvpask="${k}">${[['off', "Don't ask"], ['optional', 'Optional'], ['required', 'Required']].map(([m, l]) => `<option value="${m}" ${((v.rsvp && v.rsvp.ask) || {})[k] === m || (!(v.rsvp && v.rsvp.ask && v.rsvp.ask[k]) && m === 'optional') ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
-            </div>
-            <div class="rsvp-free-note">🎁 The first <strong>20 replies</strong> per event are free. Need more? <strong>Unlimited RSVP</strong> is $30 for 30 days, on all your events.</div>
+            ${rsvpDetailFields(v.rsvp, true)}
+            ${rsvpPlanNote()}
           </div>
         </div>
 
@@ -3553,9 +3569,7 @@ async function pageEventForm(id, kind) {
   }
   const rsvpPayload = () => {
     if (!document.getElementById('rsvpOn').checked) return null;
-    const by = document.getElementById('rsvpBy').value;
-    const ask = {}; document.querySelectorAll('#evForm [data-rsvpask]').forEach((x) => (ask[x.dataset.rsvpask] = x.value));
-    return { on: true, deadline: by ? new Date(by + 'T23:59:59').toISOString() : null, maxGuests: Number(document.getElementById('rsvpMax').value) || 0, ask };
+    return { on: true, ...readRsvpDetailFields(document.getElementById('rsvpBody')) };
   };
 
   // ---- map pin ----
@@ -4576,9 +4590,9 @@ async function pageEventForm(id, kind) {
     if (ppvBody) Object.assign(body, ppvBody);
     const btn = document.getElementById('saveBtn'); btn.disabled = true;
     try {
-      const { event, created, assignedTo, ppvNote } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
+      const { event, created, assignedTo, ppvNote, rsvpNotified } = await api(ev ? '/api/events/' + ev.id : '/api/events', { method: ev ? 'PUT' : 'POST', body });
       if (ppvOnly) { toast(ppvNote === 'pending' ? '⏳ Saved and sent to the admin for approval. You get an email when it is approved.' : ev ? 'Changes saved' : event.status === 'published' ? 'Your pay-per-view is live! 🎉' : 'Pay-per-view saved'); return go('#/ppv/' + event.id); }
-      toast(assignedTo ? `Changes saved. The event now shows on ${assignedTo.name}'s My Events.` : ev ? 'Changes saved' : (created > 1 ? `${created} shows created${event.status === 'published' ? ' and live! 🎉' : ' as drafts'}` : (event.status === 'published' ? 'Your event is live! 🎉' : 'Draft saved')));
+      toast(assignedTo ? `Changes saved. The event now shows on ${assignedTo.name}'s My Events.` : ev ? 'Changes saved' + (rsvpNotified ? ` · ${rsvpNotified} RSVP guest${rsvpNotified === 1 ? '' : 's'} told about the change` : '') : (created > 1 ? `${created} shows created${event.status === 'published' ? ' and live! 🎉' : ' as drafts'}` : (event.status === 'published' ? 'Your event is live! 🎉' : 'Draft saved')));
       // came from "Order printed tickets": go straight on to ordering them for the new event
       const then = new URLSearchParams((location.hash.split('?')[1]) || '').get('then');
       go(!ev && then === 'print' ? '#/print?event=' + encodeURIComponent(event.id) : '#/event/' + event.id);
@@ -4921,8 +4935,9 @@ async function pageRsvp(id, key) {
   const ev = d.event, cfg = d.rsvp;
   const store = 'tj_rsvp_' + ev.id;
   let saved = null; try { saved = JSON.parse(localStorage.getItem(store) || 'null'); } catch {}
-  const v = saved || { response: '', firstName: me ? String(me.name || '').split(' ')[0] : '', lastName: me ? String(me.name || '').split(' ').slice(1).join(' ') : '', email: me ? me.email || '' : '', phone: me ? me.phone || '' : '', guests: 0, guestNames: [], dietary: '', accessibility: '', note: '' };
+  const v = saved || { response: '', firstName: me ? String(me.name || '').split(' ')[0] : '', lastName: me ? String(me.name || '').split(' ').slice(1).join(' ') : '', email: me ? me.email || '' : '', phone: me ? me.phone || '' : '', guests: 0, guestNames: [], dietary: '', accessibility: '', note: '', answer: '' };
   const ask = cfg.ask || {};
+  const answers = cfg.answers || ['yes', 'maybe', 'no'];
   const req = (k2) => ask[k2] === 'required';
   const label = (k2) => `${RSVP_ASK_LABEL[k2]} ${req(k2) ? '<span class="req">*</span>' : '<span class="muted small">(optional)</span>'}`;
   const where = ev.format === 'virtual' ? 'Online event' : [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
@@ -4951,23 +4966,24 @@ async function pageRsvp(id, key) {
   const box = document.getElementById('rsvpBox');
   const done = (r, updated) => {
     const [ico] = RSVP_RESP[r.response];
+    const wl = r.response === 'yes' && r.waitlist;
     box.innerHTML = `<div class="rsvp-done">
-      <div class="big" aria-hidden="true">${r.response === 'yes' ? '🎉' : ico}</div>
-      <h2>${r.response === 'yes' ? "You're on the list!" : r.response === 'maybe' ? 'Thanks, you\'re a maybe' : 'Thanks for letting us know'}</h2>
-      <p class="muted">${r.response === 'yes' ? `You${r.guests ? ` and ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''} are on the guest list. Just give your name at the door.` : 'Your reply was saved.'} We emailed a confirmation to <strong>${esc(r.email)}</strong>.</p>
-      <div class="rsvp-sum">${[['Reply', RSVP_RESP[r.response].join(' ')], ['Name', `${r.firstName} ${r.lastName}`], r.guests ? ['Guests', r.guestNames.join(', ')] : null, r.dietary ? ['Dietary needs', r.dietary] : null, r.accessibility ? ['Accessibility', r.accessibility] : null, r.note ? ['Note', r.note] : null].filter(Boolean).map(([a, b]) => `<div><span class="muted">${esc(a)}</span><strong>${esc(b)}</strong></div>`).join('')}</div>
-      <div class="actions" style="justify-content:center;margin-top:14px"><button type="button" class="btn btn-ghost" id="rsvpEdit">✏️ Change my reply</button>${ev.status === 'published' ? `<a class="btn btn-ghost" href="#/event/${esc(ev.id)}">Event page</a>` : ''}</div>
+      <div class="big" aria-hidden="true">${wl ? '⏳' : r.response === 'yes' ? '🎉' : ico}</div>
+      <h2>${wl ? "You're on the waitlist" : r.response === 'yes' ? "You're on the list!" : r.response === 'maybe' ? 'Thanks, you\'re a maybe' : 'Thanks for letting us know'}</h2>
+      <p class="muted">${wl ? "This event is full right now. We'll email you if a place opens up and the host moves you in." : r.response === 'yes' ? `You${r.guests ? ` and ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''} are on the guest list. Just give your name at the door.` : 'Your reply was saved.'} We emailed a confirmation to <strong>${esc(r.email)}</strong>.</p>
+      <div class="rsvp-sum">${[['Reply', RSVP_RESP[r.response].join(' ')], ['Name', `${r.firstName} ${r.lastName}`], r.guests ? ['Guests', r.guestNames.join(', ')] : null, r.dietary ? ['Dietary needs', r.dietary] : null, r.accessibility ? ['Accessibility', r.accessibility] : null, r.note ? ['Note', r.note] : null, r.answer && cfg.question ? [cfg.question.label, r.answer] : null, wl ? ['Status', '⏳ Waitlist'] : null].filter(Boolean).map(([a, b]) => `<div><span class="muted">${esc(a)}</span><strong>${esc(b)}</strong></div>`).join('')}</div>
+      <div class="actions" style="justify-content:center;margin-top:14px">${cfg.allowChange === false ? '' : '<button type="button" class="btn btn-ghost" id="rsvpEdit">✏️ Change my reply</button>'}${ev.status === 'published' ? `<a class="btn btn-ghost" href="#/event/${esc(ev.id)}">Event page</a>` : ''}</div>
       ${updated ? '<p class="muted small">Your earlier reply was updated.</p>' : ''}
     </div>`;
-    document.getElementById('rsvpEdit').onclick = () => form();
+    const ed = document.getElementById('rsvpEdit'); if (ed) ed.onclick = () => form();
   };
   const form = () => {
     if (cfg.closed) { box.innerHTML = `<div class="rsvp-done"><div class="big" aria-hidden="true">📭</div><h2>RSVP closed</h2><p class="muted">${esc(RSVP_CLOSED_MSG[cfg.closed] || 'RSVPs are closed.')}</p></div>`; return; }
     const maxG = cfg.maxGuests || 0;
     box.innerHTML = `<h2 style="margin-top:0">Will you be there?</h2>
       <form id="rsvpForm" novalidate>
-        <div class="rsvp-resp" role="radiogroup" aria-label="Your reply">
-          ${Object.entries(RSVP_RESP).map(([k2, [ico, txt]]) => `<label class="rsvp-opt"><input type="radio" name="response" value="${k2}" ${v.response === k2 ? 'checked' : ''} required /><span><b aria-hidden="true">${ico}</b>${esc(txt)}</span></label>`).join('')}
+        <div class="rsvp-resp n${answers.length}" role="radiogroup" aria-label="Your reply">
+          ${Object.entries(RSVP_RESP).filter(([k2]) => answers.includes(k2)).map(([k2, [ico, txt]]) => `<label class="rsvp-opt"><input type="radio" name="response" value="${k2}" ${v.response === k2 ? 'checked' : ''} required /><span><b aria-hidden="true">${ico}</b>${esc(txt)}</span></label>`).join('')}
         </div>
         <div class="row">
           <div class="field"><label>First name <span class="req">*</span></label><input name="firstName" maxlength="60" autocomplete="given-name" required value="${esc(v.firstName)}" /></div>
@@ -4981,6 +4997,8 @@ async function pageRsvp(id, key) {
           ${ask.accessibility !== 'off' ? `<div class="field"><label>${label('accessibility')}</label><input name="accessibility" maxlength="200" placeholder="e.g. wheelchair access" ${req('accessibility') ? 'required' : ''} value="${esc(v.accessibility)}" /></div>` : ''}
         </div>
         ${ask.note !== 'off' ? `<div class="field"><label>${label('note')}</label><textarea name="note" maxlength="500" rows="3" ${req('note') ? 'required' : ''}>${esc(v.note)}</textarea></div>` : ''}
+        ${cfg.question ? `<div class="field"><label>${esc(cfg.question.label)} ${cfg.question.mode === 'required' ? '<span class="req">*</span>' : '<span class="muted small">(optional)</span>'}</label><input name="answer" maxlength="300" ${cfg.question.mode === 'required' ? 'required' : ''} value="${esc(v.answer || '')}" /></div>` : ''}
+        ${cfg.capacity && cfg.waitlist ? '<p class="muted small">This event has a guest limit. If it is full when you say Yes, you go on the waitlist.</p>' : ''}
         ${errBox('rsvpErr')}
         <button class="btn btn-primary btn-block btn-lg" id="rsvpGo">📩 Send my RSVP</button>
       </form>`;
@@ -4999,11 +5017,11 @@ async function pageRsvp(id, key) {
     sync();
     f.onsubmit = async (e) => {
       e.preventDefault();
-      if (!f.querySelector('[name=response]:checked')) return showErr('rsvpErr', 'Choose Yes, Maybe or No');
+      if (!f.querySelector('[name=response]:checked')) return showErr('rsvpErr', answers.length === 3 ? 'Choose Yes, Maybe or No' : 'Choose your reply');
       for (const i of f.querySelectorAll('input,select,textarea')) { if (i.offsetParent === null || i.type === 'radio') continue; if (!i.checkValidity()) { i.reportValidity(); return; } }
       const body = { k, response: f.querySelector('[name=response]:checked').value, firstName: f.firstName.value, lastName: f.lastName.value, email: f.email.value,
         phone: f.phone ? f.phone.value : '', guests: f.guests && coming() ? Number(f.guests.value) : 0, guestNames: namesBox ? [...namesBox.querySelectorAll('input')].map((i) => i.value) : [],
-        dietary: f.dietary ? f.dietary.value : '', accessibility: f.accessibility ? f.accessibility.value : '', note: f.note ? f.note.value : '' };
+        dietary: f.dietary ? f.dietary.value : '', accessibility: f.accessibility ? f.accessibility.value : '', note: f.note ? f.note.value : '', answer: f.answer ? f.answer.value : '' };
       const btn = document.getElementById('rsvpGo'); btn.disabled = true; btn.textContent = 'Sending…';
       try {
         const r = await api(`/api/rsvp/${encodeURIComponent(ev.id)}`, { method: 'POST', body });
@@ -5017,56 +5035,313 @@ async function pageRsvp(id, key) {
   if (saved && saved.response) done(saved, false); else form();
 }
 
-// Organizer: replies for one event + the Unlimited RSVP plan
-async function pageRsvps(id) {
+// Organizer: replies for one event + the Unlimited RSVP plan.
+// v3.0.10: search / filter, edit a reply, move waitlist guests in, ✏️ Edit RSVP, 📣 Notify guests, updates sent.
+const rsvpWord = (r) => (r.response === 'yes' && r.waitlist ? 'waitlist' : r.response);
+const rsvpBadgeHtml = (r) => { const k = rsvpWord(r); return `<span class="rsvp-badge ${k}">${k === 'waitlist' ? '⏳ Waitlist' : `${RSVP_RESP[k][0]} ${k === 'yes' ? 'Yes' : k === 'maybe' ? 'Maybe' : 'No'}`}</span>`; };
+const RSVP_GROUP_LABEL = { all: 'Everyone who replied', yes: '✅ Yes (going)', maybe: '🤔 Maybe', no: "❌ No (can't make it)", waitlist: '⏳ Waitlist' };
+async function pageRsvps(id, params) {
   loading();
   const d = await api(`/api/organizer/events/${encodeURIComponent(id)}/rsvps`);
-  const ev = d.event, c = d.counts, plan = d.plan, rs = ev.rsvp;
-  const back = me.role === 'admin' ? '#/admin/events' : '#/dashboard';
+  const ev = d.event, c = d.counts, plan = d.plan, rs = ev.rsvp, msg = d.messaging || { on: false };
+  const back = '#/rsvp-manager';
   const used = c.total;
   const pct = Math.min(100, Math.round((used / plan.free) * 100));
-  const planHtml = plan.unlimited
+  const planHtml = plan.planOn === false ? ''
+    : plan.unlimited
     ? `<div class="rsvp-plan on"><div><strong>♾️ ${plan.admin ? 'Unlimited RSVP (administrator)' : 'Unlimited RSVP is on'}</strong><div class="muted small">${plan.admin ? 'Administrator events take unlimited replies.' : `Every event takes unlimited replies until <strong>${esc(fmtLong(plan.until))}</strong>.`}</div></div>${!plan.admin && d.mine ? `<button class="btn btn-ghost btn-sm" data-buyplan>Add ${plan.days} more days · ${money(plan.price)}</button>` : ''}</div>`
     : `<div class="rsvp-plan${used >= plan.free ? ' full' : ''}"><div style="flex:1;min-width:220px"><strong>${used >= plan.free ? '⚠️ Free RSVP limit reached' : 'Free plan'}</strong> <span class="muted small">${used} of ${plan.free} free replies used for this event</span>
         <div class="progress"><div style="width:${pct}%"></div></div>
         <div class="muted small">${used >= plan.free ? 'New guests can\'t RSVP until you get Unlimited RSVP.' : `Each event takes up to ${plan.free} replies free.`} Unlimited RSVP is ${money(plan.price)} for ${plan.days} days, on all your events.</div></div>
         ${d.mine ? `<button class="btn btn-primary" data-buyplan>♾️ Get Unlimited RSVP · ${money(plan.price)}</button>` : '<span class="muted small">The event\'s organizer can get Unlimited RSVP from their account.</span>'}</div>`;
-  const respBadge = (r) => `<span class="rsvp-badge ${r}">${RSVP_RESP[r][0]} ${r === 'yes' ? 'Yes' : r === 'maybe' ? 'Maybe' : 'No'}</span>`;
+  const q = rs && rs.ownQuestion && d.customQuestion ? rs.ownQuestion : null;
+  const n = { all: c.total, yes: c.yes, maybe: c.maybe, no: c.no, waitlist: c.waitlist };
+  const left = msg.admin ? '' : ` · ${Math.max(0, msg.limit - msg.sentToday)} of ${msg.limit} left today`;
   $app.innerHTML = `
-    <div class="section-head"><div><a href="${back}" class="small">← ${me.role === 'admin' ? 'Admin · Events' : 'My Events'}</a><h1>📩 RSVPs</h1><div class="muted">${esc(ev.title)} · ${esc(fmtLong(ev.startsAt))}</div></div>
-      <div class="actions">${rs ? `<button class="btn btn-blue" id="rsvpCopy">🔗 Copy ${ev.status === 'private' ? 'invite' : 'RSVP'} link</button>` : ''}<button class="btn btn-ghost" id="rsvpCsv" ${d.rsvps.length ? '' : 'disabled'}>⬇ Export CSV</button><a class="btn btn-ghost" href="#/scan/${esc(ev.id)}">📷 Door check-in</a><a class="btn btn-ghost" href="#/edit/${esc(ev.id)}">⚙️ RSVP settings</a></div></div>
+    <div class="section-head"><div><a href="${back}" class="small">← RSVP</a><h1>📩 RSVPs</h1><div class="muted">${esc(ev.title)} · ${esc(fmtLong(ev.startsAt))}</div></div>
+      <div class="actions">${rs ? `<button class="btn btn-blue" id="rsvpCopy">🔗 Copy ${ev.status === 'private' ? 'invite' : 'RSVP'} link</button>` : ''}<button class="btn btn-primary" id="rsvpNotifyBtn" ${msg.on && c.total ? '' : 'disabled'} title="${msg.on ? (c.total ? 'Email (and text) an update to your guests' : 'Nobody has replied yet') : 'Sending updates is turned off on this site'}">📣 Notify guests</button>${rs ? '<button class="btn btn-ghost" id="rsvpEditBtn">✏️ Edit RSVP</button>' : ''}<button class="btn btn-ghost" id="rsvpCsv" ${d.rsvps.length ? '' : 'disabled'}>⬇ Export CSV</button><a class="btn btn-ghost" href="#/scan/${esc(ev.id)}">📷 Door check-in</a><a class="btn btn-ghost" href="#/edit/${esc(ev.id)}">📅 Edit date &amp; place</a></div></div>
     ${!rs ? '<div class="notice">RSVP is turned off for this event, so nobody new can reply. Turn it on in <a href="#/edit/' + esc(ev.id) + '">Edit event → 📩 RSVP</a>.</div>' : ''}
     ${rs && ev.status === 'private' ? `<div class="notice">🔒 Private event: only people with your invite link can RSVP. <span class="rsvp-link">${esc(rsvpInviteUrl(ev))}</span></div>` : ''}
     ${rs && ev.status === 'draft' ? '<div class="notice">This event is a draft. Publish it (or make it Private) so guests can RSVP.</div>' : ''}
     ${planHtml}
-    <div class="stats">
-      <div class="stat"><div class="muted small">✅ Going</div><div class="num">${c.people}</div><div class="muted small">${c.yes} repl${c.yes === 1 ? 'y' : 'ies'} + guests</div></div>
+    <div class="stats rsvp-stats">
+      <div class="stat"><div class="muted small">✅ Going</div><div class="num">${c.people}</div><div class="muted small">${c.yes} repl${c.yes === 1 ? 'y' : 'ies'} + guests${rs && rs.capacity ? ` · limit ${rs.capacity}` : ''}</div></div>
       <div class="stat"><div class="muted small">🤔 Maybe</div><div class="num">${c.maybe}</div><div class="muted small">${c.maybePeople} people</div></div>
       <div class="stat"><div class="muted small">❌ Can't make it</div><div class="num">${c.no}</div></div>
+      <div class="stat"><div class="muted small">⏳ Waitlist</div><div class="num">${c.waitlist}</div><div class="muted small">${c.waitlistPeople} people</div></div>
       <div class="stat"><div class="muted small">Replies</div><div class="num">${c.total}</div>${rs && rs.deadline ? `<div class="muted small">RSVP by ${esc(fmtShort(rs.deadline))}</div>` : ''}</div>
     </div>
+    ${d.rsvps.length ? `<div class="toolbar rsvp-tools"><input type="search" id="rsvpQ" placeholder="Search name, email or phone…" aria-label="Search replies" /><select id="rsvpF" aria-label="Show replies">${['all', 'yes', 'maybe', 'no', 'waitlist'].map((k) => `<option value="${k}">${k === 'all' ? 'All replies' : RSVP_GROUP_LABEL[k]} (${n[k]})</option>`).join('')}</select><span class="muted small" id="rsvpShown" role="status"></span></div>` : ''}
     <div class="panel" style="padding:0;overflow:auto">
-      ${d.rsvps.length ? `<table class="table rsvp-table"><thead><tr><th>Guest</th><th>Reply</th><th>Extra guests</th><th>Contact</th><th>Dietary</th><th>Accessibility</th><th>Note</th><th>Replied</th><th></th></tr></thead><tbody>
-        ${d.rsvps.map((r) => `<tr>
+      ${d.rsvps.length ? `<table class="table rsvp-table"><thead><tr><th>Guest</th><th>Reply</th><th>Extra guests</th><th>Contact</th><th>Dietary</th><th>Accessibility</th><th>Note</th>${q ? `<th>${esc(q.label)}</th>` : ''}<th>Replied</th><th></th></tr></thead><tbody>
+        ${d.rsvps.map((r) => `<tr data-g="${rsvpWord(r)}" data-s="${esc([r.firstName, r.lastName, r.email, r.phone, ...(r.guestNames || [])].join(' ').toLowerCase())}">
           <td><strong>${esc(r.firstName)} ${esc(r.lastName)}</strong>${r.checkedIn ? '<div class="small" style="color:#3e7f22">✓ Checked in</div>' : ''}</td>
-          <td>${respBadge(r.response)}</td>
+          <td>${rsvpBadgeHtml(r)}</td>
           <td>${r.guests ? `<strong>+${r.guests}</strong><div class="muted small">${esc(r.guestNames.join(', '))}</div>` : '<span class="muted">—</span>'}</td>
           <td><a href="mailto:${esc(r.email)}">${esc(r.email)}</a>${r.phone ? `<div class="muted small">${esc(r.phone)}</div>` : ''}</td>
           <td>${esc(r.dietary) || '<span class="muted">—</span>'}</td><td>${esc(r.accessibility) || '<span class="muted">—</span>'}</td><td class="rsvp-note">${esc(r.note) || '<span class="muted">—</span>'}</td>
+          ${q ? `<td class="rsvp-note">${esc(r.answer) || '<span class="muted">—</span>'}</td>` : ''}
           <td class="muted small">${esc(fmtShort(r.updatedAt))}</td>
-          <td><button class="btn btn-ghost btn-sm" data-rsvpdel="${esc(r.id)}" title="Delete this reply" aria-label="Delete reply from ${esc(r.firstName)}">🗑</button></td></tr>`).join('')}
-      </tbody></table>` : `<div class="empty" style="padding:34px 16px"><div class="big">📭</div><h2>No replies yet</h2><p class="muted">${rs ? `Share your ${ev.status === 'private' ? 'invite' : 'RSVP'} link with your guests. Replies show here as they come in, and everyone who says Yes goes on your door guest list.` : 'Turn on RSVP to start collecting replies.'}</p></div>`}
+          <td><div class="rsvp-row-acts">${r.response === 'yes' && r.waitlist ? `<button class="btn btn-green btn-sm" data-rsvpin="${esc(r.id)}" title="Move off the waitlist onto the guest list">➡ Move in</button>` : ''}<button class="btn btn-ghost btn-sm" data-rsvpedit="${esc(r.id)}" title="Change this reply" aria-label="Change reply from ${esc(r.firstName)}">✏️</button><button class="btn btn-ghost btn-sm" data-rsvpdel="${esc(r.id)}" title="Delete this reply" aria-label="Delete reply from ${esc(r.firstName)}">🗑</button></div></td></tr>`).join('')}
+      </tbody></table><div class="empty hidden" id="rsvpNone" style="padding:24px 16px"><p class="muted">No replies match.</p></div>` : `<div class="empty" style="padding:34px 16px"><div class="big">📭</div><h2>No replies yet</h2><p class="muted">${rs ? `Share your ${ev.status === 'private' ? 'invite' : 'RSVP'} link with your guests. Replies show here as they come in, and everyone who says Yes goes on your door guest list.` : 'Turn on RSVP to start collecting replies.'}</p></div>`}
+    </div>
+    <div class="panel rsvp-sent"><h3>📣 Updates sent to guests</h3>
+      <p class="muted small">${msg.on ? `Press <strong>📣 Notify guests</strong> to email an update to everyone or to one group${msg.sms ? ' (plus a text to guests who gave a phone number)' : ''}${left}.` : 'Sending updates to guests is turned off on this site.'}${rs && rs.notifyChanges !== false ? ' Guests are also told automatically when you change the date, time or place.' : ''}</p>
+      ${d.messages.length ? `<ul class="rsvp-sent-list">${d.messages.map((m) => `<li><div><strong>${esc(m.subject)}</strong><span class="muted small"> · ${esc(RSVP_GROUP_LABEL[m.group] || m.group)} · ${m.emails} email${m.emails === 1 ? '' : 's'}${m.texts ? ` + ${m.texts} text${m.texts === 1 ? '' : 's'}` : ''}</span></div><div class="muted small">${esc(fmtShort(m.at))} · ${esc(m.preview)}</div></li>`).join('')}</ul>` : '<p class="muted small" style="margin:0">No updates sent yet.</p>'}
     </div>`;
   const cp = document.getElementById('rsvpCopy');
   if (cp) cp.onclick = async () => toast((await copyText(rsvpInviteUrl(ev))) ? '✓ Link copied. Paste it in a text, email or post.' : rsvpInviteUrl(ev));
   document.getElementById('rsvpCsv').onclick = () => downloadCsv(`RSVPs-${ev.title.replace(/[^\w]+/g, '-').slice(0, 40)}.csv`,
-    ['First name', 'Last name', 'Reply', 'Extra guests', 'Guest names', 'Email', 'Phone', 'Dietary needs', 'Accessibility needs', 'Note', 'Replied at', 'Checked in'],
-    d.rsvps.map((r) => [r.firstName, r.lastName, r.response, r.guests, r.guestNames.join('; '), r.email, r.phone, r.dietary, r.accessibility, r.note, new Date(r.updatedAt).toLocaleString(), r.checkedIn ? 'yes' : '']));
+    ['First name', 'Last name', 'Reply', 'Extra guests', 'Guest names', 'Email', 'Phone', 'Dietary needs', 'Accessibility needs', 'Note', ...(q ? [q.label] : []), 'Replied at', 'Checked in'],
+    d.rsvps.map((r) => [r.firstName, r.lastName, rsvpWord(r), r.guests, r.guestNames.join('; '), r.email, r.phone, r.dietary, r.accessibility, r.note, ...(q ? [r.answer] : []), new Date(r.updatedAt).toLocaleString(), r.checkedIn ? 'yes' : '']));
+  // search + filter
+  const qIn = document.getElementById('rsvpQ'), fIn = document.getElementById('rsvpF');
+  const filter = () => {
+    if (!qIn) return;
+    const t = qIn.value.trim().toLowerCase(), g = fIn.value;
+    let shown = 0;
+    $app.querySelectorAll('.rsvp-table tbody tr').forEach((tr) => { const ok = (g === 'all' || tr.dataset.g === g) && (!t || tr.dataset.s.includes(t)); tr.hidden = !ok; if (ok) shown++; });
+    document.getElementById('rsvpShown').textContent = `Showing ${shown} of ${d.rsvps.length}`;
+    document.getElementById('rsvpNone').classList.toggle('hidden', shown > 0);
+  };
+  if (qIn) { qIn.oninput = filter; fIn.onchange = filter; const g0 = params && params.get('show'); if (g0 && n[g0] !== undefined) fIn.value = g0; filter(); }
+  const reload = () => pageRsvps(ev.id);
+  const byId = (rid) => d.rsvps.find((x) => x.id === rid);
   $app.querySelectorAll('[data-rsvpdel]').forEach((b) => (b.onclick = async () => {
     if (!confirm('Delete this reply? They are also taken off the door guest list (unless already checked in).')) return;
-    try { await api(`/api/organizer/events/${encodeURIComponent(ev.id)}/rsvps/${encodeURIComponent(b.dataset.rsvpdel)}`, { method: 'DELETE' }); toast('Reply deleted'); pageRsvps(ev.id); } catch (err) { toast(err.message, true); }
+    try { await api(`/api/organizer/events/${encodeURIComponent(ev.id)}/rsvps/${encodeURIComponent(b.dataset.rsvpdel)}`, { method: 'DELETE' }); toast('Reply deleted'); reload(); } catch (err) { toast(err.message, true); }
   }));
+  $app.querySelectorAll('[data-rsvpin]').forEach((b) => (b.onclick = async () => {
+    const r = byId(b.dataset.rsvpin);
+    if (!confirm(`Move ${r.firstName} ${r.lastName}${r.guests ? ` (+${r.guests})` : ''} off the waitlist and onto the guest list? They get an email${r.phone ? ' and a text' : ''} saying they're in.`)) return;
+    b.disabled = true;
+    try { await api(`/api/organizer/events/${encodeURIComponent(ev.id)}/rsvps/${encodeURIComponent(r.id)}`, { method: 'PUT', body: { admit: true } }); toast(`✓ ${r.firstName} is on the guest list`); reload(); } catch (err) { toast(err.message, true); b.disabled = false; }
+  }));
+  $app.querySelectorAll('[data-rsvpedit]').forEach((b) => (b.onclick = () => openRsvpReplyEdit(ev, byId(b.dataset.rsvpedit), q, reload)));
+  const eb = document.getElementById('rsvpEditBtn'); if (eb) eb.onclick = () => openRsvpDetails(ev, rs, d.customQuestion, reload);
+  const nb = document.getElementById('rsvpNotifyBtn'); if (nb) nb.onclick = () => openRsvpNotify(ev, n, msg, reload);
   $app.querySelectorAll('[data-buyplan]').forEach((b) => (b.onclick = () => openRsvpPlan(plan, () => pageRsvps(ev.id))));
+  const want = params && params.get('do');
+  if (want === 'edit' && eb) eb.click(); else if (want === 'notify' && nb && !nb.disabled) nb.click();
+}
+function rsvpModal(title, inner, cls = '') {
+  const wrap = document.createElement('div');
+  wrap.className = 'modal-backdrop tj-root rsvp-modal ' + cls;
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="${esc(title)}"><div class="modal-head"><h3>${esc(title)}</h3><button class="modal-x" type="button" aria-label="Close">×</button></div>${inner}</div>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap || e.target.closest('.modal-x') || e.target.closest('[data-close]')) close(); };
+  const f = wrap.querySelector('input, select, textarea'); if (f) setTimeout(() => f.focus(), 30);
+  return { wrap, close };
+}
+// ✏️ change one guest's reply (or put them on / take them off the waitlist)
+function openRsvpReplyEdit(ev, r, q, done) {
+  const cur = rsvpWord(r);
+  const { wrap, close } = rsvpModal(`Change reply · ${r.firstName} ${r.lastName}`, `<form id="rsvpRe" novalidate>
+    <div class="field"><label>Reply</label><select name="response">${[['yes', '✅ Yes (going)'], ['maybe', '🤔 Maybe'], ['no', "❌ No (can't make it)"], ['waitlist', '⏳ Waitlist']].map(([k, l]) => `<option value="${k}" ${cur === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <div class="row"><div class="field"><label>First name</label><input name="firstName" maxlength="60" value="${esc(r.firstName)}" /></div><div class="field"><label>Last name</label><input name="lastName" maxlength="60" value="${esc(r.lastName)}" /></div></div>
+    <div class="row"><div class="field"><label>Email</label><input name="email" type="email" maxlength="160" value="${esc(r.email)}" /></div><div class="field"><label>Phone</label><input name="phone" type="tel" maxlength="30" value="${esc(r.phone)}" /></div></div>
+    <div class="row"><div class="field"><label>Extra guests</label><input name="guests" type="number" min="0" max="10" value="${r.guests || 0}" /></div><div class="field"><label>Guest names <span class="muted small">(one per line)</span></label><textarea name="guestNames" rows="2">${esc((r.guestNames || []).join('\n'))}</textarea></div></div>
+    <div class="row"><div class="field"><label>Dietary needs</label><input name="dietary" maxlength="200" value="${esc(r.dietary)}" /></div><div class="field"><label>Accessibility needs</label><input name="accessibility" maxlength="200" value="${esc(r.accessibility)}" /></div></div>
+    <div class="field"><label>Note to the host</label><textarea name="note" maxlength="500" rows="2">${esc(r.note)}</textarea></div>
+    ${q ? `<div class="field"><label>${esc(q.label)}</label><input name="answer" maxlength="300" value="${esc(r.answer)}" /></div>` : ''}
+    <label class="check"><input type="checkbox" name="tell" checked /> Email ${esc(r.firstName)} the updated RSVP</label>
+    ${errBox('rsvpReErr')}
+    <div class="actions" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="rsvpReGo">Save reply</button></div></form>`);
+  const f = wrap.querySelector('#rsvpRe');
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { response: f.response.value, firstName: f.firstName.value, lastName: f.lastName.value, email: f.email.value, phone: f.phone.value, guests: f.response.value === 'no' ? 0 : Number(f.guests.value) || 0,
+      guestNames: f.guestNames.value.split('\n').map((x) => x.trim()).filter(Boolean), dietary: f.dietary.value, accessibility: f.accessibility.value, note: f.note.value, tell: f.tell.checked, ...(f.answer ? { answer: f.answer.value } : {}) };
+    const btn = wrap.querySelector('#rsvpReGo'); btn.disabled = true;
+    try { const res = await api(`/api/organizer/events/${encodeURIComponent(ev.id)}/rsvps/${encodeURIComponent(r.id)}`, { method: 'PUT', body }); close(); toast(res.admitted ? `✓ ${body.firstName} moved in from the waitlist` : '✓ Reply saved'); done(); }
+    catch (err) { showErr('rsvpReErr', err.message); btn.disabled = false; }
+  };
+}
+// ✏️ Edit RSVP: RSVP by, extra guests, guest limit, questions, own question, tell guests about changes
+function openRsvpDetails(ev, rs, customQ, done) {
+  const { wrap, close } = rsvpModal('✏️ Edit RSVP', `<form id="rsvpDet" novalidate><div class="rsvp-set" style="border:0;padding:0;background:none">${rsvpDetailFields(rs, false)}</div>
+    <p class="muted small">To change the date, time or place, use <a href="#/edit/${esc(ev.id)}">📅 Edit date &amp; place</a>${rs.notifyChanges !== false ? ': your guests are told automatically' : ''}.</p>
+    ${errBox('rsvpDetErr')}
+    <div class="actions" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="rsvpDetGo">Save RSVP</button></div></form>`, 'wide');
+  wrap.querySelector('#rsvpDet').onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = wrap.querySelector('#rsvpDetGo'); btn.disabled = true;
+    try { await api(`/api/organizer/events/${encodeURIComponent(ev.id)}/rsvp`, { method: 'PUT', body: readRsvpDetailFields(wrap.querySelector('#rsvpDet')) }); close(); toast('✓ RSVP saved'); done(); }
+    catch (err) { showErr('rsvpDetErr', err.message); btn.disabled = false; }
+  };
+}
+// 📣 Notify guests: an update by email (and text) to everyone or one answer group
+function openRsvpNotify(ev, n, msg, done) {
+  const { wrap, close } = rsvpModal('📣 Notify guests', `<form id="rsvpNo" novalidate>
+    <div class="field"><label>Send to</label><select name="group">${['all', 'yes', 'maybe', 'no', 'waitlist'].map((k) => `<option value="${k}" ${n[k] ? '' : 'disabled'}>${RSVP_GROUP_LABEL[k]} (${n[k]})</option>`).join('')}</select></div>
+    <div class="field"><label>Subject <span class="req">*</span></label><input name="subject" maxlength="120" required placeholder="e.g. Parking update" /></div>
+    <div class="field"><label>Message <span class="req">*</span></label><textarea name="message" maxlength="2000" rows="6" required placeholder="Write your update…"></textarea><span class="muted small">Each guest gets it by email with the event details and a link to their RSVP. Replies come back to your email.</span></div>
+    ${msg.sms ? '<label class="check"><input type="checkbox" name="sms" checked /> Also send a text to guests who gave a phone number</label>' : ''}
+    <p class="muted small">${msg.admin ? 'Administrators have no daily limit.' : `You can send ${msg.limit} update${msg.limit === 1 ? '' : 's'} per event a day (${Math.max(0, msg.limit - msg.sentToday)} left today).`}</p>
+    ${errBox('rsvpNoErr')}
+    <div class="actions" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="rsvpNoGo">📣 Send update</button></div></form>`);
+  const f = wrap.querySelector('#rsvpNo');
+  const first = ['all', 'yes', 'maybe', 'no', 'waitlist'].find((k) => n[k]); if (first) f.group.value = first;
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    if (!f.subject.value.trim()) return showErr('rsvpNoErr', 'Subject is required');
+    if (!f.message.value.trim()) return showErr('rsvpNoErr', 'Write your message');
+    const who = RSVP_GROUP_LABEL[f.group.value].replace(/^\S+ /, '');
+    if (!confirm(`Send "${f.subject.value.trim()}" to ${n[f.group.value]} guest${n[f.group.value] === 1 ? '' : 's'} (${who})?`)) return;
+    const btn = wrap.querySelector('#rsvpNoGo'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await api(`/api/organizer/events/${encodeURIComponent(ev.id)}/rsvp-notify`, { method: 'POST', body: { group: f.group.value, subject: f.subject.value, message: f.message.value, sms: !!(f.sms && f.sms.checked) } });
+      close(); toast(`✓ Update sent to ${r.sent} guest${r.sent === 1 ? '' : 's'}${r.texts ? ` (+ ${r.texts} text${r.texts === 1 ? '' : 's'})` : ''}`); done();
+    } catch (err) { showErr('rsvpNoErr', err.message); btn.disabled = false; btn.textContent = '📣 Send update'; }
+  };
+}
+// Shared RSVP detail fields (event form 📩 RSVP section and ✏️ Edit RSVP)
+function rsvpDetailFields(r, inForm) {
+  const M = META.rsvp || {};
+  const cap = M.plusOnes === false ? 0 : M.maxPlusOnes ?? 10;
+  const x = r || { maxGuests: M.defaultMaxGuests || 0, capacity: M.defaultCapacity || 0, ask: {} };
+  const mg = Math.min(x.maxGuestsSet ?? x.maxGuests ?? 0, cap);
+  const dl = x.ownDeadline !== undefined ? x.ownDeadline : x.deadline;
+  const ownQ = x.ownQuestion !== undefined ? x.ownQuestion : x.question;
+  const ask = x.ask || {};
+  return `<div class="row">
+      <div class="field"><label for="rsvpBy">RSVP by <span class="muted small">(optional)</span></label><input type="date" id="rsvpBy" value="${esc(dl ? isoToLocalInput(dl).split('T')[0] : '')}" /><span class="muted small">Replies close at the end of this day.${M.deadlineHours ? ` With no date, they close ${M.deadlineHours} hour${M.deadlineHours === 1 ? '' : 's'} before the start.` : ''}</span></div>
+      <div class="field"><label for="rsvpMax">Extra guests per reply</label><select id="rsvpMax">${Array.from({ length: cap + 1 }, (_, i) => `<option value="${i}" ${mg === i ? 'selected' : ''}>${i === 0 ? 'None (just the guest)' : `Up to ${i}`}</option>`).join('')}</select><span class="muted small">${cap ? 'Guests type in the name of each person they bring.' : 'Extra guests are turned off on this site.'}</span></div>
+    </div>
+    <div class="row">
+      <div class="field"><label for="rsvpCap">Guest limit <span class="muted small">(optional)</span></label><input type="number" id="rsvpCap" min="0" max="100000" step="1" value="${x.capacity ? esc(x.capacity) : ''}" placeholder="No limit" /><span class="muted small">Most people (guests and their extra guests) who can say Yes. ${M.waitlist ? 'When it is full, new Yes replies go on a waitlist.' : 'When it is full, new Yes replies are turned away.'}</span></div>
+      ${M.customQuestion ? `<div class="field"><label for="rsvpQ">Your own question <span class="muted small">(optional)</span></label><input id="rsvpQ" maxlength="120" value="${esc(ownQ ? ownQ.label : '')}" placeholder="e.g. Which song gets you on the dance floor?" /><select id="rsvpQMode" aria-label="Your own question">${[['optional', 'Optional'], ['required', 'Required']].map(([m, l]) => `<option value="${m}" ${(ownQ ? ownQ.mode : 'optional') === m ? 'selected' : ''}>${l}</option>`).join('')}</select></div>` : ''}
+    </div>
+    <div class="field"><label>Questions on the RSVP form</label>
+      <p class="muted small" style="margin:0 0 8px">Always asked: first and last name, email, and ${(M.answers || ['yes', 'maybe', 'no']).map((k) => ({ yes: 'Yes', maybe: 'Maybe', no: 'No' }[k])).join(' / ')} (plus the name of each extra guest).${M.requirePhone ? ' This site always asks for a phone number.' : ''}</p>
+      <div class="rsvp-asks">${['phone', 'dietary', 'accessibility', 'note'].map((k) => `<label class="rsvp-ask"><span>${RSVP_ASK_LABEL[k]}</span><select data-rsvpask="${k}" ${k === 'phone' && M.requirePhone ? 'disabled title="Required on this site"' : ''}>${[['off', "Don't ask"], ['optional', 'Optional'], ['required', 'Required']].map(([m, l]) => `<option value="${m}" ${(k === 'phone' && M.requirePhone ? m === 'required' : ask[k] === m || (!ask[k] && m === 'optional')) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
+    </div>
+    <label class="check rsvp-notify-chg"><input type="checkbox" id="rsvpNotify" ${x.notifyChanges === false ? '' : 'checked'} /> Tell my RSVP guests by email (and text) when I change the date, time or place</label>`;
+}
+function readRsvpDetailFields(root) {
+  const q = (sel) => root.querySelector(sel);
+  const by = q('#rsvpBy').value;
+  const ask = {}; root.querySelectorAll('[data-rsvpask]').forEach((x) => { if (!x.disabled) ask[x.dataset.rsvpask] = x.value; });
+  if (q('[data-rsvpask=phone]') && q('[data-rsvpask=phone]').disabled) ask.phone = 'optional';
+  const out = { deadline: by ? new Date(by + 'T23:59:59').toISOString() : null, maxGuests: Number(q('#rsvpMax').value) || 0, ask, capacity: Number(q('#rsvpCap').value) || 0, notifyChanges: q('#rsvpNotify') ? q('#rsvpNotify').checked : true };
+  if (q('#rsvpQ')) out.question = { label: q('#rsvpQ').value, mode: q('#rsvpQ').value.trim() ? q('#rsvpQMode').value : 'off' };
+  return out;
+}
+function rsvpPlanNote() {
+  const M = META.rsvp || {};
+  if (M.planOn === false) return '';
+  return `<div class="rsvp-free-note">🎁 The first <strong>${M.free || 20} replies</strong> per event are free. Need more? <strong>Unlimited RSVP</strong> is ${money(M.price ?? 30)} for ${M.days || 30} days, on all your events.</div>`;
+}
+// v3.0.10: the organizer's RSVP menu (#/rsvp-manager): every RSVP event with its Yes / Maybe / No / waitlist totals
+const rsvpStateBadge = (e) => {
+  const [cls, label] = e.closed === 'off' ? ['draft', 'RSVP off'] : e.closed === 'ended' ? ['draft', 'Ended'] : e.closed === 'cancelled' ? ['cancelled', 'Cancelled'] : e.closed === 'deadline' ? ['draft', 'Closed'] : e.closed === 'full' ? ['draft', 'Free limit reached'] : e.status === 'draft' ? ['draft', 'Draft'] : e.status === 'private' ? ['private', '🔒 Open · private'] : ['published', 'Open'];
+  return `<span class="badge ${cls}">${label}</span>`;
+};
+function rsvpEventsTable(events, admin) {
+  return `<div class="table-wrap"><table class="rsvp-mgr-table"><thead><tr><th>Event</th>${admin ? '<th>Organizer</th>' : ''}<th>RSVP</th><th>✅ Yes</th><th>🤔 Maybe</th><th>❌ No</th><th>⏳ Waitlist</th><th></th></tr></thead><tbody>
+    ${events.map((e) => `<tr data-s="${esc([e.title, e.organizer, e.venue, e.city].join(' ').toLowerCase())}">
+      <td><a href="#/rsvps/${esc(e.id)}"><strong>${esc(e.title)}</strong></a><div class="muted small">${esc(fmtShort(e.startsAt))}${e.venue ? ' · ' + esc(e.venue) : ''}${e.city ? ', ' + esc(e.city) : ''}</div></td>
+      ${admin ? `<td>${esc(e.organizer)}</td>` : ''}
+      <td>${rsvpStateBadge(e)}${e.deadline && !e.closed ? `<div class="muted small">Reply by ${esc(fmtShort(e.deadline))}</div>` : ''}${e.capacity ? `<div class="muted small">Limit ${e.counts.people} / ${e.capacity}</div>` : ''}</td>
+      <td data-l="✅ Yes"><strong>${e.counts.yes}</strong><div class="muted small">${e.counts.people} people</div></td>
+      <td data-l="🤔 Maybe"><strong>${e.counts.maybe}</strong></td><td data-l="❌ No"><strong>${e.counts.no}</strong></td><td data-l="⏳ Waitlist"><strong>${e.counts.waitlist}</strong></td>
+      <td><div class="actions rsvp-mgr-acts"><a class="btn btn-blue btn-sm" href="#/rsvps/${esc(e.id)}">📋 Results</a>${e.on ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}?do=edit">✏️ Edit RSVP</a>` : ''}${e.counts.total ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}?do=notify">📣 Notify guests</a>` : ''}</div></td></tr>`).join('')}
+  </tbody></table></div><p class="muted small hidden" id="rmNone">No RSVP events match.</p>`;
+}
+function bindRsvpSearch(root) {
+  const q = root.querySelector('#rmQ'); if (!q) return;
+  q.oninput = () => { const t = q.value.trim().toLowerCase(); let n = 0; root.querySelectorAll('.rsvp-mgr-table tbody tr').forEach((tr) => { tr.hidden = !!t && !tr.dataset.s.includes(t); if (!tr.hidden) n++; }); root.querySelector('#rmNone').classList.toggle('hidden', n > 0); };
+}
+async function pageRsvpManager() {
+  loading();
+  const d = await api('/api/organizer/rsvp-events');
+  const t = d.totals, M = d.settings || {};
+  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← Organizer Dashboard</a><h1>📩 RSVP</h1><div class="muted">${d.admin ? "Every organizer's RSVP events (administrator view)." : 'Your RSVP events: see who is coming, change replies and send updates to your guests.'}</div></div>
+    <div class="actions">${M.on !== false ? '<a class="btn btn-primary" href="#/create?type=rsvp">+ Create an RSVP</a>' : ''}${d.admin ? '<a class="btn btn-ghost" href="#/admin/rsvp">⚙️ RSVP settings</a>' : ''}</div></div>
+  <div class="settings-page rsvp-mgr">
+    ${M.on === false ? '<div class="notice">RSVP is turned off on this site right now, so guests can\'t reply. You can still see and manage the replies you have.</div>' : ''}
+    <div class="stats rsvp-stats">
+      <div class="stat"><div class="muted small">✅ Going</div><div class="num">${t.people}</div><div class="muted small">${t.yes} repl${t.yes === 1 ? 'y' : 'ies'} + guests</div></div>
+      <div class="stat"><div class="muted small">🤔 Maybe</div><div class="num">${t.maybe}</div></div>
+      <div class="stat"><div class="muted small">❌ Can't make it</div><div class="num">${t.no}</div></div>
+      <div class="stat"><div class="muted small">⏳ Waitlist</div><div class="num">${t.waitlist}</div></div>
+      <div class="stat"><div class="muted small">📩 RSVP events</div><div class="num">${d.events.length}</div><div class="muted small">${t.total} repl${t.total === 1 ? 'y' : 'ies'} in all</div></div>
+    </div>
+    <div class="form-card">
+      <h3>📋 ${d.admin ? 'All RSVP events' : 'Your RSVP events'}</h3>
+      <p class="muted small">Open <strong>📋 Results</strong> for the guest list (search, filter, export, change a reply or move waitlist guests in), <strong>✏️ Edit RSVP</strong> to change the reply date, guest limit or questions, and <strong>📣 Notify guests</strong> to email an update${M.messageSms ? ' (and a text)' : ''} to everyone or one group.</p>
+      ${d.events.length ? `<div class="toolbar rsvp-tools"><input type="search" id="rmQ" placeholder="Search events…" aria-label="Search RSVP events" /></div>${rsvpEventsTable(d.events, d.admin)}`
+        : `<div class="empty" style="padding:30px 16px"><div class="big">📭</div><h2>No RSVP events yet</h2><p class="muted">Create an RSVP to invite guests and collect their replies. They show up here.</p>${M.on !== false ? '<a class="btn btn-primary" href="#/create?type=rsvp">+ Create an RSVP</a>' : ''}</div>`}
+    </div>
+  </div>`;
+  bindRsvpSearch($app);
+}
+// v3.0.10: Admin Panel → RSVP: site-wide RSVP settings (on/off switches) and every organizer's RSVP events
+async function adminRsvp(body) {
+  const [s, list] = await Promise.all([api('/api/admin/rsvp-settings'), api('/api/organizer/rsvp-events')]);
+  const g = s.settings;
+  const chk = (k, label) => `<label class="check"><input type="checkbox" data-r="${k}" ${g[k] ? 'checked' : ''} /> ${label}</label>`;
+  const num = (k, label, min, max, help = '', step = 1) => `<div class="field"><label>${label}</label><input type="number" data-r="${k}" min="${min}" max="${max}" step="${step}" value="${esc(g[k])}" />${help ? `<span class="muted small">${help}</span>` : ''}</div>`;
+  body.innerHTML = `<div class="settings-page rsvp-admin">
+    <div class="form-card" id="rsvpSetCard">
+      <h3>📩 RSVP settings ${g.on ? '<span class="badge published">On</span>' : '<span class="badge draft">Off</span>'}</h3>
+      <p class="muted small">Rules for every RSVP on the site. Organizers set their own reply date, guest limit and questions inside these limits, and manage their guests from <strong>📩 RSVP</strong> in their menu.</p>
+      ${errBox('rsErr')}
+      <form id="rsf" novalidate>
+        <h4 class="sec-sub">✅ On / off and answers</h4>
+        <div class="checks">${chk('on', '<strong>RSVP on</strong>')}${chk('answerMaybe', 'Guests can answer Maybe')}${chk('answerNo', 'Guests can answer No')}${chk('allowChange', 'Guests can change their reply')}${chk('requirePhone', 'Always ask for a phone number')}</div>
+        <p class="muted small">Yes is always offered. Email is always asked: guests get their confirmation there and use it to change their reply.</p>
+        <h4 class="sec-sub">👥 Guests, limits and closing</h4>
+        <div class="checks">${chk('plusOnes', 'Guests can bring extra guests (plus-ones)')}${chk('waitlist', 'Waitlist when an RSVP is full')}</div>
+        <div class="cat-dgrid">
+          ${num('maxPlusOnes', 'Most extra guests per reply', 0, 10, 'The most an organizer can allow (0 to 10).')}
+          ${num('defaultMaxGuests', 'Extra guests on new RSVPs', 0, 10, 'Starting value on the Create an RSVP form.')}
+          ${num('defaultCapacity', 'Guest limit on new RSVPs', 0, 100000, '0 = no limit. Organizers can change it per event.')}
+          ${num('deadlineHours', 'Close RSVPs before the start (hours)', 0, 720, '0 = open until the event ends. Used when the organizer sets no "RSVP by" date.')}
+        </div>
+        <h4 class="sec-sub">❓ Questions</h4>
+        <div class="checks">${chk('customQuestion', 'Organizers can add one question of their own')}</div>
+        <h4 class="sec-sub">⏰ Reminders</h4>
+        <div class="checks">${chk('reminder', 'Send guests an automatic reminder before the event')}${chk('reminderSms', 'Also by text (guests with a phone number)')}</div>
+        <div class="cat-dgrid">${num('reminderHours', 'Reminder: hours before the start', 1, 336, 'Goes once to guests who said Yes or Maybe.')}</div>
+        <h4 class="sec-sub">📣 Updates from organizers</h4>
+        <div class="checks">${chk('messaging', 'Organizers can send updates to their guests')}${chk('messageSms', 'Updates can also go by text')}</div>
+        <div class="cat-dgrid">${num('messageLimit', 'Updates per event per day', 1, 50, 'Administrators have no limit. Every update shows in Emails &amp; Texts.')}</div>
+        <h4 class="sec-sub">♾️ Plan and limits</h4>
+        <div class="checks">${chk('planOn', 'Free plan limit + paid Unlimited RSVP')}</div>
+        <p class="muted small">Off = every event takes unlimited replies for free.</p>
+        <div class="cat-dgrid">
+          ${num('freeReplies', 'Free replies per event', 1, 100000)}
+          ${num('price', 'Unlimited RSVP price ($)', 0, 10000, '', 0.01)}
+          ${num('days', 'Unlimited RSVP lasts (days)', 1, 365)}
+        </div>
+        <div class="cat-savebar"><span class="cat-status" id="rsStatus" role="status" aria-live="polite"></span><button type="button" class="btn btn-ghost" id="rsDefaults">Back to defaults</button><button class="btn btn-primary" id="rsSave">Save RSVP settings</button></div>
+      </form>
+    </div>
+    <div class="form-card">
+      <h3>📋 All RSVP events</h3>
+      <p class="muted small">Every organizer's RSVP events with their replies. Open one to see the guest list, change replies or send an update.</p>
+      ${list.events.length ? `<div class="toolbar rsvp-tools"><input type="search" id="rmQ" placeholder="Search events or organizers…" aria-label="Search RSVP events" /></div>${rsvpEventsTable(list.events, true)}` : '<p class="muted" style="text-align:center">No RSVP events yet.</p>'}
+    </div>
+  </div>`;
+  bindRsvpSearch(body);
+  const f = body.querySelector('#rsf');
+  const say = (t, k) => { const el = document.getElementById('rsStatus'); el.textContent = t; el.className = 'cat-status' + (k ? ' ' + k : ''); };
+  const fill = (v) => f.querySelectorAll('[data-r]').forEach((el) => { if (el.type === 'checkbox') el.checked = !!v[el.dataset.r]; else el.value = v[el.dataset.r]; });
+  const read = () => { const o = {}; f.querySelectorAll('[data-r]').forEach((el) => { o[el.dataset.r] = el.type === 'checkbox' ? el.checked : el.value === '' ? '' : Number(el.value); }); return o; };
+  document.getElementById('rsDefaults').onclick = () => { fill(s.defaults); say('Defaults filled in. Press Save to keep them.', 'info'); };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const btn = document.getElementById('rsSave'); btn.disabled = true; say('Saving…', 'info');
+    try {
+      const r = await api('/api/admin/rsvp-settings', { method: 'PUT', body: read() });
+      fill(r.settings); META.rsvp = r.meta; s.settings = r.settings;
+      const b = body.querySelector('#rsvpSetCard h3 .badge'); if (b) { b.className = 'badge ' + (r.settings.on ? 'published' : 'draft'); b.textContent = r.settings.on ? 'On' : 'Off'; }
+      say('✓ RSVP settings saved', 'ok'); toast('RSVP settings saved');
+    } catch (err) { say('Not saved: ' + err.message, 'err'); showErr('rsErr', err.message); }
+    btn.disabled = false;
+  };
 }
 
 // Unlimited RSVP: $30 for 30 days. WordPress → secure store checkout; stand-alone site → card form (demo).
@@ -7360,6 +7635,7 @@ const ADMIN_MENU = [
   ['coupons', '🏷️', 'Coupons', 'Discount codes'],
   ['payouts', '💸', 'Payouts', 'Organizer payout requests'],
   ['ppv', '📺', 'Pay-per-view', 'Approve streams, codes and devices'],
+  ['rsvp', '📩', 'RSVP', 'RSVP settings and every RSVP event'],
   ['hero', '🖼️', 'Hero carousel', 'Background images behind the search box'],
   ['forms', '📝', 'Forms', "Edit the site's forms and their fields"],
   ['protect', '🛡️', 'Speed & Security', 'Block hackers and AI bots; faster pages'],
@@ -7551,6 +7827,7 @@ async function pageAdmin(tab, sub, params) {
 
   if (tab === 'payouts') return adminPayouts(body, params, reload);
   if (tab === 'ppv') return adminPpv(body, reload);
+  if (tab === 'rsvp') return adminRsvp(body, reload);
   if (tab === 'forms') return adminForms(body, params);
   if (tab === 'protect') return adminProtect(body);
   if (tab === 'ssl') return adminSsl(body);

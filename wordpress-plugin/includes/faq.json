@@ -197,7 +197,7 @@
       ],
       [
         "Can I change my reply?",
-        "Yes. Open the same RSVP link and reply again with the <strong>same email</strong>. Your new answer replaces the old one, so the host always sees your latest reply."
+        "Yes. Open the same RSVP link and reply again with the <strong>same email</strong>. Your new answer replaces the old one, so the host always sees your latest reply. The host can also change your reply for you, and you get an email when they do. (If the site has switched reply changes off, the form tells you to contact the host instead.)"
       ],
       [
         "Can I bring someone with me?",
@@ -205,11 +205,15 @@
       ],
       [
         "Why does it say RSVPs are closed?",
-        "The host may have set an <strong>RSVP by</strong> date that has passed, the event may have ended or been cancelled, or the event has reached its reply limit. Contact the host if you still want to come."
+        "The host may have set an <strong>RSVP by</strong> date that has passed (or replies close a set number of hours before the start), the event may have ended or been cancelled, or the event has reached its reply limit or guest limit. When a guest limit is full and the waitlist is on, your Yes goes on the <strong>waitlist</strong> instead. Contact the host if you still want to come."
+      ],
+      [
+        "What is the RSVP waitlist?",
+        "When an RSVP has a <strong>guest limit</strong> and it is full, new Yes replies can go on a <strong>⏳ waitlist</strong> (if the site has the waitlist turned on). You get an email saying you are on the waitlist. If a place opens up, the host can move you in with <strong>➡ Move in</strong>, and you get an email (and a text if you gave a phone number) saying you are on the guest list."
       ],
       [
         "How do I create an RSVP as a host?",
-        "Choose <strong>+ Create Event → 📩 RSVP</strong>. Add the event details, date and place, then set the RSVP options: an optional <strong>RSVP by</strong> date, how many extra guests each reply can bring, and which questions to ask (phone number, dietary needs, accessibility needs, a note to the host). No tickets are needed. You can also turn on <strong>Collect RSVPs for this event</strong> on a normal ticketed event."
+        "Choose <strong>+ Create Event → 📩 RSVP</strong>. Add the event details, date and place, then set the RSVP options: an optional <strong>RSVP by</strong> date, how many extra guests each reply can bring, an optional <strong>guest limit</strong>, which questions to ask (phone number, dietary needs, accessibility needs, a note to the host) and, when the site allows it, one question of your own. No tickets are needed. You can also turn on <strong>Collect RSVPs for this event</strong> on a normal ticketed event."
       ],
       [
         "Can I make my RSVP private (invite only)?",
@@ -217,11 +221,19 @@
       ],
       [
         "How do I share my RSVP link?",
-        "Open <strong>📩 RSVPs</strong> for your event from your <strong>📊 Organizer Dashboard</strong> and press <strong>🔗 Copy RSVP link</strong> (or <strong>Copy invite link</strong> for a private event). Paste it in a text, email, WhatsApp or social post."
+        "Press <strong>📩 RSVP</strong> in the menu, open <strong>📋 Results</strong> for your event and press <strong>🔗 Copy RSVP link</strong> (or <strong>Copy invite link</strong> for a private event). Paste it in a text, email, WhatsApp or social post."
       ],
       [
         "Where do I see who replied?",
-        "Open <strong>📩 RSVPs</strong> for your event. You see every reply with the guest's answer, extra guests, contact details and answers to your questions, plus totals for Yes, Maybe and No. Press <strong>⬇ Export CSV</strong> to download the list for a spreadsheet, or use <strong>✉️ Email guests</strong> to send them a message."
+        "Press <strong>📩 RSVP</strong> in the menu (it is also in your <strong>📊 Organizer Dashboard</strong>). You see all your RSVP events with their <strong>Yes</strong>, <strong>Maybe</strong>, <strong>No</strong> and <strong>Waitlist</strong> totals. Open <strong>📋 Results</strong> for the guest list with each answer, extra guests, contact details, answers to your questions and the reply time. Search by name, email or phone, filter by answer, and press <strong>⬇ Export CSV</strong> to download the list for a spreadsheet."
+      ],
+      [
+        "How do I manage my RSVPs and change a reply?",
+        "Press <strong>📩 RSVP</strong> in the menu and open your event. Use <strong>✏️ Edit RSVP</strong> to change the RSVP by date, extra guests, guest limit and questions, and <strong>📅 Edit date &amp; place</strong> to move the event. In the guest list, press <strong>✏️</strong> on a reply to change the answer, extra guests or contact details (you can email the guest the updated RSVP), <strong>➡ Move in</strong> to take someone off the waitlist, or <strong>🗑</strong> to delete a reply."
+      ],
+      [
+        "How do I send an update to my RSVP guests?",
+        "Open your event from <strong>📩 RSVP</strong> and press <strong>📣 Notify guests</strong>. Choose who gets it (everyone, or only Yes, Maybe, No or the waitlist), write a subject and message, and press <strong>📣 Send update</strong>. Each guest gets an email, plus a text if they gave a phone number and the site allows texts. There is a daily limit per event. When you change the date, time or place, your guests are told automatically (you can switch this off in <strong>✏️ Edit RSVP</strong>)."
       ],
       [
         "Can I check RSVP guests in at the door?",
@@ -229,7 +241,7 @@
       ],
       [
         "How many RSVPs can I collect for free?",
-        "Every event can take up to <strong>20 RSVP replies for free</strong>. For more, get <strong>♾️ Unlimited RSVP</strong>: unlimited replies on all your events for 30 days for $30. It does not renew by itself, so you are never charged again unless you buy it again."
+        "Every event can take a number of <strong>RSVP replies for free</strong> (20 unless TicketJunkies changes it; your RSVP page shows the current limit). For more, get <strong>♾️ Unlimited RSVP</strong>: unlimited replies on all your events for a set number of days (30 days for $30 unless TicketJunkies changes it). It does not renew by itself, so you are never charged again unless you buy it again."
       ]
     ]
   },

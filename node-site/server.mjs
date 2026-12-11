@@ -12,7 +12,7 @@ import { qrPng, qrSvg, qrMatrix } from './qr.mjs';
 import { geocodePlace, forecast, validLatLng, publicHolidays } from './geo.mjs';
 import { cleanSeating, takenSeats, assignSeats, publicSeating, seatCapFor, tierSeated } from './seating.mjs';
 import { CF_API, cleanPpvSettings, ppvSettingsView, ppvMissing, cleanEventPpv, ppvGate, ppvWindow, deviceHash, validDevice, signStreamToken, cfClient, inputOut, testInput, playerUrl, customerCodeOf, PPV_CODE_RE, cleanCode, BAD_ORDER } from './ppv.mjs';
-import { RSVP_FREE, RSVP_PRICE, RSVP_DAYS, cleanRsvpSettings, rsvpSettingsOut, rsvpClosed, rsvpInput, RSVP_CLOSED_TEXT } from './rsvp.mjs';
+import { cleanRsvpSettings, rsvpSettingsOut, rsvpClosed, rsvpInput, RSVP_CLOSED_TEXT, cleanRsvpGlobal, rsvpMetaOut, RSVP_GROUPS, RSVP_GLOBAL_DEFAULT } from './rsvp.mjs';
 import { toPdf, toDocx, toXlsx, toCsv, ticketsPdf, jpegInfo, printSheetPdf } from './exporters.mjs';
 import { createNotifier, emailLayout, detailTable, escHtml as h, normalizePhone, ticketEmailBlock, TICKET_DESIGNS } from './notify.mjs';
 
@@ -592,7 +592,8 @@ function validateEvent(b, existing) {
   const status = allowed.includes(b.status) ? b.status : 'draft';
 
   // RSVP (optional): guests reply Yes / Maybe / No. With RSVP on, an event doesn't need ticket types.
-  const rsvp = cleanRsvpSettings(b.rsvp, existing ? existing.rsvp : null, end.toISOString(), fail, () => crypto.randomBytes(8).toString('hex'));
+  const rsvp = cleanRsvpSettings(b.rsvp, existing ? existing.rsvp : null, end.toISOString(), fail, () => crypto.randomBytes(8).toString('hex'), rsvpG());
+  if (rsvp && !rsvpG().on && !(existing && existing.rsvp)) fail(400, 'RSVP is turned off on this site right now');
   // Pay-per-view: codes are sold like tickets (one ticket = one watch code)
   const ppvCfgNow = ppvCfg();
   if (isPpv && !existing?.ppv && !ppvCfgNow.on) fail(400, 'Pay-per-view is turned off on this site. The admin can turn it on in Admin → Settings → Pay-per-view.');
@@ -1195,6 +1196,7 @@ route('GET', '/api/meta', ({ req }) => {
     forms: formsPublic(),
     security: { idleMinutes: SEC().idleMinutes, allowReset: SEC().allowReset, minPassword: SEC().minPassword, landing: SEC().landing || {} },
     ppv: (() => { const c = ppvCfg(); return { on: c.on, test: c.mode === 'test', replayHours: c.replayHours, maxReplayHours: c.maxReplayHours, maxPerOrder: c.maxPerOrder, requireApproval: c.requireApproval }; })(),
+    rsvp: rsvpMetaOut(rsvpG()),
     weatherPlace: { name: m.weatherPlace, lat: m.weatherLat, lng: m.weatherLng },
   };
 });
@@ -1554,16 +1556,20 @@ route('PUT', '/api/events/:id', async ({ req, body, params }) => {
   const moved = ['venue', 'address', 'city'].some((k) => body[k] !== undefined && String(body[k]).trim() !== ev[k]);
   if (moved && body.lat === undefined) { merged.lat = null; merged.lng = null; }
   const before = { status: ev.status };
+  const was = { startsAt: ev.startsAt, endsAt: ev.endsAt, venue: ev.venue, address: ev.address, city: ev.city };
   const data = validateEvent(merged, ev);
   const ppvNote = ppvGate(data, user, ppvCfg());
   Object.assign(ev, data, { updatedAt: new Date().toISOString() });
+  const rsvpMoved = rsvpWhatChanged(was, ev);
+  if (rsvpMoved.length && ev.rsvp && was.startsAt !== ev.startsAt) delete ev.rsvp.remindedAt;
   const moved2 = followLeadOrganizer([ev], user);
   syncDirectory(ev, moved2 ? moved2.to : user);
   saveDb();
   await withTimeout(ensureGeo(ev), 10000);
   if (moved2) assignedMail(ev, moved2.to, moved2.from, user);
   Notify.eventChanged(ev, before, user);
-  return { event: publicEvent(ev, user), ...(moved2 ? { assignedTo: { id: moved2.to.id, name: moved2.to.organization || moved2.to.name } } : {}), ...(ppvNote ? { ppvNote } : {}) };
+  const rsvpNotified = rsvpMoved.length && ev.rsvp && ev.rsvp.notifyChanges !== false && ev.status !== 'cancelled' && ev.status !== 'draft' ? rsvpChangedMail(ev, was, rsvpMoved) : 0;
+  return { event: publicEvent(ev, user), ...(rsvpNotified ? { rsvpNotified } : {}), ...(moved2 ? { assignedTo: { id: moved2.to.id, name: moved2.to.organization || moved2.to.name } } : {}), ...(ppvNote ? { ppvNote } : {}) };
 });
 
 // v3.0.8: postpone (new date or "to be announced") for every kind of event
@@ -2105,22 +2111,39 @@ route('POST', '/api/organizer/events/:id/guests/:gid/checkin', ({ req, params, b
 const rsvpList = () => (db.rsvps ||= []);
 const rsvpReplies = (eventId) => rsvpList().filter((r) => r.eventId === eventId);
 const rsvpOwner = (ev) => db.users.find((u) => u.id === ev.organizerId);
+// v3.0.10: Admin → RSVP settings (site-wide)
+function rsvpG() { try { return cleanRsvpGlobal({}, db.settings.rsvp); } catch { return { ...RSVP_GLOBAL_DEFAULT }; } }
 function rsvpPlan(u) {
+  const g = rsvpG();
   const until = u && u.rsvpUntil && new Date(u.rsvpUntil).getTime() > Date.now() ? u.rsvpUntil : null;
   const admin = !!(u && u.role === 'admin');
-  return { free: RSVP_FREE, price: RSVP_PRICE, days: RSVP_DAYS, unlimited: admin || !!until, until, admin };
+  return { free: g.freeReplies, price: g.price, days: g.days, unlimited: admin || !!until || !g.planOn, until, admin, planOn: g.planOn };
 }
-const rsvpFull = (ev) => !rsvpPlan(rsvpOwner(ev)).unlimited && rsvpReplies(ev.id).length >= RSVP_FREE;
+const rsvpFull = (ev) => !rsvpPlan(rsvpOwner(ev)).unlimited && rsvpReplies(ev.id).length >= rsvpG().freeReplies;
 const rsvpKeyOk = (ev, k) => { const key = (ev.rsvp && ev.rsvp.key) || ''; k = String(k || ''); return !!key && k.length === key.length && crypto.timingSafeEqual(Buffer.from(k), Buffer.from(key)); };
+const rsvpCfg = (ev) => rsvpSettingsOut(ev.rsvp, rsvpG(), ev);
+const rsvpIsClosed = (ev) => rsvpClosed(ev, Date.now(), rsvpG()) || (rsvpFull(ev) ? 'full' : '');
+/** People coming (Yes, not on the waitlist, plus their extra guests); leave out one reply when it is being changed. */
+const rsvpPeople = (eventId, skipId) => rsvpReplies(eventId).reduce((n, r) => n + (r.id !== skipId && r.response === 'yes' && !r.waitlist ? 1 + (r.guests || 0) : 0), 0);
+function rsvpCounts(list) {
+  const c = { total: list.length, yes: 0, maybe: 0, no: 0, waitlist: 0, people: 0, maybePeople: 0, waitlistPeople: 0 };
+  for (const r of list) {
+    if (r.response === 'yes' && r.waitlist) { c.waitlist++; c.waitlistPeople += 1 + (r.guests || 0); continue; }
+    c[r.response]++;
+    if (r.response === 'yes') c.people += 1 + (r.guests || 0);
+    if (r.response === 'maybe') c.maybePeople += 1 + (r.guests || 0);
+  }
+  return c;
+}
 /** RSVP info on the event (publicEvent). The invite key only for the organizer. */
 function rsvpPublic(ev, own) {
   if (!ev.rsvp || !ev.rsvp.on) return null;
   const n = rsvpReplies(ev.id).length;
-  return { on: true, ...rsvpSettingsOut(ev.rsvp), closed: rsvpClosed(ev) || (rsvpFull(ev) ? 'full' : ''), ...(own ? { key: ev.rsvp.key, replies: n } : {}) };
+  return { on: true, ...rsvpCfg(ev), closed: rsvpIsClosed(ev), ...(own ? { key: ev.rsvp.key, replies: n, notifyChanges: ev.rsvp.notifyChanges !== false, ownQuestion: ev.rsvp.question || null, ownDeadline: ev.rsvp.deadline || null, maxGuestsSet: ev.rsvp.maxGuests || 0 } : {}) };
 }
 function rsvpOut(r) {
-  return { id: r.id, response: r.response, firstName: r.firstName, lastName: r.lastName, email: r.email, phone: r.phone || '', guests: r.guests || 0, guestNames: r.guestNames || [],
-    dietary: r.dietary || '', accessibility: r.accessibility || '', note: r.note || '', createdAt: r.createdAt, updatedAt: r.updatedAt || r.createdAt,
+  return { id: r.id, response: r.response, waitlist: !!r.waitlist, firstName: r.firstName, lastName: r.lastName, email: r.email, phone: r.phone || '', guests: r.guests || 0, guestNames: r.guestNames || [],
+    dietary: r.dietary || '', accessibility: r.accessibility || '', note: r.note || '', answer: r.answer || '', createdAt: r.createdAt, updatedAt: r.updatedAt || r.createdAt,
     checkedIn: !!(r.guestId && (db.guests || []).some((g) => g.id === r.guestId && g.checkedIn)) };
 }
 function rsvpEventOut(ev) {
@@ -2139,11 +2162,11 @@ function rsvpEvent(req, id, k) {
   if (ev.status === 'private' && !own && !rsvpKeyOk(ev, k)) fail(404, 'This RSVP is by invitation only. Please use the link the host sent you.');
   return { ev, own };
 }
-// Yes → on the door guest list (with extra guests); Maybe / No → taken off it (unless already checked in).
+// Yes → on the door guest list (with extra guests); Maybe / No / waitlist → taken off it (unless already checked in).
 function rsvpGuestSync(ev, r) {
   const gl = (db.guests ||= []);
   const g = r.guestId ? gl.find((x) => x.id === r.guestId && x.eventId === ev.id) : null;
-  if (r.response === 'yes') {
+  if (r.response === 'yes' && !r.waitlist) {
     const note = ['RSVP', r.dietary && 'Diet: ' + r.dietary, r.accessibility && 'Access: ' + r.accessibility].filter(Boolean).join(' · ').slice(0, 120);
     const fields = { name: `${r.firstName} ${r.lastName}`.trim().slice(0, 80), email: r.email, note, plus: Math.min(20, r.guests || 0) };
     if (g) Object.assign(g, fields);
@@ -2152,25 +2175,89 @@ function rsvpGuestSync(ev, r) {
 }
 const rsvpLink = (ev) => `${site()}/#/rsvp/${ev.id}${ev.status === 'private' && ev.rsvp && ev.rsvp.key ? '/' + ev.rsvp.key : ''}`;
 const RSVP_WORD = { yes: "Yes, I'll be there", maybe: 'Maybe', no: "No, I can't make it" };
-function rsvpMail(ev, r, updated) {
-  const heading = r.response === 'yes' ? "You're on the list! 🎉" : r.response === 'maybe' ? 'Thanks — we noted you as a maybe' : 'Thanks for letting us know';
-  const rows = [...evRows(ev), ['Your reply', `<strong>${h(RSVP_WORD[r.response])}</strong>`], ['Name', h(`${r.firstName} ${r.lastName}`)],
-    r.guests ? ['Guests', h(r.guestNames.join(', '))] : null, r.dietary ? ['Dietary needs', h(r.dietary)] : null, r.accessibility ? ['Accessibility', h(r.accessibility)] : null, r.note ? ['Note to host', h(r.note)] : null].filter(Boolean);
+function rsvpMail(ev, r, updated, byHost = false) {
+  const wl = r.response === 'yes' && r.waitlist;
+  const heading = wl ? "You're on the waitlist" : r.response === 'yes' ? "You're on the list! 🎉" : r.response === 'maybe' ? 'Thanks — we noted you as a maybe' : 'Thanks for letting us know';
+  const rows = [...evRows(ev), ['Your reply', `<strong>${h(wl ? 'Yes · on the waitlist' : RSVP_WORD[r.response])}</strong>`], ['Name', h(`${r.firstName} ${r.lastName}`)],
+    r.guests ? ['Guests', h(r.guestNames.join(', '))] : null, r.dietary ? ['Dietary needs', h(r.dietary)] : null, r.accessibility ? ['Accessibility', h(r.accessibility)] : null, r.note ? ['Note to host', h(r.note)] : null,
+    r.answer && ev.rsvp && ev.rsvp.question ? [ev.rsvp.question.label, h(r.answer)] : null].filter(Boolean);
+  const lead = wl ? "This event is full right now, so you're on the waitlist. We'll email you if a place opens up and the host moves you in."
+    : r.response === 'yes' ? `You're on the guest list${r.guests ? ` with ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''}. Just give your name at the door.`
+    : rsvpG().allowChange ? 'Your reply was saved. You can change it any time before the RSVP closes.' : 'Your reply was saved.';
   mail(r.email, `RSVP ${updated ? 'updated' : 'received'}: ${ev.title}`, {
     tag: 'rsvp.reply', heading,
-    preheader: r.response === 'yes' ? `You're on the guest list for ${ev.title}. Just give your name at the door.` : `Your reply for ${ev.title} was saved.`,
-    body: `<p>Hi ${h(r.firstName)},</p><p>${r.response === 'yes' ? `You're on the guest list${r.guests ? ` with ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''}. Just give your name at the door.` : 'Your reply was saved. You can change it any time before the RSVP closes.'}</p>${detailTable(rows)}`,
-    cta: { label: 'Change my RSVP', url: rsvpLink(ev) },
+    preheader: wl ? `You're on the waitlist for ${ev.title}.` : r.response === 'yes' ? `You're on the guest list for ${ev.title}. Just give your name at the door.` : `Your reply for ${ev.title} was saved.`,
+    body: `<p>Hi ${h(r.firstName)},</p>${byHost ? '<p>The host updated your RSVP.</p>' : ''}<p>${lead}</p>${detailTable(rows)}`,
+    cta: rsvpG().allowChange ? { label: 'Change my RSVP', url: rsvpLink(ev) } : { label: 'View my RSVP', url: rsvpLink(ev) },
   });
 }
 function rsvpLimitMail(ev, u) {
   if (!u || !u.email) return;
+  const g = rsvpG();
   mail(u.email, `RSVP limit reached: ${ev.title}`, {
-    tag: 'organizer.rsvpLimit', heading: `${RSVP_FREE} free RSVPs used`,
-    preheader: `"${ev.title}" has ${RSVP_FREE} RSVP replies, the most on the free plan.`,
-    body: `<p>"${h(ev.title)}" now has ${RSVP_FREE} RSVP replies, the most the free plan allows per event. New guests can't RSVP until you get <strong>Unlimited RSVP</strong> (${money(RSVP_PRICE)} for ${RSVP_DAYS} days, every event).</p>`,
+    tag: 'organizer.rsvpLimit', heading: `${g.freeReplies} free RSVPs used`,
+    preheader: `"${ev.title}" has ${g.freeReplies} RSVP replies, the most on the free plan.`,
+    body: `<p>"${h(ev.title)}" now has ${g.freeReplies} RSVP replies, the most the free plan allows per event. New guests can't RSVP until you get <strong>Unlimited RSVP</strong> (${money(g.price)} for ${g.days} days, every event).</p>`,
     cta: { label: 'Get Unlimited RSVP', url: `${site()}/#/rsvps/${ev.id}` },
   });
+}
+// v3.0.10: who an update goes to
+function rsvpGroup(list, group) {
+  return list.filter((r) => group === 'all' || (group === 'waitlist' ? r.response === 'yes' && r.waitlist : r.response === group && !(group === 'yes' && r.waitlist)));
+}
+const rsvpMsgs = () => (db.rsvpMsgs ||= []);
+const rsvpSentToday = (eventId) => rsvpMsgs().filter((m) => m.eventId === eventId && Date.now() - new Date(m.at).getTime() < 86400000).length;
+const rsvpSmsText = (t) => String(t).replace(/\s+/g, ' ').trim();
+function rsvpWhatChanged(was, ev) {
+  const out = [];
+  if (was.startsAt !== ev.startsAt || was.endsAt !== ev.endsAt) out.push('date');
+  if (['venue', 'address', 'city'].some((k) => String(was[k] || '') !== String(ev[k] || ''))) out.push('place');
+  return out;
+}
+/** Date / time / place changed → every guest still coming (Yes, Maybe, waitlist) gets an email, plus a text when they gave a phone number. */
+function rsvpChangedMail(ev, was, what) {
+  const place = (x) => [x.venue, x.address, x.city].filter(Boolean).join(', ');
+  const rows = [['Event', `<strong>${h(ev.title)}</strong>`], ['When', `<strong>${h(when(ev.startsAt))}</strong>${was.startsAt !== ev.startsAt ? ` <span style="color:#868e96">(was ${h(when(was.startsAt))})</span>` : ''}`],
+    ['Where', `<strong>${h(place(ev))}</strong>${what.includes('place') ? ` <span style="color:#868e96">(was ${h(place(was))})</span>` : ''}`]];
+  const subj = `Event update: ${ev.title}`;
+  const lead = what.length === 2 ? 'the date, time and place' : what[0] === 'date' ? 'the date or time' : 'the place';
+  let n = 0;
+  for (const r of rsvpReplies(ev.id).filter((x) => x.response !== 'no' && x.email)) {
+    mail(r.email, subj, { tag: 'rsvp.eventChanged', heading: 'Your RSVP event has changed', preheader: `The host changed ${lead} of ${ev.title}.`,
+      body: `<p>Hi ${h(r.firstName || 'there')}, the host changed ${lead} of an event you RSVP'd to. Your RSVP still counts.</p>${detailTable(rows)}`, cta: { label: 'View my RSVP', url: rsvpLink(ev) } });
+    if (r.phone) notifier.sms({ to: r.phone, tag: 'rsvp.eventChanged', body: rsvpSmsText(`TicketJunkies: "${ev.title}" has changed. Now ${when(ev.startsAt)} at ${place(ev)}.`) });
+    n++;
+  }
+  return n;
+}
+// Automatic reminder before the event (Admin → RSVP → Reminder), once per event, to Yes and Maybe guests
+function rsvpReminderTick() {
+  const g = rsvpG();
+  if (!g.on || !g.reminder) return;
+  const now = Date.now();
+  let changed = false;
+  for (const ev of db.events) {
+    if (!ev.rsvp || !ev.rsvp.on || ev.rsvp.remindedAt || !['published', 'private'].includes(ev.status)) continue;
+    const start = new Date(ev.startsAt).getTime();
+    if (!(start > now && start - now <= g.reminderHours * 3600000)) continue;
+    ev.rsvp.remindedAt = new Date().toISOString(); changed = true;
+    for (const r of rsvpReplies(ev.id).filter((x) => (x.response === 'yes' && !x.waitlist) || x.response === 'maybe')) {
+      mail(r.email, `Reminder: ${ev.title}`, { tag: 'rsvp.reminder', heading: r.response === 'yes' ? 'See you soon! 🎉' : 'Are you coming?', preheader: `${ev.title} is on ${when(ev.startsAt)}.`,
+        body: `<p>Hi ${h(r.firstName || 'there')}, this is a reminder about an event you RSVP'd ${r.response === 'yes' ? 'Yes' : 'Maybe'} to.${r.response === 'yes' ? " You're on the guest list: just give your name at the door." : g.allowChange ? ' Please let the host know if you can make it.' : ''}</p>${detailTable(evRows(ev))}`,
+        cta: { label: 'View my RSVP', url: rsvpLink(ev) } });
+      if (g.reminderSms && r.phone) notifier.sms({ to: r.phone, tag: 'rsvp.reminder', body: rsvpSmsText(`TicketJunkies reminder: "${ev.title}" is on ${when(ev.startsAt)} at ${[ev.venue, ev.city].filter(Boolean).join(', ')}.`) });
+    }
+  }
+  if (changed) saveDb();
+}
+setInterval(() => { try { rsvpReminderTick(); } catch (e) { console.error('[rsvp reminders]', e); } }, 60000).unref();
+/** One RSVP event in the organizer's RSVP list (#/rsvp-manager) and Admin → RSVP */
+function rsvpListItem(ev) {
+  const list = rsvpReplies(ev.id);
+  const o = rsvpOwner(ev);
+  return { id: ev.id, title: ev.title, startsAt: ev.startsAt, endsAt: ev.endsAt, status: ev.status, venue: ev.venue, city: ev.city, organizer: ev.organizerName || (o ? o.organization || o.name : ''), organizerId: ev.organizerId,
+    on: !!(ev.rsvp && ev.rsvp.on), deadline: ev.rsvp ? rsvpSettingsOut(ev.rsvp, rsvpG(), ev).deadline : null, capacity: (ev.rsvp && ev.rsvp.capacity) || 0, closed: ev.rsvp ? rsvpIsClosed(ev) : 'off', counts: rsvpCounts(list),
+    lastReplyAt: list.reduce((m, r) => (String(r.updatedAt || r.createdAt) > m ? String(r.updatedAt || r.createdAt) : m), '') };
 }
 
 // ---------- 📺 Pay-per-view (see ppv.mjs) ----------
@@ -2396,37 +2483,44 @@ route('POST', '/api/ppv/:id/watch', async ({ req, params, body }) => {
 
 route('GET', '/api/rsvp/:id', ({ req, params, query }) => {
   const { ev } = rsvpEvent(req, params.id, query.get('k'));
-  return { event: rsvpEventOut(ev), rsvp: { ...rsvpSettingsOut(ev.rsvp), closed: rsvpClosed(ev) || (rsvpFull(ev) ? 'full' : ''), private: ev.status === 'private' } };
+  return { event: rsvpEventOut(ev), rsvp: { ...rsvpCfg(ev), closed: rsvpIsClosed(ev), private: ev.status === 'private' } };
 });
 route('POST', '/api/rsvp/:id', ({ req, params, body }) => {
   rateLimit(req, 'rsvp', [20, 10 * 60000]);
   const { ev } = rsvpEvent(req, params.id, body.k);
-  const closed = rsvpClosed(ev);
+  const g = rsvpG();
+  const closed = rsvpClosed(ev, Date.now(), g);
   if (closed) fail(409, RSVP_CLOSED_TEXT[closed]);
-  const data = rsvpInput(body, ev.rsvp, fail);
+  const cfg = rsvpCfg(ev);
+  const data = rsvpInput(body, cfg, fail);
   const list = rsvpList();
   const now = new Date().toISOString();
   let r = list.find((x) => x.eventId === ev.id && x.email === data.email);
   const updated = !!r;
-  if (!r) {
-    if (rsvpFull(ev)) fail(409, RSVP_CLOSED_TEXT.full);
-    r = { id: newId('rsv'), eventId: ev.id, createdAt: now, guestId: null };
-    list.push(r);
+  if (updated && !g.allowChange) fail(409, RSVP_CLOSED_TEXT.nochange);
+  if (!r && rsvpFull(ev)) fail(409, RSVP_CLOSED_TEXT.full);
+  // v3.0.10: guest limit → waitlist (when the admin turned it on) or "full"
+  let waitlist = false;
+  if (data.response === 'yes' && cfg.capacity > 0) {
+    const keep = r && r.response === 'yes' && !r.waitlist && (r.guests || 0) >= data.guests; // already in, not asking for more places
+    if (!keep && rsvpPeople(ev.id, r && r.id) + 1 + data.guests > cfg.capacity) { if (g.waitlist) waitlist = true; else fail(409, RSVP_CLOSED_TEXT.capacity); }
   }
-  Object.assign(r, data, { updatedAt: now });
+  if (!r) { r = { id: newId('rsv'), eventId: ev.id, createdAt: now, guestId: null }; list.push(r); }
+  Object.assign(r, data, { waitlist, updatedAt: now });
   rsvpGuestSync(ev, r);
   saveDb();
   rsvpMail(ev, r, updated);
-  if (!updated && rsvpReplies(ev.id).length === RSVP_FREE && !rsvpPlan(rsvpOwner(ev)).unlimited) rsvpLimitMail(ev, rsvpOwner(ev));
+  if (!updated && rsvpReplies(ev.id).length === g.freeReplies && !rsvpPlan(rsvpOwner(ev)).unlimited) rsvpLimitMail(ev, rsvpOwner(ev));
   return { rsvp: rsvpOut(r), updated };
 });
 route('GET', '/api/organizer/events/:id/rsvps', ({ req, params }) => {
   const user = requireOrganizer(req);
   const ev = ownedEvent(user, params.id);
   const list = rsvpReplies(ev.id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt))).map(rsvpOut);
-  const counts = { total: list.length, yes: 0, maybe: 0, no: 0, people: 0, maybePeople: 0 };
-  for (const r of list) { counts[r.response]++; if (r.response === 'yes') counts.people += 1 + r.guests; if (r.response === 'maybe') counts.maybePeople += 1 + r.guests; }
-  return { event: { ...rsvpEventOut(ev), rsvp: rsvpPublic(ev, true) }, rsvps: list, counts, plan: rsvpPlan(rsvpOwner(ev)), mine: rsvpOwner(ev)?.id === user.id };
+  const g = rsvpG();
+  const messages = rsvpMsgs().filter((m) => m.eventId === ev.id).slice(-20).reverse().map(({ message, ...m }) => ({ ...m, preview: String(message).slice(0, 140) }));
+  return { event: { ...rsvpEventOut(ev), rsvp: rsvpPublic(ev, true) }, rsvps: list, counts: rsvpCounts(list), plan: rsvpPlan(rsvpOwner(ev)), mine: rsvpOwner(ev)?.id === user.id,
+    messaging: { on: g.messaging || user.role === 'admin', limit: g.messageLimit, sentToday: rsvpSentToday(ev.id), sms: g.messageSms, admin: user.role === 'admin' }, messages, customQuestion: g.customQuestion };
 });
 route('DELETE', '/api/organizer/events/:id/rsvps/:rid', ({ req, params }) => {
   const user = requireOrganizer(req);
@@ -2438,7 +2532,95 @@ route('DELETE', '/api/organizer/events/:id/rsvps/:rid', ({ req, params }) => {
   saveDb();
   return { ok: true };
 });
-// Unlimited RSVP pass: RSVP_PRICE for RSVP_DAYS days on all the organizer's events (buying again adds 30 more days)
+// v3.0.10: the organizer changes a guest's reply (answer, extra guests, contact …) or moves a waitlist guest in
+route('PUT', '/api/organizer/events/:id/rsvps/:rid', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, params.id);
+  const r = rsvpList().find((x) => x.id === params.rid && x.eventId === ev.id) || fail(404, 'That reply was not found');
+  const wasWait = r.response === 'yes' && !!r.waitlist;
+  let waitlist = !!r.waitlist;
+  const b = { ...rsvpOut(r), ...(body && typeof body === 'object' ? body : {}) };
+  if (body.admit) { b.response = 'yes'; waitlist = false; }
+  else if (b.response === 'waitlist') { b.response = 'yes'; waitlist = true; }
+  else if (body.response !== undefined) waitlist = false;
+  const data = rsvpInput(b, { ...rsvpCfg(ev), question: (ev.rsvp && ev.rsvp.question) || null }, fail, { organizer: true });
+  if (data.email !== r.email && rsvpReplies(ev.id).some((x) => x !== r && x.email === data.email)) fail(400, 'Another reply already uses that email');
+  if (data.response !== 'yes') waitlist = false;
+  Object.assign(r, data, { waitlist, updatedAt: new Date().toISOString(), editedBy: user.id });
+  rsvpGuestSync(ev, r);
+  saveDb();
+  const admitted = wasWait && r.response === 'yes' && !r.waitlist;
+  if (admitted) {
+    mail(r.email, `You're in: ${ev.title}`, { tag: 'rsvp.admitted', heading: "Good news — you're in! 🎉", preheader: `A place opened up for ${ev.title}.`,
+      body: `<p>Hi ${h(r.firstName)}, a place opened up and the host moved you off the waitlist. You're on the guest list${r.guests ? ` with ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''}: just give your name at the door.</p>${detailTable(evRows(ev))}`, cta: { label: 'View my RSVP', url: rsvpLink(ev) } });
+    if (r.phone) notifier.sms({ to: r.phone, tag: 'rsvp.admitted', body: rsvpSmsText(`TicketJunkies: good news! You're off the waitlist for "${ev.title}" on ${when(ev.startsAt)}. Just give your name at the door.`) });
+  } else if (body.tell) rsvpMail(ev, r, true, true);
+  return { rsvp: rsvpOut(r), admitted };
+});
+// v3.0.10: the organizer changes the RSVP details (RSVP by, extra guests, guest limit, questions, tell guests about changes)
+route('PUT', '/api/organizer/events/:id/rsvp', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, params.id);
+  if (!ev.rsvp || !ev.rsvp.on) fail(400, 'RSVP is turned off for this event. Turn it on in Edit event.');
+  const v = { ...ev.rsvp, ...(body && typeof body === 'object' ? body : {}), on: true };
+  ev.rsvp = cleanRsvpSettings(v, ev.rsvp, ev.endsAt, fail, () => crypto.randomBytes(8).toString('hex'), rsvpG());
+  ev.updatedAt = new Date().toISOString();
+  saveDb();
+  return { rsvp: rsvpPublic(ev, true) };
+});
+// v3.0.10: send an update to the guests (all, or one answer group) by email, plus a text to guests with a phone number
+route('POST', '/api/organizer/events/:id/rsvp-notify', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const ev = ownedEvent(user, params.id);
+  const g = rsvpG();
+  const admin = user.role === 'admin';
+  if (!g.messaging && !admin) fail(403, 'Sending updates to RSVP guests is turned off on this site');
+  rateLimit(req, 'rsvpNotify', [20, 10 * 60000]);
+  if (!admin && rsvpSentToday(ev.id) >= g.messageLimit) fail(429, `You can send ${g.messageLimit} update${g.messageLimit === 1 ? '' : 's'} per event a day. Please try again tomorrow.`);
+  const group = RSVP_GROUPS.includes(body.group) ? body.group : fail(400, 'Choose who gets the update');
+  const subject = str(body.subject, { name: 'Subject', max: 120, required: true });
+  const message = String(body.message ?? '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+  if (!message) fail(400, 'Write your message');
+  if (message.length > 2000) fail(400, 'The message must be 2,000 characters or fewer');
+  const to = rsvpGroup(rsvpReplies(ev.id), group).filter((r) => r.email);
+  if (!to.length) fail(400, 'Nobody in that group yet');
+  const sms = !!body.sms && (g.messageSms || admin);
+  const o = rsvpOwner(ev);
+  const host = ev.organizerName || (o ? o.organization || o.name : 'The host');
+  let texts = 0;
+  for (const r of to) {
+    mail(r.email, `${subject} · ${ev.title}`, { tag: 'rsvp.update', heading: subject, preheader: message.slice(0, 120), replyTo: o && o.email ? o.email : undefined,
+      body: `<p>Hi ${h(r.firstName || 'there')},</p><p>${h(message).replace(/\n/g, '<br>')}</p><p style="color:#868e96">— ${h(host)}</p>${detailTable(evRows(ev))}`, cta: { label: 'View my RSVP', url: rsvpLink(ev) } });
+    if (sms && r.phone) { notifier.sms({ to: r.phone, tag: 'rsvp.update', body: rsvpSmsText(`${ev.title}: ${subject}. ${message}`).slice(0, 300) }); texts++; }
+  }
+  const rec = { id: newId('rmg'), eventId: ev.id, at: new Date().toISOString(), by: user.id, byName: user.name, group, subject, message, emails: to.length, texts };
+  rsvpMsgs().push(rec);
+  if (rsvpMsgs().length > 2000) db.rsvpMsgs = rsvpMsgs().slice(-2000);
+  saveDb();
+  return { sent: to.length, texts, sentToday: rsvpSentToday(ev.id), limit: g.messageLimit };
+});
+// v3.0.10: the organizer's RSVP events with their totals (#/rsvp-manager). Admins see every organizer's RSVP events.
+route('GET', '/api/organizer/rsvp-events', ({ req }) => {
+  const user = requireOrganizer(req);
+  const admin = user.role === 'admin';
+  const ids = new Set(rsvpList().map((r) => r.eventId));
+  const evs = db.events.filter((e) => (admin || e.organizerId === user.id) && ((e.rsvp && e.rsvp.on) || ids.has(e.id)));
+  const now = Date.now();
+  const up = (e) => new Date(e.endsAt || e.startsAt).getTime() > now;
+  evs.sort((a, b) => (up(b) - up(a)) || (up(a) ? new Date(a.startsAt) - new Date(b.startsAt) : new Date(b.startsAt) - new Date(a.startsAt)));
+  const events = evs.map(rsvpListItem);
+  const totals = events.reduce((t, e) => { for (const k of ['total', 'yes', 'maybe', 'no', 'waitlist', 'people']) t[k] += e.counts[k]; return t; }, { total: 0, yes: 0, maybe: 0, no: 0, waitlist: 0, people: 0 });
+  return { events, totals, plan: rsvpPlan(user), admin, settings: rsvpMetaOut(rsvpG()) };
+});
+// v3.0.10: Admin → RSVP settings
+route('GET', '/api/admin/rsvp-settings', ({ req }) => { requireAdmin(req); return { settings: rsvpG(), defaults: RSVP_GLOBAL_DEFAULT }; });
+route('PUT', '/api/admin/rsvp-settings', ({ req, body }) => {
+  requireAdmin(req);
+  db.settings.rsvp = cleanRsvpGlobal(body, rsvpG(), fail);
+  saveDb();
+  return { settings: rsvpG(), meta: rsvpMetaOut(rsvpG()) };
+});
+// Unlimited RSVP pass: the admin's price for the admin's number of days on all the organizer's events (buying again adds more days)
 route('GET', '/api/organizer/rsvp-plan', ({ req }) => {
   const user = requireOrganizer(req);
   return { plan: rsvpPlan(user), payments: (db.rsvpPasses || []).filter((p) => p.userId === user.id).slice(-10).reverse() };
@@ -2446,15 +2628,17 @@ route('GET', '/api/organizer/rsvp-plan', ({ req }) => {
 route('POST', '/api/organizer/rsvp-plan', ({ req, body }) => {
   const user = requireOrganizer(req);
   if (user.role === 'admin') fail(400, 'Administrators already have unlimited RSVP');
+  const g = rsvpG();
+  if (!g.planOn) fail(400, 'Every event already takes unlimited RSVP replies');
   rateLimit(req, 'rsvpPlan', [10, 10 * 60000]);
   const card = demoCardCheck(body); // DEMO: replace with a real payment processor before going live
   const from = Math.max(Date.now(), user.rsvpUntil ? new Date(user.rsvpUntil).getTime() : 0);
-  user.rsvpUntil = new Date(from + RSVP_DAYS * 86400000).toISOString();
-  const pass = { id: newId('rsp'), userId: user.id, amount: RSVP_PRICE, days: RSVP_DAYS, paidAt: new Date().toISOString(), until: user.rsvpUntil, cardLast4: card.cardLast4, cardBrand: card.cardBrand };
+  user.rsvpUntil = new Date(from + g.days * 86400000).toISOString();
+  const pass = { id: newId('rsp'), userId: user.id, amount: g.price, days: g.days, paidAt: new Date().toISOString(), until: user.rsvpUntil, cardLast4: card.cardLast4, cardBrand: card.cardBrand };
   (db.rsvpPasses ||= []).push(pass);
   saveDb();
   mail(user.email, 'Unlimited RSVP is on', { tag: 'organizer.rsvpPlan', heading: 'Unlimited RSVP is on ♾️', preheader: `Your events take unlimited RSVPs until ${when(user.rsvpUntil)}.`,
-    body: `<p>Thanks! Your events now take unlimited RSVP replies until <strong>${h(when(user.rsvpUntil))}</strong>.</p>${detailTable([['Plan', `Unlimited RSVP · ${RSVP_DAYS} days`], ['Paid', `<strong>${money(RSVP_PRICE)}</strong> (${h(card.cardBrand)} •••• ${h(card.cardLast4)})`], ['Good until', h(when(user.rsvpUntil))]])}<p>Unlimited RSVP doesn't renew by itself. Buy it again before it ends to keep going.</p>`,
+    body: `<p>Thanks! Your events now take unlimited RSVP replies until <strong>${h(when(user.rsvpUntil))}</strong>.</p>${detailTable([['Plan', `Unlimited RSVP · ${g.days} days`], ['Paid', `<strong>${money(g.price)}</strong> (${h(card.cardBrand)} •••• ${h(card.cardLast4)})`], ['Good until', h(when(user.rsvpUntil))]])}<p>Unlimited RSVP doesn't renew by itself. Buy it again before it ends to keep going.</p>`,
     cta: { label: 'Open My Events', url: `${site()}/#/dashboard` } });
   return { plan: rsvpPlan(user) };
 });

@@ -728,6 +728,7 @@ class TJ_Rest {
 
     // RSVP (optional): guests reply Yes / Maybe / No. With RSVP on, an event doesn't need ticket types.
     $rsvp = class_exists('TJ_Rsvp') ? TJ_Rsvp::clean_settings(self::g($b, 'rsvp'), $existing ? self::g($existing, 'rsvp') : null, $end) : null;
+    if ($rsvp) { $rg = TJ_Rsvp::cfg(); if (!$rg['on'] && !($existing && is_array(self::g($existing, 'rsvp')))) self::fail(400, 'RSVP is turned off on this site right now'); }
     // Pay-per-view: codes are sold like tickets (one ticket = one watch code)
     $ppv = $isPpv ? TJ_Ppv::clean_event(self::g($b, 'ppv'), $existing ? self::g($existing, 'ppv') : null) : null;
     if ($ppv && $rsvp) self::fail(400, "A pay-per-view event can't collect RSVPs");
@@ -990,6 +991,7 @@ class TJ_Rest {
       'forms' => class_exists('TJ_Forms') ? TJ_Forms::all_public() : (object) array(),
       'security' => array('idleMinutes' => (int) $s['security']['idleMinutes'], 'allowReset' => (bool) $s['security']['allowReset'], 'minPassword' => (int) $s['security']['minPassword'], 'landing' => self::landing_view($s['security'])),
       'ppv' => class_exists('TJ_Ppv') ? TJ_Ppv::meta() : array('on' => false),
+      'rsvp' => class_exists('TJ_Rsvp') ? TJ_Rsvp::meta() : array('on' => false),
       'weatherPlace' => array('name' => $m['weatherPlace'], 'lat' => $m['weatherLat'], 'lng' => $m['weatherLng']),
     );
   }
@@ -1388,9 +1390,13 @@ class TJ_Rest {
     }
     if ($moved && !self::has($body, 'lat')) { $merged['lat'] = null; $merged['lng'] = null; }
     $before = array('status' => $ev['status']);
+    $was = array('startsAt' => $ev['startsAt'], 'endsAt' => $ev['endsAt'], 'venue' => (string) $ev['venue'], 'address' => (string) self::g($ev, 'address', ''), 'city' => (string) self::g($ev, 'city', ''));
     $data = self::validate_event($merged, $ev);
     $ppvNote = class_exists('TJ_Ppv') ? TJ_Ppv::gate($data, $user) : '';
     $ev = array_merge($ev, $data, array('updatedAt' => TJ_Store::now_iso()));
+    // v3.0.10: tell RSVP guests when the date, time or place changes (the event's RSVP "notifyChanges", on by default)
+    $rsvpMoved = class_exists('TJ_Rsvp') ? TJ_Rsvp::what_changed($was, $ev) : array();
+    if ($rsvpMoved && is_array(self::g($ev, 'rsvp')) && $was['startsAt'] !== $ev['startsAt']) unset($ev['rsvp']['remindedAt']);
     $one = array($ev); $mv = self::follow_lead_organizer($one, $user); $ev = $one[0];
     TJ_Store::save_event($ev);
     $ev = self::ensure_geo($ev);
@@ -1398,6 +1404,8 @@ class TJ_Rest {
     if ($mv) self::assigned_mail($ev, $mv['to'], $mv['from'], $user);
     TJ_Notify::event_changed($ev, $before, $user);
     $out = array('event' => self::public_event($ev, $user));
+    $rsvpNotified = $rsvpMoved && is_array(self::g($ev, 'rsvp')) && self::g($ev['rsvp'], 'notifyChanges') !== false && !in_array($ev['status'], array('cancelled', 'draft'), true) ? TJ_Rsvp::changed_mail($ev, $was, $rsvpMoved) : 0;
+    if ($rsvpNotified) $out['rsvpNotified'] = $rsvpNotified;
     if ($ppvNote) $out['ppvNote'] = $ppvNote;
     if ($mv) $out['assignedTo'] = array('id' => (int) $mv['to']['id'], 'name' => $mv['to']['organization'] ? $mv['to']['organization'] : $mv['to']['name']);
     return $out;

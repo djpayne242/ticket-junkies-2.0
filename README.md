@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.10 — RSVP manager and Admin RSVP settings
+
+- **Admin Panel → 📩 RSVP**: site-wide RSVP settings with on/off switches — RSVP on/off, which answers guests can pick (Maybe / No), guests can change their reply, always ask for a phone number, plus-ones on/off and the most extra guests, defaults for new RSVPs (extra guests, guest limit), close RSVPs N hours before the start, waitlist when full, organizers' own question, automatic reminder (hours before, also by text), organizer updates on/off (also by text) with a daily limit per event, and the plan (free replies per event, Unlimited RSVP price and days, or everything free). The defaults keep the old behaviour. The page also lists every organizer's RSVP events.
+- **📩 RSVP** in the organizer menu (header, phone menu and Organizer Dashboard) opens **#/rsvp-manager**: all RSVP events with Yes / Maybe / No / Waitlist totals and **📋 Results**, **✏️ Edit RSVP**, **📣 Notify guests**.
+- Event RSVP page: search and filter by answer, CSV export (with waitlist and own question), **✏️** change a guest's reply (optionally email them), **➡ Move in** waitlist guests (they get an email and a text), **✏️ Edit RSVP** (RSVP by, extra guests, guest limit, questions, own question), **📣 Notify guests** (email + text to everyone or one answer group; shows in Admin → Emails & Texts) and **Updates sent to guests**.
+- Guests are told automatically (email + text) when the organizer changes the date, time or place (switch in the RSVP settings of each event, on by default).
+- FAQ: RSVP answers updated and three new questions (waitlist, managing RSVPs, sending updates). Live FAQ page updated once when an admin opens the WordPress dashboard (old page kept in post meta `_tj_faq_before_310`).
+
 ## What's new in 3.0.9 — Emails & Texts trash
 
 - **Admin Panel → Emails & Texts** now has an **✉️ All messages** tab and a **🗑 Trash** tab (with a count).

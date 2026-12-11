@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.10 =
+* Released together with plugin 3.0.10 (RSVP manager): the phone menu also highlights 📩 RSVP on an event's RSVP page.
+
 = 3.0.9 =
 * Released together with plugin 3.0.9 (Emails & Texts trash).
 
