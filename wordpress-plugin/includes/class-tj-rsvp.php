@@ -300,7 +300,7 @@ class TJ_Rsvp {
     if (!empty($r['guestId'])) foreach ($guests as $g) if ($g['id'] === $r['guestId'] && !empty($g['checkedIn'])) { $in = true; break; }
     return array('id' => $r['id'], 'response' => $r['response'], 'waitlist' => !empty($r['waitlist']), 'answer' => (string) self::g($r, 'answer', ''), 'firstName' => $r['firstName'], 'lastName' => $r['lastName'], 'email' => $r['email'], 'phone' => (string) self::g($r, 'phone', ''),
       'guests' => (int) self::g($r, 'guests', 0), 'guestNames' => is_array(self::g($r, 'guestNames')) ? $r['guestNames'] : array(), 'dietary' => (string) self::g($r, 'dietary', ''), 'accessibility' => (string) self::g($r, 'accessibility', ''),
-      'note' => (string) self::g($r, 'note', ''), 'createdAt' => $r['createdAt'], 'updatedAt' => self::g($r, 'updatedAt') ? $r['updatedAt'] : $r['createdAt'], 'checkedIn' => $in);
+      'note' => (string) self::g($r, 'note', ''), 'createdAt' => $r['createdAt'], 'updatedAt' => self::g($r, 'updatedAt') ? $r['updatedAt'] : $r['createdAt'], 'checkedIn' => $in, 'code' => self::is_in($r) ? (string) self::g($r, 'code', '') : '');
   }
   private static function event_out($ev) {
     $o = self::owner($ev);
@@ -328,10 +328,11 @@ class TJ_Rsvp {
     $gi = -1;
     if (!empty($r['guestId'])) foreach ($gl as $i => $g) if ($g['id'] === $r['guestId']) { $gi = $i; break; }
     if ($r['response'] === 'yes' && empty($r['waitlist'])) {
+      self::code($r, $ev['id']);
       $note = implode(' · ', array_filter(array('RSVP', $r['dietary'] !== '' ? 'Diet: ' . $r['dietary'] : '', $r['accessibility'] !== '' ? 'Access: ' . $r['accessibility'] : ''), 'strlen'));
       $note = function_exists('mb_substr') ? mb_substr($note, 0, 120) : substr($note, 0, 120);
       $name = trim($r['firstName'] . ' ' . $r['lastName']);
-      $fields = array('name' => function_exists('mb_substr') ? mb_substr($name, 0, 80) : substr($name, 0, 80), 'email' => $r['email'], 'note' => $note, 'plus' => min(20, (int) $r['guests']));
+      $fields = array('name' => function_exists('mb_substr') ? mb_substr($name, 0, 80) : substr($name, 0, 80), 'email' => $r['email'], 'note' => $note, 'plus' => min(20, (int) $r['guests']), 'code' => $r['code']);
       if ($gi >= 0) $gl[$gi] = array_merge($gl[$gi], $fields);
       else {
         $g = array_merge(array('id' => 'gst_' . bin2hex(random_bytes(8))), $fields, array('addedAt' => TJ_Store::now_iso(), 'addedBy' => 'RSVP', 'checkedIn' => false, 'checkedInAt' => null, 'rsvpId' => $r['id']));
@@ -339,6 +340,31 @@ class TJ_Rsvp {
       }
     } elseif ($gi >= 0 && empty($gl[$gi]['checkedIn'])) { array_splice($gl, $gi, 1); $r['guestId'] = null; }
     TJ_Rest::guests_save($ev['id'], $gl);
+  }
+  // v3.0.13: every Yes reply gets its own door code (TJR-XXXXXXXX), shown as a QR code in the confirmation email, text and page
+  public static function code(&$r, $event_id = '') {
+    if (!empty($r['code'])) return $r['code'];
+    $used = array(); if ($event_id !== '') foreach (self::load($event_id) as $x) if (!empty($x['code'])) $used[$x['code']] = 1;
+    do { $c = 'TJR-' . strtoupper(bin2hex(random_bytes(4))); } while (isset($used[$c]));
+    $r['code'] = $c; return $c;
+  }
+  private static function is_in($r) { return $r['response'] === 'yes' && empty($r['waitlist']); }
+  private static function qr_html($r) {
+    $h = 'TJ_Notify::h'; $code = $r['code'];
+    $who = trim($r['firstName'] . ' ' . $r['lastName']) . ($r['guests'] ? ' + ' . $r['guests'] . ' guest' . ((int) $r['guests'] === 1 ? '' : 's') : '');
+    return '<div style="margin:18px 0;padding:18px;border:2px dashed #84d65f;border-radius:14px;text-align:center;background:#f7fbf4">'
+      . '<div style="font:700 13px Arial,sans-serif;letter-spacing:.08em;color:#376eb8;text-transform:uppercase">Your RSVP pass</div>'
+      . '<img src="' . $h(TJ_Notify::qr_url($code)) . '" width="200" height="200" alt="RSVP QR code ' . $h($code) . '" style="display:block;margin:10px auto;width:200px;height:200px;border:0" />'
+      . '<div style="font:700 18px Menlo,Consolas,monospace;letter-spacing:.1em;color:#111827">' . $h($code) . '</div>'
+      . '<div style="font:13px Arial,sans-serif;color:#4b5563;margin-top:6px">Admits ' . $h($who) . ' · scan once at the door</div></div>';
+  }
+  private static function qr_file($r) { return class_exists('TJ_QR') ? array(array('filename' => $r['code'] . '.png', 'content' => TJ_QR::png($r['code'], 10))) : array(); }
+  /** Text message confirming a Yes reply, with the QR code link. */
+  private static function confirm_sms($ev, $r) {
+    if (empty($r['phone']) || !self::is_in($r) || empty($r['code'])) return;
+    $where = implode(', ', array_filter(array($ev['venue'], (string) self::g($ev, 'address', ''), (string) self::g($ev, 'city', '')), 'strlen'));
+    TJ_Notify::sms(array('to' => $r['phone'], 'tag' => 'rsvp.confirm', 'body' => self::sms_text("TicketJunkies: You're on the list for \"" . $ev['title'] . '" - ' . TJ_Notify::when($ev['startsAt']) . ' at ' . $where . '.'
+      . ($r['guests'] ? ' You + ' . $r['guests'] . ' guest' . ((int) $r['guests'] === 1 ? '' : 's') . '.' : '') . ' RSVP code ' . $r['code'] . '. Show this QR at the door: ' . TJ_Notify::qr_url($r['code']))));
   }
   private static function link($ev) {
     return rtrim(TJ_Notify::site(), '/') . '/#/rsvp/' . $ev['id'] . ($ev['status'] === 'private' ? '/' . $ev['rsvp']['key'] : '');
@@ -352,6 +378,7 @@ class TJ_Rsvp {
     $word = array('yes' => "Yes, I'll be there", 'maybe' => 'Maybe', 'no' => "No, I can't make it");
     $h = 'TJ_Notify::h';
     $wl = $r['response'] === 'yes' && !empty($r['waitlist']);
+    $in = self::is_in($r) && !empty($r['code']);
     $heading = $wl ? "You're on the waitlist" : ($r['response'] === 'yes' ? "You're on the list! 🎉" : ($r['response'] === 'maybe' ? 'Thanks — we noted you as a maybe' : 'Thanks for letting us know'));
     $rows = array_merge(self::ev_rows($ev), array(array('Your reply', '<strong>' . $h($wl ? 'Yes · on the waitlist' : $word[$r['response']]) . '</strong>'), array('Name', $h($r['firstName'] . ' ' . $r['lastName']))));
     if ($r['guests']) $rows[] = array('Guests', $h(implode(', ', $r['guestNames'])));
@@ -361,12 +388,13 @@ class TJ_Rsvp {
     $q = is_array(self::g($ev['rsvp'], 'question')) ? $ev['rsvp']['question'] : null;
     if ($q && (string) self::g($r, 'answer', '') !== '') $rows[] = array($h($q['label']), $h($r['answer']));
     $lead = $wl ? "This event is full right now, so you're on the waitlist. We'll email you if a place opens up and the host moves you in."
-      : ($r['response'] === 'yes' ? "You're on the guest list" . ($r['guests'] ? ' with ' . $r['guests'] . ' guest' . ($r['guests'] === 1 ? '' : 's') : '') . '. Just give your name at the door.'
+      : ($r['response'] === 'yes' ? "You're on the guest list" . ($r['guests'] ? ' with ' . $r['guests'] . ' guest' . ($r['guests'] === 1 ? '' : 's') : '') . '. Show the QR code below at the door (on your phone or printed), or just give your name.'
       : ($G['allowChange'] ? 'Your reply was saved. You can change it any time before the RSVP closes.' : 'Your reply was saved.'));
     TJ_Notify::mail($r['email'], 'RSVP ' . ($updated ? 'updated' : 'received') . ': ' . $ev['title'], array(
       'tag' => 'rsvp.reply', 'heading' => $heading,
-      'preheader' => $wl ? "You're on the waitlist for " . $ev['title'] . '.' : ($r['response'] === 'yes' ? "You're on the guest list for " . $ev['title'] . '. Just give your name at the door.' : 'Your reply for ' . $ev['title'] . ' was saved.'),
-      'body' => '<p>Hi ' . $h($r['firstName']) . ',</p>' . ($by_host ? '<p>The host updated your RSVP.</p>' : '') . '<p>' . $h($lead) . '</p>' . TJ_Notify::detail_table($rows),
+      'preheader' => $wl ? "You're on the waitlist for " . $ev['title'] . '.' : ($r['response'] === 'yes' ? "You're on the guest list for " . $ev['title'] . '. Your RSVP QR code is inside.' : 'Your reply for ' . $ev['title'] . ' was saved.'),
+      'body' => '<p>Hi ' . $h($r['firstName']) . ',</p>' . ($by_host ? '<p>The host updated your RSVP.</p>' : '') . '<p>' . $h($lead) . '</p>' . ($in ? self::qr_html($r) : '') . TJ_Notify::detail_table($rows) . ($in ? '<p style="font-size:13px;color:#6b7280">Your QR code is also attached as an image.</p>' : ''),
+      'attachments' => $in ? self::qr_file($r) : array(),
       'cta' => array('label' => $G['allowChange'] ? 'Change my RSVP' : 'View my RSVP', 'url' => self::link($ev)),
     ));
   }
@@ -494,6 +522,7 @@ class TJ_Rsvp {
       $i = -1;
       foreach ($list as $k => $x) if ($x['email'] === $data['email']) { $i = $k; break; }
       $updated = $i >= 0;
+      $wasIn = $updated && self::is_in($list[$i]);
       if ($updated && !$G['allowChange']) self::fail(409, self::$CLOSED_TEXT['nochange']);
       if (!$updated && self::full($ev, $list)) self::fail(409, self::$CLOSED_TEXT['full']);
       // v3.0.10: guest limit → waitlist (when the admin turned it on) or "full"
@@ -515,6 +544,7 @@ class TJ_Rsvp {
       $count = count($list);
     } finally { TJ_Store::unlock($lock); }
     self::reply_mail($ev, $r, $updated);
+    if (!$wasIn) self::confirm_sms($ev, $r);
     $owner = self::owner($ev);
     if (!$updated && $count === (int) $G['freeReplies']) { $pl = self::plan($owner); if (!$pl['unlimited']) self::limit_mail($ev, $owner); }
     return array('rsvp' => self::out($r, TJ_Rest::guests_load($ev['id'])), 'updated' => $updated);
@@ -564,7 +594,7 @@ class TJ_Rsvp {
       foreach ($list as $k => $x) if ($x['id'] === $p['rid']) { $i = $k; break; }
       if ($i < 0) self::fail(404, 'That reply was not found');
       $r = $list[$i];
-      $wasWait = $r['response'] === 'yes' && !empty($r['waitlist']);
+      $wasWait = $r['response'] === 'yes' && !empty($r['waitlist']); $wasIn = self::is_in($r);
       $waitlist = !empty($r['waitlist']);
       $in = array_merge(self::out($r, array()), $b);
       if (!empty($b['admit'])) { $in['response'] = 'yes'; $waitlist = false; }
@@ -582,10 +612,10 @@ class TJ_Rsvp {
     $admitted = $wasWait && $r['response'] === 'yes' && empty($r['waitlist']);
     if ($admitted) {
       TJ_Notify::mail($r['email'], "You're in: " . $ev['title'], array('tag' => 'rsvp.admitted', 'heading' => "Good news — you're in! 🎉", 'preheader' => 'A place opened up for ' . $ev['title'] . '.',
-        'body' => '<p>Hi ' . TJ_Notify::h($r['firstName']) . ", a place opened up and the host moved you off the waitlist. You're on the guest list" . ($r['guests'] ? ' with ' . $r['guests'] . ' guest' . ($r['guests'] === 1 ? '' : 's') : '') . ': just give your name at the door.</p>' . TJ_Notify::detail_table(self::ev_rows($ev)),
-        'cta' => array('label' => 'View my RSVP', 'url' => self::link($ev))));
-      if (!empty($r['phone'])) TJ_Notify::sms(array('to' => $r['phone'], 'tag' => 'rsvp.admitted', 'body' => self::sms_text("TicketJunkies: good news! You're off the waitlist for \"" . $ev['title'] . '" on ' . TJ_Notify::when($ev['startsAt']) . '. Just give your name at the door.')));
-    } elseif (!empty($b['tell'])) self::reply_mail($ev, $r, true, true);
+        'body' => '<p>Hi ' . TJ_Notify::h($r['firstName']) . ", a place opened up and the host moved you off the waitlist. You're on the guest list" . ($r['guests'] ? ' with ' . $r['guests'] . ' guest' . ($r['guests'] === 1 ? '' : 's') : '') . ': show the QR code below at the door, or just give your name.</p>' . self::qr_html($r) . TJ_Notify::detail_table(self::ev_rows($ev)),
+        'attachments' => self::qr_file($r), 'cta' => array('label' => 'View my RSVP', 'url' => self::link($ev))));
+      if (!empty($r['phone'])) TJ_Notify::sms(array('to' => $r['phone'], 'tag' => 'rsvp.admitted', 'body' => self::sms_text("TicketJunkies: good news! You're off the waitlist for \"" . $ev['title'] . '" on ' . TJ_Notify::when($ev['startsAt']) . '. RSVP code ' . $r['code'] . '. Show this QR at the door: ' . TJ_Notify::qr_url($r['code']))));
+    } elseif (!empty($b['tell'])) { self::reply_mail($ev, $r, true, true); if (!$wasIn) self::confirm_sms($ev, $r); }
     return array('rsvp' => self::out($r, TJ_Rest::guests_load($ev['id'])), 'admitted' => $admitted);
   }
   /** v3.0.10: the organizer changes the RSVP details (RSVP by, extra guests, guest limit, questions, tell guests about changes). */

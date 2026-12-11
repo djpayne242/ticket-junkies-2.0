@@ -5038,7 +5038,8 @@ async function pageRsvp(id, key) {
     box.innerHTML = `<div class="rsvp-done">
       <div class="big" aria-hidden="true">${wl ? '⏳' : r.response === 'yes' ? '🎉' : ico}</div>
       <h2>${wl ? "You're on the waitlist" : r.response === 'yes' ? "You're on the list!" : r.response === 'maybe' ? 'Thanks, you\'re a maybe' : 'Thanks for letting us know'}</h2>
-      <p class="muted">${wl ? "This event is full right now. We'll email you if a place opens up and the host moves you in." : r.response === 'yes' ? `You${r.guests ? ` and ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''} are on the guest list. Just give your name at the door.` : 'Your reply was saved.'} We emailed a confirmation to <strong>${esc(r.email)}</strong>.</p>
+      <p class="muted">${wl ? "This event is full right now. We'll email you if a place opens up and the host moves you in." : r.response === 'yes' ? `You${r.guests ? ` and ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''} are on the guest list. Show the QR code below at the door, or just give your name.` : 'Your reply was saved.'} We emailed a confirmation to <strong>${esc(r.email)}</strong>${r.code && r.phone ? ' and texted it to your phone' : ''}.</p>
+      ${r.code ? `<div class="rsvp-pass"><div class="rp-k">Your RSVP pass</div><img src="/qr/${esc(r.code)}.svg" alt="RSVP QR code ${esc(r.code)}" width="180" height="180" /><div class="rp-code">${esc(r.code)}</div><div class="muted small">Screenshot it or use the email. It scans once at the door.</div></div>` : ''}
       <div class="rsvp-sum">${[['Reply', RSVP_RESP[r.response].join(' ')], ['Name', `${r.firstName} ${r.lastName}`], r.guests ? ['Guests', r.guestNames.join(', ')] : null, r.dietary ? ['Dietary needs', r.dietary] : null, r.accessibility ? ['Accessibility', r.accessibility] : null, r.note ? ['Note', r.note] : null, r.answer && cfg.question ? [cfg.question.label, r.answer] : null, wl ? ['Status', '⏳ Waitlist'] : null].filter(Boolean).map(([a, b]) => `<div><span class="muted">${esc(a)}</span><strong>${esc(b)}</strong></div>`).join('')}</div>
       <div class="actions" style="justify-content:center;margin-top:14px">${cfg.allowChange === false ? '' : '<button type="button" class="btn btn-ghost" id="rsvpEdit">✏️ Change my reply</button>'}${ev.status === 'published' ? `<a class="btn btn-ghost" href="#/event/${esc(ev.id)}">Event page</a>` : ''}</div>
       ${updated ? '<p class="muted small">Your earlier reply was updated.</p>' : ''}
@@ -5274,7 +5275,7 @@ function rsvpDetailFields(r, inForm, flyer) {
   const ownQ = x.ownQuestion !== undefined ? x.ownQuestion : x.question;
   const ask = x.ask || {};
   return `<div class="row">
-      <div class="field"><label for="rsvpBy">RSVP by <span class="muted small">(optional)</span></label><input type="date" id="rsvpBy" value="${esc(dl ? isoToLocalInput(dl).split('T')[0] : '')}" /><span class="muted small">Replies close at the end of this day.${M.deadlineHours ? ` With no date, they close ${M.deadlineHours} hour${M.deadlineHours === 1 ? '' : 's'} before the start.` : ''}</span></div>
+      <div class="field"><label for="rsvpBy">RSVP by <span class="muted small">(optional)</span></label><div class="rsvp-by-row"><input type="date" id="rsvpBy" aria-label="RSVP by date" value="${esc(dl ? isoToLocalInput(dl).split('T')[0] : '')}" /><input type="time" id="rsvpByTime" aria-label="RSVP by time" value="${esc(dl && isoToLocalInput(dl).split('T')[1] !== '23:59' ? isoToLocalInput(dl).split('T')[1] : '')}" /></div><span class="muted small">Pick a date and, if you like, a time. With no time, replies close at the end of that day.${M.deadlineHours ? ` With no date, they close ${M.deadlineHours} hour${M.deadlineHours === 1 ? '' : 's'} before the start.` : ''}</span></div>
       <div class="field"><label for="rsvpMax">Extra guests per reply</label><select id="rsvpMax">${Array.from({ length: cap + 1 }, (_, i) => `<option value="${i}" ${mg === i ? 'selected' : ''}>${i === 0 ? 'None (just the guest)' : `Up to ${i}`}</option>`).join('')}</select><span class="muted small">${cap ? 'Guests type in the name of each person they bring.' : 'Extra guests are turned off on this site.'}</span></div>
     </div>
     <div class="row">
@@ -5293,10 +5294,10 @@ function rsvpDetailFields(r, inForm, flyer) {
 }
 function readRsvpDetailFields(root) {
   const q = (sel) => root.querySelector(sel);
-  const by = q('#rsvpBy').value;
+  const by = q('#rsvpBy').value, byT = q('#rsvpByTime') ? q('#rsvpByTime').value : '';
   const ask = {}; root.querySelectorAll('[data-rsvpask]').forEach((x) => { if (!x.disabled) ask[x.dataset.rsvpask] = x.value; });
   if (q('[data-rsvpask=phone]') && q('[data-rsvpask=phone]').disabled) ask.phone = 'optional';
-  const out = { deadline: by ? new Date(by + 'T23:59:59').toISOString() : null, maxGuests: Number(q('#rsvpMax').value) || 0, ask, capacity: Number(q('#rsvpCap').value) || 0, notifyChanges: q('#rsvpNotify') ? q('#rsvpNotify').checked : true };
+  const out = { deadline: by ? new Date(by + 'T' + (byT ? byT + ':00' : '23:59:59')).toISOString() : null, maxGuests: Number(q('#rsvpMax').value) || 0, ask, capacity: Number(q('#rsvpCap').value) || 0, notifyChanges: q('#rsvpNotify') ? q('#rsvpNotify').checked : true };
   const lk = root.querySelector('[name=rsvpLook]:checked'); if (lk) out.flyerLook = lk.value;
   if (q('#rsvpQ')) out.question = { label: q('#rsvpQ').value, mode: q('#rsvpQ').value.trim() ? q('#rsvpQMode').value : 'off' };
   return out;
@@ -10101,7 +10102,7 @@ async function makeQrReader() {
     return r ? r.data : '';
   };
 }
-const ticketCodeIn = (raw) => { const m = String(raw || '').trim().toUpperCase().match(/TJ-[0-9A-F]{8}/); return m ? m[0] : ''; };
+const ticketCodeIn = (raw) => { const m = String(raw || '').trim().toUpperCase().match(/TJR?-[0-9A-F]{8}/); return m ? m[0] : ''; }; // v3.0.13: TJR- = RSVP pass
 async function openCamera(facing = 'environment') {
   if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('The camera needs a secure (https) connection');
   try {
@@ -12611,7 +12612,7 @@ async function pageScan(eventId) {
     show('idle', 'Checking ' + code + '…', 'One moment');
     try {
       const r = await api('/api/organizer/checkin', { method: 'POST', body: { code, eventId: ev.id } });
-      markIn('t:' + code);
+      markIn(r.guestId ? 'g:' + r.guestId : 't:' + code);
       show('ok', 'Admit ' + r.ticket.buyerName, r.ticket.tierName + (r.ticket.seat ? ' · 🪑 ' + r.ticket.seat : '') + ' · ' + code);
       addLog('ok', code, r.ticket.buyerName + ' — ' + r.ticket.tierName);
       scanFeedback('ok', soundOn);
@@ -12624,7 +12625,7 @@ async function pageScan(eventId) {
       addLog(offline ? 'bad' : kind, code, title);
       if (kind === 'warn' && !offline) {
         markIn('t:' + code);
-        if (!staff) { $res.querySelector('div:last-child').insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-ghost btn-sm sr-undo" data-srundo="${esc(code)}">↩ Undo check-in</button>`); clearTimeout(resetTimer); resetTimer = setTimeout(() => show('idle', 'Ready for the next guest', 'Point the camera at a ticket QR code'), 9000); }
+        if (!staff && !code.startsWith('TJR-')) { $res.querySelector('div:last-child').insertAdjacentHTML('beforeend', `<button type="button" class="btn btn-ghost btn-sm sr-undo" data-srundo="${esc(code)}">↩ Undo check-in</button>`); clearTimeout(resetTimer); resetTimer = setTimeout(() => show('idle', 'Ready for the next guest', 'Point the camera at a ticket QR code'), 9000); }
       }
       scanFeedback('bad', soundOn);
     } finally { busy = false; }

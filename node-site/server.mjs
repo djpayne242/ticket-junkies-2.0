@@ -1899,6 +1899,16 @@ route('GET', '/api/organizer/events/:id/attendees', ({ req, params }) => {
 route('POST', '/api/organizer/checkin', ({ req, body }) => {
   const code = str(body.code, { name: 'Ticket code', max: 20, required: true }).toUpperCase();
   const { user, ev } = scanEvent(req, String(body.eventId || ''));
+  // v3.0.13: RSVP QR codes (TJR-…) check that guest in on the door guest list
+  if (/^TJR-[0-9A-F]{8}$/.test(code)) {
+    const g = (db.guests ||= []).find((x) => x.eventId === ev.id && x.code === code);
+    if (!g) { const r = rsvpList().find((x) => x.eventId === ev.id && x.code === code); fail(r ? 409 : 404, r ? `${r.firstName} ${r.lastName} replied ${r.response === 'yes' ? 'Yes but is on the waitlist' : r.response === 'maybe' ? 'Maybe' : 'No'}, so they are not on the guest list` : `No RSVP ${code} for this event`); }
+    if (g.checkedIn) fail(409, `${g.name} (RSVP ${code}) was already checked in`);
+    g.checkedIn = true; g.checkedInAt = new Date().toISOString();
+    if (user.role === 'scanner') g.checkedInBy = user.name;
+    saveDb();
+    return { ok: true, guestId: g.id, ticket: { code, tierName: 'RSVP guest' + (g.plus ? ` · +${g.plus} guest${g.plus > 1 ? 's' : ''}` : ''), buyerName: g.name, seat: '' } };
+  }
   for (const o of db.orders.filter((x) => x.eventId === ev.id)) {
     const t = o.tickets.find((x) => x.code === code);
     if (!t) continue;
@@ -2183,7 +2193,7 @@ function rsvpPublic(ev, own) {
 function rsvpOut(r) {
   return { id: r.id, response: r.response, waitlist: !!r.waitlist, firstName: r.firstName, lastName: r.lastName, email: r.email, phone: r.phone || '', guests: r.guests || 0, guestNames: r.guestNames || [],
     dietary: r.dietary || '', accessibility: r.accessibility || '', note: r.note || '', answer: r.answer || '', createdAt: r.createdAt, updatedAt: r.updatedAt || r.createdAt,
-    checkedIn: !!(r.guestId && (db.guests || []).some((g) => g.id === r.guestId && g.checkedIn)) };
+    checkedIn: !!(r.guestId && (db.guests || []).some((g) => g.id === r.guestId && g.checkedIn)), code: rsvpIn(r) ? r.code || '' : '' };
 }
 function rsvpEventOut(ev) {
   const o = rsvpOwner(ev);
@@ -2206,11 +2216,34 @@ function rsvpGuestSync(ev, r) {
   const gl = (db.guests ||= []);
   const g = r.guestId ? gl.find((x) => x.id === r.guestId && x.eventId === ev.id) : null;
   if (r.response === 'yes' && !r.waitlist) {
+    rsvpCode(r);
     const note = ['RSVP', r.dietary && 'Diet: ' + r.dietary, r.accessibility && 'Access: ' + r.accessibility].filter(Boolean).join(' · ').slice(0, 120);
-    const fields = { name: `${r.firstName} ${r.lastName}`.trim().slice(0, 80), email: r.email, note, plus: Math.min(20, r.guests || 0) };
+    const fields = { name: `${r.firstName} ${r.lastName}`.trim().slice(0, 80), email: r.email, note, plus: Math.min(20, r.guests || 0), code: r.code };
     if (g) Object.assign(g, fields);
     else { const ng = { id: newId('gst'), eventId: ev.id, ...fields, addedAt: new Date().toISOString(), addedBy: 'RSVP', checkedIn: false, checkedInAt: null, rsvpId: r.id }; gl.push(ng); r.guestId = ng.id; }
   } else if (g && !g.checkedIn) { db.guests = gl.filter((x) => x !== g); r.guestId = null; }
+}
+// v3.0.13: every Yes reply gets its own door code (TJR-XXXXXXXX), shown as a QR code in the confirmation email, text and page
+function rsvpCode(r) {
+  if (r.code) return r.code;
+  let c; do c = 'TJR-' + crypto.randomBytes(4).toString('hex').toUpperCase(); while (rsvpList().some((x) => x.code === c));
+  return (r.code = c);
+}
+const rsvpIn = (r) => r.response === 'yes' && !r.waitlist;
+function rsvpQrHtml(ev, r) {
+  const code = rsvpCode(r);
+  return `<div style="margin:18px 0;padding:18px;border:2px dashed #84d65f;border-radius:14px;text-align:center;background:#f7fbf4">
+    <div style="font:700 13px Arial,sans-serif;letter-spacing:.08em;color:#376eb8;text-transform:uppercase">Your RSVP pass</div>
+    <img src="${site()}/qr/${code}.png" width="200" height="200" alt="RSVP QR code ${h(code)}" style="display:block;margin:10px auto;width:200px;height:200px;border:0" />
+    <div style="font:700 18px Menlo,Consolas,monospace;letter-spacing:.1em;color:#111827">${h(code)}</div>
+    <div style="font:13px Arial,sans-serif;color:#4b5563;margin-top:6px">Admits ${h(`${r.firstName} ${r.lastName}`.trim())}${r.guests ? ` + ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''} · scan once at the door</div></div>`;
+}
+const rsvpQrFile = (r) => [{ filename: `${rsvpCode(r)}.png`, content: qrPng(rsvpCode(r), 10) }];
+/** Text message confirming a Yes reply, with the QR code link. */
+function rsvpConfirmSms(ev, r) {
+  if (!r.phone || !rsvpIn(r)) return;
+  const code = rsvpCode(r);
+  notifier.sms({ to: r.phone, tag: 'rsvp.confirm', body: rsvpSmsText(`TicketJunkies: You're on the list for "${ev.title}" - ${when(ev.startsAt)} at ${[ev.venue, ev.address, ev.city].filter(Boolean).join(', ')}.${r.guests ? ` You + ${r.guests} guest${r.guests === 1 ? '' : 's'}.` : ''} RSVP code ${code}. Show this QR at the door: ${site()}/qr/${code}.png`) });
 }
 const rsvpLink = (ev) => `${site()}/#/rsvp/${ev.id}${ev.status === 'private' && ev.rsvp && ev.rsvp.key ? '/' + ev.rsvp.key : ''}`;
 const RSVP_WORD = { yes: "Yes, I'll be there", maybe: 'Maybe', no: "No, I can't make it" };
@@ -2221,12 +2254,13 @@ function rsvpMail(ev, r, updated, byHost = false) {
     r.guests ? ['Guests', h(r.guestNames.join(', '))] : null, r.dietary ? ['Dietary needs', h(r.dietary)] : null, r.accessibility ? ['Accessibility', h(r.accessibility)] : null, r.note ? ['Note to host', h(r.note)] : null,
     r.answer && ev.rsvp && ev.rsvp.question ? [ev.rsvp.question.label, h(r.answer)] : null].filter(Boolean);
   const lead = wl ? "This event is full right now, so you're on the waitlist. We'll email you if a place opens up and the host moves you in."
-    : r.response === 'yes' ? `You're on the guest list${r.guests ? ` with ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''}. Just give your name at the door.`
+    : r.response === 'yes' ? `You're on the guest list${r.guests ? ` with ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''}. Show the QR code below at the door (on your phone or printed), or just give your name.`
     : rsvpG().allowChange ? 'Your reply was saved. You can change it any time before the RSVP closes.' : 'Your reply was saved.';
   mail(r.email, `RSVP ${updated ? 'updated' : 'received'}: ${ev.title}`, {
     tag: 'rsvp.reply', heading,
-    preheader: wl ? `You're on the waitlist for ${ev.title}.` : r.response === 'yes' ? `You're on the guest list for ${ev.title}. Just give your name at the door.` : `Your reply for ${ev.title} was saved.`,
-    body: `<p>Hi ${h(r.firstName)},</p>${byHost ? '<p>The host updated your RSVP.</p>' : ''}<p>${lead}</p>${detailTable(rows)}`,
+    preheader: wl ? `You're on the waitlist for ${ev.title}.` : r.response === 'yes' ? `You're on the guest list for ${ev.title}. Your RSVP QR code is inside.` : `Your reply for ${ev.title} was saved.`,
+    body: `<p>Hi ${h(r.firstName)},</p>${byHost ? '<p>The host updated your RSVP.</p>' : ''}<p>${lead}</p>${rsvpIn(r) ? rsvpQrHtml(ev, r) : ''}${detailTable(rows)}${rsvpIn(r) ? '<p style="font-size:13px;color:#6b7280">Your QR code is also attached as an image.</p>' : ''}`,
+    attachments: rsvpIn(r) ? rsvpQrFile(r) : undefined,
     cta: rsvpG().allowChange ? { label: 'Change my RSVP', url: rsvpLink(ev) } : { label: 'View my RSVP', url: rsvpLink(ev) },
   });
 }
@@ -2544,11 +2578,13 @@ route('POST', '/api/rsvp/:id', ({ req, params, body }) => {
     const keep = r && r.response === 'yes' && !r.waitlist && (r.guests || 0) >= data.guests; // already in, not asking for more places
     if (!keep && rsvpPeople(ev.id, r && r.id) + 1 + data.guests > cfg.capacity) { if (g.waitlist) waitlist = true; else fail(409, RSVP_CLOSED_TEXT.capacity); }
   }
+  const wasIn = !!r && rsvpIn(r);
   if (!r) { r = { id: newId('rsv'), eventId: ev.id, createdAt: now, guestId: null }; list.push(r); }
   Object.assign(r, data, { waitlist, updatedAt: now });
   rsvpGuestSync(ev, r);
   saveDb();
   rsvpMail(ev, r, updated);
+  if (!wasIn) rsvpConfirmSms(ev, r);
   if (!updated && rsvpReplies(ev.id).length === g.freeReplies && !rsvpPlan(rsvpOwner(ev)).unlimited) rsvpLimitMail(ev, rsvpOwner(ev));
   return { rsvp: rsvpOut(r), updated };
 });
@@ -2576,7 +2612,7 @@ route('PUT', '/api/organizer/events/:id/rsvps/:rid', ({ req, params, body }) => 
   const user = requireOrganizer(req);
   const ev = ownedEvent(user, params.id);
   const r = rsvpList().find((x) => x.id === params.rid && x.eventId === ev.id) || fail(404, 'That reply was not found');
-  const wasWait = r.response === 'yes' && !!r.waitlist;
+  const wasWait = r.response === 'yes' && !!r.waitlist, wasIn = rsvpIn(r);
   let waitlist = !!r.waitlist;
   const b = { ...rsvpOut(r), ...(body && typeof body === 'object' ? body : {}) };
   if (body.admit) { b.response = 'yes'; waitlist = false; }
@@ -2591,9 +2627,9 @@ route('PUT', '/api/organizer/events/:id/rsvps/:rid', ({ req, params, body }) => 
   const admitted = wasWait && r.response === 'yes' && !r.waitlist;
   if (admitted) {
     mail(r.email, `You're in: ${ev.title}`, { tag: 'rsvp.admitted', heading: "Good news — you're in! 🎉", preheader: `A place opened up for ${ev.title}.`,
-      body: `<p>Hi ${h(r.firstName)}, a place opened up and the host moved you off the waitlist. You're on the guest list${r.guests ? ` with ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''}: just give your name at the door.</p>${detailTable(evRows(ev))}`, cta: { label: 'View my RSVP', url: rsvpLink(ev) } });
-    if (r.phone) notifier.sms({ to: r.phone, tag: 'rsvp.admitted', body: rsvpSmsText(`TicketJunkies: good news! You're off the waitlist for "${ev.title}" on ${when(ev.startsAt)}. Just give your name at the door.`) });
-  } else if (body.tell) rsvpMail(ev, r, true, true);
+      body: `<p>Hi ${h(r.firstName)}, a place opened up and the host moved you off the waitlist. You're on the guest list${r.guests ? ` with ${r.guests} guest${r.guests === 1 ? '' : 's'}` : ''}: show the QR code below at the door, or just give your name.</p>${rsvpQrHtml(ev, r)}${detailTable(evRows(ev))}`, attachments: rsvpQrFile(r), cta: { label: 'View my RSVP', url: rsvpLink(ev) } });
+    if (r.phone) notifier.sms({ to: r.phone, tag: 'rsvp.admitted', body: rsvpSmsText(`TicketJunkies: good news! You're off the waitlist for "${ev.title}" on ${when(ev.startsAt)}. RSVP code ${rsvpCode(r)}. Show this QR at the door: ${site()}/qr/${rsvpCode(r)}.png`) });
+  } else if (body.tell) { rsvpMail(ev, r, true, true); if (!wasIn) rsvpConfirmSms(ev, r); }
   return { rsvp: rsvpOut(r), admitted };
 });
 // v3.0.10: the organizer changes the RSVP details (RSVP by, extra guests, guest limit, questions, tell guests about changes)
@@ -6204,7 +6240,7 @@ const server = http.createServer(async (req, res) => {
   try { url = new URL(req.url, 'http://localhost'); } catch { res.writeHead(400); return res.end('Bad request'); }
   if (protectGate(req, res, url)) return;
   if (protectSettings().aiTrain) res.setHeader('X-Robots-Tag', 'noai, noimageai');
-  const qr = /^\/qr\/(TJ-[0-9A-F]{8}|TJB-[0-9A-F]{10})\.(png|svg)$/.exec(url.pathname);
+  const qr = /^\/qr\/(TJ-[0-9A-F]{8}|TJB-[0-9A-F]{10}|TJR-[0-9A-F]{8})\.(png|svg)$/.exec(url.pathname);
   if (qr) {
     const png = qr[2] === 'png';
     res.writeHead(200, { 'Content-Type': png ? 'image/png' : 'image/svg+xml', 'Cache-Control': 'public, max-age=31536000, immutable' });

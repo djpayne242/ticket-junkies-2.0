@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.13 — RSVP QR pass by email and text, RSVP by time
+
+- **RSVP pass**: every guest who replies **Yes** gets their own code (TJR-XXXXXXXX). The confirmation email shows the QR code with the RSVP details (event, date and time, place, reply, guests) and attaches it as an image; the page right after replying shows it too.
+- **Text confirmation**: guests who gave a phone number get a text with the event, date, time, place, number of guests, their code and a link to their QR code. Sent once when they become a Yes (not again when they only change details). Guests moved in from the waitlist, or changed to Yes by the host with "email the guest", also get the pass by email and text.
+- **Door**: the **Ticket Scanner** reads RSVP QR codes and checks the guest in on the guest list ("RSVP guest · +N guests"); a second scan shows Already checked in. Maybe / No / waitlist replies have no pass. New QR route /qr/TJR-….png|svg (WP: tj/v1/qr/TJR-…).
+- **RSVP by** now has a time next to the date in Create RSVP / Edit RSVP (no time = end of that day, as before).
+- FAQ: four RSVP answers updated; live FAQ page updated once when an admin opens the WordPress dashboard (old page in post meta `_tj_faq_before_313`).
+
 ## What's new in 3.0.12 — Dashboard layout styles and RSVP edit fix
 
 - **Fix:** editing an RSVP event that has an "RSVP by" date (for example a private RSVP opened from **Admin → Events → Edit**) failed with "isoToLocalInput is not defined". The same error also stopped organizers from opening **✏️ Edit RSVP**. Both work now.

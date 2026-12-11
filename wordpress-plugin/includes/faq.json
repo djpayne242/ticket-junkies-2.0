@@ -193,7 +193,7 @@
       ],
       [
         "How do I reply to an RSVP?",
-        "Open the RSVP link the host shared (or the event page and press the RSVP button), choose Yes, Maybe or No, and fill in your name and email. If the host allows it, add the names of the extra guests coming with you. You get a confirmation by email."
+        "Open the RSVP link the host shared (or the event page and press the RSVP button), choose Yes, Maybe or No, and fill in your name and email. If the host allows it, add the names of the extra guests coming with you. You get a confirmation by email. When you reply <strong>Yes</strong>, it includes your <strong>RSVP pass</strong>: a QR code with your own code (TJR-…) to show at the door. If you gave a phone number, we also text you the confirmation with a link to your QR code, and the QR code shows on the page right after you reply."
       ],
       [
         "Do I need an account to RSVP?",
@@ -213,11 +213,11 @@
       ],
       [
         "What is the RSVP waitlist?",
-        "When an RSVP has a <strong>guest limit</strong> and it is full, new Yes replies can go on a <strong>⏳ waitlist</strong> (if the site has the waitlist turned on). You get an email saying you are on the waitlist. If a place opens up, the host can move you in with <strong>➡ Move in</strong>, and you get an email (and a text if you gave a phone number) saying you are on the guest list."
+        "When an RSVP has a <strong>guest limit</strong> and it is full, new Yes replies can go on a <strong>⏳ waitlist</strong> (if the site has the waitlist turned on). You get an email saying you are on the waitlist. If a place opens up, the host can move you in with <strong>➡ Move in</strong>, and you get an email (and a text if you gave a phone number) saying you are on the guest list, with your RSVP QR pass."
       ],
       [
         "How do I create an RSVP as a host?",
-        "Choose <strong>+ Create Event → 📩 RSVP</strong>. Add the event details, flyer, date and place, then set the RSVP options: an optional <strong>RSVP by</strong> date, how many extra guests each reply can bring, an optional <strong>guest limit</strong>, which questions to ask (phone number, dietary needs, accessibility needs, a note to the host), when the site allows it one question of your own, and the <strong>flyer look</strong> of your RSVP page. No tickets are needed. You can also turn on <strong>Collect RSVPs for this event</strong> on a normal ticketed event."
+        "Choose <strong>+ Create Event → 📩 RSVP</strong>. Add the event details, flyer, date and place, then set the RSVP options: an optional <strong>RSVP by</strong> date and time (with no time, replies close at the end of that day), how many extra guests each reply can bring, an optional <strong>guest limit</strong>, which questions to ask (phone number, dietary needs, accessibility needs, a note to the host), when the site allows it one question of your own, and the <strong>flyer look</strong> of your RSVP page. No tickets are needed. You can also turn on <strong>Collect RSVPs for this event</strong> on a normal ticketed event."
       ],
       [
         "How does my flyer look on the RSVP page, and can I change it?",
@@ -245,7 +245,7 @@
       ],
       [
         "Can I check RSVP guests in at the door?",
-        "Yes. Guests who replied Yes can be checked in at the door with <strong>📷 Door check-in</strong>, and the replies list shows who has arrived."
+        "Yes. Guests who replied Yes get an RSVP pass with a QR code. Open <strong>📷 Ticket Scanner</strong> for the event and scan it, the same way as a ticket: the guest is checked in on the guest list, and a second scan shows <strong>Already checked in</strong>. You can also find the guest by name in the scanner list. The replies list shows who has arrived."
       ],
       [
         "How many RSVPs can I collect for free?",

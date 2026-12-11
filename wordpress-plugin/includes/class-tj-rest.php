@@ -288,6 +288,7 @@ class TJ_Rest {
     self::route('GET', '/qr/event.svg', 'r_qr_event');
     self::$routes[] = array('GET', '/qr/(?P<code>TJ-[0-9A-Fa-f]{8})\.(?P<ext>png|svg)', 'r_qr_code');
     self::$routes[] = array('GET', '/qr/(?P<code>TJB-[0-9A-Fa-f]{10})\.(?P<ext>png|svg)', 'r_qr_code');
+    self::$routes[] = array('GET', '/qr/(?P<code>TJR-[0-9A-Fa-f]{8})\.(?P<ext>png|svg)', 'r_qr_code');
   }
 
   // =====================================================================
@@ -1937,6 +1938,22 @@ class TJ_Rest {
     $b = $c['body'];
     $code = strtoupper(self::str(self::g($b, 'code'), 'Ticket code', 20, true));
     list($user, $ev) = self::scan_event(is_scalar(self::g($b, 'eventId')) ? (string) $b['eventId'] : '');
+    // v3.0.13: RSVP QR codes (TJR-…) check that guest in on the door guest list
+    if (preg_match('/^TJR-[0-9A-F]{8}$/', $code)) {
+      $list = self::guests_load($ev['id']); $gi = -1;
+      foreach ($list as $i => $g) if ((string) self::g($g, 'code', '') === $code) { $gi = $i; break; }
+      if ($gi < 0) {
+        foreach (TJ_Rsvp::load($ev['id']) as $x) if ((string) self::g($x, 'code', '') === $code)
+          self::fail(409, trim($x['firstName'] . ' ' . $x['lastName']) . ' replied ' . ($x['response'] === 'yes' ? 'Yes but is on the waitlist' : ($x['response'] === 'maybe' ? 'Maybe' : 'No')) . ', so they are not on the guest list');
+        self::fail(404, 'No RSVP ' . $code . ' for this event');
+      }
+      if (!empty($list[$gi]['checkedIn'])) self::fail(409, $list[$gi]['name'] . ' (RSVP ' . $code . ') was already checked in');
+      $list[$gi]['checkedIn'] = true; $list[$gi]['checkedInAt'] = TJ_Store::now_iso();
+      if ($user['role'] === 'scanner') $list[$gi]['checkedInBy'] = $user['name'];
+      self::guests_save($ev['id'], $list);
+      $p = (int) self::g($list[$gi], 'plus', 0);
+      return array('ok' => true, 'guestId' => $list[$gi]['id'], 'ticket' => array('code' => $code, 'tierName' => 'RSVP guest' . ($p ? ' · +' . $p . ' guest' . ($p > 1 ? 's' : '') : ''), 'buyerName' => $list[$gi]['name'], 'seat' => ''));
+    }
     foreach (TJ_Store::orders() as $o) {
       if ($o['eventId'] !== $ev['id']) continue;
       foreach ($o['tickets'] as $k => $t) {

@@ -3921,3 +3921,11 @@ tr[data-row] td:last-child .actions .btn { white-space: nowrap; }
 }
 @media (max-width: 900px) { .al-side .admin-menu { display: flex; flex-wrap: wrap; gap: 8px; } .al-side .am-card { padding: 6px 12px 6px 6px; border-radius: 999px; } .al-side .am-ico { flex-basis: 28px; width: 28px; height: 28px; font-size: 1rem; border-radius: 50%; } }
 @media print { .lay-bar, .lay-pick { display: none !important; } }
+
+/* ===== v3.0.13: RSVP pass (QR) on the confirmation screen + RSVP by date & time ===== */
+.rsvp-pass { margin: 16px auto 4px; max-width: 300px; padding: 16px; border: 2px dashed #84d65f; border-radius: 16px; background: var(--card); text-align: center; }
+.rsvp-pass .rp-k { font-weight: 800; font-size: .78rem; letter-spacing: .08em; text-transform: uppercase; color: var(--blue); }
+.rsvp-pass img { display: block; width: 180px; height: 180px; margin: 10px auto; padding: 8px; background: #fff; border-radius: 10px; }
+.rsvp-pass .rp-code { font: 700 1.1rem/1.2 Menlo, Consolas, monospace; letter-spacing: .1em; }
+.rsvp-by-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 150px); gap: 8px; }
+@media (max-width: 420px) { .rsvp-by-row { grid-template-columns: minmax(0, 1fr) minmax(0, 120px); } }
