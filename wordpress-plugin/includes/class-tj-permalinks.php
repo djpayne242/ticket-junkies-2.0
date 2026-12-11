@@ -19,6 +19,40 @@ class TJ_Permalinks {
     add_action('init', array(__CLASS__, 'backfill'), 30);
     add_filter('redirect_canonical', function ($r) { return get_query_var(self::QV) ? false : $r; });
     add_action('template_redirect', array(__CLASS__, 'request'), 1);
+    add_action('init', array(__CLASS__, 'sub_gate'), 1); // v3.0.15: <event-name>.ticketjunkies.com
+  }
+
+  // ---------- v3.0.15: event-name links https://afro-nights-party.ticketjunkies.com/ ----------
+  // Admin → Settings → 🔗 Event links (option tj_event_links). Needs a wildcard DNS record + certificate for *.domain
+  // pointing at this WordPress; off until the admin switches it on. Opening the link sends the visitor to /event/<slug>/.
+  public static function links() {
+    $o = get_option('tj_event_links', array());
+    return array('subdomains' => !empty($o['subdomains']), 'domain' => isset($o['domain']) ? (string) $o['domain'] : '');
+  }
+  public static function site_host() { return strtolower((string) wp_parse_url(home_url(), PHP_URL_HOST)); }
+  public static function base_domain() {
+    $d = self::links()['domain'];
+    if ($d === '') $d = self::site_host();
+    return strtolower(preg_replace('~^www\.~i', '', $d));
+  }
+  public static function sub_label($slug) { return rtrim(substr(strtolower((string) $slug), 0, 63), '-'); }
+  public static function sub_url($ev) {
+    if (!$ev || empty($ev['slug']) || !self::links()['subdomains'] || in_array($ev['status'], array('draft', 'private'), true) || self::base_domain() === '') return '';
+    $p = wp_parse_url(home_url());
+    return $p['scheme'] . '://' . self::sub_label($ev['slug']) . '.' . self::base_domain() . (isset($p['port']) ? ':' . $p['port'] : '') . '/';
+  }
+  public static function sub_gate() {
+    $host = strtolower(trim(explode(':', (string) (isset($_SERVER['HTTP_HOST']) ? $_SERVER['HTTP_HOST'] : ''))[0]));
+    $dom = self::base_domain();
+    if ($dom === '' || substr($host, -strlen('.' . $dom)) !== '.' . $dom) return;
+    $label = substr($host, 0, -strlen('.' . $dom));
+    if ($label === '' || strpos($label, '.') !== false || $label === 'www') return;
+    nocache_headers();
+    if (isset($_GET['tj_sub_ping'])) { status_header(200); header('Content-Type: text/plain'); echo 'tj-sub-ok'; exit; }
+    $to = home_url('/');
+    foreach (TJ_Store::events() as $e) if (!empty($e['slug']) && self::sub_label($e['slug']) === $label && !in_array($e['status'], array('draft', 'private'), true)) { $to = self::url($e); break; }
+    wp_redirect($to, 302, 'TicketJunkies');
+    exit;
   }
 
   // ---------- slugs ----------

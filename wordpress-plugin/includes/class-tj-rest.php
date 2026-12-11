@@ -173,6 +173,9 @@ class TJ_Rest {
     self::route('POST', '/auth/logout', 'r_logout');
     self::route('GET', '/auth/me', 'r_me');
     self::route('PUT', '/auth/layout', 'r_layout');
+    self::route('GET', '/auth/login-prefs', 'r_login_prefs');
+    self::route('PUT', '/auth/login-prefs', 'r_login_prefs_save');
+    self::route('POST', '/auth/logout-others', 'r_logout_others');
     self::route('GET', '/events', 'r_events');
     self::route('GET', '/past-events', 'r_past_events');
     self::route('POST', '/events', 'r_event_create');
@@ -256,6 +259,9 @@ class TJ_Rest {
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
     self::route('PUT', '/admin/clock', 'r_admin_clock');
     self::route('PUT', '/admin/slider', 'r_admin_slider');
+    self::route('GET', '/admin/event-links', 'r_admin_event_links');
+    self::route('PUT', '/admin/event-links', 'r_admin_event_links_save');
+    self::route('POST', '/admin/event-links/test', 'r_admin_event_links_test');
     self::route('PUT', '/admin/pages', 'r_admin_pages');
     self::route('PUT', '/admin/hero', 'r_admin_hero');
     self::route('POST', '/admin/events/:id/feature', 'r_admin_event_feature');
@@ -623,7 +629,7 @@ class TJ_Rest {
       'seating' => class_exists('TJ_Seating') ? TJ_Seating::public_seating($ev) : null,
       'rsvp' => class_exists('TJ_Rsvp') ? TJ_Rsvp::public_info($ev, (bool) $own) : null,
       'ppv' => class_exists('TJ_Ppv') ? TJ_Ppv::public_info($ev, (bool) $own) : null,
-      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'postponed' => is_array(self::g($ev, 'postponed')) ? array('from' => (string) self::g($ev['postponed'], 'from', ''), 'tba' => !empty($ev['postponed']['tba']), 'note' => (string) self::g($ev['postponed'], 'note', ''), 'at' => (string) self::g($ev['postponed'], 'at', '')) : null, 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
+      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'postponed' => is_array(self::g($ev, 'postponed')) ? array('from' => (string) self::g($ev['postponed'], 'from', ''), 'tba' => !empty($ev['postponed']['tba']), 'note' => (string) self::g($ev['postponed'], 'note', ''), 'at' => (string) self::g($ev['postponed'], 'at', '')) : null, 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '', 'shareUrl' => class_exists('TJ_Permalinks') ? TJ_Permalinks::sub_url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
       'organizerName' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : '')),
@@ -941,7 +947,7 @@ class TJ_Rest {
     foreach ($orders as $o) { $tickets += count($o['tickets']); $spent += $o['total']; }
     $events = 0;
     foreach (TJ_Store::events() as $e) if ($e['organizerId'] === $u['id']) $events++;
-    return array_merge(self::public_user($u), array('createdAt' => $u['createdAt'], 'lastLoginAt' => $u['lastLoginAt'] ? $u['lastLoginAt'] : null,
+    return array_merge(self::public_user($u), array('createdAt' => $u['createdAt'], 'lastLoginAt' => $u['lastLoginAt'] ? $u['lastLoginAt'] : null, 'deleted' => isset($u['deleted']) ? $u['deleted'] : null,
       'orders' => count($orders), 'ticketsBought' => $tickets, 'spent' => self::n(self::round2($spent)), 'events' => $events));
   }
   private static function admin_order($o) {
@@ -1082,8 +1088,9 @@ class TJ_Rest {
     delete_transient($lk);
     if ($user['suspended']) self::fail(403, 'This account has been suspended. Please contact support.');
     if ($user['role'] === 'scanner' && !self::scanner_usable($user)) self::fail(403, 'This door scanner account is turned off. Please contact the event organizer.');
+    self::set_login_prefs($wpu->ID, $b);
     self::capture_cookie();
-    $signed = wp_signon(array('user_login' => $wpu->user_login, 'user_password' => $pw, 'remember' => true), is_ssl());
+    $signed = wp_signon(array('user_login' => $wpu->user_login, 'user_password' => $pw, 'remember' => !self::login_prefs($wpu->ID)['closeOnExit']), is_ssl());
     if (is_wp_error($signed)) self::fail(401, 'Incorrect email or password');
     wp_set_current_user($signed->ID);
     update_user_meta($wpu->ID, 'tj_last_login', TJ_Store::now_iso());
@@ -1106,6 +1113,62 @@ class TJ_Rest {
   }
 
   public static function r_me($c) { return array('user' => self::public_user(self::current_user())); }
+
+  // ---------- v3.0.15: each person chooses how long they stay logged in ----------
+  const KEEP_HOURS = array(0, 1, 8, 24, 168, 720);
+  public static function login_prefs($uid) {
+    $k = (int) get_user_meta($uid, 'tj_login_keep', true);
+    return array('keepHours' => in_array($k, self::KEEP_HOURS, true) ? $k : 0, 'closeOnExit' => (bool) get_user_meta($uid, 'tj_login_close', true));
+  }
+  private static function set_login_prefs($uid, $b) {
+    if (!is_array($b)) return;
+    if (array_key_exists('keepHours', $b) && $b['keepHours'] !== '' && $b['keepHours'] !== null) {
+      $k = is_numeric($b['keepHours']) ? (int) $b['keepHours'] : -1;
+      if (!in_array($k, self::KEEP_HOURS, true)) self::fail(400, 'Choose how long to stay logged in');
+      update_user_meta($uid, 'tj_login_keep', $k);
+    }
+    if (array_key_exists('closeOnExit', $b)) { $v = $b['closeOnExit']; update_user_meta($uid, 'tj_login_close', ($v === true || $v === 1 || $v === '1' || $v === 'true' || $v === 'on') ? 1 : 0); }
+  }
+  /** Site limit (Admin → Settings → Log in & security) in hours for this account. */
+  private static function site_session_hours($u) {
+    $s = TJ_Store::settings()['security'];
+    return max(1, (int) (($u && $u['role'] === 'admin') ? $s['adminSessionHours'] : $s['sessionHours']));
+  }
+  private static function login_prefs_view($u) {
+    $ends = null;
+    $tok = wp_get_session_token(); $others = 0;
+    if (class_exists('WP_Session_Tokens')) {
+      $m = WP_Session_Tokens::get_instance($u['id']);
+      foreach ($m->get_all() as $x) $others++;
+      if ($tok) { $sess = $m->get($tok); if ($sess && !empty($sess['expiration'])) $ends = gmdate('Y-m-d\TH:i:s\Z', (int) $sess['expiration']); $others = max(0, $others - 1); }
+    }
+    $p = self::login_prefs($u['id']);
+    $close = $p['closeOnExit'];
+    return array_merge($p, array('siteMaxHours' => self::site_session_hours($u), 'idleMinutes' => (int) TJ_Store::settings()['security']['idleMinutes'],
+      'session' => $ends ? array('endsAt' => $ends, 'closeOnExit' => $close) : null, 'otherSessions' => $others));
+  }
+  public static function r_login_prefs($c) { $u = self::require_user(); return array('prefs' => self::login_prefs_view($u)); }
+  public static function r_login_prefs_save($c) {
+    $u = self::require_user();
+    self::set_login_prefs($u['id'], $c['body']);
+    // the new choice also applies to this log-in straight away: a fresh login cookie replaces the old one
+    $old = wp_get_session_token();
+    self::capture_cookie();
+    wp_set_auth_cookie($u['id'], !self::login_prefs($u['id'])['closeOnExit'], is_ssl());
+    if ($old && class_exists('WP_Session_Tokens')) WP_Session_Tokens::get_instance($u['id'])->destroy($old);
+    if (defined('LOGGED_IN_COOKIE') && !empty($_COOKIE[LOGGED_IN_COOKIE])) { $ck = wp_parse_auth_cookie($_COOKIE[LOGGED_IN_COOKIE], 'logged_in'); if ($ck && !empty($ck['token'])) self::$fresh_token = $ck['token']; }
+    wp_set_current_user($u['id']);
+    $view = self::login_prefs_view($u);
+    if (self::$fresh_token && class_exists('WP_Session_Tokens')) { $sess = WP_Session_Tokens::get_instance($u['id'])->get(self::$fresh_token); if ($sess) $view['session'] = array('endsAt' => gmdate('Y-m-d\TH:i:s\Z', (int) $sess['expiration']), 'closeOnExit' => $view['closeOnExit']); $view['otherSessions'] = max(0, count(WP_Session_Tokens::get_instance($u['id'])->get_all()) - 1); }
+    return array('prefs' => $view, 'nonce' => self::fresh_nonce());
+  }
+  private static $fresh_token = null;
+  public static function r_logout_others($c) {
+    $u = self::require_user();
+    $tok = wp_get_session_token(); $n = 0;
+    if (class_exists('WP_Session_Tokens')) { $m = WP_Session_Tokens::get_instance($u['id']); $n = max(0, count($m->get_all()) - ($tok ? 1 : 0)); if ($tok) $m->destroy_others($tok); else $m->destroy_all(); }
+    return array('ok' => true, 'loggedOut' => $n);
+  }
   /** v3.0.12: each organizer / admin picks the layout style of their dashboard (user meta tj_dash_layout / tj_admin_layout). */
   public static function r_layout($c) {
     $u = self::require_user(); $b = $c['body'];
@@ -2498,7 +2561,8 @@ class TJ_Rest {
     self::require_admin();
     $paid = self::paid_orders();
     $now = self::now_ms();
-    $users = TJ_Store::users();
+    $users = array(); $deletedN = 0;
+    foreach (TJ_Store::users() as $x) { if ($x['role'] === 'deleted') $deletedN++; else $users[] = $x; }
     $events = TJ_Store::events();
     $all = TJ_Store::orders();
     $sum = function ($k) use ($paid) { $s = 0; foreach ($paid as $o) $s += $o[$k]; return TJ_Rest::n(TJ_Rest::round2($s)); };
@@ -2510,7 +2574,7 @@ class TJ_Rest {
     $ro = $all; self::sort_desc_created($ro);
     $ru = $users; self::sort_desc_created($ru);
     return array(
-      'users' => count($users), 'attendees' => $by_role('user'), 'organizers' => $by_role('organizer'), 'admins' => $by_role('admin'),
+      'users' => count($users), 'attendees' => $by_role('user'), 'organizers' => $by_role('organizer'), 'admins' => $by_role('admin'), 'deleted' => $deletedN,
       'suspended' => $susp, 'events' => count($events), 'liveEvents' => $live,
       'orders' => count($paid), 'refunds' => $refunds, 'ticketsSold' => $tickets,
       'grossSales' => $sum('subtotal'), 'platformFees' => $sum('fees'), 'totalCollected' => $sum('total'),
@@ -2525,7 +2589,7 @@ class TJ_Rest {
     $role = (string) self::q($c, 'role');
     $list = array();
     foreach (TJ_Store::users() as $u) {
-      if ($role !== '' && ($role === 'suspended' ? !$u['suspended'] : $u['role'] !== $role)) continue;
+      if ($role === 'deleted' ? $u['role'] !== 'deleted' : ($u['role'] === 'deleted' || ($role !== '' && ($role === 'suspended' ? !$u['suspended'] : $u['role'] !== $role)))) continue;
       if ($q !== '' && strpos(strtolower(implode(' ', array($u['name'], $u['email'], $u['organization']))), $q) === false) continue;
       $list[] = $u;
     }
@@ -2610,6 +2674,7 @@ class TJ_Rest {
   public static function r_admin_user_update($c) {
     $admin = self::require_admin();
     $u = self::find_user($c['params']['id']);
+    if ($u['role'] === 'deleted') self::fail(409, "This account was deleted. Its details are kept for your records and can't be edited.");
     $b = $c['body'];
     $self = $u['id'] === $admin['id'];
     $next = array(
@@ -2659,23 +2724,29 @@ class TJ_Rest {
     $admin = self::require_admin();
     $u = self::find_user($c['params']['id']);
     $r = self::delete_account($u, $admin);
-    return array('ok' => true, 'organizerProfileDeleted' => $r['profiles'] > 0, 'eventsDeleted' => $r['events']);
+    return array('ok' => true, 'archived' => true, 'organizerProfileDeleted' => $r['profiles'] > 0, 'eventsWithSales' => $r['eventsWithSales'], 'eventsTakenOffline' => $r['eventsTakenOffline']);
   }
-  /** v3.0.14: deletes a login account with everything linked to it: organizer profile, unsold events, Door Scanner staff logins.
-   *  Accounts with orders or sales are refused (suspend them instead). */
+  /** v3.0.15: deletes a login account (also one with orders or sales) but keeps its data for admins.
+   *  The WordPress user stays as an archived "Deleted account" (role tj_deleted, no rights, random password, placeholder email and
+   *  username so the person can sign up again). Orders, tickets, events with sales and reports keep pointing at it.
+   *  The organizer profile and Door Scanner staff logins are removed; upcoming events with no sales are taken offline (draft). */
   public static function delete_account($u, $admin) {
     if ($u['id'] === $admin['id']) self::fail(400, "You can't delete your own account");
+    if ($u['role'] === 'deleted') self::fail(409, 'This account was already deleted');
     if ($u['role'] === 'admin') {
       $others = 0;
       foreach (TJ_Notify::active_admins() as $a) if ($a['id'] !== $u['id']) $others++;
       if ($others < 1) self::fail(400, 'At least one active administrator is required');
     }
-    $theirs = array();
-    foreach (TJ_Store::events() as $e) if ($e['organizerId'] === $u['id']) $theirs[$e['id']] = true;
-    foreach (TJ_Store::orders() as $o) {
-      if ($o['userId'] === $u['id'] || isset($theirs[$o['eventId']])) self::fail(409, $u['name'] . "'s account has orders or event sales on record, so it cannot be deleted. Suspend it in Users instead.");
+    $theirs = array(); $sold = array(); $myOrders = 0;
+    foreach (TJ_Store::events() as $e) if ((int) $e['organizerId'] === (int) $u['id']) $theirs[$e['id']] = $e;
+    foreach (TJ_Store::orders() as $o) { $sold[$o['eventId']] = true; if ((int) $o['userId'] === (int) $u['id']) $myOrders++; }
+    $kept = 0; $hidden = 0; $now = self::now_ms(); $at = TJ_Store::now_iso();
+    foreach ($theirs as $id => $e) {
+      if (isset($sold[$id])) { $kept++; continue; }
+      $end = TJ_Store::ts_ms(!empty($e['endsAt']) ? $e['endsAt'] : $e['startsAt']);
+      if ($end > $now && $e['status'] !== 'draft' && $e['status'] !== 'cancelled') { $e['statusBeforeDelete'] = $e['status']; $e['status'] = 'draft'; $e['updatedAt'] = $at; TJ_Store::save_event($e); $hidden++; }
     }
-    foreach (array_keys($theirs) as $id) TJ_Store::delete_event($id);
     // door scanner staff of this organizer
     $sl = self::scanners_load(); $keepS = array();
     require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -2684,11 +2755,25 @@ class TJ_Rest {
       if (!empty($s['userId'])) { $wpu = get_userdata((int) $s['userId']); if ($wpu && in_array('tj_scanner', (array) $wpu->roles, true)) { self::kill_sessions((int) $s['userId']); wp_delete_user((int) $s['userId']); } }
     }
     if (count($keepS) !== count($sl)) self::scanners_save($keepS);
+    $snap = array();
+    foreach (TJ_Directory::organizers() as $x) if (!empty($x['userId']) && (int) $x['userId'] === (int) $u['id']) $snap[] = $x;
     $profiles = self::unlink_organizer_profiles((int) $u['id']);
     self::kill_sessions($u['id']);
-    wp_delete_user($u['id']);
+    $wpu = get_userdata($u['id']);
+    update_user_meta($u['id'], 'tj_deleted', array('at' => $at, 'by' => $admin['name'], 'byId' => (int) $admin['id'], 'email' => $u['email'], 'phone' => (string) $u['phone'], 'role' => $u['role'],
+      'username' => $wpu ? (string) $wpu->user_login : '', 'orders' => $myOrders, 'events' => count($theirs), 'eventsWithSales' => $kept, 'eventsTakenOffline' => $hidden, 'profiles' => $snap));
+    if (!get_role('tj_deleted')) add_role('tj_deleted', 'Deleted account (archived)', array());
+    $ph = 'deleted-' . (int) $u['id'];
+    add_filter('send_password_change_email', '__return_false', 99); add_filter('send_email_change_email', '__return_false', 99); // no "your account changed" emails
+    wp_update_user(array('ID' => (int) $u['id'], 'user_email' => $ph . '@deleted.invalid', 'role' => 'tj_deleted', 'user_pass' => wp_generate_password(40, true, true)));
+    global $wpdb; $wpdb->update($wpdb->users, array('user_login' => $ph, 'user_nicename' => $ph), array('ID' => (int) $u['id']));
+    clean_user_cache((int) $u['id']);
+    update_user_meta($u['id'], 'tj_suspended', 1);
+    update_user_meta($u['id'], 'tj_phone', '');
+    delete_user_meta($u['id'], 'tj_login_keep'); delete_user_meta($u['id'], 'tj_login_close');
+    self::kill_sessions($u['id']);
     TJ_Store::flush_users();
-    return array('profiles' => $profiles, 'events' => count($theirs));
+    return array('profiles' => $profiles, 'events' => count($theirs), 'eventsWithSales' => $kept, 'eventsTakenOffline' => $hidden);
   }
   /** Removes the Admin → Organizers profile(s) linked to a login account; returns how many. */
   public static function unlink_organizer_profiles($uid) {
@@ -2993,7 +3078,7 @@ class TJ_Rest {
     if (!$found) self::fail(404, 'Organizer not found');
     // v3.0.14: an organizer profile linked to a login account is deleted together with that account
     $acct = !empty($found['userId']) ? TJ_Store::user_by_id((int) $found['userId']) : null;
-    if ($acct && $acct['role'] !== 'admin') { $r = self::delete_account($acct, $admin); return array('ok' => true, 'accountDeleted' => true, 'eventsDeleted' => $r['events']); }
+    if ($acct && $acct['role'] !== 'admin' && $acct['role'] !== 'deleted') { $r = self::delete_account($acct, $admin); return array('ok' => true, 'accountDeleted' => true, 'archived' => true, 'eventsWithSales' => $r['eventsWithSales'], 'eventsTakenOffline' => $r['eventsTakenOffline']); }
     TJ_Directory::save_organizers($keep);
     return array('ok' => true, 'accountDeleted' => false);
   }
@@ -3316,7 +3401,9 @@ class TJ_Rest {
       $s = TJ_Store::settings()['security'];
       $u = TJ_Store::user_by_id($uid);
       $h = ($u && $u['role'] === 'admin') ? $s['adminSessionHours'] : $s['sessionHours'];
-      return max(3600, (int) $h * 3600);
+      $sec = max(3600, (int) $h * 3600);
+      $k = TJ_Rest::login_prefs($uid)['keepHours']; // v3.0.15: the person's own choice, never past the site limit
+      return $k ? min($sec, $k * 3600) : $sec;
     }, 20, 2);
     add_filter('allow_password_reset', function ($allow) {
       if (self::$admin_reset) return $allow;
@@ -3398,6 +3485,7 @@ class TJ_Rest {
     self::require_admin();
     $u = TJ_Store::user_by_id((int) $c['params']['id']);
     if (!$u) self::fail(404, 'User not found');
+    if ($u['role'] === 'deleted') self::fail(409, 'This account was deleted');
     if ($u['suspended']) self::fail(400, 'This account is suspended. Make it active first.');
     $wpu = get_userdata($u['id']);
     if (!function_exists('retrieve_password')) self::fail(500, 'Please update WordPress to send reset links');
@@ -3443,6 +3531,40 @@ class TJ_Rest {
     $n = self::q($c, 'limit'); if (is_numeric($n) && (int) $n == $n && $n >= 1 && $n <= 30) $cfg['limit'] = (int) $n;
     return array('slides' => self::slider_slides($cfg, (string) self::q($c, 'exclude')));
   }
+  // ---------- v3.0.15: Admin → Settings → 🔗 Event links ----------
+  private static function ev_links_view() {
+    $l = TJ_Permalinks::links();
+    return array('subdomains' => $l['subdomains'], 'domain' => $l['domain'], 'baseDomain' => TJ_Permalinks::base_domain(), 'siteHost' => TJ_Permalinks::site_host());
+  }
+  public static function r_admin_event_links($c) { self::require_admin(); return array('links' => self::ev_links_view()); }
+  public static function r_admin_event_links_save($c) {
+    self::require_admin();
+    $b = is_array($c['body']) ? $c['body'] : array();
+    $l = TJ_Permalinks::links();
+    if (array_key_exists('domain', $b)) {
+      $d = strtolower(trim((string) $b['domain']));
+      $d = preg_replace(array('~^https?://~', '~/.*$~', '~^www\.~'), '', $d);
+      if ($d !== '' && !preg_match('~^(?=.{3,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$~', $d)) self::fail(400, 'Enter your domain like ticketjunkies.com');
+      $l['domain'] = $d;
+    }
+    if (array_key_exists('subdomains', $b)) $l['subdomains'] = (bool) $b['subdomains'];
+    update_option('tj_event_links', $l, true);
+    return array('links' => self::ev_links_view());
+  }
+  public static function r_admin_event_links_test($c) {
+    self::require_admin();
+    $dom = TJ_Permalinks::base_domain();
+    $host = 'tj-check-' . substr(md5(wp_generate_password(12, false)), 0, 6) . '.' . $dom;
+    $ip = function ($h) { $r = gethostbyname($h); return $r !== $h ? $r : ''; };
+    $subIp = $ip($host); $mainIp = $ip($dom);
+    $get = function ($proto) use ($host) {
+      $r = wp_remote_get($proto . '://' . $host . '/?tj_sub_ping=1', array('timeout' => 8, 'redirection' => 0, 'sslverify' => true));
+      return !is_wp_error($r) && (int) wp_remote_retrieve_response_code($r) === 200 && trim(wp_remote_retrieve_body($r)) === 'tj-sub-ok';
+    };
+    $http = $subIp ? $get('http') : false; $https = $subIp ? $get('https') : false;
+    return array('test' => array('host' => $host, 'dns' => (bool) $subIp, 'ip' => $subIp, 'mainIp' => $mainIp, 'http' => $http, 'https' => $https, 'ready' => (bool) $subIp && $https));
+  }
+
   public static function r_admin_slider($c) {
     self::require_admin();
     $b = $c['body'];
@@ -4295,6 +4417,7 @@ class TJ_Rest {
   // share pages (link previews for WhatsApp, Facebook, X, iMessage…)
   // =====================================================================
   public static function share_url($id) {
+    if (class_exists('TJ_Permalinks')) { $ev = TJ_Store::get_event($id); $sub = $ev ? TJ_Permalinks::sub_url($ev) : ''; if ($sub) return $sub; } // v3.0.15: event-name link
     if (class_exists('TJ_Permalinks') && TJ_Permalinks::enabled()) { $ev = TJ_Store::get_event($id); if ($ev && !empty($ev['slug'])) return TJ_Permalinks::url($ev); }
     return get_option('permalink_structure') ? home_url('/e/' . $id) : add_query_arg('tj_share', $id, home_url('/'));
   }

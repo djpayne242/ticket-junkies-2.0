@@ -37,7 +37,7 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
 
   async function deliverEmail({ to, subject, html, text, attachments, tag, test = false, ref = '', replyTo = '', unsub = '' }) {
     const s = getSettings().notifications;
-    const recipients = [].concat(to).filter(Boolean);
+    const recipients = [].concat(to).filter((x) => x && !/@deleted\.invalid$/i.test(String(x)));
     if (!recipients.length) return null;
     const entry = record({ channel: 'email', tag, test, ref, to: recipients.join(', '), subject, html, text, status: 'pending', attachments: (attachments || []).map((a) => a.filename) });
     if (!s.emailEnabled || !s.resendApiKey) {

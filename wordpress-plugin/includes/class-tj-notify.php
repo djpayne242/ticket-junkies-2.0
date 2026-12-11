@@ -298,7 +298,8 @@ class TJ_Notify {
 
   private static function queue_email($m, $defer) {
     $n = self::N();
-    $recipients = array_values(array_filter(is_array($m['to']) ? $m['to'] : array($m['to'])));
+    // v3.0.15: never email the placeholder address of a deleted account
+    $recipients = array_values(array_filter(is_array($m['to']) ? $m['to'] : array($m['to']), function ($x) { return $x && !preg_match('/@deleted\.invalid$/i', (string) $x); }));
     if (!$recipients) return null;
     $atts = isset($m['attachments']) ? $m['attachments'] : array();
     $entry = self::record(array(

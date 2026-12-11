@@ -422,6 +422,20 @@ html { transition: background-color .2s; }
 /* reCAPTCHA */
 /* ---------- reCAPTCHA: Google's box at its real size (304 × 78), light or dark to match the page, scaled evenly on narrow screens ---------- */
 .tj-root .captcha-box { margin: 6px 0 16px; min-height: 78px; display: flex; justify-content: center; align-items: flex-start; overflow: visible; max-width: 100%; }
+/* v3.0.15: TicketJunkies panel around Google's box */
+.tj-root .captcha-box .cap-panel { width: 100%; max-width: 420px; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 16px 10px; border: 1px solid var(--line); border-top: 4px solid var(--orange); border-radius: var(--radius); background: linear-gradient(160deg, rgba(235, 116, 42, .09), rgba(132, 214, 95, .05) 60%, transparent), var(--card); box-shadow: var(--shadow); color: var(--ink); transition: border-color .2s, box-shadow .2s; }
+.tj-root .captcha-box .cap-head { display: flex; align-items: center; gap: 10px; width: 100%; justify-content: center; text-align: left; }
+.tj-root .captcha-box .cap-shield { font-size: 1.5rem; line-height: 1; flex: none; }
+.tj-root .captcha-box .cap-txt { display: flex; flex-direction: column; min-width: 0; }
+.tj-root .captcha-box .cap-title { font-size: 1rem; }
+.tj-root .captcha-box .cap-sub { font-size: .82rem; color: var(--muted); }
+.tj-root .captcha-box .cap-slot { width: 100%; height: 78px; display: flex; justify-content: center; overflow: visible; }
+.tj-root .captcha-box .cap-foot { font-size: .72rem; color: var(--muted); text-align: center; }
+.tj-root .captcha-box .cap-foot a { color: inherit; text-decoration: underline; }
+.tj-root .captcha-box.cap-ok .cap-panel { border-color: var(--green); border-top-color: var(--green); box-shadow: 0 0 0 3px rgba(132, 214, 95, .18), var(--shadow); }
+.tj-root .captcha-box.cap-ok .cap-title { color: #3f9a1f; }
+.tj-root [data-theme="dark"] .captcha-box.cap-ok .cap-title { color: var(--green); }
+.tj-root form .error:not(.hidden) ~ .captcha-box:not(.cap-ok) .cap-panel, .tj-root .captcha-box.cap-err .cap-panel { border-color: #d63638; }
 .tj-root .captcha-box .cap-fit { width: 304px; height: 78px; flex: none; transform-origin: top center; }
 .tj-root .captcha-box .cap-fit > div { display: block; width: 304px !important; height: 78px !important; max-width: none !important; }
 /* themes and page builders often set iframe { width: 100%; height: auto } which stretches / squashes Google's box: keep its real size */
@@ -3639,9 +3653,10 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .topbar.nav-tight .nav a.nav-box, .tj-root .topbar.nav-tight .nav button.link.nav-box { padding: 7px 10px; margin-left: 3px; }
 /* v3.0.7 Admin → Settings → reCAPTCHA: Test these keys */
 .tj-root .cap-try { margin-top: 18px; padding-top: 6px; border-top: 1px solid var(--line); }
-.tj-root .cap-try-box { margin-top: 12px; max-width: 320px; }
+.tj-root .cap-try-box { margin-top: 12px; max-width: 420px; }
 .tj-root .cap-try-box .captcha-box { justify-content: flex-start; margin: 0; }
-.tj-root .cap-try-box .captcha-box .cap-fit { transform-origin: top left; }
+.tj-root .cap-try-box .captcha-box .cap-panel { margin: 0; }
+.tj-root .cap-try-box .captcha-box .cap-fit { transform-origin: top center; }
 .tj-root .cap-try-msg { margin-top: 12px; padding: 10px 14px; border-radius: 10px; font-size: .9rem; line-height: 1.5; }
 .tj-root .cap-try-msg.good { background: #e6fcf5; color: #0b5d45; border: 1px solid #96f2d7; }
 .tj-root .cap-try-msg.bad { background: #fff5f5; color: #a61e1e; border: 1px solid #ffc9c9; }
@@ -3934,6 +3949,47 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .pw-eye { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: grid; place-items: center; width: 38px; height: 38px; padding: 0; margin: 0; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; box-shadow: none; }
 .tj-root .pw-eye:hover, .tj-root .pw-eye:focus-visible { color: var(--orange); background: rgba(235, 116, 42, .1); }
 .tj-root .pw-eye[aria-pressed="true"] { color: var(--blue); }
+
+/* ===== v3.0.15: minimize / expand settings sections ===== */
+.tj-root .fold-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-bottom: -6px; }
+.tj-root .fold-bar .muted { margin-right: auto; }
+.tj-root .settings-page > .fold-card { position: relative; }
+.tj-root .settings-page > .fold-card > h3 { cursor: pointer; padding: 0 48px; user-select: none; }
+.tj-root .settings-page > .fold-card > h3:hover { color: var(--orange); }
+.tj-root .fold-btn { position: absolute; top: clamp(14px, 2.4vw, 32px); right: clamp(12px, 2vw, 28px); display: grid; place-items: center; width: 38px; height: 38px; padding: 0; margin: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: 700 1.2rem/1 system-ui, sans-serif; cursor: pointer; }
+.tj-root .fold-btn:hover, .tj-root .fold-btn:focus-visible { border-color: var(--orange); color: var(--orange); }
+.tj-root .settings-page > .fold-card.folded { padding-top: 16px; padding-bottom: 16px; }
+.tj-root .settings-page > .fold-card.folded > :not(h3) { display: none !important; }
+.tj-root .settings-page > .fold-card.folded > h3 { margin: 0; line-height: 1.3; min-height: 38px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+@media (max-width: 560px) { .tj-root .settings-page > .fold-card.folded > h3 { justify-content: flex-start; font-size: 1.05rem; } }
+.tj-root .settings-page > .fold-card.folded .fold-btn { top: 16px; background: var(--orange); border-color: var(--orange); color: #fff; }
+@media (max-width: 560px) { .tj-root .fold-bar .muted { flex-basis: 100%; text-align: center; } .tj-root .settings-page > .fold-card > h3 { padding: 0 44px 0 4px; text-align: left !important; } }
+
+/* ===== v3.0.15: stay logged in + deleted accounts ===== */
+.tj-root .stay-box { display: grid; gap: 10px; margin: 6px 0 16px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.tj-root .stay-box .field { margin: 0; }
+.tj-root .stay-box .stay-close { display: flex; align-items: center; gap: 8px; margin: 0; cursor: pointer; }
+.tj-root .stay-card .stay-more { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--line); }
+.tj-root .stay-card .stay-more h3 { margin: 0 0 6px; }
+.tj-root .stay-card .stay-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.tj-root .stay-card .stay-btns .btn { flex: 1 1 200px; }
+/* the desktop header is already full: the 🔐 Stay logged in link shows in the phone / tablet ☰ menu only */
+.tj-root .nav .nb-stay { display: none; align-items: center; gap: 6px; text-decoration: none; }
+@media (max-width: 1000px) { .tj-root .nav .nb-stay { display: inline-flex; } }
+.tj-root .deleted-card { border-color: #b4343466 !important; }
+.tj-root .kv-table th { text-align: left; width: 200px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+@media (max-width: 560px) { .tj-root .kv-table th { width: auto; white-space: normal; } }
+
+/* ===== v3.0.15: Admin → Settings → 🔗 Event links ===== */
+.tj-root #evLinksCard .el-on { display: flex; align-items: center; justify-content: center; gap: 8px; margin: 6px 0 14px; }
+.tj-root #evLinksCard .el-sample { padding: 11px 14px; border: 1px dashed var(--line); border-radius: 10px; font-weight: 700; color: var(--orange); word-break: break-all; }
+.tj-root #evLinksCard .el-btns { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.tj-root #evLinksCard .el-result { margin-top: 14px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); }
+.tj-root #evLinksCard .el-result ul { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.tj-root #evLinksCard .el-help { margin-top: 16px; }
+.tj-root #evLinksCard .el-help summary { cursor: pointer; font-weight: 700; }
+.tj-root #evLinksCard .el-help ol { padding-left: 20px; display: grid; gap: 8px; margin: 12px 0 8px; }
+.tj-root #evLinksCard code { word-break: break-all; }
 
 
 /* =========================================================

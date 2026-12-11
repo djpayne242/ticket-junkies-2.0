@@ -396,6 +396,7 @@ class TJ_Store {
   public static function role_of($wp_user) {
     if (!$wp_user || empty($wp_user->ID)) return 'user';
     $roles = (array) $wp_user->roles;
+    if (in_array('tj_deleted', $roles, true)) return 'deleted'; // v3.0.15: archived (deleted) account
     if (in_array('administrator', $roles, true)) return 'admin';
     if (in_array('tj_organizer', $roles, true)) return 'organizer';
     if (in_array('tj_scanner', $roles, true)) return 'scanner';
@@ -425,6 +426,7 @@ class TJ_Store {
       'role' => self::role_of($wp_user),
       'organization' => (string) get_user_meta($id, 'tj_organization', true),
       'suspended' => (bool) get_user_meta($id, 'tj_suspended', true),
+      'deleted' => ($dl = get_user_meta($id, 'tj_deleted', true)) && is_array($dl) ? $dl : null,
       'createdAt' => $created ? (string) $created : self::iso_from_ts($reg),
       'lastLoginAt' => $ll ? (string) $ll : null,
     );

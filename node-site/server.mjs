@@ -90,6 +90,31 @@ function ensureSlugs() {
   }
 }
 const eventPath = (ev) => (ev && ev.slug ? `/event/${ev.slug}/` : `/#/event/${ev ? ev.id : ''}`);
+// v3.0.15: event-name links: https://afro-nights-party.ticketjunkies.com/ (Admin → Settings → 🔗 Event links).
+// Needs a wildcard DNS record + certificate for *.domain at the host; off until the admin switches it on.
+// Opening such a link sends the visitor to the event's page (/event/<slug>/); the /event/<slug>/ links keep working.
+const evLinks = () => (db.settings.eventLinks ||= { subdomains: false, domain: '' });
+const siteHost = () => { try { return new URL(site()).hostname.toLowerCase(); } catch { return ''; } };
+const baseDomain = () => String(evLinks().domain || siteHost()).replace(/^www\./i, '').toLowerCase();
+const subLabel = (slug) => String(slug || '').toLowerCase().slice(0, 63).replace(/-+$/, '');
+function eventSubUrl(ev) {
+  if (!ev || !ev.slug || !evLinks().subdomains || hiddenStatus(ev.status) || !baseDomain()) return '';
+  let u; try { u = new URL(site()); } catch { return ''; }
+  return `${u.protocol}//${subLabel(ev.slug)}.${baseDomain()}${u.port ? ':' + u.port : ''}/`;
+}
+/** A request for <event-name>.domain → that event's page (or the home page). ?tj_sub_ping=1 answers the setup test. */
+function subdomainGate(req, res) {
+  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0].toLowerCase();
+  const dom = baseDomain();
+  if (!dom || !host.endsWith('.' + dom)) return false;
+  const label = host.slice(0, -dom.length - 1);
+  if (!label || label.includes('.') || label === 'www') return false;
+  if (/[?&]tj_sub_ping=1(&|$)/.test(req.url || '')) { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('tj-sub-ok'); return true; }
+  const ev = db.events.find((e) => e.slug && subLabel(e.slug) === label && !hiddenStatus(e.status));
+  res.writeHead(302, { Location: site() + (ev ? eventPath(ev) : '/'), 'Cache-Control': 'no-store' });
+  res.end();
+  return true;
+}
 const findEvent = (idOrSlug) => db.events.find((e) => e.id === idOrSlug) || (/^[a-z0-9][a-z0-9-]*$/.test(String(idOrSlug)) ? db.events.find((e) => e.slug === idOrSlug) : undefined);
 
 // ---------- database ----------
@@ -279,18 +304,31 @@ function currentUser(req) {
   const created = s.created || s.expires - SESSION_DAYS * 86400000;
   const idle = SEC().idleMinutes * 60000;
   // Ends the session when it is past its time limit, or nobody used it for longer than the idle limit.
-  if (!user || s.expires < now || created + sessionMs(user) < now || (idle && s.lastSeen && now - s.lastSeen > idle)) { delete db.sessions[token]; saveSessionsSoon(); return null; }
+  if (!user || s.expires < now || created + Math.min(s.ms || Infinity, sessionMs(user)) < now || (idle && s.lastSeen && now - s.lastSeen > idle)) { delete db.sessions[token]; saveSessionsSoon(); return null; }
   if (!s.lastSeen || now - s.lastSeen > 60000) { s.lastSeen = now; saveSessionsSoon(); }
   // Door scanner accounts stop working the moment their organizer turns them off
   return !user.suspended && (user.role !== 'scanner' || scannerUsable(user)) ? user : null;
 }
-function startSession(res, user) {
-  const token = crypto.randomBytes(32).toString('hex');
-  const now = Date.now(), ms = sessionMs(user);
-  db.sessions[token] = { userId: user.id, created: now, lastSeen: now, expires: now + ms };
+// v3.0.15: each person chooses how long they stay logged in (never longer than the site limit in Admin → Settings)
+// and whether closing the browser logs them out (a cookie without Max-Age ends with the browser).
+const KEEP_HOURS = [0, 1, 8, 24, 168, 720];
+const loginPrefs = (u) => ({ keepHours: KEEP_HOURS.includes(Number(u.loginKeep)) ? Number(u.loginKeep) : 0, closeOnExit: !!u.loginClose });
+const sessionLen = (user) => { const max = sessionMs(user), k = loginPrefs(user).keepHours; return k ? Math.min(max, k * 3600000) : max; };
+function setLoginPrefs(u, body) {
+  if (body.keepHours !== undefined && body.keepHours !== '') { const k = Number(body.keepHours); if (!KEEP_HOURS.includes(k)) fail(400, 'Choose how long to stay logged in'); u.loginKeep = k; }
+  if (body.closeOnExit !== undefined) u.loginClose = body.closeOnExit === true || body.closeOnExit === 'true' || body.closeOnExit === '1' || body.closeOnExit === 'on' || body.closeOnExit === 1;
+}
+function sessionCookie(res, token, s) {
   // Secure: on https the log-in cookie is never sent over a plain http connection.
   const secure = res.req && requestOrigin(res.req).startsWith('https:') ? '; Secure' : '';
-  res.setHeader('Set-Cookie', `tj_session=${token}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${Math.round(ms / 1000)}${secure}`);
+  const age = s.close ? '' : `; Max-Age=${Math.max(1, Math.round((s.created + s.ms - Date.now()) / 1000))}`;
+  res.setHeader('Set-Cookie', `tj_session=${token}; HttpOnly; Path=/; SameSite=Lax${age}${secure}`);
+}
+function startSession(res, user) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const now = Date.now(), ms = sessionLen(user);
+  db.sessions[token] = { userId: user.id, created: now, lastSeen: now, expires: now + ms, ms, close: loginPrefs(user).closeOnExit };
+  sessionCookie(res, token, db.sessions[token]);
 }
 function checkPassword(pw, label = 'Password') {
   const n = SEC().minPassword;
@@ -338,7 +376,7 @@ function publicEvent(ev, viewer) {
     seating: publicSeating(ev, db.orders),
     rsvp: rsvpPublic(ev, own),
     ppv: ppvPublic(ev, own),
-    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', flyers: Array.isArray(ev.flyers) ? ev.flyers : [], imageLabel: ev.imageLabel || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
+    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', flyers: Array.isArray(ev.flyers) ? ev.flyers : [], imageLabel: ev.imageLabel || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), shareUrl: eventSubUrl(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     postponed: ev.postponed && typeof ev.postponed === 'object' ? { from: ev.postponed.from || '', tba: !!ev.postponed.tba, note: ev.postponed.note || '', at: ev.postponed.at || '' } : null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
@@ -800,7 +838,7 @@ const eventLink = (ev) => `${site()}/#/event/${ev.id}`;
 // v3.0.14: the one link of an event to share / put in its QR code. Private RSVPs use their invite link, other private events their event page.
 function eventShareLink(ev, base = site()) {
   if (ev.status === 'private') return ev.rsvp && ev.rsvp.on && ev.rsvp.key ? `${base}/#/rsvp/${ev.id}/${ev.rsvp.key}` : `${base}/#/event/${ev.id}`;
-  return base + (ev.slug ? eventPath(ev) : `/e/${ev.id}`); // same address as the Share link
+  return eventSubUrl(ev) || base + (ev.slug ? eventPath(ev) : `/e/${ev.id}`); // same address as the Share link
 }
 const eventQrQuery = (ev) => `id=${ev.id}${ev.status === 'private' && ev.rsvp && ev.rsvp.key ? '&k=' + ev.rsvp.key : ''}`;
 const eventQrName = (ev) => `${String(ev.title || 'event').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'event'}-QR`;
@@ -1361,6 +1399,7 @@ route('POST', '/api/auth/login', ({ body, res }) => {
   if (user.role === 'scanner' && !scannerUsable(user)) fail(403, 'This door scanner account is turned off. Please contact the event organizer.');
   user.lastLoginAt = new Date().toISOString();
   for (const o of db.orders) if (!o.userId && String(o.buyerEmail || '').toLowerCase() === email) o.userId = user.id;
+  setLoginPrefs(user, body);
   startSession(res, user);
   saveDb();
   return { user: publicUser(user) };
@@ -1375,6 +1414,31 @@ route('POST', '/api/auth/logout', ({ req, res }) => {
 });
 
 route('GET', '/api/auth/me', ({ req }) => ({ user: publicUser(currentUser(req)) }));
+// v3.0.15: Log in & log out settings (#/login-settings)
+function loginPrefsView(req, u) {
+  const token = parseCookies(req).tj_session, s = token && db.sessions[token];
+  const ends = s ? (s.created || Date.now()) + Math.min(s.ms || Infinity, sessionMs(u)) : 0;
+  return { ...loginPrefs(u), siteMaxHours: Math.round(sessionMs(u) / 3600000), idleMinutes: SEC().idleMinutes,
+    session: s ? { endsAt: new Date(ends).toISOString(), closeOnExit: !!s.close } : null,
+    otherSessions: Object.entries(db.sessions).filter(([t, x]) => x.userId === u.id && t !== token && x.expires > Date.now()).length };
+}
+route('GET', '/api/auth/login-prefs', ({ req }) => { const u = currentUser(req) || fail(401, 'Please log in first'); return { prefs: loginPrefsView(req, u) }; });
+route('PUT', '/api/auth/login-prefs', ({ req, res, body }) => {
+  const u = currentUser(req) || fail(401, 'Please log in first');
+  setLoginPrefs(u, body || {});
+  // the new choice also applies to this log-in straight away
+  const token = parseCookies(req).tj_session, s = token && db.sessions[token];
+  if (s) { s.ms = sessionLen(u); s.close = loginPrefs(u).closeOnExit; s.expires = (s.created || Date.now()) + s.ms; if (s.expires <= Date.now()) s.expires = Date.now() + 60000; sessionCookie(res, token, s); }
+  saveDb();
+  return { prefs: loginPrefsView(req, u) };
+});
+route('POST', '/api/auth/logout-others', ({ req }) => {
+  const u = currentUser(req) || fail(401, 'Please log in first');
+  const token = parseCookies(req).tj_session;
+  const n = Object.entries(db.sessions).filter(([t, x]) => x.userId === u.id && t !== token).length;
+  killSessions(u.id, token); saveDb();
+  return { ok: true, loggedOut: n };
+});
 // v3.0.12: each organizer / admin picks the layout style of their dashboard (saved on the account)
 const DASH_LAYOUTS = ['big', 'tiles', 'compact', 'side'], ADMIN_LAYOUTS = ['cards', 'tiles', 'compact', 'side'];
 route('PUT', '/api/auth/layout', ({ req, body }) => {
@@ -3561,7 +3625,7 @@ const paidOrders = () => db.orders.filter((o) => o.status !== 'refunded' && !o.t
 function adminUser(u) {
   const orders = paidOrders().filter((o) => o.userId === u.id);
   return {
-    ...publicUser(u), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null,
+    ...publicUser(u), createdAt: u.createdAt, lastLoginAt: u.lastLoginAt || null, deleted: u.deleted || null,
     orders: orders.length,
     ticketsBought: orders.reduce((a, o) => a + o.tickets.length, 0),
     spent: round2(orders.reduce((a, o) => a + o.total, 0)),
@@ -3587,16 +3651,17 @@ route('GET', '/api/admin/stats', ({ req }) => {
   const now = Date.now();
   const sum = (k) => round2(paid.reduce((a, o) => a + o[k], 0));
   const byRole = (r) => db.users.filter((u) => u.role === r).length;
+  const live = db.users.filter((u) => u.role !== 'deleted');
   return {
-    users: db.users.length, attendees: byRole('user'), organizers: byRole('organizer'), admins: byRole('admin'),
-    suspended: db.users.filter((u) => u.suspended).length,
+    users: live.length, attendees: byRole('user'), organizers: byRole('organizer'), admins: byRole('admin'), deleted: byRole('deleted'),
+    suspended: live.filter((u) => u.suspended).length,
     events: db.events.length,
     liveEvents: db.events.filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() > now).length,
     orders: paid.length, refunds: db.orders.filter((o) => o.status === 'refunded' && !o.test).length,
     ticketsSold: paid.reduce((a, o) => a + o.tickets.length, 0),
     grossSales: sum('subtotal'), platformFees: sum('fees'), totalCollected: sum('total'),
     recentOrders: [...db.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8).map(adminOrder),
-    recentUsers: [...db.users].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6).map(adminUser),
+    recentUsers: [...live].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6).map(adminUser),
   };
 });
 
@@ -3605,7 +3670,7 @@ route('GET', '/api/admin/users', ({ req, query }) => {
   const q = (query.get('q') || '').toLowerCase().trim();
   const role = query.get('role') || '';
   const list = db.users
-    .filter((u) => !role || (role === 'suspended' ? u.suspended : u.role === role))
+    .filter((u) => (role === 'deleted' ? u.role === 'deleted' : u.role !== 'deleted' && (!role || (role === 'suspended' ? u.suspended : u.role === role))))
     .filter((u) => !q || [u.name, u.email, u.organization].join(' ').toLowerCase().includes(q))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   return { users: list.map(adminUser) };
@@ -3644,6 +3709,7 @@ route('POST', '/api/admin/users', ({ req, body }) => {
 route('PUT', '/api/admin/users/:id', ({ req, body, params }) => {
   const admin = requireAdmin(req);
   const u = db.users.find((x) => x.id === params.id) || fail(404, 'User not found');
+  if (u.role === 'deleted') fail(409, 'This account was deleted. Its details are kept for your records and can\'t be edited.');
   const self = u.id === admin.id;
   const next = {
     name: body.name !== undefined ? str(body.name, { name: 'Name', max: 80, required: true }) : u.name,
@@ -3673,29 +3739,41 @@ route('PUT', '/api/admin/users/:id', ({ req, body, params }) => {
   return { user: adminUser(u) };
 });
 
-// v3.0.14: deleting an account also deletes everything linked to it: its organizer profile (Admin → Organizers),
-// its own events (only when nothing was sold) and its Door Scanner staff logins. Accounts with orders or sales are kept (suspend them instead).
+// v3.0.15: deleting an account (also accounts with orders or sales) removes the login and the organizer profile,
+// but keeps all data for admins: the account moves to Admin → Users → Deleted accounts with its orders, tickets,
+// events and sales. The person can't log in any more and their email is free to sign up again.
+// Events with sales stay exactly as they are (tickets keep working; admins can assign them to another organizer).
+// Upcoming events with no sales are taken offline (saved as drafts). Door Scanner staff logins are removed.
+const DELETED_DOMAIN = '@deleted.invalid';
 function deleteAccount(u, admin) {
   if (u.id === admin.id) fail(400, "You can't delete your own account");
+  if (u.role === 'deleted') fail(409, 'This account was already deleted');
   if (u.role === 'admin' && activeAdmins().filter((x) => x.id !== u.id).length < 1) fail(400, 'At least one active administrator is required');
+  const now = Date.now(), at = new Date().toISOString();
   const theirEvents = db.events.filter((e) => e.organizerId === u.id);
-  if (db.orders.some((o) => o.userId === u.id) || theirEvents.some((e) => db.orders.some((o) => o.eventId === e.id))) {
-    fail(409, `${u.name}'s account has orders or event sales on record, so it cannot be deleted. Suspend it in Users instead.`);
+  const sold = new Set(db.orders.map((o) => o.eventId));
+  let hidden = 0, kept = 0;
+  for (const e of theirEvents) {
+    if (sold.has(e.id)) { kept++; continue; }
+    if (new Date(e.endsAt || e.startsAt).getTime() > now && e.status !== 'draft' && e.status !== 'cancelled') { e.statusBeforeDelete = e.status; e.status = 'draft'; e.updatedAt = at; hidden++; }
   }
   const profiles = (db.organizers || []).filter((o) => o.userId === u.id);
   for (const s of (db.scanners || []).filter((x) => x.orgId === u.id)) removeScannerAccount(s);
   db.organizers = (db.organizers || []).filter((o) => o.userId !== u.id);
-  db.events = db.events.filter((e) => e.organizerId !== u.id);
-  db.users = db.users.filter((x) => x.id !== u.id);
+  u.deleted = { at, by: admin.name, byId: admin.id, email: u.email, phone: u.phone || '', role: u.role, username: u.username || '',
+    orders: db.orders.filter((o) => o.userId === u.id).length, events: theirEvents.length, eventsWithSales: kept, eventsTakenOffline: hidden,
+    profiles: profiles.map((p) => JSON.parse(JSON.stringify(p))) };
+  Object.assign(u, { role: 'deleted', suspended: true, email: `deleted-${u.id}${DELETED_DOMAIN}`, phone: '', username: '', passwordHash: hashPassword(crypto.randomBytes(24).toString('hex')), updatedAt: at });
+  delete u.loginKeep; delete u.loginClose;
   killSessions(u.id);
   saveDb();
-  return { profiles: profiles.length, events: theirEvents.length };
+  return { profiles: profiles.length, events: theirEvents.length, eventsWithSales: kept, eventsTakenOffline: hidden };
 }
 route('DELETE', '/api/admin/users/:id', ({ req, params }) => {
   const admin = requireAdmin(req);
   const u = db.users.find((x) => x.id === params.id) || fail(404, 'User not found');
   const r = deleteAccount(u, admin);
-  return { ok: true, organizerProfileDeleted: r.profiles > 0, eventsDeleted: r.events };
+  return { ok: true, archived: true, organizerProfileDeleted: r.profiles > 0, eventsWithSales: r.eventsWithSales, eventsTakenOffline: r.eventsTakenOffline };
 });
 
 // Admin: assign an event (all dates of a recurring series) to a different organizer account
@@ -3906,7 +3984,7 @@ route('DELETE', '/api/admin/organizers/:id', ({ req, params }) => {
   if (i < 0) fail(404, 'Organizer not found');
   // v3.0.14: an organizer profile linked to a login account is deleted together with that account
   const acct = db.organizers[i].userId ? db.users.find((u) => u.id === db.organizers[i].userId) : null;
-  if (acct && acct.role !== 'admin') { const r = deleteAccount(acct, admin); return { ok: true, accountDeleted: true, eventsDeleted: r.events }; }
+  if (acct && acct.role !== 'admin' && acct.role !== 'deleted') { const r = deleteAccount(acct, admin); return { ok: true, accountDeleted: true, archived: true, eventsWithSales: r.eventsWithSales, eventsTakenOffline: r.eventsTakenOffline }; }
   db.organizers.splice(i, 1); saveDb();
   return { ok: true, accountDeleted: false };
 });
@@ -4192,6 +4270,7 @@ route('POST', '/api/admin/logout-everyone', ({ req }) => {
 route('POST', '/api/admin/users/:id/send-reset', ({ req, params }) => {
   requireAdmin(req);
   const u = db.users.find((x) => x.id === params.id) || fail(404, 'User not found');
+  if (u.role === 'deleted') fail(409, 'This account was deleted');
   if (u.suspended) fail(400, 'This account is suspended. Make it active first.');
   sendReset(u, true);
   return { ok: true, email: u.email, valid: durLabel(SEC().resetMinutes) };
@@ -5152,6 +5231,32 @@ route('GET', '/api/slider', ({ query }) => {
   const n = Number(query.get('limit')); if (Number.isInteger(n) && n >= 1 && n <= 30) cfg.limit = n;
   return { slides: sliderSlides(cfg, query.get('exclude') || '') };
 });
+// v3.0.15: Admin → Settings → 🔗 Event links
+const evLinksView = () => ({ subdomains: !!evLinks().subdomains, domain: evLinks().domain || '', baseDomain: baseDomain(), siteHost: siteHost() });
+route('GET', '/api/admin/event-links', ({ req }) => { requireAdmin(req); return { links: evLinksView() }; });
+route('PUT', '/api/admin/event-links', ({ req, body }) => {
+  requireAdmin(req);
+  const c = evLinks();
+  if (body.domain !== undefined) {
+    const d = String(body.domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
+    if (d && !/^(?=.{3,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(d)) fail(400, 'Enter your domain like ticketjunkies.com');
+    c.domain = d;
+  }
+  if (body.subdomains !== undefined) c.subdomains = !!body.subdomains;
+  saveDb();
+  return { links: evLinksView() };
+});
+route('POST', '/api/admin/event-links/test', async ({ req }) => {
+  requireAdmin(req);
+  const dom = baseDomain(), host = 'tj-check-' + crypto.randomBytes(3).toString('hex') + '.' + dom;
+  const dns = await import('node:dns/promises');
+  const ip = async (h) => { try { return (await dns.lookup(h)).address; } catch { return ''; } };
+  const [subIp, mainIp] = await Promise.all([ip(host), ip(dom)]);
+  const get = async (proto) => { try { const r = await fetch(`${proto}://${host}/?tj_sub_ping=1`, { redirect: 'manual', signal: AbortSignal.timeout(8000) }); return r.status === 200 && (await r.text()).trim() === 'tj-sub-ok'; } catch { return false; } };
+  const [httpOk, httpsOk] = subIp ? await Promise.all([get('http'), get('https')]) : [false, false];
+  return { test: { host, dns: !!subIp, ip: subIp, mainIp, http: httpOk, https: httpsOk, ready: !!subIp && httpsOk } };
+});
+
 route('PUT', '/api/admin/slider', ({ req, body }) => {
   requireAdmin(req);
   const c = sliderSettings();
@@ -6268,6 +6373,7 @@ function prettyEventPage(req, res, slug) {
 loadDb();
 const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(BASE_HEADERS)) res.setHeader(k, v);
+  if (subdomainGate(req, res)) return; // v3.0.15: <event-name>.ticketjunkies.com
   // Admin Panel → SSL & HTTPS: http → https, HSTS, upgrade insecure items
   if (sslGate(req, res)) return;
   let url;

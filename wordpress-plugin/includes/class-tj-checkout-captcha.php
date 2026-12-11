@@ -51,8 +51,8 @@ class TJ_Checkout_Captcha {
     $key = self::site_key();
     if ($key === '' || is_admin()) return $html;
     ob_start(); ?>
-<div class="tj-wcap tj-wcap-block" id="tjWcap"><h3 class="tj-wcap-h">🛡️ Security check</h3><p class="tj-wcap-p">Tick the box to show you're a real person, then place your order.</p><div id="tjWcapBox" class="tj-wcap-box"></div></div>
-<style>.tj-wcap{margin:18px 0;padding:16px 18px;border:1px solid rgba(127,127,127,.28);border-radius:12px}.tj-wcap-h{margin:0 0 4px;font-size:1.05rem}.tj-wcap-p{margin:0 0 12px;font-size:.92rem;opacity:.85}.tj-wcap-box{min-height:78px}.tj-wcap-box iframe{width:304px!important;height:78px!important;max-width:none!important}.tj-wcap.tj-wcap-err{border-color:#d63638;box-shadow:0 0 0 2px rgba(214,54,56,.15)}</style>
+<div class="tj-wcap tj-wcap-block" id="tjWcap"><h3 class="tj-wcap-h">🛡️ Security check</h3><p class="tj-wcap-p">Tick the box to show you're a real person, then place your order.</p><div id="tjWcapBox" class="tj-wcap-box"></div><p class="tj-wcap-f">Protected by Google reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms</a></p></div>
+<style>.tj-wcap{margin:18px 0;padding:14px 18px 12px;border:1px solid var(--line,rgba(127,127,127,.28));border-top:4px solid var(--orange,#eb742a);border-radius:var(--radius,14px);background:linear-gradient(160deg,rgba(235,116,42,.09),rgba(132,214,95,.05) 60%,transparent),var(--card,transparent);box-shadow:var(--shadow,none);transition:border-color .2s,box-shadow .2s}.tj-wcap-h{margin:0 0 4px;font-size:1.05rem}.tj-wcap-p{margin:0 0 12px;font-size:.92rem;opacity:.85}.tj-wcap-box{min-height:78px}.tj-wcap-box iframe{width:304px!important;height:78px!important;max-width:none!important}.tj-wcap-f{margin:8px 0 0;font-size:.72rem;opacity:.7}.tj-wcap-f a{color:inherit;text-decoration:underline}.tj-wcap.tj-wcap-ok{border-color:var(--green,#84d65f);box-shadow:0 0 0 3px rgba(132,214,95,.18)}.tj-wcap.tj-wcap-err{border-color:#d63638;box-shadow:0 0 0 2px rgba(214,54,56,.15)}</style>
 <script>
 (function () {
   var key = <?php echo wp_json_encode($key); ?>, id = null, box = document.getElementById('tjWcap');
@@ -66,7 +66,7 @@ class TJ_Checkout_Captcha {
   var render = function () {
     if (id !== null || !window.grecaptcha || !grecaptcha.render) return;
     id = grecaptcha.render('tjWcapBox', { sitekey: key, theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light',
-      callback: function (t) { box.classList.remove('tj-wcap-err'); setTok(t); }, 'expired-callback': function () { setTok(''); } });
+      callback: function (t) { box.classList.remove('tj-wcap-err'); box.classList.add('tj-wcap-ok'); setTok(t); }, 'expired-callback': function () { box.classList.remove('tj-wcap-ok'); setTok(''); } });
   };
   var tries = 0, t = setInterval(function () { if (place() || ++tries > 60) { clearInterval(t); window.tjWcapReady = render; var s = document.createElement('script'); s.src = 'https://www.google.com/recaptcha/api.js?onload=tjWcapReady&render=explicit'; s.async = true; document.head.appendChild(s); } }, 250);
   // after a refused order the answer is used up: ask for a fresh tick
@@ -76,7 +76,7 @@ class TJ_Checkout_Captcha {
     wp.data.subscribe(function () {
       var sel = wp.data.select('wc/store/checkout'); if (!sel) return;
       var busy = sel.isProcessing() || sel.isBeforeProcessing();
-      if (wasBusy && !busy && !sel.isComplete() && id !== null) { grecaptcha.reset(id); setTok(''); if (sel.hasError()) box.classList.add('tj-wcap-err'); }
+      if (wasBusy && !busy && !sel.isComplete() && id !== null) { grecaptcha.reset(id); box.classList.remove('tj-wcap-ok'); setTok(''); if (sel.hasError()) box.classList.add('tj-wcap-err'); }
       wasBusy = busy;
     });
   };
@@ -95,8 +95,8 @@ class TJ_Checkout_Captcha {
   public static function box() {
     $key = self::site_key();
     if ($key === '') return;
-    echo '<div class="tj-wcap" id="tjWcap"><h3 class="tj-wcap-h">🛡️ Security check</h3><p class="tj-wcap-p">Tick the box to show you\'re a real person, then place your order.</p><div id="tjWcapBox" class="tj-wcap-box"></div></div>';
-    echo '<style>.tj-wcap{margin:22px 0 6px;padding:16px 18px;border:1px solid rgba(127,127,127,.28);border-radius:12px}.tj-wcap-h{margin:0 0 4px;font-size:1.05rem}.tj-wcap-p{margin:0 0 12px;font-size:.92rem;opacity:.85}.tj-wcap-box{min-height:78px}.tj-wcap-box iframe{width:304px!important;height:78px!important;max-width:none!important}.tj-wcap.tj-wcap-err{border-color:#d63638;box-shadow:0 0 0 2px rgba(214,54,56,.15)}</style>';
+    echo '<div class="tj-wcap" id="tjWcap"><h3 class="tj-wcap-h">🛡️ Security check</h3><p class="tj-wcap-p">Tick the box to show you\'re a real person, then place your order.</p><div id="tjWcapBox" class="tj-wcap-box"></div><p class="tj-wcap-f">Protected by Google reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms</a></p></div>';
+    echo '<style>.tj-wcap{margin:22px 0 6px;padding:14px 18px 12px;border:1px solid var(--line,rgba(127,127,127,.28));border-top:4px solid var(--orange,#eb742a);border-radius:var(--radius,14px);background:linear-gradient(160deg,rgba(235,116,42,.09),rgba(132,214,95,.05) 60%,transparent),var(--card,transparent);box-shadow:var(--shadow,none);transition:border-color .2s,box-shadow .2s}.tj-wcap-h{margin:0 0 4px;font-size:1.05rem}.tj-wcap-p{margin:0 0 12px;font-size:.92rem;opacity:.85}.tj-wcap-box{min-height:78px}.tj-wcap-box iframe{width:304px!important;height:78px!important;max-width:none!important}.tj-wcap-f{margin:8px 0 0;font-size:.72rem;opacity:.7}.tj-wcap-f a{color:inherit;text-decoration:underline}.tj-wcap.tj-wcap-ok{border-color:var(--green,#84d65f);box-shadow:0 0 0 3px rgba(132,214,95,.18)}.tj-wcap.tj-wcap-err{border-color:#d63638;box-shadow:0 0 0 2px rgba(214,54,56,.15)}</style>';
     ?>
 <script>
 (function () {
@@ -105,7 +105,7 @@ class TJ_Checkout_Captcha {
   window.tjWcapReady = function () {
     var el = document.getElementById('tjWcapBox');
     if (!el || id !== null || !window.grecaptcha) return;
-    id = grecaptcha.render(el, { sitekey: key, theme: dark() ? 'dark' : 'light', callback: function () { var b = document.getElementById('tjWcap'); if (b) b.classList.remove('tj-wcap-err'); } });
+    id = grecaptcha.render(el, { sitekey: key, theme: dark() ? 'dark' : 'light', callback: function () { var b = document.getElementById('tjWcap'); if (b) { b.classList.remove('tj-wcap-err'); b.classList.add('tj-wcap-ok'); } }, 'expired-callback': function () { var b = document.getElementById('tjWcap'); if (b) b.classList.remove('tj-wcap-ok'); } });
   };
   var s = document.createElement('script');
   s.src = 'https://www.google.com/recaptcha/api.js?onload=tjWcapReady&render=explicit';
@@ -113,7 +113,7 @@ class TJ_Checkout_Captcha {
   document.head.appendChild(s);
   // A refused order leaves the used answer behind: ask for a fresh tick.
   if (window.jQuery) jQuery(document.body).on('checkout_error', function () {
-    if (id !== null && window.grecaptcha) { grecaptcha.reset(id); }
+    if (id !== null && window.grecaptcha) { grecaptcha.reset(id); var b2 = document.getElementById('tjWcap'); if (b2) b2.classList.remove('tj-wcap-ok'); }
     var b = document.getElementById('tjWcap'); if (b) b.classList.add('tj-wcap-err');
   });
 })();

@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.15 =
+* Released together with plugin 3.0.15 (collapsible settings, stay logged in, deleted accounts archive, security check look, event-name links). No theme changes.
+
 = 3.0.14 =
 * Released together with plugin 3.0.14 (event link & QR, logo in QR codes, show password, linked account delete). No theme changes.
 

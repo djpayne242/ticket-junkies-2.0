@@ -18,7 +18,7 @@ const CAT_STYLE_BASE = {
 };
 const CAT_STYLE = new Proxy(CAT_STYLE_BASE, { get: (t, k) => (META && META.categoryStyles && META.categoryStyles[k]) || t[k] });
 
-const ROLE_LABEL = { user: 'Attendee', organizer: 'Organizer', admin: 'Admin', scanner: 'Door Scanner' };
+const ROLE_LABEL = { user: 'Attendee', organizer: 'Organizer', admin: 'Admin', scanner: 'Door Scanner', deleted: 'Deleted' };
 
 // ---------- utils ----------
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -382,25 +382,32 @@ const Captcha = (() => {
   // Renders the checkbox into `el`; returns { token(), reset() }
   function mount(el, keyOverride) {
     let widgetId = null, theme = '', solved = '';
+    // v3.0.15: Google's box sits in a TicketJunkies panel (heading, accent, verified state); the box itself is never restyled
     const fit = () => {
-      const box = el.querySelector('.cap-fit'); if (!box) return;
-      const w = el.clientWidth || 304;
+      const slot = el.querySelector('.cap-slot'), box = el.querySelector('.cap-fit'); if (!slot || !box) return;
+      const w = slot.clientWidth || 304;
       const k = Math.min(1, w / 304);
       box.style.transform = k < 1 ? `scale(${k.toFixed(3)})` : '';
-      el.style.height = k < 1 ? Math.ceil(78 * k) + 'px' : '';
+      slot.style.height = k < 1 ? Math.ceil(78 * k) + 'px' : '';
+    };
+    const state = (ok) => {
+      el.classList.toggle('cap-ok', ok);
+      const t = el.querySelector('.cap-title'), s = el.querySelector('.cap-sub');
+      if (t) t.textContent = ok ? "✓ You're verified" : 'Quick security check';
+      if (s) s.textContent = ok ? 'Thanks! You can carry on.' : "Tick the box so we know you're a real person.";
     };
     const draw = () => {
       if (!el.isConnected) return;
       theme = dark() ? 'dark' : 'light';
-      el.innerHTML = '';
-      const box = document.createElement('div');
-      box.className = 'cap-fit';
-      el.appendChild(box);
-      widgetId = window.grecaptcha.render(box, {
+      el.innerHTML = `<div class="cap-panel"><div class="cap-head"><span class="cap-shield" aria-hidden="true">🛡️</span><span class="cap-txt"><strong class="cap-title"></strong><span class="cap-sub"></span></span></div>
+        <div class="cap-slot"><div class="cap-fit"></div></div>
+        <div class="cap-foot">Protected by Google reCAPTCHA · <a href="https://policies.google.com/privacy" target="_blank" rel="noopener">Privacy</a> · <a href="https://policies.google.com/terms" target="_blank" rel="noopener">Terms</a></div></div>`;
+      state(false);
+      widgetId = window.grecaptcha.render(el.querySelector('.cap-fit'), {
         sitekey: keyOverride || META.captcha.siteKey,
         theme,
-        callback: (t) => { solved = t; el.closest('form')?.querySelector('.error')?.classList.add('hidden'); },
-        'expired-callback': () => { solved = ''; },
+        callback: (t) => { solved = t; state(true); el.closest('form')?.querySelector('.error')?.classList.add('hidden'); },
+        'expired-callback': () => { solved = ''; state(false); },
       });
       fit();
     };
@@ -412,7 +419,7 @@ const Captcha = (() => {
     if (window.ResizeObserver) new ResizeObserver(fit).observe(el); else window.addEventListener('resize', fit);
     return {
       token: () => (widgetId !== null && window.grecaptcha ? window.grecaptcha.getResponse(widgetId) : ''),
-      reset: () => { solved = ''; if (widgetId !== null && window.grecaptcha) window.grecaptcha.reset(widgetId); },
+      reset: () => { solved = ''; el.classList.remove('cap-ok'); const t = el.querySelector('.cap-title'), s = el.querySelector('.cap-sub'); if (t) t.textContent = 'Quick security check'; if (s) s.textContent = "Tick the box so we know you're a real person."; if (widgetId !== null && window.grecaptcha) window.grecaptcha.reset(widgetId); },
     };
   }
   return { mount };
@@ -457,7 +464,8 @@ const ICONS = {
   qr: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M17 17h4v4h-4"/></svg>',
   more: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
 };
-const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);
+// v3.0.15: event-name link (afro-nights-party.ticketjunkies.com) when Admin → Settings → 🔗 Event links is on
+const shareUrl = (ev) => (ev.shareUrl ? ev.shareUrl : ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);
 function shareText(ev, going = false) {
   const when = new Date(ev.startsAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return going
@@ -547,6 +555,47 @@ function openShare(ev, going = false, view = 'main') {
   const inp = wrap.querySelector('.share-link input'); if (inp) inp.onclick = () => inp.select();
 }
 window.addEventListener('hashchange', () => document.getElementById('shareModal')?.remove());
+// v3.0.15: minimize / expand the cards of a page (Admin → Settings). The title row stays, the rest hides.
+// The choice is remembered per card on this browser; cards drawn again by their own code keep their state.
+function foldableCards(root, storeKey) {
+  if (!root) return;
+  const KEY = 'tj_fold_' + storeKey;
+  let closed; try { closed = new Set(JSON.parse(localStorage.getItem(KEY) || '[]')); } catch { closed = new Set(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify([...closed])); } catch {} };
+  const cards = () => [...root.querySelectorAll(':scope > .form-card')];
+  const nameOf = (h) => { const c = h.cloneNode(true); c.querySelectorAll('.badge, .fold-btn').forEach((x) => x.remove()); return c.textContent.replace(/\s+/g, ' ').trim(); };
+  const setUp = (card) => {
+    const h = card.querySelector(':scope > h3'); if (!h) return;
+    if (!card.dataset.fold) card.dataset.fold = card.id || nameOf(h).replace(/[^\p{L}\p{N}&]+/gu, ' ').trim().slice(0, 60);
+    const k = card.dataset.fold, f = closed.has(k);
+    if (!card.classList.contains('fold-card')) card.classList.add('fold-card');
+    if (card.classList.contains('folded') !== f) card.classList.toggle('folded', f);
+    let b = h.querySelector(':scope > .fold-btn');
+    if (!b) { b = document.createElement('button'); b.type = 'button'; b.className = 'fold-btn'; h.appendChild(b); }
+    const sign = f ? '＋' : '−', label = (f ? 'Expand ' : 'Minimize ') + nameOf(h);
+    if (b.textContent !== sign) b.textContent = sign;
+    if (b.getAttribute('aria-label') !== label) { b.setAttribute('aria-label', label); b.title = f ? 'Expand' : 'Minimize'; b.setAttribute('aria-expanded', String(!f)); }
+  };
+  const apply = () => cards().forEach(setUp);
+  const setAll = (fold) => { cards().forEach((c) => { const k = c.dataset.fold; if (!k) return; if (fold) closed.add(k); else closed.delete(k); }); save(); apply(); };
+  const bar = document.createElement('div');
+  bar.className = 'fold-bar';
+  bar.innerHTML = '<span class="muted small">Tip: click a section title to minimize or expand it.</span><button type="button" class="btn btn-ghost btn-sm" data-fold-all="1">− Minimize all</button><button type="button" class="btn btn-ghost btn-sm" data-fold-all="0">＋ Expand all</button>';
+  root.prepend(bar);
+  bar.querySelectorAll('[data-fold-all]').forEach((b) => (b.onclick = () => setAll(b.dataset.foldAll === '1')));
+  root.addEventListener('click', (e) => {
+    const h = e.target.closest('.fold-card > h3');
+    if (!h || !root.contains(h)) return;
+    if (e.target.closest('a, input, select, textarea, label') || (e.target.closest('button') && !e.target.closest('.fold-btn'))) return;
+    const card = h.parentElement, k = card.dataset.fold; if (!k) return;
+    if (closed.has(k)) closed.delete(k); else closed.add(k);
+    save(); setUp(card);
+    if (!closed.has(k) && card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  apply();
+  let q = false;
+  new MutationObserver(() => { if (q) return; q = true; queueMicrotask(() => { q = false; if (root.isConnected) apply(); }); }).observe(root, { childList: true, subtree: true });
+}
 // v3.0.14: every password box gets a 👁 show / hide button (added automatically, also to boxes drawn later)
 const PW_EYE = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const PW_EYE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-7 0-11-7-11-7a18.5 18.5 0 0 1 5.06-5.94"/><path d="M9.9 4.24A9.1 9.1 0 0 1 12 4c7 0 11 7 11 7a18.5 18.5 0 0 1-2.16 3.19"/><path d="M14.12 14.12a3 3 0 1 1-4.24-4.24"/><path d="M1 1l22 22"/></svg>';
@@ -676,7 +725,7 @@ function renderMenuNav(items, h) {
   const fixUrl = (u) => (role === 'admin' && u === '#/reports' ? '#/admin/reports' : u);
   const one = (it, sub) => {
     if (it.u === '#tj-who') return me ? `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>` : '';
-    if (it.u === '#tj-logout') return me ? `<button class="link nav-box nb-out" id="logoutBtn">${esc(it.t || 'Log Out')}</button>` : '';
+    if (it.u === '#tj-logout') return me ? (me.role !== 'scanner' ? `<a href="#/login-settings" class="nav-box nb-stay" title="Stay logged in: log in & log out settings" aria-label="Log in and log out settings"><span class="nb-stay-ico" aria-hidden="true">🔐</span><span class="nb-stay-txt">Stay logged in</span></a>` : '') + `<button class="link nav-box nb-out" id="logoutBtn">${esc(it.t || 'Log Out')}</button>` : '';
     const u = fixUrl(it.u || '#/');
     if (NAV_HIDE.test(u)) return '';
     const active = u.startsWith('#/') && u !== '#/' && h.startsWith(u.split('?')[0]);
@@ -733,7 +782,7 @@ function renderNav() {
     // My Events sits in a TicketJunkies-green box; My Tickets / My Dashboard sits in a white box
     html += `<a href="#/tickets" class="btn btn-sm tickets-link${h.startsWith('#/tickets') ? ' active' : ''}">${me.role === 'user' ? '🎟️ My Dashboard' : '🎟️ My Tickets'}</a>`;
     html += `<span class="who">${esc(me.name)}<span class="role-pill ${me.role}">${ROLE_LABEL[me.role]}</span></span>`;
-    html += `<button class="link nav-box nb-out" id="logoutBtn">Log Out</button>`;
+    html += `<a href="#/login-settings" class="nav-box nb-stay" title="Stay logged in: log in & log out settings" aria-label="Log in and log out settings"><span class="nb-stay-ico" aria-hidden="true">🔐</span><span class="nb-stay-txt">Stay logged in</span></a><button class="link nav-box nb-out" id="logoutBtn">Log Out</button>`;
   }
   html += a2hsNav();
   $nav.innerHTML = html;
@@ -910,6 +959,7 @@ async function routePage() {
     if (a === 'forgot') return pageForgot(params);
     if (a === 'reset') return pageReset(params);
     if (a === 'tickets') return needLogin() || (await pageTickets());
+    if (a === 'login-settings') return needLogin() || (await pageLoginSettings());
     if (a === 'order' && b) return needLogin() || (await pageOrder(b));
     if (a === 't' && b && c) return await pagePublicTickets(b, c);
     if (a === 'dashboard') return needLogin('organizer') || (await pageDashboard());
@@ -2435,6 +2485,7 @@ function pageLogin(params) {
         <div class="field"><label>Email or username</label><input name="email" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required /></div>
         <div class="field"><label>Password</label><input name="password" type="password" autocomplete="current-password" required /></div>
         ${resetAllowed() ? `<p class="small forgot-row"><a class="forgot-link" href="${esc(forgotUrl())}">Forgot your password?</a></p>` : ''}
+        ${stayFields(stayLocal())}
         <button class="btn btn-primary btn-block">Log In</button>
       </form>
       <p class="muted small" style="text-align:center;margin-top:16px">New to TicketJunkies? <a href="#/register?role=user${params.get('from') === 'checkout' ? '&from=checkout' : ''}${next ? '&next=' + encodeURIComponent(next) : ''}">Create a free account</a></p>
@@ -2442,13 +2493,74 @@ function pageLogin(params) {
   document.getElementById('loginForm').onsubmit = async (e) => {
     e.preventDefault();
     try {
-      const { user } = await api('/api/auth/login', { method: 'POST', body: Object.fromEntries(new FormData(e.target)) });
+      const f = e.target, stay = { keepHours: Number(f.keepHours.value), closeOnExit: f.closeOnExit.checked };
+      const { user } = await api('/api/auth/login', { method: 'POST', body: { email: f.email.value, password: f.password.value, ...stay } });
+      stayLocal(stay);
       me = user; toast(`Welcome back, ${user.name.split(' ')[0]}!`);
       // Admins → Admin Panel, organizers → Organizer Dashboard, attendees → My Ticket Dashboard.
       // Only a purchase in progress (checkout, cart, an order or ticket link) returns to where the person was.
       if (next && /^#\/(checkout|cart|order|t|print|create)[/?]/.test(next + '/')) go(next); else goLanding(homeFor(user));
     } catch (err) { showErr('loginErr', err.message); }
   };
+}
+
+// ---------- v3.0.15: Stay logged in / log in & log out settings ----------
+const STAY_OPTS = [[0, 'Until I log out'], [1, '1 hour'], [8, '8 hours'], [24, '1 day'], [168, '7 days'], [720, '30 days']];
+// the last choice made on this device (pre-fills the log-in form)
+function stayLocal(v) {
+  if (v) { try { localStorage.setItem('tj_stay', JSON.stringify({ keepHours: v.keepHours, closeOnExit: !!v.closeOnExit })); } catch {} return v; }
+  try { const x = JSON.parse(localStorage.getItem('tj_stay') || 'null'); if (x && STAY_OPTS.some(([h]) => h === x.keepHours)) return x; } catch {}
+  return { keepHours: 0, closeOnExit: false };
+}
+const hoursText = (h) => (h % 24 === 0 ? `${h / 24} day${h === 24 ? '' : 's'}` : `${h} hour${h === 1 ? '' : 's'}`);
+function stayFields(p, maxH = 0) {
+  const opts = STAY_OPTS.filter(([h]) => !maxH || h < maxH || h === 0);
+  return `<div class="stay-box">
+    <div class="field"><label for="keepHours">⏱️ Keep me logged in</label><select name="keepHours" id="keepHours">${opts.map(([h, l]) => `<option value="${h}" ${h === p.keepHours ? 'selected' : ''}>${h === 0 && maxH ? `${l} (up to ${hoursText(maxH)})` : l}</option>`).join('')}</select></div>
+    <label class="check stay-close"><input type="checkbox" name="closeOnExit" id="closeOnExit" ${p.closeOnExit ? 'checked' : ''} /> <span>Log me out when I close my browser</span></label>
+  </div>`;
+}
+async function pageLoginSettings() {
+  loading();
+  const { prefs: p } = await api('/api/auth/login-prefs');
+  const sessText = (q) => !q.session ? '' : q.session.closeOnExit
+    ? `This log-in ends when you close your browser, or on <strong>${esc(fmtShort(q.session.endsAt))}</strong> at the latest.`
+    : `You stay logged in on this device until <strong>${esc(fmtShort(q.session.endsAt))}</strong>, or until you log out.`;
+  const draw = (q) => {
+    $app.innerHTML = `<div class="form-page"><div class="form-card stay-card" id="stayCard">
+      <h1 class="display" style="font-size:2rem">🔐 Log in &amp; log out</h1>
+      <p class="muted">Choose how long you stay logged in, or log out when you close your browser. Your choice is saved on your account and works on every device you log in on.</p>
+      <div class="notice" id="staySess">${sessText(q)}</div>
+      ${errBox('stayErr')}
+      <form id="stayForm">
+        ${stayFields(q, q.siteMaxHours)}
+        <p class="muted small">${q.idleMinutes ? `For your safety you are also logged out after ${esc(durText(q.idleMinutes))} with no activity. ` : ''}TicketJunkies keeps people logged in for ${esc(hoursText(q.siteMaxHours))} at the most.</p>
+        <button class="btn btn-primary btn-block" id="staySave">Save</button>
+      </form>
+      <div class="stay-more">
+        <h3>Your devices</h3>
+        <p class="muted small" id="stayOthersTxt">${q.otherSessions ? `You are also logged in on <strong>${q.otherSessions}</strong> other device${q.otherSessions === 1 ? '' : 's'} or browser${q.otherSessions === 1 ? '' : 's'}.` : 'You are not logged in anywhere else.'}</p>
+        <div class="stay-btns">
+          <button type="button" class="btn btn-ghost" id="stayOthers" ${q.otherSessions ? '' : 'disabled'}>🚪 Log out my other devices</button>
+          <button type="button" class="btn btn-danger" id="stayOut">Log out now</button>
+        </div>
+      </div>
+    </div></div>`;
+    document.getElementById('stayForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const f = e.target, body = { keepHours: Number(f.keepHours.value), closeOnExit: f.closeOnExit.checked };
+      const b = document.getElementById('staySave'); b.disabled = true;
+      try { const r = await api('/api/auth/login-prefs', { method: 'PUT', body }); stayLocal(body); toast('Saved ✓ It works from now on'); draw(r.prefs); }
+      catch (err) { showErr('stayErr', err.message); b.disabled = false; }
+    };
+    document.getElementById('stayOthers').onclick = async () => {
+      if (!confirm('Log out of every other device and browser? This one stays logged in.')) return;
+      try { const r = await api('/api/auth/logout-others', { method: 'POST' }); toast(r.loggedOut ? `Logged out of ${r.loggedOut} other device${r.loggedOut === 1 ? '' : 's'}` : 'No other devices were logged in'); draw({ ...q, otherSessions: 0 }); }
+      catch (err) { toast(err.message, true); }
+    };
+    document.getElementById('stayOut').onclick = async () => { const was = me ? me.role : 'user'; try { await api('/api/auth/logout', { method: 'POST' }); } catch {} me = null; clearAppData(); toast('Logged out'); renderNav(); goLanding(landingFor(was, 'out')); };
+  };
+  draw(p);
 }
 
 function pageForgot() {
@@ -2637,7 +2749,7 @@ async function pageTickets() {
   const nextUp = upcoming.filter((o) => o.status !== 'refunded').sort((a, b) => new Date(a.event.startsAt) - new Date(b.event.startsAt))[0];
   const history = orders.slice().sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   $app.innerHTML = `
-    <div class="section-head"><div><h1>🎟️ My Ticket Dashboard</h1><div class="muted">Hi ${esc(me.name.split(' ')[0])} — every ticket you buy is saved here.</div></div><a class="btn btn-primary" href="#/">Find events</a></div>
+    <div class="section-head"><div><h1>🎟️ My Ticket Dashboard</h1><div class="muted">Hi ${esc(me.name.split(' ')[0])} — every ticket you buy is saved here.</div></div><div class="actions"><a class="btn btn-ghost" href="#/login-settings">🔐 Stay logged in</a><a class="btn btn-primary" href="#/">Find events</a></div></div>
     ${orders.length ? `<div class="stats">
       <div class="stat"><div class="muted small">Upcoming events</div><div class="num">${new Set(upcoming.filter((o) => o.status !== 'refunded').map((o) => o.event.id)).size}</div>${nextUp ? `<div class="muted small">Next: ${esc(nextUp.event.title)} · ${esc(fmtShort(nextUp.event.startsAt))}</div>` : ''}</div>
       <div class="stat"><div class="muted small">Tickets</div><div class="num">${ticketCount}</div><div class="muted small">${active.length} order${active.length === 1 ? '' : 's'}</div></div>
@@ -5608,7 +5720,7 @@ async function pageAttendees(id) {
 
 // ---------- admin panel ----------
 const rolePill = (r) => `<span class="role-pill ${esc(r)}">${ROLE_LABEL[r] || esc(r)}</span>`;
-const statusPill = (u) => (u.suspended ? '<span class="badge cancelled">Suspended</span>' : '<span class="badge published">Active</span>');
+const statusPill = (u) => (u.role === 'deleted' ? '<span class="badge cancelled">🗄️ Deleted</span>' : u.suspended ? '<span class="badge cancelled">Suspended</span>' : '<span class="badge published">Active</span>');
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' }) : '—');
 
 // ---------- Coupon codes (organizer "Coupon codes" page and Admin → Coupons) ----------
@@ -7852,11 +7964,11 @@ async function pageAdmin(tab, sub, params) {
     body.innerHTML = `
       <form class="toolbar" id="uf">
         <input name="q" placeholder="Search name, email, organizer…" value="${esc(q)}" />
-        <select name="role">${[['', 'All accounts'], ['user', 'Attendees (ticket buyers)'], ['organizer', 'Organizers'], ['admin', 'Administrators'], ['scanner', 'Door scanners'], ['suspended', 'Suspended']].map(([v, l]) => `<option value="${v}" ${v === role ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select name="role">${[['', 'All accounts'], ['user', 'Attendees (ticket buyers)'], ['organizer', 'Organizers'], ['admin', 'Administrators'], ['scanner', 'Door scanners'], ['suspended', 'Suspended'], ['deleted', '🗄️ Deleted accounts (archived)']].map(([v, l]) => `<option value="${v}" ${v === role ? 'selected' : ''}>${l}</option>`).join('')}</select>
         <button class="btn btn-blue">Filter</button>
         <a class="btn btn-primary" href="#/admin/users/new" style="margin-left:auto">+ Add user</a>
       </form>
-      <p class="muted small">${users.length} account${users.length === 1 ? '' : 's'}</p>
+      <p class="muted small">${users.length} ${role === 'deleted' ? 'deleted ' : ''}account${users.length === 1 ? '' : 's'}${role === 'deleted' ? ' · Their orders, tickets, events and sales are kept for your records. They can no longer log in.' : ''}</p>
       ${usersTable(users, true)}`;
     document.getElementById('uf').onsubmit = (e) => { e.preventDefault(); go('#/admin/users?' + new URLSearchParams(new FormData(e.target))); };
     bindUserQuick(reload);
@@ -7926,7 +8038,7 @@ async function pageAdmin(tab, sub, params) {
 
   if (tab === 'settings') {
     const { settings } = await api('/api/admin/settings');
-    body.innerHTML = `<div class="settings-page">
+    body.innerHTML = `<div class="settings-page admin-settings" id="adminSettings">
       <div class="form-card" style="max-width:620px">
         <h3>Service fees (charged to ticket buyers)</h3>
         <p class="muted small">This is what TicketJunkies earns on each paid ticket. Free tickets are never charged.</p>
@@ -7942,6 +8054,7 @@ async function pageAdmin(tab, sub, params) {
       </div>
       ${captchaSettingsHtml(settings)}
       ${mapsSettingsHtml(settings)}
+      ${eventLinksSettingsHtml()}
       ${categoriesSettingsHtml()}
       ${ppvSettingsHtml()}
       ${contactsSettingsHtml(settings)}
@@ -7965,10 +8078,12 @@ async function pageAdmin(tab, sub, params) {
       try { const r = await api('/api/admin/settings', { method: 'PUT', body: { feePercent: Number(f.feePercent.value), feeFixed: Number(f.feeFixed.value) } }); META.feePercent = r.settings.feePercent; META.feeFixed = r.settings.feeFixed; toast('Settings saved'); }
       catch (err) { showErr('setErr', err.message); }
     };
+    // v3.0.15: every card can be minimized / expanded (remembered on this browser)
+    try { foldableCards(document.getElementById('adminSettings'), 'adminSettings'); } catch (err) { console.error('[TicketJunkies] settings fold:', err); }
     // each card is wired on its own: a problem in one card never stops the others from working
     for (const [name, fn] of [['categories', () => bindCategoriesSettings()], ['pay-per-view', () => bindPpvSettings()], ['notifications', () => bindNotifSettings()], ['maps', () => bindMapsSettings()], ['captcha', () => bindCaptchaSettings()],
       ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()],
-      ['past events', () => bindPastSlideSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
+      ['past events', () => bindPastSlideSettings()], ['event links', () => bindEventLinksSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
       try { const p = fn(); if (p && typeof p.catch === 'function') p.catch((err) => console.error('[TicketJunkies] settings card "' + name + '":', err)); }
       catch (err) { console.error('[TicketJunkies] settings card "' + name + '":', err); }
     }
@@ -8073,8 +8188,8 @@ async function adminOrganizers(body, params, reload) {
   body.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
     const o = organizers.find((x) => x.id === b.dataset.del);
     const linked = o.account && o.account.id !== me.id;
-    if (!confirm(linked ? `Delete "${o.name}"?\n\nThis organizer is linked to the login account of ${o.account.name} (${o.account.email}). The organizer profile AND that account are both deleted, with their unsold events and door scanner staff. Accounts with sales can't be deleted (suspend them in Users instead).` : `Remove "${o.name}" from the saved organizers list? Events that use this name keep it.`)) return;
-    try { const r = await api('/api/admin/organizers/' + o.id, { method: 'DELETE' }); toast(r.accountDeleted ? 'Organizer and their account deleted' : 'Organizer removed'); reload(); } catch (err) { toast(err.message, true); }
+    if (!confirm(linked ? `Delete "${o.name}"?\n\nThis organizer is linked to the login account of ${o.account.name} (${o.account.email}). The organizer profile AND that account are both deleted: they can no longer log in, their door scanner staff are removed and upcoming events with no sales are taken offline. Events with sales stay live.\n\nTheir orders, tickets, events and sales are kept for admins in Users → 🗄️ Deleted accounts.` : `Remove "${o.name}" from the saved organizers list? Events that use this name keep it.`)) return;
+    try { const r = await api('/api/admin/organizers/' + o.id, { method: 'DELETE' }); toast(r.accountDeleted ? deletedToast(r, true) : 'Organizer removed'); reload(); } catch (err) { toast(err.message, true); }
   }));
 }
 
@@ -8209,14 +8324,14 @@ function usersTable(users, withActions = false) {
   if (!users.length) return '<div class="empty"><div class="big">👥</div><h3>No accounts found</h3></div>';
   return `<div class="table-wrap"><table><thead><tr><th>Name</th><th>Organizer</th><th>Role</th><th>Status</th><th>Joined</th><th>Purchases</th><th>Events</th><th></th></tr></thead><tbody>
     ${users.map((u) => `<tr>
-      <td><a href="#/admin/user/${esc(u.id)}"><strong>${esc(u.name)}</strong></a><div class="muted small">${esc(u.email)}</div></td>
+      <td><a href="#/admin/user/${esc(u.id)}"><strong>${esc(u.name)}</strong></a><div class="muted small">${esc(u.deleted ? u.deleted.email : u.email)}</div>${u.deleted ? `<div class="muted small">Deleted ${esc(fmtDate(u.deleted.at))}</div>` : ''}</td>
       <td>${u.organization ? `<strong>${esc(u.organization)}</strong>` : '<span class="muted">—</span>'}</td>
-      <td>${rolePill(u.role)}</td><td>${statusPill(u)}</td>
+      <td>${rolePill(u.deleted ? u.deleted.role : u.role)}</td><td>${statusPill(u)}</td>
       <td class="small">${esc(fmtDate(u.createdAt))}</td>
       <td class="small">${u.ticketsBought} tickets<div class="muted">${money(u.spent)}</div></td>
       <td class="small">${u.events}</td>
       <td><div class="actions"><a class="btn btn-ghost btn-sm" href="#/admin/user/${esc(u.id)}">Manage</a>
-        ${withActions && u.id !== me.id ? `<button class="btn btn-sm ${u.suspended ? 'btn-green' : 'btn-danger'}" data-susp="${esc(u.id)}" data-v="${u.suspended ? '0' : '1'}">${u.suspended ? 'Reactivate' : 'Suspend'}</button>` : ''}</div></td>
+        ${withActions && u.id !== me.id && !u.deleted ? `<button class="btn btn-sm ${u.suspended ? 'btn-green' : 'btn-danger'}" data-susp="${esc(u.id)}" data-v="${u.suspended ? '0' : '1'}">${u.suspended ? 'Reactivate' : 'Suspend'}</button>` : ''}</div></td>
     </tr>`).join('')}</tbody></table></div>`;
 }
 function bindUserQuick(after) {
@@ -8245,8 +8360,8 @@ async function adminUserDetail(id) {
     <a href="#/admin/users" class="small">← All users</a>
     <div class="admin-user-head">
       <div class="avatar">${esc(u.name.trim()[0] || '?').toUpperCase()}</div>
-      <div><h2 style="margin:0">${esc(u.name)} ${rolePill(u.role)} ${statusPill(u)}</h2>
-        <div class="muted small">${esc(u.email)} · Joined ${esc(fmtDate(u.createdAt))} · Last login ${esc(u.lastLoginAt ? fmtShort(u.lastLoginAt) : 'never')}</div></div>
+      <div><h2 style="margin:0">${esc(u.name)} ${rolePill(u.deleted ? u.deleted.role : u.role)} ${statusPill(u)}</h2>
+        <div class="muted small">${esc(u.deleted ? u.deleted.email : u.email)} · Joined ${esc(fmtDate(u.createdAt))} · Last login ${esc(u.lastLoginAt ? fmtShort(u.lastLoginAt) : 'never')}</div></div>
     </div>
     <div class="stats">
       <div class="stat"><div class="muted small">Orders</div><div class="num">${u.orders}</div></div>
@@ -8254,7 +8369,7 @@ async function adminUserDetail(id) {
       <div class="stat"><div class="muted small">Total spent</div><div class="num">${money(u.spent)}</div></div>
       <div class="stat"><div class="muted small">Events posted</div><div class="num">${u.events}</div></div>
     </div>
-    <div class="form-card" style="margin-bottom:24px">
+    ${u.deleted ? deletedAccountCard(u) : `<div class="form-card" style="margin-bottom:24px">
       <h3>Account details</h3>
       ${errBox('uErr')}
       <form id="uForm">
@@ -8278,7 +8393,7 @@ async function adminUserDetail(id) {
           ${self ? '' : '<button type="button" class="btn btn-danger" id="delUser">Delete account</button>'}
         </div>
       </form>
-    </div>
+    </div>`}
     <div class="section-head"><h2>Ticket orders</h2></div>
     ${ordersTable(orders)}
     ${events.length || u.role !== 'user' ? `<div class="section-head" style="margin-top:26px"><h2>Events posted</h2></div>
@@ -8293,6 +8408,7 @@ async function adminUserDetail(id) {
     catch (err) { toast(err.message, true); b.disabled = false; }
   }));
   bindRefunds(() => adminUserDetail(id));
+  if (u.deleted) return;
   document.getElementById('uForm').onsubmit = async (e) => {
     e.preventDefault();
     const f = Object.fromEntries(new FormData(e.target));
@@ -8318,10 +8434,28 @@ async function adminUserDetail(id) {
   };
   const del = document.getElementById('delUser');
   if (del) del.onclick = async () => {
-    if (!confirm(`Permanently delete ${u.name}'s account?${u.role === 'organizer' || u.role === 'admin' ? '\n\nTheir organizer profile, unsold events and door scanner staff are deleted too.' : ''}`)) return;
-    try { const r = await api('/api/admin/users/' + u.id, { method: 'DELETE' }); toast(r.organizerProfileDeleted ? 'Account and organizer profile deleted' : 'Account deleted'); go('#/admin/users'); }
+    if (!confirm(`Delete ${u.name}'s account?\n\nThey can no longer log in${u.role === 'organizer' || u.role === 'admin' ? ', and their organizer profile and door scanner staff are removed. Upcoming events with no sales are taken offline (saved as drafts); events with sales stay live' : ''}.\n\nTheir orders, tickets${u.role === 'organizer' || u.role === 'admin' ? ', events and sales' : ''} are kept for admins in Users → 🗄️ Deleted accounts.`)) return;
+    try { const r = await api('/api/admin/users/' + u.id, { method: 'DELETE' }); toast(deletedToast(r, r.organizerProfileDeleted)); go('#/admin/user/' + u.id); }
     catch (err) { showErr('uErr', err.message); }
   };
+}
+
+// v3.0.15: a deleted (archived) account: the details as they were, kept for admins
+const deletedToast = (r, profile) => `Account deleted${profile ? ' with its organizer profile' : ''}. Data kept in Deleted accounts${r.eventsTakenOffline ? ` · ${r.eventsTakenOffline} unsold event${r.eventsTakenOffline === 1 ? '' : 's'} taken offline` : ''}${r.eventsWithSales ? ` · ${r.eventsWithSales} event${r.eventsWithSales === 1 ? '' : 's'} with sales kept live` : ''}`;
+function deletedAccountCard(u) {
+  const d = u.deleted, p = (d.profiles || [])[0];
+  const row = (k, v) => (v ? `<tr><th>${k}</th><td>${v}</td></tr>` : '');
+  return `<div class="form-card deleted-card" style="margin-bottom:24px">
+    <h3>🗄️ Deleted account (archived)</h3>
+    <p class="muted small">Deleted by ${esc(d.by || 'an admin')} on ${esc(fmtShort(d.at))}. This person can no longer log in, and their email is free to sign up again. Everything below is kept for your records.</p>
+    <div class="table-wrap"><table class="kv-table"><tbody>
+      ${row('Name', esc(u.name))}${row('Email', esc(d.email))}${row('Mobile', esc(d.phone))}${row('Account type', esc(ROLE_LABEL[d.role] || d.role))}
+      ${row('Username', esc(d.username))}${row('Organizer name', esc(u.organization))}${row('Joined', esc(fmtDate(u.createdAt)))}${row('Last login', esc(u.lastLoginAt ? fmtShort(u.lastLoginAt) : 'never'))}
+      ${row('Events', d.events ? `${d.events}${d.eventsWithSales ? ` · ${d.eventsWithSales} with sales (kept live)` : ''}${d.eventsTakenOffline ? ` · ${d.eventsTakenOffline} unsold taken offline` : ''}` : '')}
+      ${p ? row('Organizer profile', `<strong>${esc(p.name)}</strong>${p.email ? ' · ' + esc(p.email) : ''}${p.phone ? ' · ' + esc(p.phone) : ''}${p.website ? ' · ' + esc(p.website) : ''}${p.description ? `<div class="muted small">${esc(p.description)}</div>` : ''}`) : ''}
+    </tbody></table></div>
+    ${d.eventsWithSales ? '<p class="muted small">Tip: use <strong>Assign to organizer…</strong> under Events posted to hand their live events to another organizer.</p>' : ''}
+  </div>`;
 }
 
 function adminNewUser() {
@@ -9445,6 +9579,72 @@ function bindSliderSettings() {
 }
 
 // ---------- Expired events slider (home page; Admin → Settings → Expired events slider) ----------
+// ---------- v3.0.15: Admin → Settings → 🔗 Event links (event name in front of the domain) ----------
+function eventLinksSettingsHtml() {
+  return `<div class="form-card" style="max-width:820px;margin-top:20px" id="evLinksCard">
+    <h3>🔗 Event links</h3>
+    <p class="muted small">Give every event its own address with the event's name in front, like <strong>afro-nights-party.ticketjunkies.com</strong>. The Share button, event QR codes and "event created" emails use it, and opening it shows the event. The usual /event/… links keep working.</p>
+    <div id="evLinksBody"><div class="loading">Loading…</div></div>
+  </div>`;
+}
+async function bindEventLinksSettings() {
+  const box = document.getElementById('evLinksBody'); if (!box) return;
+  let { links: L } = await api('/api/admin/event-links');
+  const sample = (d) => `afro-nights-party.${d || L.baseDomain}`;
+  const draw = () => {
+    box.innerHTML = `${errBox('elErr')}
+      <form id="elForm">
+        <label class="check el-on"><input type="checkbox" name="subdomains" ${L.subdomains ? 'checked' : ''} /> <strong>Use event-name links</strong> <span class="badge ${L.subdomains ? 'published' : 'draft'}">${L.subdomains ? 'On' : 'Off'}</span></label>
+        <div class="row">
+          <div class="field"><label>Your domain</label><input name="domain" value="${esc(L.domain)}" placeholder="${esc(L.baseDomain)}" autocapitalize="none" spellcheck="false" /></div>
+          <div class="field"><label>Example link</label><div class="el-sample" id="elSample">${esc(sample(L.domain))}</div></div>
+        </div>
+        <div class="el-btns"><button class="btn btn-primary" type="submit">Save event links</button><button class="btn btn-ghost" type="button" id="elTest">🧪 Test my setup</button></div>
+        <div id="elResult" class="el-result hidden"></div>
+      </form>
+      <details class="el-help"><summary>One-time setup at your web host (needed before you switch it on)</summary>
+        <ol>
+          <li><strong>DNS:</strong> where your domain's DNS is managed (your host, GoDaddy, Namecheap, Cloudflare…), add a record with the name <code>*</code>: either an <strong>A</strong> record to the same IP address as ${esc(L.baseDomain)}, or a <strong>CNAME</strong> to ${esc(L.baseDomain)}.</li>
+          <li><strong>Hosting:</strong> add the wildcard subdomain <code>*.${esc(L.baseDomain)}</code> and point it at the <strong>same folder</strong> as your website (in cPanel: Domains → Create a new domain → <code>*.${esc(L.baseDomain)}</code>, with "Share document root" ticked).</li>
+          <li><strong>Security (https):</strong> get an SSL certificate that covers <code>*.${esc(L.baseDomain)}</code> (a "wildcard" certificate). cPanel AutoSSL, Let's Encrypt with DNS check, or Cloudflare's proxy (orange cloud) can all do this.</li>
+          <li>Press <strong>🧪 Test my setup</strong>. When all checks are green, tick <strong>Use event-name links</strong> and save.</li>
+        </ol>
+        <p class="muted small">DNS changes can take from a few minutes up to a day to work everywhere.</p>
+      </details>`;
+    const f = document.getElementById('elForm');
+    f.domain.oninput = () => { document.getElementById('elSample').textContent = sample(f.domain.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '')); };
+    const res = document.getElementById('elResult');
+    const showTest = (t) => {
+      const li = (ok, txt) => `<li class="${ok ? 'good' : 'bad'}">${ok ? '✅' : '❌'} ${txt}</li>`;
+      res.classList.remove('hidden');
+      res.innerHTML = `<ul>${li(t.dns, t.dns ? `DNS: <code>*.${esc(L.baseDomain)}</code> points to ${esc(t.ip)}${t.mainIp && t.ip !== t.mainIp ? ` (your site is on ${esc(t.mainIp)}; fine if you use a proxy like Cloudflare)` : ''}` : `DNS: no wildcard record yet for <code>*.${esc(L.baseDomain)}</code>`)}
+        ${li(t.http, t.http ? 'Your website answers on event-name addresses' : 'Your website does not answer on event-name addresses yet (step 2)')}
+        ${li(t.https, t.https ? 'Secure https works' : 'Secure https does not work yet (step 3: wildcard certificate)')}</ul>
+        <p class="small">${t.ready ? '<strong>All set!</strong> Tick "Use event-name links" and save.' : 'Finish the setup steps below, then test again.'}</p>`;
+      return t;
+    };
+    const test = async () => { const b = document.getElementById('elTest'); b.disabled = true; b.textContent = 'Testing…'; try { return showTest((await api('/api/admin/event-links/test', { method: 'POST' })).test); } catch (err) { showErr('elErr', err.message); return null; } finally { b.disabled = false; b.textContent = '🧪 Test my setup'; } };
+    document.getElementById('elTest').onclick = test;
+    f.onsubmit = async (e) => {
+      e.preventDefault();
+      const body = { domain: f.domain.value.trim(), subdomains: f.subdomains.checked };
+      try {
+        if (body.subdomains && !L.subdomains) {
+          if (body.domain !== L.domain) { const r0 = await api('/api/admin/event-links', { method: 'PUT', body: { domain: body.domain } }); L = r0.links; }
+          const t = await test();
+          if (!t || !t.ready) { if (!confirm('The setup test did not pass, so event-name links may not open yet for visitors.\n\nSwitch them on anyway?')) return; }
+        }
+        L = (await api('/api/admin/event-links', { method: 'PUT', body })).links;
+        toast(L.subdomains ? 'Event links saved: ' + sample(L.domain) : 'Event links saved (event-name links off)');
+        const keep = res.innerHTML, shown = !res.classList.contains('hidden');
+        draw();
+        if (shown) { const r = document.getElementById('elResult'); r.innerHTML = keep; r.classList.remove('hidden'); }
+      } catch (err) { showErr('elErr', err.message); }
+    };
+  };
+  draw();
+}
+
 function pastSlideSettingsHtml(settings) {
   const n = pastCount((settings.slider || {}).pastCount);
   return `

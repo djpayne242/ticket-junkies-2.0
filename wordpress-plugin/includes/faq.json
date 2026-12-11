@@ -117,7 +117,7 @@
       ],
       [
         "Where do I find my event link and QR code?",
-        "Every event gets its own link and QR code. They pop up right after you create the event, and we email them to you too (with the QR code attached as an image). Any time later, press <strong>🔗 Link &amp; QR</strong> next to the event in <strong>My Events</strong> to copy the link or download the QR code as a <strong>PNG</strong> (for flyers, posters and social posts) or <strong>SVG</strong> (for printers and designers). Anyone who scans it with a phone camera lands on your event. For a private RSVP, it is your private invite link. A draft event's link starts working when you publish it."
+        "Every event gets its own link and QR code. They pop up right after you create the event, and we email them to you too (with the QR code attached as an image). Any time later, press <strong>🔗 Link &amp; QR</strong> next to the event in <strong>My Events</strong> to copy the link or download the QR code as a <strong>PNG</strong> (for flyers, posters and social posts) or <strong>SVG</strong> (for printers and designers). Anyone who scans it with a phone camera lands on your event. For a private RSVP, it is your private invite link. A draft event's link starts working when you publish it. Your event link starts with your event's name, for example <strong>afro-nights-party.ticketjunkies.com</strong>, so it is easy to read and remember."
       ],
       [
         "What do I get when I sign up as an organizer?",
@@ -126,6 +126,10 @@
       [
         "Where is my Organizer Dashboard?",
         "Log in and press <strong>📊 Organizer Dashboard</strong> in the top menu. It has your events and sales, the door scanner and door staff, printed tickets, coupon codes, emails to your guests and payout requests. To change how it looks, press <strong>🎨 Layout</strong> at the top and pick <strong>Big buttons</strong>, <strong>Tiles</strong>, <strong>Compact</strong> or <strong>Sidebar</strong>. Your choice is saved on your account, so it looks the same on your phone and computer."
+      ],
+      [
+        "Can I make the admin Settings page shorter?",
+        "Yes (for TicketJunkies admins). In <strong>Admin Panel → ⚙️ Settings</strong> every section has a <strong>−</strong> button on the right of its title. Press it (or the title itself) to minimize the section, and press <strong>+</strong> to expand it again. Use <strong>− Minimize all</strong> or <strong>+ Expand all</strong> at the top to do every section at once. Your choice is remembered on that browser, so the page opens the way you left it."
       ],
       [
         "How do I change my organizer name or logo?",
@@ -422,8 +426,16 @@
         "On the Log In page, click <strong>Forgot your password?</strong> and follow the link we email you. Tip: press the <strong>👁 eye</strong> in any password box to see what you typed, and press it again to hide it."
       ],
       [
+        "How long do I stay logged in?",
+        "You choose. On the log-in page, pick how long to <strong>keep me logged in</strong>: until you log out, 1 hour, 8 hours, 1 day, 7 days or 30 days. You can also tick <strong>Log me out when I close my browser</strong>, on its own or together with a time. To change it later, press <strong>🔐</strong> (Stay logged in) next to Log Out, or open <strong>My Dashboard → 🔐 Stay logged in</strong>. That page also lets you log out of your other devices. For safety, nobody stays logged in longer than the limit TicketJunkies sets."
+      ],
+      [
+        "What is the security check when I sign up or pay?",
+        "To stop bots and spam, some forms (sign up and checkout) ask you to tick Google's <strong>I'm not a robot</strong> box inside the 🛡️ Quick security check panel. Tick it, and if Google asks, pick the matching pictures. The panel turns green with <strong>✓ You're verified</strong>, and you can carry on."
+      ],
+      [
         "How do I delete an account?",
-        "Contact us and we will delete it for you. An organizer's login account and their organizer profile are linked: deleting one deletes both, together with events that have no sales and their door scanner staff. Accounts with ticket orders or sales on record are kept for the records and can be suspended instead."
+        "Contact us and we will delete it for you. Once it is deleted you can no longer log in, and you are free to sign up again with the same email. An organizer's login account and their organizer profile are linked, so deleting one deletes both, along with their door scanner staff logins. Upcoming events with no sales are taken offline. Events with ticket sales stay live, so every ticket keeps working. For our records, TicketJunkies keeps the details of past orders, tickets, events and sales."
       ],
       [
         "How do I contact TicketJunkies?",

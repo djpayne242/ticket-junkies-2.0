@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.15 — Collapsible settings, stay logged in, deleted accounts archive, security check look, event-name links
+
+- **Admin → Settings: minimize / expand** every section (− / + on each title, or click the title), plus **Minimize all / Expand all**. Remembered per browser.
+- **Delete any account, keep the data**: deleting an organizer or user (also one with orders or sales) removes the login and the organizer profile, but keeps orders, tickets, events and sales for admins in **Users → 🗄️ Deleted accounts** (original email, phone, role, who deleted it, saved profile). The email is free to sign up again. Events with sales stay live; upcoming unsold events are taken offline (draft); door scanner staff are removed.
+- **Stay logged in**: the log-in form and a new **🔐 Log in & log out** page (My Dashboard / phone menu) let everyone choose: until I log out, 1 hour, 8 hours, 1 day, 7 days or 30 days, and/or **log me out when I close my browser** (never past the site limit). Also **Log out my other devices**.
+- **reCAPTCHA in the TicketJunkies look**: Google's box (real 304×78, light/dark) now sits in a themed 🛡️ Quick security check panel that turns green when verified; WooCommerce checkout box matches.
+- **Event-name links**: `afro-nights-party.ticketjunkies.com` (Admin → Settings → 🔗 Event links, off until switched on; needs a wildcard DNS record, wildcard subdomain and wildcard SSL at the host; built-in **Test my setup**). Share button, event QR codes and emails use it; opening it goes to the event page. /event/… links keep working.
+- FAQ updated (live page updates once when an admin opens the WordPress dashboard; old page in post meta `_tj_faq_before_315`).
+
 ## What's new in 3.0.14 — Event link & QR, logo in every QR code, show password, linked account delete
 
 - **Event link & QR code for organizers**: when an event is created, the organizer's "event created" email includes the event's own link and QR code (PNG attached), and a **🎉 Your event is saved** pop-up shows them right away. **🔗 Link & QR** in My Events and Admin → Events opens it any time: copy the link, **⬇ Download PNG** or **⬇ Download SVG**, share. Private RSVPs use their invite link (only shown with the invite key or to the organizer); drafts work once published. Routes /qr/event.png|svg?id=…[&k=…][&dl=1] (WP: tj/v1/qr/event.png|svg).
