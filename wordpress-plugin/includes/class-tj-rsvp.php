@@ -31,7 +31,10 @@ class TJ_Rsvp {
   // Same keys and defaults as RSVP_GLOBAL_DEFAULT in rsvp.mjs. The defaults keep the old behaviour.
   public static $G_DEFAULT = array('on' => true, 'answerMaybe' => true, 'answerNo' => true, 'plusOnes' => true, 'maxPlusOnes' => 10, 'defaultMaxGuests' => 0, 'defaultCapacity' => 0,
     'waitlist' => false, 'deadlineHours' => 0, 'allowChange' => true, 'requirePhone' => false, 'customQuestion' => false, 'reminder' => false, 'reminderHours' => 24, 'reminderSms' => true,
-    'messaging' => true, 'messageLimit' => 3, 'messageSms' => true, 'planOn' => true, 'freeReplies' => 20, 'price' => 30, 'days' => 30);
+    'messaging' => true, 'messageLimit' => 3, 'messageSms' => true, 'planOn' => true, 'freeReplies' => 20, 'price' => 30, 'days' => 30, 'flyerLook' => 'fill');
+  // v3.0.11: how the flyer shows on the guest RSVP page (same as RSVP_LOOKS in rsvp.mjs). fill = whole flyer fills the area in its own shape.
+  public static $LOOKS = array('fill', 'whole', 'banner', 'side', 'hidden'); // only banner trims the flyer
+  private static function look_ok($v) { return is_string($v) && in_array($v, self::$LOOKS, true); }
   private static $G_BOOL = array('on', 'answerMaybe', 'answerNo', 'plusOnes', 'waitlist', 'allowChange', 'requirePhone', 'customQuestion', 'reminder', 'reminderSms', 'messaging', 'messageSms', 'planOn');
   private static $G_NUM = array(array('maxPlusOnes', 0, 10, 'Most extra guests per reply'), array('defaultMaxGuests', 0, 10, 'Extra guests for new RSVPs'), array('defaultCapacity', 0, 100000, 'Guest limit for new RSVPs'),
     array('deadlineHours', 0, 720, 'Close RSVPs before the start (hours)'), array('reminderHours', 1, 336, 'Reminder (hours before the start)'), array('messageLimit', 1, 50, 'Updates per event per day'),
@@ -55,6 +58,10 @@ class TJ_Rsvp {
     if (!is_numeric($p) || (float) $p < 0 || (float) $p > 10000) { if ($strict && $hasP) self::fail(400, 'Unlimited RSVP price must be from $0 to $10,000'); $p = self::$G_DEFAULT['price']; }
     $out['price'] = round((float) $p, 2);
     if ($out['defaultMaxGuests'] > $out['maxPlusOnes']) $out['defaultMaxGuests'] = $out['maxPlusOnes'];
+    $hasL = array_key_exists('flyerLook', $v);
+    $lk = $hasL ? $v['flyerLook'] : self::g($base, 'flyerLook', 'fill');
+    if (!self::look_ok($lk)) { if ($strict && $hasL) self::fail(400, 'Choose a flyer look'); $lk = 'fill'; }
+    $out['flyerLook'] = $lk;
     return $out;
   }
   public static function cfg() {
@@ -74,7 +81,7 @@ class TJ_Rsvp {
     return array('on' => $g['on'], 'answers' => self::answers($g), 'plusOnes' => $g['plusOnes'], 'maxPlusOnes' => self::guest_cap($g), 'defaultMaxGuests' => $g['plusOnes'] ? min($g['defaultMaxGuests'], $g['maxPlusOnes']) : 0,
       'defaultCapacity' => $g['defaultCapacity'], 'waitlist' => $g['waitlist'], 'deadlineHours' => $g['deadlineHours'], 'allowChange' => $g['allowChange'], 'requirePhone' => $g['requirePhone'], 'customQuestion' => $g['customQuestion'],
       'reminder' => $g['reminder'], 'reminderHours' => $g['reminderHours'], 'messaging' => $g['messaging'], 'messageLimit' => $g['messageLimit'], 'messageSms' => $g['messageSms'],
-      'planOn' => $g['planOn'], 'free' => $g['freeReplies'], 'price' => $g['price'], 'days' => $g['days']);
+      'planOn' => $g['planOn'], 'free' => $g['freeReplies'], 'price' => $g['price'], 'days' => $g['days'], 'flyerLook' => self::look_ok(self::g($g, 'flyerLook')) ? $g['flyerLook'] : 'fill');
   }
 
   public static function init() {
@@ -154,7 +161,10 @@ class TJ_Rsvp {
     }
     $notify = array_key_exists('notifyChanges', $v) ? $v['notifyChanges'] !== false : !(is_array($old) && self::g($old, 'notifyChanges') === false);
     $key = is_array($old) && preg_match('/^[0-9a-f]{16}$/', (string) self::g($old, 'key', '')) ? $old['key'] : bin2hex(random_bytes(8));
-    $out = array('on' => true, 'deadline' => $deadline, 'maxGuests' => $max, 'ask' => $ask, 'key' => $key, 'capacity' => $cap, 'question' => $question, 'notifyChanges' => $notify);
+    // v3.0.11: flyer look for this event ('' = the site default)
+    $lk = array_key_exists('flyerLook', $v) ? (string) $v['flyerLook'] : (is_array($old) ? (string) self::g($old, 'flyerLook', '') : '');
+    if ($lk !== '' && !self::look_ok($lk)) self::fail(400, 'Choose a flyer look');
+    $out = array('on' => true, 'deadline' => $deadline, 'maxGuests' => $max, 'ask' => $ask, 'key' => $key, 'capacity' => $cap, 'question' => $question, 'notifyChanges' => $notify, 'flyerLook' => $lk);
     if (is_array($old) && !empty($old['remindedAt'])) $out['remindedAt'] = $old['remindedAt'];
     return $out;
   }
@@ -171,7 +181,8 @@ class TJ_Rsvp {
     if ($G['requirePhone']) $ask['phone'] = 'required';
     $q = self::g($r, 'question');
     return array('deadline' => self::deadline($r, $ev), 'maxGuests' => min((int) self::g($r, 'maxGuests', 0), self::guest_cap($G)), 'ask' => $ask, 'answers' => self::answers($G), 'capacity' => (int) self::g($r, 'capacity', 0),
-      'question' => $G['customQuestion'] && is_array($q) && !empty($q['label']) ? $q : null, 'allowChange' => (bool) $G['allowChange'], 'waitlist' => (bool) $G['waitlist']);
+      'question' => $G['customQuestion'] && is_array($q) && !empty($q['label']) ? $q : null, 'allowChange' => (bool) $G['allowChange'], 'waitlist' => (bool) $G['waitlist'],
+      'flyerLook' => self::look_ok(self::g($r, 'flyerLook')) ? $r['flyerLook'] : (self::look_ok(self::g($G, 'flyerLook')) ? $G['flyerLook'] : 'fill'));
   }
   public static function closed($ev) {
     $r = self::g($ev, 'rsvp');
@@ -224,7 +235,7 @@ class TJ_Rsvp {
     $out = array_merge(array('on' => true), self::settings_out($r, $ev), array('closed' => self::is_closed($ev, $list)));
     if ($own) {
       $out['key'] = $r['key']; $out['replies'] = count($list);
-      $out['notifyChanges'] = self::g($r, 'notifyChanges') !== false; $out['ownQuestion'] = self::g($r, 'question'); $out['ownDeadline'] = self::g($r, 'deadline'); $out['maxGuestsSet'] = (int) self::g($r, 'maxGuests', 0);
+      $out['notifyChanges'] = self::g($r, 'notifyChanges') !== false; $out['ownQuestion'] = self::g($r, 'question'); $out['ownDeadline'] = self::g($r, 'deadline'); $out['maxGuestsSet'] = (int) self::g($r, 'maxGuests', 0); $out['ownLook'] = (string) self::g($r, 'flyerLook', '');
     }
     return $out;
   }

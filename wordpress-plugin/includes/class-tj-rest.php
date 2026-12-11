@@ -273,6 +273,8 @@ class TJ_Rest {
     self::route('PUT', '/admin/notifications', 'r_admin_notifications_put');
     self::route('GET', '/admin/notifications/check', 'r_admin_mail_check');
     self::route('POST', '/admin/notifications/test', 'r_admin_notifications_test');
+    self::route('GET', '/admin/notifications/organizer-welcome', 'r_admin_welcome_preview');
+    self::route('POST', '/admin/notifications/organizer-welcome/test', 'r_admin_welcome_test');
     self::route('GET', '/admin/notifications', 'r_admin_notifications');
     self::route('POST', '/admin/notifications/bulk', 'r_admin_notifications_bulk');
     self::route('POST', '/admin/notifications/empty-trash', 'r_admin_notifications_empty');
@@ -2571,6 +2573,7 @@ class TJ_Rest {
     $phone = TJ_Notify::normalize_phone(self::g($b, 'phone'));
     if ($phone === null) self::fail(400, 'Enter a valid mobile number');
     $user = self::create_wp_user($name, $email, $password, $role, $organization, $phone);
+    if ($role === 'organizer') { if (class_exists('TJ_Directory')) { TJ_Directory::organizers(); TJ_Directory::for_user($user, true); } TJ_Notify::send_org_welcome($user); } // v3.0.11
     return array('user' => self::admin_user($user));
   }
 
@@ -2618,6 +2621,7 @@ class TJ_Rest {
     TJ_Store::flush_users();
     if ($next['suspended']) self::kill_sessions($u['id']);
     if ($next['role'] === 'organizer') { TJ_Directory::organizers(); TJ_Directory::for_user(TJ_Store::user_by_id($u['id']), true); }
+    if ($next['role'] === 'organizer' && $u['role'] !== 'organizer' && !$next['suspended']) TJ_Notify::send_org_welcome(TJ_Store::user_by_id($u['id'])); // v3.0.11: welcome once
     return array('user' => self::admin_user(TJ_Store::user_by_id($u['id'])));
   }
 
@@ -3823,12 +3827,29 @@ class TJ_Rest {
     if (self::has($b, 'emailEnabled')) $n['emailEnabled'] = (bool) $b['emailEnabled'];
     if (self::has($b, 'smsEnabled')) $n['smsEnabled'] = (bool) $b['smsEnabled'];
     if (is_array(self::g($b, 'adminAlerts'))) foreach (array_keys($n['adminAlerts']) as $k) if (array_key_exists($k, $b['adminAlerts'])) $n['adminAlerts'][$k] = (bool) $b['adminAlerts'][$k];
+    if (self::has($b, 'organizerWelcome')) $n['organizerWelcome'] = (bool) $b['organizerWelcome'];
+    if (self::has($b, 'organizerWelcomeSubject')) $n['organizerWelcomeSubject'] = self::str($b['organizerWelcomeSubject'], 'Welcome email subject', 150);
+    if (self::has($b, 'organizerWelcomeIntro')) $n['organizerWelcomeIntro'] = substr(trim(preg_replace('/\s+/u', ' ', preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/u', '', (string) $b['organizerWelcomeIntro']))), 0, 1000);
     $s['notifications'] = $n;
     TJ_Store::save_settings($s);
     return array('settings' => self::settings_view());
   }
 
   public static function r_admin_mail_check($c) { self::require_admin(); return TJ_Notify::deliverability(); }
+  // v3.0.11: organizer welcome email: preview (with the subject / message typed in the form) and Send test
+  private static function welcome_over($c) { $q = is_array($c['query'] ?? null) ? $c['query'] : array(); return array_key_exists('subject', $q) ? array('subject' => is_string($q['subject']) ? $q['subject'] : '', 'intro' => is_string($q['intro'] ?? null) ? $q['intro'] : '') : null; }
+  public static function r_admin_welcome_preview($c) {
+    $admin = self::require_admin();
+    $w = TJ_Notify::org_welcome_parts(array('name' => $admin['name'] ? $admin['name'] : 'Kendra', 'organization' => 'Island Nights Promotions'), self::welcome_over($c));
+    return array('subject' => $w['subject'], 'text' => $w['text'], 'html' => TJ_Notify::org_welcome_html($w), 'defaults' => array('subject' => TJ_Notify::ORG_WELCOME_SUBJECT, 'intro' => TJ_Notify::ORG_WELCOME_INTRO));
+  }
+  public static function r_admin_welcome_test($c) {
+    $admin = self::require_admin();
+    $to = strtolower(self::str(self::g($c['body'], 'to') ? $c['body']['to'] : $admin['email'], 'Email', 160));
+    if (!self::valid_email($to)) self::fail(400, 'Enter a valid email address');
+    TJ_Notify::send_org_welcome(array_merge($admin, array('role' => 'organizer', 'organization' => $admin['organization'] ? $admin['organization'] : 'Island Nights Promotions')), true, $to, self::welcome_over($c));
+    return array('ok' => true, 'to' => $to);
+  }
   public static function r_admin_notifications_test($c) {
     $admin = self::require_admin();
     $b = $c['body'];

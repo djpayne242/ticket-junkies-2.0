@@ -2,7 +2,7 @@
 /**
  * Plugin Name: TicketJunkies – Event Ticketing for Elementor
  * Description: Complete event ticketing (events, ticket types, checkout, QR tickets, organizer & attendee dashboards, reports, admin panel) with drag-and-drop Elementor widgets.
- * Version: 3.0.10
+ * Version: 3.0.11
  * Author: Dj Payne Events
  * Requires at least: 6.0
  * Requires PHP: 7.4
@@ -12,7 +12,7 @@
  */
 if (!defined('ABSPATH')) exit;
 
-define('TJ_VERSION', '3.0.10');
+define('TJ_VERSION', '3.0.11');
 define('TJ_FILE', __FILE__);
 define('TJ_DIR', plugin_dir_path(__FILE__));
 define('TJ_URL', plugin_dir_url(__FILE__));
@@ -64,6 +64,7 @@ add_action('plugins_loaded', function () {
   if (class_exists('TJ_Blog')) TJ_Blog::init();
   if (class_exists('TJ_Print')) TJ_Print::init();
   if (class_exists('TJ_Rsvp')) TJ_Rsvp::init();
+  if (class_exists('TJ_Notify')) add_action('set_user_role', array('TJ_Notify', 'role_changed'), 10, 3); // v3.0.11: organizer welcome from the WP Users screen
   if (class_exists('TJ_Ppv')) TJ_Ppv::init();
   if (class_exists('TJ_Pos')) TJ_Pos::init();
   if (class_exists('TJ_HeadFoot')) TJ_HeadFoot::init();

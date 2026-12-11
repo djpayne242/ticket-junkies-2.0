@@ -181,6 +181,7 @@ function migrate() {
     siteUrl: `http://localhost:${PORT}`, adminEmail: '', emailFrom: 'TicketJunkies <tickets@ticketjunkies.com>', replyTo: '',
     emailEnabled: false, resendApiKey: '', smsEnabled: false, twilioSid: '', twilioToken: '', twilioFrom: '',
     adminAlerts: { userSignup: true, organizerSignup: true, ticketSale: true, eventCreated: true },
+    organizerWelcome: true, organizerWelcomeSubject: '', organizerWelcomeIntro: '', // v3.0.11: welcome email for new organizers (blank = default text)
     ...(db.settings.notifications || {}),
   };
   db.notifications ||= [];
@@ -735,19 +736,49 @@ const notifier = createNotifier({
 const N = () => db.settings.notifications;
 const site = () => N().siteUrl.replace(/\/+$/, '');
 const money = (n) => '$' + Number(n).toFixed(2);
-// Welcome email for new organizers: what we are, how to sell, pricing (current service fee) and a sign-off.
-function organizerWelcomeBody(u) {
+// v3.0.11: welcome email for new organizers: a warm welcome + a short "How Ticket Junkies works" breakdown.
+// Sent once per organizer (u.orgWelcomeAt), when they sign up as an organizer or an admin makes them one. Admin → Settings →
+// Email & text notifications: on/off switch, own subject and welcome line (blank = default), preview and Send test.
+const ORG_WELCOME_SUBJECT = 'Welcome to Ticket Junkies — here is how it works';
+const ORG_WELCOME_INTRO = "Thanks for joining Ticket Junkies as an organizer! Your account is ready, and we're excited to help you fill your next event. Here is a quick look at how everything works.";
+function orgWelcomeParts(u, over = null) {
+  const n = { ...N(), ...(over ? { organizerWelcomeSubject: String(over.subject ?? '').slice(0, 150), organizerWelcomeIntro: String(over.intro ?? '').replace(/\s+/g, ' ').slice(0, 1000) } : {}) };
   const p = Number(db.settings.feePercent) || 0, x = Number(db.settings.feeFixed) || 0;
   const pct = +(p * 100).toFixed(2) + '%';
   const fee = x ? `${pct} + ${money(x)}` : pct;
-  const ex = Math.round((25 + 25 * p + x) * 100) / 100;
-  return `<p>Thanks for signing up to sell tickets on TicketJunkies${u.organization ? `, <strong>${h(u.organization)}</strong>` : ''}. We're glad to have you.</p>
-<p style="margin:18px 0 6px"><strong>What we are</strong></p>
-<p>TicketJunkies is a ticketing site for parties, concerts, comedy shows, festivals and more. Fans find your event, buy tickets online and get QR-code tickets by email.</p>
-<p style="margin:18px 0 6px"><strong>How to sell tickets</strong></p>
-<ol style="margin:0 0 16px;padding-left:20px"><li style="margin:0 0 6px">Create your event: date, venue, flyer and description.</li><li style="margin:0 0 6px">Add your ticket types (General, VIP, Table…) and set a price for each. Free tickets work too.</li><li style="margin:0 0 6px">Publish and share your event link.</li><li style="margin:0 0 6px">Scan tickets at the door with the Ticket Scanner.</li></ol>
-<p style="margin:18px 0 6px"><strong>Pricing</strong></p>
-<p>You set your own ticket prices. We add a small service fee of <strong>${fee}</strong> per paid ticket, paid by the buyer on top of your price. Free tickets have no fee.<br><span style="color:#6b7280">Example: a ${money(25)} ticket → the buyer pays ${money(ex)}.</span></p>`;
+  const first = String(u.name || '').trim().split(/\s+/)[0] || 'there';
+  const org = u.organization || '';
+  const fill = (t) => String(t).replace(/\{name\}/g, first).replace(/\{organizer\}/g, org || first);
+  const intro = fill(String(n.organizerWelcomeIntro || '').trim() || ORG_WELCOME_INTRO);
+  const subject = fill(String(n.organizerWelcomeSubject || '').trim() || ORG_WELCOME_SUBJECT);
+  const L = (hash) => `${site()}/${hash}`;
+  // the stand-alone site has no FAQ or Contact page: Contact goes to the reply-to / admin email
+  const contact = 'mailto:' + (n.replyTo || adminRecipients()[0] || '').replace(/^.*<|>.*$/g, '');
+  const links = [['Organizer Dashboard', L('#/dashboard'), '#376eb8'], ['Contact us', contact, '#6b7280']];
+  const steps = [
+    ['🗓️', 'Create your event in 3 steps', 'Details and flyer → date and place → tickets, then publish. Your event page is ready to share.'],
+    ['🎟️', 'Sell tickets', `Buyers get QR tickets by email and text, saved in My Tickets. You set the price; buyers pay a small service fee (${fee} per paid ticket). Free tickets have no fee.`],
+    ['📩', 'RSVP events', 'Guests reply Yes, Maybe or No. Use a guest limit with a waitlist, and Notify guests from 📩 RSVP in your menu.'],
+    ['📺', 'Pay-Per-View', 'Stream your event online. Viewers buy a watch code that works on one device.'],
+    ['📷', 'Door check-in', 'Scan tickets with the Ticket Scanner on any phone (green = admitted) and add door staff.'],
+    ['🖨️', 'Printed tickets & POS', 'Order numbered printed tickets with QR codes, and sell at the door with the POS.'],
+    ['💸', 'Get paid', 'See your sales in Reports and request your money from Payouts.'],
+  ];
+  const html = `<p>${h(intro)}</p>${org ? `<p style="margin:0 0 14px;color:#6b7280">Organizer account: <strong style="color:#1f2937">${h(org)}</strong></p>` : ''}
+<h2 style="margin:22px 0 10px;font-size:18px;color:#376eb8">How Ticket Junkies works</h2>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse">${steps.map(([ico, t, d], i) => `<tr><td style="width:40px;padding:8px 10px 8px 0;vertical-align:top"><div style="width:34px;height:34px;line-height:34px;border-radius:10px;background:${['#fdeee4', '#e8f0fa', '#edf9e6'][i % 3]};text-align:center;font-size:18px">${ico}</div></td><td style="padding:8px 0;vertical-align:top;border-bottom:1px solid #eef0f3"><strong style="color:#1f2937">${i + 1}. ${h(t)}</strong><div style="color:#4b5563;font-size:14px;line-height:1.5">${h(d)}</div></td></tr>`).join('')}</table>
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:20px 0 6px"><tr>${links.map(([t, u2, c]) => `<td style="padding:0 8px 8px 0"><a href="${h(u2)}" style="display:inline-block;border:2px solid ${c};color:${c === '#84d65f' ? '#3d7a22' : c};text-decoration:none;font-weight:700;padding:9px 14px;border-radius:10px;font-size:14px">${t}</a></td>`).join('')}</tr></table>`;
+  const text = [`Welcome, ${first}!`, '', intro, org ? `Organizer account: ${org}` : '', '', 'HOW TICKET JUNKIES WORKS', ...steps.map(([, t, d], i) => `${i + 1}. ${t}: ${d}`), '',
+    `Create your first event: ${L('#/create')}`, `Organizer Dashboard: ${L('#/dashboard')}`, `Contact us: ${contact.replace(/^mailto:/, '')}`, '', 'Questions? Just reply to this email.', '', 'Welcome aboard,', 'The Ticket Junkies Team'].filter((l, i, a) => l !== '' || a[i - 1] !== '').join('\n');
+  return { subject, html, text, first };
+}
+function sendOrgWelcome(u, { force = false, to = '', over = null } = {}) {
+  if (!u || (!force && (u.role !== 'organizer' || u.orgWelcomeAt || N().organizerWelcome === false))) return false;
+  const w = orgWelcomeParts(u, over);
+  notifier.email({ to: to || u.email, subject: (force ? '[Test] ' : '') + w.subject, tag: force ? 'test' : 'organizer.welcome', replyTo: N().replyTo || '', text: w.text,
+    html: emailLayout({ siteUrl: site(), heading: `Welcome, ${w.first}!`, preheader: 'Your organizer account is ready. Here is how Ticket Junkies works.', bodyHtml: w.html, cta: { label: '+ Create your first event', url: `${site()}/#/create` }, afterHtml: '<p>Questions? Just reply to this email.</p><p>Welcome aboard,<br><strong>The Ticket Junkies Team</strong></p>' }) });
+  if (!force) { u.orgWelcomeAt = new Date().toISOString(); saveDb(); }
+  return true;
 }
 const when = (iso) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const adminRecipients = () => (N().adminEmail ? N().adminEmail.split(/[,;\s]+/).filter(Boolean) : activeAdmins().map((u) => u.email));
@@ -803,15 +834,13 @@ const Notify = {
       body: detailTable([['Name', h(u.name)], ['Email', h(u.email)], u.phone && ['Phone', h(u.phone)], ['Account type', organizer ? 'Organizer' : 'Attendee'], organizer && ['Organizer name', h(u.organization)], ['Joined', h(when(u.createdAt))]]),
       cta: { label: 'View in Admin Panel', url: `${site()}/#/admin/user/${u.id}` },
     });
-    mail(u.email, organizer ? 'Welcome to TicketJunkies — thanks for signing up to sell tickets' : 'Welcome to TicketJunkies!', {
+    if (organizer) { sendOrgWelcome(u); return; } // v3.0.11: the organizer welcome (once, admin switch)
+    mail(u.email, 'Welcome to TicketJunkies!', {
       tag: 'user.welcome',
       heading: `Welcome, ${u.name.split(' ')[0]}!`,
-      preheader: organizer ? 'Your organizer account is ready. Here is how selling on TicketJunkies works.' : 'Your account is ready.',
-      body: organizer
-        ? organizerWelcomeBody(u)
-        : '<p>Your TicketJunkies account is ready. Discover parties, concerts, comedy shows and festivals, and get your tickets in seconds.</p>',
-      cta: organizer ? { label: 'Create your first event', url: `${site()}/#/create` } : { label: 'Browse events', url: site() },
-      after: organizer ? '<p>Questions? Just reply to this email.</p><p>Welcome aboard,<br><strong>The TicketJunkies Team</strong></p>' : '',
+      preheader: 'Your account is ready.',
+      body: '<p>Your TicketJunkies account is ready. Discover parties, concerts, comedy shows and festivals, and get your tickets in seconds.</p>',
+      cta: { label: 'Browse events', url: site() },
     });
   },
 
@@ -2139,7 +2168,7 @@ function rsvpCounts(list) {
 function rsvpPublic(ev, own) {
   if (!ev.rsvp || !ev.rsvp.on) return null;
   const n = rsvpReplies(ev.id).length;
-  return { on: true, ...rsvpCfg(ev), closed: rsvpIsClosed(ev), ...(own ? { key: ev.rsvp.key, replies: n, notifyChanges: ev.rsvp.notifyChanges !== false, ownQuestion: ev.rsvp.question || null, ownDeadline: ev.rsvp.deadline || null, maxGuestsSet: ev.rsvp.maxGuests || 0 } : {}) };
+  return { on: true, ...rsvpCfg(ev), closed: rsvpIsClosed(ev), ...(own ? { key: ev.rsvp.key, replies: n, notifyChanges: ev.rsvp.notifyChanges !== false, ownQuestion: ev.rsvp.question || null, ownDeadline: ev.rsvp.deadline || null, maxGuestsSet: ev.rsvp.maxGuests || 0, ownLook: ev.rsvp.flyerLook || '' } : {}) };
 }
 function rsvpOut(r) {
   return { id: r.id, response: r.response, waitlist: !!r.waitlist, firstName: r.firstName, lastName: r.lastName, email: r.email, phone: r.phone || '', guests: r.guests || 0, guestNames: r.guestNames || [],
@@ -3538,7 +3567,9 @@ route('POST', '/api/admin/users', ({ req, body }) => {
   if (phone === null) fail(400, 'Enter a valid mobile number');
   const user = { id: newId('usr'), name, email, phone, passwordHash: hashPassword(password), role, organization, suspended: false, createdAt: new Date().toISOString() };
   db.users.push(user);
+  if (role === 'organizer') orgForUser(user, true);
   saveDb();
+  if (role === 'organizer') sendOrgWelcome(user); // v3.0.11
   return { user: adminUser(user) };
 });
 
@@ -3565,10 +3596,12 @@ route('PUT', '/api/admin/users/:id', ({ req, body, params }) => {
     u.passwordHash = hashPassword(String(body.password));
     killSessions(u.id, parseCookies(req).tj_session);
   }
+  const becameOrg = u.role !== 'organizer' && next.role === 'organizer';
   Object.assign(u, next, { updatedAt: new Date().toISOString() });
   if (u.role === 'organizer') orgForUser(u, true);
   if (u.suspended) killSessions(u.id);
   saveDb();
+  if (becameOrg && !u.suspended) sendOrgWelcome(u); // v3.0.11: welcome once when an admin makes someone an organizer
   return { user: adminUser(u) };
 });
 
@@ -5172,8 +5205,26 @@ route('PUT', '/api/admin/notifications', ({ req, body }) => {
   if (body.emailEnabled !== undefined) n.emailEnabled = !!body.emailEnabled;
   if (body.smsEnabled !== undefined) n.smsEnabled = !!body.smsEnabled;
   if (body.adminAlerts && typeof body.adminAlerts === 'object') for (const k of Object.keys(n.adminAlerts)) if (k in body.adminAlerts) n.adminAlerts[k] = !!body.adminAlerts[k];
+  if (body.organizerWelcome !== undefined) n.organizerWelcome = !!body.organizerWelcome;
+  if (body.organizerWelcomeSubject !== undefined) n.organizerWelcomeSubject = str(body.organizerWelcomeSubject, { name: 'Welcome email subject', max: 150 });
+  if (body.organizerWelcomeIntro !== undefined) n.organizerWelcomeIntro = String(body.organizerWelcomeIntro ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 1000);
   saveDb();
   return { settings: settingsView() };
+});
+// v3.0.11: organizer welcome email: preview (HTML + plain text) and Send test
+const welOver = (query) => (query && query.has('subject') ? { subject: query.get('subject') || '', intro: query.get('intro') || '' } : null);
+route('GET', '/api/admin/notifications/organizer-welcome', ({ req, query }) => {
+  const admin = requireAdmin(req);
+  const w = orgWelcomeParts({ name: admin.name || 'Kendra', organization: 'Island Nights Promotions' }, welOver(query));
+  return { subject: w.subject, text: w.text, defaults: { subject: ORG_WELCOME_SUBJECT, intro: ORG_WELCOME_INTRO },
+    html: emailLayout({ siteUrl: site(), heading: `Welcome, ${w.first}!`, preheader: 'Your organizer account is ready. Here is how Ticket Junkies works.', bodyHtml: w.html, cta: { label: '+ Create your first event', url: `${site()}/#/create` }, afterHtml: '<p>Questions? Just reply to this email.</p><p>Welcome aboard,<br><strong>The Ticket Junkies Team</strong></p>' }) };
+});
+route('POST', '/api/admin/notifications/organizer-welcome/test', ({ req, body, query }) => {
+  const admin = requireAdmin(req);
+  const to = str(body.to || admin.email, { name: 'Email', max: 160 });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) fail(400, 'Enter a valid email address');
+  sendOrgWelcome({ ...admin, role: 'organizer', organization: admin.organization || 'Island Nights Promotions' }, { force: true, to, over: welOver(query) });
+  return { ok: true, to };
 });
 
 route('POST', '/api/admin/notifications/test', async ({ req, body }) => {

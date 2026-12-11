@@ -28,7 +28,13 @@ export const RSVP_GLOBAL_DEFAULT = {
   reminder: false, reminderHours: 24, reminderSms: true, // automatic reminder before the event
   messaging: true, messageLimit: 3, messageSms: true, // organizers can send updates to their guests (per event, per 24 hours)
   planOn: true, freeReplies: RSVP_FREE, price: RSVP_PRICE, days: RSVP_DAYS, // the free plan and Unlimited RSVP
+  flyerLook: 'fill', // v3.0.11: how the flyer shows on the guest RSVP page (organizers can change it per event)
 };
+// v3.0.11: flyer looks on the guest RSVP page. fill = the flyer fills the whole area in its own shape (whole flyer, soft blurred
+// flyer at the sides only when it is taller than the space); whole = the whole flyer in a wide box with a blurred copy behind; banner = short wide strip (the only look that trims the flyer);
+// side = flyer on the left next to the form; hidden = no flyer.
+export const RSVP_LOOKS = ['fill', 'whole', 'banner', 'side', 'hidden'];
+const lookOk = (v) => RSVP_LOOKS.includes(v);
 const BOOL_KEYS = ['on', 'answerMaybe', 'answerNo', 'plusOnes', 'waitlist', 'allowChange', 'requirePhone', 'customQuestion', 'reminder', 'reminderSms', 'messaging', 'messageSms', 'planOn'];
 const NUM_KEYS = [
   ['maxPlusOnes', 0, RSVP_MAX_GUESTS, 'Most extra guests per reply'], ['defaultMaxGuests', 0, RSVP_MAX_GUESTS, 'Extra guests for new RSVPs'],
@@ -53,6 +59,8 @@ export function cleanRsvpGlobal(v, old, fail = (s, m) => { throw Object.assign(n
   if (!Number.isFinite(price) || price < 0 || price > 10000) fail(400, 'Unlimited RSVP price must be from $0 to $10,000');
   out.price = price;
   if (out.defaultMaxGuests > out.maxPlusOnes) out.defaultMaxGuests = out.maxPlusOnes;
+  const lk = v.flyerLook === undefined ? base.flyerLook : v.flyerLook;
+  if (!lookOk(lk)) { if (v.flyerLook !== undefined) fail(400, 'Choose a flyer look'); out.flyerLook = 'fill'; } else out.flyerLook = lk;
   return out;
 }
 /** What the browser needs (META.rsvp). */
@@ -60,7 +68,7 @@ export function rsvpMetaOut(g) {
   return { on: g.on, answers: rsvpAnswers(g), plusOnes: g.plusOnes, maxPlusOnes: g.plusOnes ? g.maxPlusOnes : 0, defaultMaxGuests: g.plusOnes ? Math.min(g.defaultMaxGuests, g.maxPlusOnes) : 0,
     defaultCapacity: g.defaultCapacity, waitlist: g.waitlist, deadlineHours: g.deadlineHours, allowChange: g.allowChange, requirePhone: g.requirePhone, customQuestion: g.customQuestion,
     reminder: g.reminder, reminderHours: g.reminderHours, messaging: g.messaging, messageLimit: g.messageLimit, messageSms: g.messageSms,
-    planOn: g.planOn, free: g.freeReplies, price: g.price, days: g.days };
+    planOn: g.planOn, free: g.freeReplies, price: g.price, days: g.days, flyerLook: lookOk(g.flyerLook) ? g.flyerLook : 'fill' };
 }
 export const rsvpAnswers = (g) => ['yes', ...(!g || g.answerMaybe ? ['maybe'] : []), ...(!g || g.answerNo ? ['no'] : [])];
 const guestCap = (g) => (g ? (g.plusOnes ? g.maxPlusOnes : 0) : RSVP_MAX_GUESTS);
@@ -96,7 +104,10 @@ export function cleanRsvpSettings(v, old, endIso, fail, newKey, g = null) {
   }
   const notifyChanges = v.notifyChanges === undefined ? !(old && old.notifyChanges === false) : v.notifyChanges !== false;
   const key = old && /^[0-9a-f]{16}$/.test(old.key || '') ? old.key : newKey();
-  const out = { on: true, deadline, maxGuests, ask, key, capacity: capRaw, question, notifyChanges };
+  // v3.0.11: flyer look for this event ('' = the site default from Admin → RSVP settings)
+  const lkRaw = v.flyerLook === undefined ? (old && old.flyerLook) || '' : v.flyerLook || '';
+  if (lkRaw && !lookOk(lkRaw)) fail(400, 'Choose a flyer look');
+  const out = { on: true, deadline, maxGuests, ask, key, capacity: capRaw, question, notifyChanges, flyerLook: lkRaw };
   if (old && old.remindedAt) out.remindedAt = old.remindedAt;
   return out;
 }
@@ -113,7 +124,8 @@ export function rsvpSettingsOut(r, g = null, ev = null) {
   const ask = { ...RSVP_ASK_DEFAULT, ...(r.ask || {}) };
   if (g && g.requirePhone) ask.phone = 'required';
   return { deadline: rsvpDeadline(r, ev, g), maxGuests: Math.min(r.maxGuests || 0, guestCap(g)), ask, answers: rsvpAnswers(g), capacity: r.capacity || 0,
-    question: g && g.customQuestion && r.question && r.question.label ? r.question : null, allowChange: !g || g.allowChange, waitlist: !!(g && g.waitlist) };
+    question: g && g.customQuestion && r.question && r.question.label ? r.question : null, allowChange: !g || g.allowChange, waitlist: !!(g && g.waitlist),
+    flyerLook: lookOk(r.flyerLook) ? r.flyerLook : g && lookOk(g.flyerLook) ? g.flyerLook : 'fill' };
 }
 
 /** Why the form is closed right now ('' = open). Does not include the free-plan limit (the server adds 'full'). */

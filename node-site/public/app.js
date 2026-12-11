@@ -3541,7 +3541,7 @@ async function pageEventForm(id, kind) {
               <label class="fmt-opt"><input type="radio" name="rsvpAccess" value="public" ${v.status !== 'private' ? 'checked' : ''} /><span><b>🌍 Public</b><small>Listed on the site. Anyone can RSVP.</small></span></label>
               <label class="fmt-opt"><input type="radio" name="rsvpAccess" value="private" ${v.status === 'private' ? 'checked' : ''} /><span><b>🔒 Private</b><small>Invite only: hidden from the site. Only people with your invite link can RSVP.</small></span></label>
             </div></div>
-            ${rsvpDetailFields(v.rsvp, true)}
+            ${rsvpDetailFields(v.rsvp, true, v.imageUrl)}
             ${rsvpPlanNote()}
           </div>
         </div>
@@ -3722,6 +3722,7 @@ async function pageEventForm(id, kind) {
   };
   const renderImg = () => {
     const box = document.getElementById('imgPreview'), many = flyers.length > 1;
+    rsvpLookFlyer(document.getElementById('rsvpBody'), flyers[0] && flyers[0].url); // v3.0.11: flyer look previews
     box.innerHTML = flyers.map((f, i) => `<div class="fly-item${i ? '' : ' main'}" data-fi="${i}">
       <div class="fly-thumb"><img src="${esc(f.url)}" alt="Flyer ${i + 1}" decoding="async" />${i ? `<span class="fly-n">${i + 1}</span>` : '<span class="fly-n fly-main">★ Main</span>'}</div>
       <div class="fly-side">
@@ -4908,6 +4909,26 @@ async function bindPpvSettings() {
 
 // ---------- RSVP: guests reply Yes / Maybe / No (#/rsvp/<event>[/<invite key>]); organizers see replies at #/rsvps/<event> ----------
 const RSVP_ASK_LABEL = { phone: 'Phone number', dietary: 'Dietary needs or allergies', accessibility: 'Accessibility needs', note: 'Note to the host' };
+// v3.0.11: how the flyer shows on the guest RSVP page. Admin → RSVP settings sets the site default, organizers can change it per event.
+const RSVP_LOOKS = {
+  fill: ['🖼️ Fill the area', 'The whole flyer fills the space in its own shape. Very tall flyers get a soft blurred copy at the sides, never empty bars.'],
+  whole: ['🌫️ Whole flyer, wide box', 'The whole flyer in a shorter, wide box with a soft blurred copy of it behind. Nothing is cut off.'],
+  banner: ['🎞️ Banner', 'A short, wide strip across the top. The only look that trims the flyer (top and bottom).'],
+  side: ['◧ Side by side', 'The whole flyer on the left, the RSVP form on the right (flyer on top on phones).'],
+  hidden: ['🚫 Hidden', 'No flyer: just the event name, details and the RSVP form.'],
+};
+const rsvpLookOf = (k) => (RSVP_LOOKS[k] ? k : 'fill');
+// Cards with a small preview of each look. withDefault: first card = "Site default" (organizers).
+function rsvpLookPicker(name, cur, flyer, withDefault) {
+  const site = rsvpLookOf((META.rsvp || {}).flyerLook);
+  const card = (val, pv, title, text, extra = '') => `<label class="rl-opt"><input type="radio" name="${name}" value="${val}" ${cur === val ? 'checked' : ''} /><span class="rl-pv rl-${pv}" aria-hidden="true"><i class="rl-b"></i><i class="rl-s"></i><i class="rl-f1"></i><i class="rl-f2"></i></span><b>${title}${extra}</b><small>${text}</small></label>`;
+  return `<div class="rsvp-looks" data-look-name="${name}"${flyer ? ` style="--fl:url(&quot;${esc(flyer)}&quot;)"` : ''}>
+    ${withDefault ? card('', site, '⚙️ Site default', `Uses the site's look: ${esc(RSVP_LOOKS[site][0].replace(/^\S+ /, ''))}.`) : ''}
+    ${Object.entries(RSVP_LOOKS).map(([k, [t, d]]) => card(k, k, esc(t), esc(d), k === 'fill' && !withDefault ? ' <span class="badge published">Default</span>' : '')).join('')}
+  </div>`;
+}
+// Keeps the picker previews showing the event's main flyer (Create / Edit event form)
+const rsvpLookFlyer = (root, url) => { const p = root && root.querySelector('.rsvp-looks'); if (p) { if (url) p.style.setProperty('--fl', `url("${String(url).replace(/["\\]/g, '')}")`); else p.style.removeProperty('--fl'); } };
 const RSVP_RESP = { yes: ['✅', "Yes, I'll be there"], maybe: ['🤔', 'Maybe'], no: ['❌', "No, I can't make it"] };
 const RSVP_CLOSED_MSG = { off: 'RSVP is turned off for this event.', cancelled: 'This event has been cancelled.', ended: 'This event has already ended.', deadline: 'RSVPs for this event are closed.', full: "This event isn't taking more RSVPs right now. Please contact the host." };
 // Full link to the reply form (private events add the invite key)
@@ -4941,11 +4962,20 @@ async function pageRsvp(id, key) {
   const req = (k2) => ask[k2] === 'required';
   const label = (k2) => `${RSVP_ASK_LABEL[k2]} ${req(k2) ? '<span class="req">*</span>' : '<span class="muted small">(optional)</span>'}`;
   const where = ev.format === 'virtual' ? 'Online event' : [ev.venue, ev.address, ev.city].filter(Boolean).join(', ');
+  // v3.0.11: flyer look (organizer's choice for this event, else the site default). Without a flyer: a colour banner, or no banner.
+  const look0 = rsvpLookOf(cfg.flyerLook);
+  const look = ev.imageUrl ? look0 : (look0 === 'side' || look0 === 'hidden' ? 'hidden' : 'banner');
+  const headTxt = `<span class="rsvp-kicker">📩 You're invited${cfg.private ? ' · 🔒 Private event' : ''}</span><h1>${esc(ev.title)}</h1><div>${esc(fmtLong(ev.startsAt))}${where ? ' · ' + esc(where) : ''}</div>`;
+  const flUrl = ev.imageUrl ? ` style="--fl:url(&quot;${esc(ev.imageUrl)}&quot;)"` : '';
+  const top = look === 'fill' || look === 'whole' ? `<div class="rsvp-banner look-${look} rsvp-blur${look === 'fill' ? ' rsvp-fly-auto' : ''}"${flUrl}><i class="rsvp-bg" aria-hidden="true"></i>${cover(ev, 'big')}</div><div class="rsvp-head">${headTxt}</div>`
+    : look === 'banner' ? `<div class="rsvp-banner look-${look}">${cover(ev, 'big')}<div class="rsvp-banner-t">${headTxt}</div></div>`
+    : `<div class="rsvp-head rsvp-head-solo">${headTxt}</div>`;
   $app.innerHTML = `
-    <div class="rsvp-page">
-    <div class="rsvp-banner">${cover(ev, 'big')}<div class="rsvp-banner-t"><span class="rsvp-kicker">📩 You're invited${cfg.private ? ' · 🔒 Private event' : ''}</span><h1>${esc(ev.title)}</h1><div>${esc(fmtLong(ev.startsAt))}${where ? ' · ' + esc(where) : ''}</div></div></div>
+    <div class="rsvp-page rsvp-look-${look}" data-look="${look}">
+    ${top}
     <div class="rsvp-layout">
       <div class="rsvp-info">
+        ${look === 'side' ? `<div class="rsvp-side-fly rsvp-fly-auto"${flUrl}>${cover(ev, 'big')}</div>` : ''}
         <div class="panel">
           <h2 style="margin-top:0">${esc(ev.title)}</h2>
           <div class="event-meta">
@@ -4963,6 +4993,15 @@ async function pageRsvp(id, key) {
       </div>
     </div>
     </div>`;
+  // the flyer box takes the flyer's own shape (fill / side); each slide of a slideshow gets its own soft blurred backdrop
+  $app.querySelectorAll('.rsvp-fly-auto').forEach((fb) => {
+    const im = fb.querySelector('.cover-img'); if (!im) return;
+    const set = () => { if (im.naturalWidth && im.naturalHeight) fb.style.setProperty('--r', (im.naturalWidth / im.naturalHeight).toFixed(4)); };
+    if (im.complete) set(); else im.addEventListener('load', set, { once: true });
+  });
+  $app.querySelectorAll('.rsvp-blur').forEach((fb) => {
+    fb.querySelectorAll('.cover-slide').forEach((sl) => { const i = sl.querySelector('.cover-img'); if (i) sl.insertAdjacentHTML('afterbegin', `<i class="rsvp-bg" aria-hidden="true" style="background-image:url(&quot;${esc(i.getAttribute('src'))}&quot;)"></i>`); });
+  });
   const box = document.getElementById('rsvpBox');
   const done = (r, updated) => {
     const [ico] = RSVP_RESP[r.response];
@@ -5160,7 +5199,7 @@ function openRsvpReplyEdit(ev, r, q, done) {
 }
 // ✏️ Edit RSVP: RSVP by, extra guests, guest limit, questions, own question, tell guests about changes
 function openRsvpDetails(ev, rs, customQ, done) {
-  const { wrap, close } = rsvpModal('✏️ Edit RSVP', `<form id="rsvpDet" novalidate><div class="rsvp-set" style="border:0;padding:0;background:none">${rsvpDetailFields(rs, false)}</div>
+  const { wrap, close } = rsvpModal('✏️ Edit RSVP', `<form id="rsvpDet" novalidate><div class="rsvp-set" style="border:0;padding:0;background:none">${rsvpDetailFields(rs, false, ev.imageUrl)}</div>
     <p class="muted small">To change the date, time or place, use <a href="#/edit/${esc(ev.id)}">📅 Edit date &amp; place</a>${rs.notifyChanges !== false ? ': your guests are told automatically' : ''}.</p>
     ${errBox('rsvpDetErr')}
     <div class="actions" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn btn-ghost" data-close>Cancel</button><button class="btn btn-primary" id="rsvpDetGo">Save RSVP</button></div></form>`, 'wide');
@@ -5197,7 +5236,7 @@ function openRsvpNotify(ev, n, msg, done) {
   };
 }
 // Shared RSVP detail fields (event form 📩 RSVP section and ✏️ Edit RSVP)
-function rsvpDetailFields(r, inForm) {
+function rsvpDetailFields(r, inForm, flyer) {
   const M = META.rsvp || {};
   const cap = M.plusOnes === false ? 0 : M.maxPlusOnes ?? 10;
   const x = r || { maxGuests: M.defaultMaxGuests || 0, capacity: M.defaultCapacity || 0, ask: {} };
@@ -5217,7 +5256,11 @@ function rsvpDetailFields(r, inForm) {
       <p class="muted small" style="margin:0 0 8px">Always asked: first and last name, email, and ${(M.answers || ['yes', 'maybe', 'no']).map((k) => ({ yes: 'Yes', maybe: 'Maybe', no: 'No' }[k])).join(' / ')} (plus the name of each extra guest).${M.requirePhone ? ' This site always asks for a phone number.' : ''}</p>
       <div class="rsvp-asks">${['phone', 'dietary', 'accessibility', 'note'].map((k) => `<label class="rsvp-ask"><span>${RSVP_ASK_LABEL[k]}</span><select data-rsvpask="${k}" ${k === 'phone' && M.requirePhone ? 'disabled title="Required on this site"' : ''}>${[['off', "Don't ask"], ['optional', 'Optional'], ['required', 'Required']].map(([m, l]) => `<option value="${m}" ${(k === 'phone' && M.requirePhone ? m === 'required' : ask[k] === m || (!ask[k] && m === 'optional')) ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`).join('')}</div>
     </div>
-    <label class="check rsvp-notify-chg"><input type="checkbox" id="rsvpNotify" ${x.notifyChanges === false ? '' : 'checked'} /> Tell my RSVP guests by email (and text) when I change the date, time or place</label>`;
+    <label class="check rsvp-notify-chg"><input type="checkbox" id="rsvpNotify" ${x.notifyChanges === false ? '' : 'checked'} /> Tell my RSVP guests by email (and text) when I change the date, time or place</label>
+    <div class="field rsvp-look-field"><label>🖼️ Flyer look on the RSVP page</label>
+      <p class="muted small" style="margin:0 0 8px">How your flyer shows on the page guests open from your RSVP link.</p>
+      ${rsvpLookPicker('rsvpLook', x.ownLook !== undefined ? x.ownLook || '' : x.flyerLook || '', flyer, true)}
+    </div>`;
 }
 function readRsvpDetailFields(root) {
   const q = (sel) => root.querySelector(sel);
@@ -5225,6 +5268,7 @@ function readRsvpDetailFields(root) {
   const ask = {}; root.querySelectorAll('[data-rsvpask]').forEach((x) => { if (!x.disabled) ask[x.dataset.rsvpask] = x.value; });
   if (q('[data-rsvpask=phone]') && q('[data-rsvpask=phone]').disabled) ask.phone = 'optional';
   const out = { deadline: by ? new Date(by + 'T23:59:59').toISOString() : null, maxGuests: Number(q('#rsvpMax').value) || 0, ask, capacity: Number(q('#rsvpCap').value) || 0, notifyChanges: q('#rsvpNotify') ? q('#rsvpNotify').checked : true };
+  const lk = root.querySelector('[name=rsvpLook]:checked'); if (lk) out.flyerLook = lk.value;
   if (q('#rsvpQ')) out.question = { label: q('#rsvpQ').value, mode: q('#rsvpQ').value.trim() ? q('#rsvpQMode').value : 'off' };
   return out;
 }
@@ -5308,6 +5352,9 @@ async function adminRsvp(body) {
         <h4 class="sec-sub">📣 Updates from organizers</h4>
         <div class="checks">${chk('messaging', 'Organizers can send updates to their guests')}${chk('messageSms', 'Updates can also go by text')}</div>
         <div class="cat-dgrid">${num('messageLimit', 'Updates per event per day', 1, 50, 'Administrators have no limit. Every update shows in Emails &amp; Texts.')}</div>
+        <h4 class="sec-sub">🖼️ Flyer look</h4>
+        <p class="muted small">How the flyer shows on the guest RSVP page (the page guests open from an RSVP link). Organizers can pick a different look for each event in their RSVP form or <strong>✏️ Edit RSVP</strong>.</p>
+        ${rsvpLookPicker('rsLook', rsvpLookOf(g.flyerLook), '', false)}
         <h4 class="sec-sub">♾️ Plan and limits</h4>
         <div class="checks">${chk('planOn', 'Free plan limit + paid Unlimited RSVP')}</div>
         <p class="muted small">Off = every event takes unlimited replies for free.</p>
@@ -5328,8 +5375,8 @@ async function adminRsvp(body) {
   bindRsvpSearch(body);
   const f = body.querySelector('#rsf');
   const say = (t, k) => { const el = document.getElementById('rsStatus'); el.textContent = t; el.className = 'cat-status' + (k ? ' ' + k : ''); };
-  const fill = (v) => f.querySelectorAll('[data-r]').forEach((el) => { if (el.type === 'checkbox') el.checked = !!v[el.dataset.r]; else el.value = v[el.dataset.r]; });
-  const read = () => { const o = {}; f.querySelectorAll('[data-r]').forEach((el) => { o[el.dataset.r] = el.type === 'checkbox' ? el.checked : el.value === '' ? '' : Number(el.value); }); return o; };
+  const fill = (v) => { f.querySelectorAll('[data-r]').forEach((el) => { if (el.type === 'checkbox') el.checked = !!v[el.dataset.r]; else el.value = v[el.dataset.r]; }); const lk = f.querySelector(`[name=rsLook][value="${rsvpLookOf(v.flyerLook)}"]`); if (lk) lk.checked = true; };
+  const read = () => { const o = {}; f.querySelectorAll('[data-r]').forEach((el) => { o[el.dataset.r] = el.type === 'checkbox' ? el.checked : el.value === '' ? '' : Number(el.value); }); o.flyerLook = (f.querySelector('[name=rsLook]:checked') || {}).value || 'fill'; return o; };
   document.getElementById('rsDefaults').onclick = () => { fill(s.defaults); say('Defaults filled in. Press Save to keep them.', 'info'); };
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -9434,6 +9481,7 @@ function bindPreloaderSettings(settings) {
 }
 
 // ---------- notifications (admin) ----------
+const ORG_WELCOME_DEF = { subject: 'Welcome to Ticket Junkies — here is how it works', intro: "Thanks for joining Ticket Junkies as an organizer! Your account is ready, and we're excited to help you fill your next event. Here is a quick look at how everything works." };
 function notifSettingsHtml(settings) {
   const n = settings.notifications;
   const a = n.adminAlerts;
@@ -9453,6 +9501,14 @@ function notifSettingsHtml(settings) {
         </div>
         <label style="font-weight:600;font-size:.9rem">Email me (admin) when:</label>
         <div class="checks">${chk('a_userSignup', a.userSignup, 'A user registers')}${chk('a_organizerSignup', a.organizerSignup, 'An organizer registers')}${chk('a_ticketSale', a.ticketSale, 'Tickets are sold')}${chk('a_eventCreated', a.eventCreated, 'An event is created')}</div>
+      </div>
+      <div class="form-section" id="welcomeSec"><h3>👋 Welcome email for new organizers</h3>
+        <p class="muted small">Sent once to each new organizer: when they sign up with <strong>Become an organizer</strong>, or when you create an organizer or change someone's role to Organizer in Users. It welcomes them and explains how Ticket Junkies works (create an event in 3 steps, selling tickets, RSVP, pay-per-view, door check-in, printed tickets &amp; POS, payouts) with buttons to the Organizer Dashboard and Create Event. Every copy shows in <a href="#/admin/messages?q=organizer.welcome">Emails &amp; Texts</a>.</p>
+        <div class="checks">${chk('organizerWelcome', n.organizerWelcome !== false, '<strong>Send welcome email to new organizers</strong>')}</div>
+        <div class="field"><label>Subject</label><input name="organizerWelcomeSubject" maxlength="150" value="${esc(n.organizerWelcomeSubject || '')}" placeholder="${esc(ORG_WELCOME_DEF.subject)}" /><span class="muted small">Leave blank for the default.</span></div>
+        <div class="field"><label>Welcome message</label><textarea name="organizerWelcomeIntro" rows="3" maxlength="1000" placeholder="${esc(ORG_WELCOME_DEF.intro)}">${esc(n.organizerWelcomeIntro || '')}</textarea><span class="muted small">The first paragraph. <code>{name}</code> = their first name, <code>{organizer}</code> = their organizer name. Leave blank for the default. The "How Ticket Junkies works" steps and buttons are always included.</span></div>
+        <div class="actions"><button type="button" class="btn btn-blue btn-sm" id="welPrev">👁 Preview</button><button type="button" class="btn btn-ghost btn-sm" id="welTest">✉️ Send test</button></div>
+        <div id="welBox" class="wel-box" hidden></div>
       </div>
       <div class="form-section"><h3>Email ${multi ? '' : '— Resend '}${pill(n.emailEnabled, multi || n.resendApiKey)}</h3>
         ${multi ? `<p class="muted small">Emails sent straight from the web server often land in <strong>junk</strong>. For the best inbox delivery, send them through <strong>Resend</strong> (free at resend.com) or through <strong>your email account</strong> (SMTP details from your host or email provider).</p>
@@ -9516,6 +9572,7 @@ function bindNotifSettings() {
         twilioSid: v('twilioSid'), twilioToken: v('twilioToken'), twilioFrom: v('twilioFrom'),
         emailEnabled: c('emailEnabled'), smsEnabled: c('smsEnabled'),
         adminAlerts: { userSignup: c('a_userSignup'), organizerSignup: c('a_organizerSignup'), ticketSale: c('a_ticketSale'), eventCreated: c('a_eventCreated') },
+        organizerWelcome: c('organizerWelcome'), organizerWelcomeSubject: v('organizerWelcomeSubject'), organizerWelcomeIntro: v('organizerWelcomeIntro'),
       } });
       toast('Notification settings saved'); pageAdmin('settings', null, new URLSearchParams());
     } catch (err) { showErr('nErr', err.message); }
@@ -9529,6 +9586,25 @@ function bindNotifSettings() {
     } catch (err) { toast(err.message, true); }
   };
   document.getElementById('testEmail').onclick = () => test('email');
+  // v3.0.11: organizer welcome email: preview (with the text typed above, saved or not) and Send test
+  const welQ = () => new URLSearchParams({ subject: f.elements.organizerWelcomeSubject.value, intro: f.elements.organizerWelcomeIntro.value }).toString();
+  document.getElementById('welPrev').onclick = async () => {
+    const box = document.getElementById('welBox');
+    if (!box.hidden && box.dataset.q === welQ()) { box.hidden = true; return; }
+    box.hidden = false; box.dataset.q = welQ(); box.innerHTML = '<span class="muted small">Loading preview…</span>';
+    try {
+      const r = await api('/api/admin/notifications/organizer-welcome?' + welQ());
+      box.innerHTML = `<div class="wel-subj"><span class="muted small">Subject</span> <strong>${esc(r.subject)}</strong></div><iframe class="wel-frame" title="Welcome email preview" sandbox="allow-same-origin"></iframe><details class="wel-text"><summary>Plain-text version</summary><pre>${esc(r.text)}</pre></details>`;
+      const fr = box.querySelector('iframe'); fr.srcdoc = r.html;
+      fr.onload = () => { try { fr.style.height = (fr.contentDocument.documentElement.scrollHeight + 4) + 'px'; } catch {} };
+    } catch (err) { box.innerHTML = `<div class="error">${esc(err.message)}</div>`; }
+  };
+  document.getElementById('welTest').onclick = async () => {
+    const to = prompt('Send a test welcome email to which address?', me.email);
+    if (!to) return;
+    try { await api('/api/admin/notifications/organizer-welcome/test?' + welQ(), { method: 'POST', body: { to } }); toast('Test welcome email sent ✓ (see Emails & Texts)'); }
+    catch (err) { toast(err.message, true); }
+  };
   // v3.0.8: show only the fields for the chosen sending method; deliverability check
   const mm = f.elements.mailMethod;
   const syncMm = () => { if (!mm) return; f.querySelector('.mm-smtp').hidden = mm.value !== 'smtp'; f.querySelector('.mm-resend').hidden = mm.value === 'smtp' || mm.value === 'host'; };

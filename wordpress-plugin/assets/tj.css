@@ -3793,6 +3793,67 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .rsvp-mgr-acts { justify-content: flex-start; }
 }
 
+/* ---------- v3.0.11: RSVP flyer look (guest RSVP page) + picker + welcome email preview ---------- */
+.tj-root .rsvp-head { margin: 0 0 22px; }
+.tj-root .rsvp-head h1 { margin: 8px 0 4px; font-size: clamp(1.6rem, 3.4vw, 2.6rem); line-height: 1.1; }
+.tj-root .rsvp-head > div { color: var(--muted); font-weight: 600; }
+.tj-root .rsvp-head-solo { padding: clamp(18px, 3vw, 30px); border-radius: 18px; background: linear-gradient(135deg, rgba(55, 110, 184, .16), rgba(235, 116, 42, .12)); border: 1px solid var(--line); }
+/* Fill the area: the box takes the flyer's own shape, full width; a blurred copy of the flyer fills any leftover side space */
+.tj-root .rsvp-banner.rsvp-blur { background: #0d1017; isolation: isolate; margin-bottom: 16px; }
+.tj-root .rsvp-banner.rsvp-blur .rsvp-bg, .tj-root .rsvp-banner.rsvp-blur .cover-slide > .rsvp-bg { position: absolute; inset: -40px; background: var(--fl) center / cover no-repeat; filter: blur(30px) brightness(.62) saturate(1.2); transform: scale(1.06); z-index: 0; pointer-events: none; }
+.tj-root .rsvp-banner.rsvp-blur .cover-slide > .rsvp-bg { inset: -30px; background-size: cover; background-position: center; }
+/* never object-fit: cover here: the whole flyer is always visible, top to bottom */
+.tj-root .rsvp-banner.rsvp-blur .cover.has-img { position: relative; z-index: 1; background: transparent; }
+.tj-root .rsvp-banner.look-fill .cover.has-img { aspect-ratio: var(--r, 1); max-height: 85vh; }
+.tj-root .rsvp-banner.look-whole .cover.has-img { aspect-ratio: 16 / 7; max-height: 560px; }
+.tj-root .rsvp-banner.rsvp-blur .cover.has-img .cover-img { object-fit: contain; object-position: center; z-index: 1; }
+.tj-root .rsvp-banner.rsvp-blur .cover-slide .cover-img { position: absolute; }
+/* Crop to fill / Banner: edge to edge, trimmed (title on the flyer) */
+.tj-root .rsvp-banner.look-banner .cover.has-img { aspect-ratio: 16 / 5; max-height: 340px; }
+.tj-root .rsvp-banner.look-banner .cover.has-img .cover-img { object-fit: cover; object-position: center 30%; }
+/* Side by side: the whole flyer in the left column */
+.tj-root .rsvp-side-fly { margin-bottom: 18px; }
+.tj-root .rsvp-side-fly .cover.big.has-img { aspect-ratio: var(--r, 4 / 5); max-height: none; border-radius: 18px; margin: 0; width: 100%; padding: 0; }
+.tj-root .rsvp-side-fly .cover.big.has-img .cover-img { object-fit: contain; }
+.tj-root .rsvp-side-fly .cover .cover-title { display: none; }
+@media (max-width: 860px) {
+  .tj-root .rsvp-look-side .rsvp-info { display: contents; }
+  .tj-root .rsvp-look-side .rsvp-side-fly { order: -2; margin-bottom: 0; }
+}
+@media (max-width: 520px) {
+  .tj-root .rsvp-banner.look-whole .cover.has-img { aspect-ratio: 4 / 5; }
+  .tj-root .rsvp-banner.look-banner .cover.has-img { aspect-ratio: 16 / 9; }
+}
+/* Flyer look picker (Admin → RSVP settings, RSVP form, Edit RSVP) with a small preview of each look */
+.tj-root .rsvp-looks { --fl: linear-gradient(135deg, #eb742a, #376eb8); display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 14px; }
+.tj-root .rl-opt { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); cursor: pointer; font-weight: 400; }
+.tj-root .rl-opt:hover { border-color: var(--blue); }
+.tj-root .rl-opt:has(input:checked) { border-color: var(--orange); background: rgba(235, 116, 42, .07); }
+.tj-root .rl-opt input[type=radio] { position: absolute; top: 14px; right: 14px; z-index: 3; width: 18px; min-width: 18px; height: 18px; margin: 0; padding: 0; accent-color: var(--orange); }
+.tj-root .rl-opt b { display: block; font-size: .92rem; line-height: 1.25; }
+.tj-root .rl-opt b .badge { font-size: .68rem; vertical-align: middle; }
+.tj-root .rl-opt small { display: block; color: var(--muted); font-size: .78rem; line-height: 1.35; }
+.tj-root .rl-pv { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: 8px; background: #11151d; overflow: hidden; margin-bottom: 6px; border: 1px solid var(--line); isolation: isolate; }
+.tj-root .rl-pv i { position: absolute; display: block; border-radius: 3px; }
+.tj-root .rl-pv .rl-b { left: 0; right: 0; top: 0; height: 50%; border-radius: 0; background: var(--fl) center / cover no-repeat; }
+.tj-root .rl-pv .rl-s { left: 8%; width: 46%; height: 6%; background: rgba(255, 255, 255, .85); z-index: 2; }
+.tj-root .rl-pv .rl-f1 { left: 6%; width: 38%; bottom: 6%; background: #2a3140; }
+.tj-root .rl-pv .rl-f2 { left: 50%; right: 6%; bottom: 6%; background: rgba(235, 116, 42, .45); }
+.tj-root .rl-fill .rl-b { height: 52%; background: var(--fl) center / contain no-repeat; isolation: isolate; }
+.tj-root .rl-fill .rl-b::before { content: ''; position: absolute; inset: -6px; background: var(--fl) center / cover no-repeat; filter: blur(6px) brightness(.6); z-index: -1; }
+.tj-root .rl-fill .rl-s { top: 57%; } .tj-root .rl-fill .rl-f1, .tj-root .rl-fill .rl-f2 { top: 68%; }
+.tj-root .rl-whole .rl-b { height: 40%; background: var(--fl) center / contain no-repeat; isolation: isolate; } .tj-root .rl-whole .rl-b::before { content: ''; position: absolute; inset: -6px; background: var(--fl) center / cover no-repeat; filter: blur(6px) brightness(.6); z-index: -1; }
+.tj-root .rl-whole .rl-s { top: 45%; } .tj-root .rl-whole .rl-f1, .tj-root .rl-whole .rl-f2 { top: 56%; }
+.tj-root .rl-banner .rl-b { height: 24%; } .tj-root .rl-banner .rl-s { top: 13%; } .tj-root .rl-banner .rl-f1, .tj-root .rl-banner .rl-f2 { top: 32%; }
+.tj-root .rl-side .rl-s { top: 7%; } .tj-root .rl-side .rl-b { left: 6%; right: auto; width: 38%; top: 19%; bottom: 6%; height: auto; border-radius: 4px; background: #0d1017 var(--fl) center / contain no-repeat; } .tj-root .rl-side .rl-f1 { display: none; } .tj-root .rl-side .rl-f2 { top: 19%; }
+.tj-root .rl-hidden .rl-b { display: none; } .tj-root .rl-hidden .rl-s { top: 9%; } .tj-root .rl-hidden .rl-f1, .tj-root .rl-hidden .rl-f2 { top: 24%; }
+.tj-root .rsvp-look-field { margin-top: 14px; }
+/* Admin → Settings: welcome email preview */
+.tj-root .wel-box { margin-top: 12px; border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); max-width: 680px; }
+.tj-root .wel-subj { margin: 0 0 8px; }
+.tj-root .wel-frame { display: block; width: 100%; min-height: 640px; border: 0; border-radius: 10px; background: #f3f4f7; }
+.tj-root .wel-text pre { white-space: pre-wrap; font-size: .82rem; background: var(--card); border-radius: 8px; padding: 10px; max-height: 360px; overflow: auto; }
+
 
 /* =========================================================
    WordPress / Elementor integration

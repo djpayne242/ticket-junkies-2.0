@@ -147,6 +147,7 @@ class TJ_Store {
         'emailEnabled' => false, 'resendApiKey' => '', 'smsEnabled' => false, 'twilioSid' => '', 'twilioToken' => '', 'twilioFrom' => '',
         'mailMethod' => 'auto', 'smtpHost' => '', 'smtpPort' => 587, 'smtpSecure' => 'tls', 'smtpUser' => '', 'smtpPass' => '',
         'adminAlerts' => array('userSignup' => true, 'organizerSignup' => true, 'ticketSale' => true, 'eventCreated' => true),
+        'organizerWelcome' => true, 'organizerWelcomeSubject' => '', 'organizerWelcomeIntro' => '', // v3.0.11: welcome email for new organizers (blank = default text)
       ),
       'cardHashKey' => '',
       'captcha' => array(

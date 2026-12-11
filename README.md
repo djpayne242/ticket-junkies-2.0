@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.11 — RSVP flyer look and organizer welcome email
+
+- **RSVP event page flyer**: by default the flyer now **fills the whole flyer area** at the top of the page in its own shape — nothing cut off, no empty bars (a very tall flyer gets a soft blurred copy of itself at the sides on wide screens; on phones it is full width).
+- **Flyer look** choices: **Fill the area**, **Whole flyer, wide box**, **Banner**, **Side by side** (flyer left, RSVP form right; flyer on top on phones) and **Hidden**, each with a small preview. Admins set the site default in **Admin Panel → 📩 RSVP**; organizers can pick a look per event in **✏️ Edit RSVP**, the Create RSVP form or the event's 📩 RSVP section (**Site default** follows the admin's choice).
+- **Organizer welcome email**: new organizers (sign-up, or an admin making someone an organizer) get one welcome email with a short "How Ticket Junkies works" breakdown (create an event in 3 steps, selling tickets, RSVP, pay-per-view, door check-in, printed tickets & POS, payouts) and buttons to the Organizer Dashboard, + Create Event, FAQ and Contact. Sent only once per person; shows in **Admin → Emails & Texts**.
+- **Admin → Settings → Organizer welcome email**: on/off switch, your own subject and message ({name}, {organizer}), **👁 Preview** and **✉️ Send test**.
+- FAQ: RSVP host answer updated, two new questions (flyer look, what new organizers get). The live FAQ page is updated once when an admin opens the WordPress dashboard (old page kept in post meta `_tj_faq_before_311`).
+
 ## What's new in 3.0.10 — RSVP manager and Admin RSVP settings
 
 - **Admin Panel → 📩 RSVP**: site-wide RSVP settings with on/off switches — RSVP on/off, which answers guests can pick (Maybe / No), guests can change their reply, always ask for a phone number, plus-ones on/off and the most extra guests, defaults for new RSVPs (extra guests, guest limit), close RSVPs N hours before the start, waitlist when full, organizers' own question, automatic reminder (hours before, also by text), organizer updates on/off (also by text) with a daily limit per event, and the plan (free replies per event, Unlimited RSVP price and days, or everything free). The defaults keep the old behaviour. The page also lists every organizer's RSVP events.

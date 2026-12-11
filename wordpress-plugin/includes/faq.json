@@ -112,6 +112,10 @@
         "{sell}. Then click <strong>+ Create Event</strong>, fill in the steps and publish. Your event page is ready to share straight away."
       ],
       [
+        "What do I get when I sign up as an organizer?",
+        "We send you a <strong>welcome email</strong> with a short guide to how Ticket Junkies works: creating your event in 3 steps, selling tickets (buyers get QR tickets by email and text, saved in My Tickets), RSVP events with Yes / Maybe / No and a waitlist, pay-per-view with watch codes, door check-in with the Ticket Scanner, printed tickets and the POS, and getting paid from <strong>Payouts</strong>. It has buttons to your <strong>Organizer Dashboard</strong>, <strong>+ Create Event</strong>, this FAQ and Contact Us. Didn't get it? Check your junk or spam folder, or contact us."
+      ],
+      [
         "Where is my Organizer Dashboard?",
         "Log in and press <strong>📊 Organizer Dashboard</strong> in the top menu. It has your events and sales, the door scanner and door staff, printed tickets, coupon codes, emails to your guests and payout requests."
       ],
@@ -213,7 +217,11 @@
       ],
       [
         "How do I create an RSVP as a host?",
-        "Choose <strong>+ Create Event → 📩 RSVP</strong>. Add the event details, date and place, then set the RSVP options: an optional <strong>RSVP by</strong> date, how many extra guests each reply can bring, an optional <strong>guest limit</strong>, which questions to ask (phone number, dietary needs, accessibility needs, a note to the host) and, when the site allows it, one question of your own. No tickets are needed. You can also turn on <strong>Collect RSVPs for this event</strong> on a normal ticketed event."
+        "Choose <strong>+ Create Event → 📩 RSVP</strong>. Add the event details, flyer, date and place, then set the RSVP options: an optional <strong>RSVP by</strong> date, how many extra guests each reply can bring, an optional <strong>guest limit</strong>, which questions to ask (phone number, dietary needs, accessibility needs, a note to the host), when the site allows it one question of your own, and the <strong>flyer look</strong> of your RSVP page. No tickets are needed. You can also turn on <strong>Collect RSVPs for this event</strong> on a normal ticketed event."
+      ],
+      [
+        "How does my flyer look on the RSVP page, and can I change it?",
+        "By default your flyer <strong>fills the whole flyer area</strong> at the top of the RSVP page in its own shape, so nothing is cut off and there are no empty bars (on wide screens a very tall flyer gets a soft blurred copy of itself at the sides). To change it, press <strong>📩 RSVP</strong> in your menu, open your event and press <strong>✏️ Edit RSVP</strong> (or use the 📩 RSVP section when you create or edit the event), then pick a <strong>Flyer look</strong>: <strong>Fill the area</strong>, <strong>Whole flyer, wide box</strong> (a shorter box with a soft blurred copy of your flyer behind it), <strong>Banner</strong> (a short wide strip, the only look that trims the flyer), <strong>Side by side</strong> (flyer on the left, RSVP form on the right) or <strong>Hidden</strong>. Each choice shows a small preview. <strong>Site default</strong> uses the look set by TicketJunkies."
       ],
       [
         "Can I make my RSVP private (invite only)?",
