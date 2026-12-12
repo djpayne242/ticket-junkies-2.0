@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.19 — Phones: buttons no longer stuck together
+
+- **You're going! page** (after buying or registering): **Go to My Dashboard**, **Download tickets (PDF)** and **Find more events** now sit in their own row with space between them; on phones they stack as equal, full-width buttons 12 px apart instead of touching.
+- Same spacing for the buttons under the multi-event order summary.
+- New phone/tablet check for buttons that touch, run on every page of ticketjunkies.com at 360–1024 px.
+
 ## What's new in 3.0.18 — Phones & tablets: no more clashing at the bottom of the page
 
 - **Popular cities (and every other TicketJunkies Elementor widget) no longer spill over the next section and the footer** on iPhones, Android phones and tablets. Elementor measured tall widgets too short inside column boxes; TicketJunkies widgets now always take the full width of their column, so they get their real height.

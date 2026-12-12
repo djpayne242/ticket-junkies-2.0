@@ -2392,7 +2392,7 @@ function showCartDone(r) {
           <div><strong>${esc(o.event ? o.event.title : 'Event')}</strong><div class="muted small">${o.tickets.length} ticket${o.tickets.length === 1 ? '' : 's'} · Order ${esc(o.id.slice(-8).toUpperCase())}${o.event ? ' · ' + esc(fmtLong(o.event.startsAt)) : ''}</div></div>
           <div class="actions"><a class="btn btn-blue btn-sm" href="#/order/${esc(o.id)}">View tickets</a><a class="btn btn-ghost btn-sm" href="${orderPdfHref(o.id)}" download>⬇ PDF</a></div>
         </div>`).join('')}</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:16px"><a class="btn btn-primary" href="#/tickets">Go to My Dashboard</a><a class="btn btn-ghost" href="#/">Find more events</a></div>
+      <div class="confirm-actions confirm-actions-l"><a class="btn btn-primary" href="#/tickets">Go to My Dashboard</a><a class="btn btn-ghost" href="#/">Find more events</a></div>
     </div></div>`;
 }
 
@@ -2773,7 +2773,7 @@ async function pageOrder(id) {
       <div class="big">🎉</div>
       <h1 class="display" style="font-size:2.2rem">You're going!</h1>
       <p class="muted">${order.tickets.length} ticket${order.tickets.length > 1 ? 's' : ''} for <strong>${esc(order.event?.title)}</strong>. Show your ticket code at the door.<br/>Your tickets are saved in <strong>My Dashboard</strong> — download them any time.</p>
-      <a class="btn btn-blue" href="#/tickets">Go to My Dashboard</a> <a class="btn btn-primary" href="/api/orders/${esc(order.id)}/tickets.pdf" download>⬇ Download tickets (PDF)</a> <a class="btn btn-ghost" href="#/">Find more events</a>
+      <div class="confirm-actions"><a class="btn btn-blue" href="#/tickets">Go to My Dashboard</a><a class="btn btn-primary" href="/api/orders/${esc(order.id)}/tickets.pdf" download>⬇ Download tickets (PDF)</a><a class="btn btn-ghost" href="#/">Find more events</a></div>
       ${order.event ? `<div class="going-share"><strong>📣 Tell your friends you're going!</strong><div class="quick-share" style="justify-content:center">${quickShareHtml(order.event, true)}</div></div>` : ''}
     </div>
     ${orderBlock(order)}`;
