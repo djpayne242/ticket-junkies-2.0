@@ -9066,7 +9066,7 @@ function pastEventCard(e) {
   const who = (e.organizers || []).filter(Boolean);
   const where = [e.venue, e.city].filter(Boolean).join(', ');
   return `<article class="pe-card">
-    <a class="pe-img" href="${esc(href)}">${cover(e)}<span class="pe-badge">Event ended</span></a>
+    <a class="pe-img" href="${esc(href)}">${cover(e).replace(/loading="lazy"/g, 'loading="eager"')}<span class="pe-badge">Event ended</span></a>
     <div class="pe-body">
       <div class="pe-date">📅 ${esc(peDate(e.startsAt))}${e.sessionLabel ? ' · ' + esc(e.sessionLabel) : ''}</div>
       <h3><a href="${esc(href)}">${esc(e.title)}</a></h3>

@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.18 — Phones & tablets: no more clashing at the bottom of the page
+
+- **Popular cities (and every other TicketJunkies Elementor widget) no longer spill over the next section and the footer** on iPhones, Android phones and tablets. Elementor measured tall widgets too short inside column boxes; TicketJunkies widgets now always take the full width of their column, so they get their real height.
+- **Green ↑ Back to top button**: no longer covers the last footer links on phones and tablets (the footer gets room under it), and stays hidden while the cookie notice is open (it covered **Accept all**).
+- **Expired events band**: flyers load straight away and keep their space, so the **Event ended** badge no longer sits on top of the date while a flyer loads.
+- Checked on all pages of ticketjunkies.com at 360, 390, 412, 440 (Android & iPhone), 768, 820 and 1024 px (tablets).
+
 ## What's new in 3.0.17 — Search filters show by default, Event filter
 
 - **Home page search shows every filter by default**: Event, Category, Organizer, Venue, Date and Price are open straight away (one row on desktop, two columns on phones). **⚙️ Filters** still hides / shows them.

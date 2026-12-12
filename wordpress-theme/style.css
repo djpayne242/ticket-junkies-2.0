@@ -4,7 +4,7 @@ Theme URI: https://github.com/djpayne242/ticket-junkies-2.0
 Author: Dj Payne Events
 Author URI: https://ticketjunkies.com
 Description: The official theme for the TicketJunkies event ticketing plugin. Light and fast, built for Elementor and WooCommerce, with day/night mode, your brand colours and fonts in Appearance → Customize → TicketJunkies Theme. Updates arrive from GitHub together with the plugin. Put your own changes in the "TicketJunkies Child" theme so updates never overwrite them.
-Version: 3.0.17
+Version: 3.0.18
 Requires at least: 6.0
 Tested up to: 6.9
 Requires PHP: 7.4
@@ -312,3 +312,8 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 .tjt-el-footer-wrap .tjt-footer-menu ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 18px; justify-content: center; }
 .tjt-el-footer-wrap .tjt-footer-menu a { font-weight: 600; }
 .tjt-el-footer-wrap .tjt-copy, .tjt-el-footer-wrap p { margin: 0; }
+
+/* v3.0.18: phones & tablets: the ↑ Back to top button no longer covers the last footer links */
+@media (max-width: 1024px) { .tjt-el-footer-wrap, .tjt-footer { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+/* v3.0.18: the ↑ Back to top button stays out of the way while the cookie notice is open (it covered "Accept all" on phones) */
+body:has(.tjc) #tjTop.tj-top { display: none; }

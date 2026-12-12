@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.18 =
+* Phones & tablets: the green ↑ Back to top button no longer covers the last footer links, and it stays hidden while the cookie notice is open.
+
 = 3.0.17 =
 * Released together with plugin 3.0.17 (search filters show by default, Event filter). No theme changes.
 

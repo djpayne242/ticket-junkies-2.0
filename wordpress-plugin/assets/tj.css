@@ -4028,6 +4028,14 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .del-acct .del-to { margin: 4px 0 0; }
 .tj-root .del-acct .del-to.hidden { display: none; }
 
+/* ===== v3.0.18: phones & tablets ===== */
+/* Expired events band: the flyer keeps its space while it loads (it moves all the time, so lazy loading could leave it empty and
+   the "Event ended" badge sat on top of the date) */
+.tj-root .pe-card .pe-img { min-height: 160px; }
+
+/* v3.0.18: the ↑ Back to top button stays out of the way while the cookie notice is open (it covered "Accept all" on phones) */
+.tj-root:has(.tjc) #tjTop.tj-top { display: none; }
+
 
 /* =========================================================
    WordPress / Elementor integration
@@ -4231,3 +4239,12 @@ body.woocommerce-account:not(.logged-in) .woocommerce-MyAccount-content, body.wo
 .woocommerce .return-to-shop { text-align: center; }
 /* Thank-you card */
 .tj-thanks-page { padding: 30px 10px 60px; }
+
+/* ===== v3.0.18: phones & tablets ===== */
+/* Elementor sizes widgets in a column box from a quick first measure; tall TicketJunkies widgets (Popular cities, venues …)
+   could come out shorter than their content and spill over the next section / the footer. Full width = measured right. */
+.e-con > .elementor-widget[class*=" elementor-widget-tj"], .e-con > .e-con-inner > .elementor-widget[class*=" elementor-widget-tj"] { width: 100%; }
+/* the green ↑ Back to top button no longer covers the last footer links */
+@media (max-width: 1024px) { .tjt-el-footer-wrap, .tjt-footer { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+/* v3.0.18: the ↑ Back to top button stays out of the way while the cookie notice is open (it covered "Accept all" on phones) */
+body:has(.tjc) #tjTop.tj-top { display: none; }
