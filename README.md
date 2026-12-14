@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.21 — Admin side menu: bigger, Dock-style hover glow
+
+**Admin Panel side menu: bigger and easier to see**
+- Bigger, easier-to-read menu: larger names (about 16 px) and icons, and a wider menu column.
+- **macOS Dock-style hover**: the item under your mouse pops out and glows orange (its icon lights up too), and the items next to it grow a little, so you always know which section you are about to open. The section you are in stays highlighted in blue.
+- Still shows every item at once with no scroll bar inside the menu. On taller screens it stays in view while you scroll the page; on shorter laptop screens it scrolls with the page.
+- People who turn on "reduce motion" on their computer get the glow without the movement.
+
 ## What's new in 3.0.20 — Service fee: buyer or organizer pays; admin fee off per event
 
 **Service fee: you choose who pays it**

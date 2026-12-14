@@ -4053,15 +4053,36 @@ body:has(.tjc) #tjTop.tj-top { display: none; }
   .confirm-actions .btn { width: 100%; justify-content: center; text-align: center; }
 }
 
-/* ===== v3.0.20: admin side menu shows every item at once: no scrolling inside the menu box, slimmer rows so all 24 fit on a laptop screen ===== */
+/* ===== v3.0.20: admin side menu shows every item at once (no scrolling inside the menu box) =====
+   v3.0.21: bigger, easier-to-read rows and a macOS Dock-style hover: the item under the mouse grows and glows,
+   its neighbours grow a little, so it is clear which one you are about to open. */
 @media (min-width: 901px) {
-  .admin-wrap.al-side .admin-menu { position: static; gap: 1px; padding: 6px; max-height: none; overflow: visible; }
-  .admin-wrap.al-side .am-card { padding: 2px 8px; gap: 8px; min-height: 0; }
-  .admin-wrap.al-side .am-ico { flex-basis: 22px; width: 22px; height: 22px; font-size: .85rem; border-radius: 6px; }
-  .admin-wrap.al-side .am-txt strong { font-size: .86rem; line-height: 1.2; }
+  .admin-wrap.al-side { grid-template-columns: 272px minmax(0, 1fr); gap: 26px; }
+  .admin-wrap.al-side .admin-menu { position: static; gap: 2px; padding: 8px; max-height: none; overflow: visible; }
+  .admin-wrap.al-side .am-card { position: relative; padding: 3px 10px; gap: 11px; min-height: 0; transform-origin: left center;
+    transition: transform .2s cubic-bezier(.2, .8, .3, 1.2), box-shadow .2s ease, background-color .2s ease, border-color .2s ease; will-change: transform; }
+  .admin-wrap.al-side .am-ico { flex-basis: 28px; width: 28px; height: 28px; font-size: 1.05rem; border-radius: 8px; transition: transform .2s cubic-bezier(.2, .8, .3, 1.2), box-shadow .2s ease; }
+  .admin-wrap.al-side .am-txt strong { font-size: 1.02rem; line-height: 1.3; font-weight: 700; letter-spacing: .005em; }
+  /* Dock hover: the item pops out and glows */
+  .admin-wrap.al-side .am-card:hover, .admin-wrap.al-side .am-card:focus-visible {
+    z-index: 3; transform: translateX(6px) scale(1.08); border-color: var(--orange);
+    background: linear-gradient(90deg, rgba(235, 116, 42, .30), rgba(235, 116, 42, .12));
+    box-shadow: 0 0 0 2px var(--orange), 0 0 18px 3px rgba(235, 116, 42, .8), 0 0 34px 2px rgba(235, 116, 42, .3), 0 10px 22px rgba(0, 0, 0, .28); }
+  .admin-wrap.al-side .am-card:hover .am-ico, .admin-wrap.al-side .am-card:focus-visible .am-ico { transform: scale(1.15); background: var(--orange); box-shadow: 0 0 14px 2px rgba(235, 116, 42, .8); }
+  .admin-wrap.al-side .am-card:hover .am-txt strong, .admin-wrap.al-side .am-card:focus-visible .am-txt strong { color: var(--ink); text-shadow: 0 0 10px rgba(235, 116, 42, .45); }
+  :root[data-theme="dark"] .admin-wrap.al-side .am-card:hover .am-txt strong { color: #fff; text-shadow: 0 0 10px rgba(235, 116, 42, .7); }
+  /* the items next to it grow a little, like the Dock */
+  .admin-wrap.al-side .am-card:hover + .am-card, .admin-wrap.al-side .am-card:has(+ .am-card:hover) { z-index: 2; transform: translateX(3px) scale(1.035); }
+  .admin-wrap.al-side .am-card:hover + .am-card + .am-card, .admin-wrap.al-side .am-card:has(+ .am-card + .am-card:hover) { z-index: 1; transform: translateX(1px) scale(1.012); }
+  .admin-wrap.al-side .am-card.active:not(:hover) { background: rgba(55, 110, 184, .16); }
 }
-/* tall enough screens: the whole menu stays in view while the page scrolls */
-@media (min-width: 901px) and (min-height: 840px) {
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) {
+  .admin-wrap.al-side .am-card, .admin-wrap.al-side .am-ico { transition: none; }
+  .admin-wrap.al-side .am-card:hover, .admin-wrap.al-side .am-card:focus-visible, .admin-wrap.al-side .am-card:hover + .am-card, .admin-wrap.al-side .am-card:has(+ .am-card:hover),
+  .admin-wrap.al-side .am-card:hover + .am-card + .am-card, .admin-wrap.al-side .am-card:has(+ .am-card + .am-card:hover), .admin-wrap.al-side .am-card:hover .am-ico { transform: none; }
+}
+/* tall enough screens: the whole menu stays in view while the page scrolls (shorter screens: it scrolls with the page, still all items, no inner scroll bar) */
+@media (min-width: 901px) and (min-height: 1060px) {
   .admin-wrap.al-side .admin-menu { position: sticky; top: 104px; }
 }
 
