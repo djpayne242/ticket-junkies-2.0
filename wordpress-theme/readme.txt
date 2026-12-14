@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.20 =
+* Released together with plugin 3.0.20 (service fee choice, admin side menu, phone search). No theme changes.
+
 = 3.0.19 =
 * Released together with plugin 3.0.19 (phone layout fixes). No theme changes.
 

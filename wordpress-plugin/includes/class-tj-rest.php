@@ -265,6 +265,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/pages', 'r_admin_pages');
     self::route('PUT', '/admin/hero', 'r_admin_hero');
     self::route('POST', '/admin/events/:id/feature', 'r_admin_event_feature');
+    self::route('PUT', '/admin/events/:id/fee', 'r_admin_event_fee');
     self::route('GET', '/slider', 'r_slider');
     self::route('GET', '/venues', 'r_venues');
     self::route('GET', '/venues/:id', 'r_venue_get');
@@ -371,6 +372,12 @@ class TJ_Rest {
     $s = self::settings();
     return $price > 0 ? self::round2($price * $s['feePercent'] + $s['feeFixed']) : 0;
   }
+  // v3.0.20: service fee per event. An admin can switch it off for one event (feeOff); the organizer picks who pays it
+  // (feePayer): 'buyer' = on top of the ticket price (default), 'organizer' = buyers pay exactly the price, the fee comes out of the organizer's money.
+  public static function fee_payer($ev) { return is_array($ev) && self::g($ev, 'feePayer') === 'organizer' ? 'organizer' : 'buyer'; }
+  public static function ev_ticket_fee($ev, $price) { return is_array($ev) && !empty($ev['feeOff']) ? 0 : self::ticket_fee($price); }
+  public static function buyer_fee($ev, $price) { return self::fee_payer($ev) === 'organizer' ? 0 : self::ev_ticket_fee($ev, $price); }
+  public static function org_fee($ev, $price) { return self::fee_payer($ev) === 'organizer' ? self::ev_ticket_fee($ev, $price) : 0; }
 
   // ---------- users / auth ----------
   public static function current_user() {
@@ -618,7 +625,7 @@ class TJ_Rest {
       // cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown
       if (!empty($t['deleted']) || (!self::is_public_tier($t) && !$own)) continue;
       $tiers[] = array('id' => $t['id'], 'name' => $t['name'], 'description' => (string) self::g($t, 'description', ''), 'visibility' => self::g($t, 'visibility') === 'private' || !empty($t['cancelled']) ? 'private' : 'public', 'cancelled' => !empty($t['cancelled']),
-        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, min($t['quantity'] - $t['sold'], $caps !== null && isset($caps[$t['id']]) ? $caps[$t['id']] : PHP_INT_MAX)), 'seated' => $caps !== null && self::g($t, 'seated') !== false, 'fee' => self::n(self::ticket_fee($t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
+        'kind' => self::tier_kind($t), 'price' => $t['price'], 'suggested' => self::g($t, 'suggested'), 'salesStart' => self::g($t, 'salesStart'), 'salesEnd' => self::g($t, 'salesEnd'), 'saleState' => self::tier_sale_state($t), 'onSale' => self::tier_on_sale($t), 'maxPerPerson' => self::g($t, 'maxPerPerson') ? (int) $t['maxPerPerson'] : null, 'boughtByYou' => isset($mine[$t['id']]) ? $mine[$t['id']] : 0, 'remaining' => max(0, min($t['quantity'] - $t['sold'], $caps !== null && isset($caps[$t['id']]) ? $caps[$t['id']] : PHP_INT_MAX)), 'seated' => $caps !== null && self::g($t, 'seated') !== false, 'fee' => self::n(self::buyer_fee($ev, $t['price'])), 'addons' => self::public_addons($t), 'addonPick' => self::g($t, 'addonPick') === 'one' ? 'one' : 'many');
     }
     return array(
       'id' => $ev['id'], 'title' => $ev['title'], 'category' => $ev['category'], 'tags' => array_values(array_filter((array) self::g($ev, 'tags', array()), 'is_string')), 'description' => $ev['description'],
@@ -637,6 +644,7 @@ class TJ_Rest {
       'schedule' => self::g($ev, 'schedule') ? $ev['schedule'] : 'single', 'seriesId' => self::g($ev, 'seriesId') ? $ev['seriesId'] : null,
       'sessionLabel' => (string) self::g($ev, 'sessionLabel', ''), 'series' => self::g($ev, 'seriesId') ? self::series_dates($ev, $viewer) : array(),
       'isOwner' => (bool) $own,
+      'feePayer' => self::fee_payer($ev), 'feeOff' => !empty($ev['feeOff']),
       'venueId' => self::venue_id_for($ev['venue'], (string) $ev['city']),
       'tiers' => $tiers,
     );
@@ -848,6 +856,7 @@ class TJ_Rest {
     } else $geo = array('lat' => null, 'lng' => null, 'geoPrecision' => null);
     if ($ppv) { foreach ($tiers as &$pt) $pt['maxPerPerson'] = min(self::g($pt, 'maxPerPerson') ? (int) $pt['maxPerPerson'] : $ppv['maxPerOrder'], $ppv['maxPerOrder']); unset($pt); $seating = null; }
     return array_merge(array(
+      'feePayer' => self::g($b, 'feePayer') === 'organizer' ? 'organizer' : 'buyer',
       'title' => $title, 'category' => $category, 'tags' => $tags, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
       'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'rsvp' => $rsvp, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'flyers' => $flyers, 'imageLabel' => $imageLabel, 'status' => $status, 'tiers' => $tiers, 'ppv' => $ppv,
     ), $geo);
@@ -894,9 +903,10 @@ class TJ_Rest {
       foreach ($o['tickets'] as $t) if (!empty($t['checkedIn'])) $checked++;
       if (!empty($o['comp'])) $compOrders++; else $paidOrders++;
     }
-    $xs = 0; $xr = 0;
+    $xs = 0; $xr = 0; $of = 0;
     foreach ($orders as $o) foreach ((array) self::g($o, 'extras', array()) as $x) { $xs += (int) $x['qty']; $xr += $x['price'] * $x['qty']; }
-    return array('extrasSold' => $xs, 'extrasRevenue' => self::n(self::round2($xr)), 'sold' => $sold, 'capacity' => $capacity, 'comped' => $comped, 'paidSold' => $sold - $comped, 'revenue' => self::n(self::round2($revenue)),
+    foreach ($orders as $o) $of += (float) self::g($o, 'orgFees', 0); // service fees the organizer paid
+    return array('extrasSold' => $xs, 'extrasRevenue' => self::n(self::round2($xr)), 'sold' => $sold, 'capacity' => $capacity, 'comped' => $comped, 'paidSold' => $sold - $comped, 'revenue' => self::n(self::round2($revenue)), 'orgFees' => self::n(self::round2($of)), 'net' => self::n(self::round2($revenue - $of)),
       'orders' => $paidOrders, 'compOrders' => $compOrders, 'checkedIn' => $checked, 'shareViews' => (int) self::g($ev, 'shareViews', 0));
   }
 
@@ -1411,7 +1421,7 @@ class TJ_Rest {
         $data = self::validate_event($b2, null);
         if (isset($seen[$data['startsAt']])) self::fail(400, 'Two dates/times start at exactly the same moment. Change or remove one.');
         $seen[$data['startsAt']] = true;
-        $made[] = array_merge(array('id' => TJ_Store::new_id('evt'), 'organizerId' => $user['id']), $data, array('seriesId' => $series_id, 'createdAt' => $now));
+        $made[] = array_merge(array('id' => TJ_Store::new_id('evt'), 'organizerId' => $user['id']), $data, $user['role'] === 'admin' && self::g($body, 'feeOff') ? array('feeOff' => true) : array(), array('seriesId' => $series_id, 'createdAt' => $now));
       }
       self::sort_starts($made);
       self::follow_lead_organizer($made, $user);
@@ -1427,7 +1437,7 @@ class TJ_Rest {
     if (self::g($body, 'schedule') === 'series') $body['schedule'] = 'single';
     $data = self::validate_event($body, null);
     $ppvNote = class_exists('TJ_Ppv') ? TJ_Ppv::gate($data, $user) : '';
-    $ev = array_merge(array('id' => TJ_Store::new_id('evt'), 'organizerId' => $user['id']), $data, array('createdAt' => TJ_Store::now_iso()));
+    $ev = array_merge(array('id' => TJ_Store::new_id('evt'), 'organizerId' => $user['id']), $data, $user['role'] === 'admin' && self::g($body, 'feeOff') ? array('feeOff' => true) : array(), array('createdAt' => TJ_Store::now_iso()));
     $one = array($ev); self::follow_lead_organizer($one, $user); $ev = $one[0];
     TJ_Store::save_event($ev);
     $ev = self::ensure_geo($ev);
@@ -1490,6 +1500,7 @@ class TJ_Rest {
     $data = self::validate_event($merged, $ev);
     $ppvNote = class_exists('TJ_Ppv') ? TJ_Ppv::gate($data, $user) : '';
     $ev = array_merge($ev, $data, array('updatedAt' => TJ_Store::now_iso()));
+    if ($user['role'] === 'admin' && self::has($body, 'feeOff')) { if (!empty($body['feeOff'])) $ev['feeOff'] = true; else unset($ev['feeOff']); }
     // v3.0.10: tell RSVP guests when the date, time or place changes (the event's RSVP "notifyChanges", on by default)
     $rsvpMoved = class_exists('TJ_Rsvp') ? TJ_Rsvp::what_changed($was, $ev) : array();
     if ($rsvpMoved && is_array(self::g($ev, 'rsvp')) && $was['startsAt'] !== $ev['startsAt']) unset($ev['rsvp']['remindedAt']);
@@ -1714,9 +1725,9 @@ class TJ_Rest {
     foreach ((is_array(self::g($body, 'attendees')) ? array_values($body['attendees']) : array()) as $a) $wantSeat[] = is_array($a) && is_scalar(self::g($a, 'seatId')) ? (string) $a['seatId'] : '';
     $seats = class_exists('TJ_Seating') ? TJ_Seating::assign($ev, $tierOfTicket, $wantSeat, !$force) : array();
 
-    $subtotal = 0; $fees = 0;
-    foreach ($lines as $l) { $subtotal += $l['unit'] * $l['qty']; $fees += self::ticket_fee($l['unit']) * $l['qty']; }
-    $subtotal = self::round2($subtotal); $fees = self::round2($fees);
+    $subtotal = 0; $fees = 0; $orgFees = 0;
+    foreach ($lines as $l) { $subtotal += $l['unit'] * $l['qty']; $fees += self::buyer_fee($ev, $l['unit']) * $l['qty']; $orgFees += self::org_fee($ev, $l['unit']) * $l['qty']; }
+    $subtotal = self::round2($subtotal); $fees = self::round2($fees); $orgFees = self::round2($orgFees);
     foreach ($extras as $x) $subtotal += $x['price'] * $x['qty'];
     $subtotal = self::round2($subtotal);
     $total = self::round2($subtotal + $fees);
@@ -1752,7 +1763,7 @@ class TJ_Rest {
       'id' => TJ_Store::new_id('ord'), 'userId' => $user['id'], 'eventId' => $ev['id'],
       'items' => $oitems, 'tickets' => $tickets, 'buyerName' => $buyerName, 'buyerFirstName' => $buyerFirstName, 'buyerLastName' => $buyerLastName,
       'buyerEmail' => $buyerEmail, 'buyerPhone' => $buyerPhone, 'subtotal' => self::n($subtotal), 'fees' => self::n($fees), 'total' => self::n($total),
-    ), $card, $discount > 0 ? array('discount' => self::n($discount), 'coupon' => $couponCode) : array(), array('status' => 'paid', 'key' => self::rand_hex(12), 'createdAt' => TJ_Store::now_iso()));
+    ), $orgFees > 0 ? array('orgFees' => self::n($orgFees)) : array(), $card, $discount > 0 ? array('discount' => self::n($discount), 'coupon' => $couponCode) : array(), array('status' => 'paid', 'key' => self::rand_hex(12), 'createdAt' => TJ_Store::now_iso()));
     if ($cartId !== '') $order['cartId'] = $cartId;
     if ($extras) $order['extras'] = $extras;
     TJ_Store::save_event($ev);
@@ -2582,7 +2593,7 @@ class TJ_Rest {
     foreach (TJ_Store::users() as $x) { if ($x['role'] === 'deleted') $deletedN++; else $users[] = $x; }
     $events = TJ_Store::events();
     $all = TJ_Store::orders();
-    $sum = function ($k) use ($paid) { $s = 0; foreach ($paid as $o) $s += $o[$k]; return TJ_Rest::n(TJ_Rest::round2($s)); };
+    $sum = function ($k) use ($paid) { $s = 0; foreach ($paid as $o) $s += isset($o[$k]) ? (float) $o[$k] : 0; return TJ_Rest::n(TJ_Rest::round2($s)); };
     $by_role = function ($r) use ($users) { $n = 0; foreach ($users as $u) if ($u['role'] === $r) $n++; return $n; };
     $susp = 0; foreach ($users as $u) if ($u['suspended']) $susp++;
     $live = 0; foreach ($events as $e) if ($e['status'] === 'published' && TJ_Store::ts_ms($e['endsAt']) > $now) $live++;
@@ -2594,7 +2605,7 @@ class TJ_Rest {
       'users' => count($users), 'attendees' => $by_role('user'), 'organizers' => $by_role('organizer'), 'admins' => $by_role('admin'), 'deleted' => $deletedN,
       'suspended' => $susp, 'events' => count($events), 'liveEvents' => $live,
       'orders' => count($paid), 'refunds' => $refunds, 'ticketsSold' => $tickets,
-      'grossSales' => $sum('subtotal'), 'platformFees' => $sum('fees'), 'totalCollected' => $sum('total'),
+      'grossSales' => self::n(self::round2($sum('subtotal') - $sum('orgFees'))), 'platformFees' => self::n(self::round2($sum('fees') + $sum('orgFees'))), 'totalCollected' => $sum('total'),
       'recentOrders' => array_map(array(__CLASS__, 'admin_order'), array_slice($ro, 0, 8)),
       'recentUsers' => array_map(array(__CLASS__, 'admin_user'), array_slice($ru, 0, 6)),
     );
@@ -3961,6 +3972,17 @@ class TJ_Rest {
     do_action('litespeed_purge_all');
     return array('settings' => self::settings_view());
   }
+  /** v3.0.20: Admin → Events: turn the service fee on or off for one event. */
+  public static function r_admin_event_fee($c) {
+    self::require_admin();
+    $ev = TJ_Store::get_event((string) $c['params']['id']);
+    if (!$ev) self::fail(404, 'Event not found');
+    if (self::g($c['body'], 'feeOff')) $ev['feeOff'] = true; else unset($ev['feeOff']);
+    $ev['updatedAt'] = TJ_Store::now_iso();
+    TJ_Store::save_event($ev);
+    do_action('litespeed_purge_all');
+    return array('id' => $ev['id'], 'feeOff' => !empty($ev['feeOff']), 'feePayer' => self::fee_payer($ev));
+  }
   public static function r_admin_event_feature($c) {
     self::require_admin();
     $ev = TJ_Store::get_event((string) $c['params']['id']);
@@ -4196,7 +4218,8 @@ class TJ_Rest {
     $summary = array(
       'orders' => count($sales), 'tickets' => $nt($sales),
       'compOrders' => count($comps), 'compTickets' => $nt($comps),
-      'grossSales' => $sum($paid, function ($o) { return $o['subtotal']; }), 'fees' => $sum($paid, function ($o) { return $o['fees']; }), 'totalCollected' => $sum($paid, function ($o) { return $o['total']; }),
+      'grossSales' => $sum($paid, function ($o) { return $o['subtotal']; }), 'fees' => $sum($paid, function ($o) { return $o['fees']; }),
+      'orgFees' => $sum($paid, function ($o) { return (float) TJ_Rest::g($o, 'orgFees', 0); }), 'netSales' => $sum($paid, function ($o) { return $o['subtotal'] - (float) TJ_Rest::g($o, 'orgFees', 0); }), 'totalCollected' => $sum($paid, function ($o) { return $o['total']; }),
       'refundedOrders' => count($refunded), 'refundedAmount' => $sum($refunded, function ($o) { return $o['total']; }),
       'buyers' => count($buyers), 'cards' => count($cards),
       'avgOrder' => count($sales) ? self::n(self::round2(self::round2($salesTotal) / count($sales))) : 0,
@@ -4225,7 +4248,8 @@ class TJ_Rest {
         'id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'venue' => $e['venue'], 'status' => $e['status'], 'organizer' => (!empty($e['organizerName']) ? $e['organizerName'] : ($prom ? ($prom['organization'] ? $prom['organization'] : $prom['name']) : '')),
         'capacity' => $cap, 'soldAllTime' => $soldAll,
         'orders' => count($p), 'tickets' => $nt($p),
-        'gross' => $sum($p, function ($o) { return $o['subtotal']; }), 'fees' => $sum($p, function ($o) { return $o['fees']; }), 'total' => $sum($p, function ($o) { return $o['total']; }),
+        'gross' => $sum($p, function ($o) { return $o['subtotal']; }), 'fees' => $sum($p, function ($o) { return $o['fees']; }), 'orgFees' => $sum($p, function ($o) { return (float) TJ_Rest::g($o, 'orgFees', 0); }), 'total' => $sum($p, function ($o) { return $o['total']; }),
+        'feePayer' => self::fee_payer($e), 'feeOff' => !empty($e['feeOff']),
         'comps' => $nt($pc),
         'refunds' => count($os) - count($pAll), 'checkedIn' => $nci($pAll),
         'tiers' => $tiers,
@@ -4291,7 +4315,7 @@ class TJ_Rest {
         'buyerEmail' => $o['buyerEmail'], 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''),
         'items' => array_map(function ($i) { return array('name' => $i['tierName'], 'qty' => $i['qty'], 'price' => $i['price']); }, $o['items']),
         'qty' => count($o['tickets']), 'codes' => array_map(function ($t) { return $t['code']; }, $o['tickets']), 'checkedIn' => $ci,
-        'subtotal' => $o['subtotal'], 'fees' => $o['fees'], 'total' => $o['total'], 'refundedAt' => self::g($o, 'refundedAt') ? $o['refundedAt'] : null,
+        'subtotal' => $o['subtotal'], 'fees' => $o['fees'], 'orgFees' => self::n((float) self::g($o, 'orgFees', 0)), 'total' => $o['total'], 'refundedAt' => self::g($o, 'refundedAt') ? $o['refundedAt'] : null,
       ));
       if ($withCards) $row = array_merge($row, array('cardBrand' => (string) self::g($o, 'cardBrand', ''), 'cardLast4' => (string) self::g($o, 'cardLast4', ''), 'cardHolder' => (string) self::g($o, 'cardHolder', ''), 'cardFingerprint' => $cardKey($o)));
       $transactions[] = $row;
@@ -4374,23 +4398,27 @@ class TJ_Rest {
       if (!$single) $cols[] = self::col('Event', 18);
       $cols = array_merge($cols, array(self::col('Buyer', 14), self::col('Email', 20), self::col('Phone', 12)));
       if ($wc) $cols = array_merge($cols, array(self::col('Card', 13), self::col('Name on card', 13)));
-      $cols = array_merge($cols, array(self::col('Qty', 5, 'int'), self::col('Ticket types', 15), self::col('Ticket codes', 16), self::col('Subtotal', 9, 'money'), self::col('Fees', 8, 'money'), self::col('Total', 9, 'money'), self::col('Status', 9)));
-      $rows = array(); $tq = 0; $ts = 0; $tf = 0; $tt = 0;
+      $cols = array_merge($cols, array(self::col('Qty', 5, 'int'), self::col('Ticket types', 15), self::col('Ticket codes', 16), self::col('Subtotal', 9, 'money'), self::col('Fees', 8, 'money')));
+      $anyOrg = false; foreach ($r['transactions'] as $t) if (!empty($t['orgFees'])) $anyOrg = true;
+      if ($anyOrg) $cols[] = self::col('Fee paid by organizer', 10, 'money');
+      $cols = array_merge($cols, array(self::col('Total', 9, 'money'), self::col('Status', 9)));
+      $rows = array(); $tq = 0; $ts = 0; $tf = 0; $tt = 0; $to = 0;
       foreach ($r['transactions'] as $t) {
         $row = array($t['createdAt'], $t['ref']);
         if (!$single) $row[] = $t['event'];
         $row = array_merge($row, array($t['buyerName'], $t['buyerEmail'], $t['buyerPhone']));
         if ($wc) $row = array_merge($row, array($t['cardLast4'] ? ($t['cardBrand'] ? $t['cardBrand'] : 'Card') . ' •••• ' . $t['cardLast4'] : 'Free', $t['cardHolder']));
         $row = array_merge($row, array($t['qty'], implode(', ', array_map(function ($i) { return $i['qty'] . '× ' . $i['name']; }, $t['items'])), implode(', ', $t['codes']),
-          $t['subtotal'], $t['fees'], $t['total'], $t['status'] === 'refunded' ? 'Refunded' : ($t['comp'] ? 'Complimentary' : 'Paid')));
+          $t['subtotal'], $t['fees']), $anyOrg ? array($t['orgFees']) : array(), array($t['total'], $t['status'] === 'refunded' ? 'Refunded' : ($t['comp'] ? 'Complimentary' : 'Paid')));
         $rows[] = $row;
+        $to += (float) $t['orgFees'];
         $tq += $t['qty']; $ts += $t['subtotal']; $tf += $t['fees']; $tt += $t['total'];
       }
       $totals = array('Total', '');
       if (!$single) $totals[] = '';
       $totals = array_merge($totals, array('', '', ''));
       if ($wc) $totals = array_merge($totals, array('', ''));
-      $totals = array_merge($totals, array($tq, '', '', self::n(self::round2($ts)), self::n(self::round2($tf)), self::n(self::round2($tt)), ''));
+      $totals = array_merge($totals, array($tq, '', '', self::n(self::round2($ts)), self::n(self::round2($tf))), $anyOrg ? array(self::n(self::round2($to))) : array(), array(self::n(self::round2($tt)), ''));
       $model['sections'][] = array('title' => 'Transactions', 'sheet' => 'Transactions', 'columns' => $cols, 'rows' => $rows, 'totals' => $totals);
     }
     if ($want('attendees')) {

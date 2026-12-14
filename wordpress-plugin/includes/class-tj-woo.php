@@ -358,7 +358,13 @@ final class TJ_Woo {
   public static function cart_fees($cart) {
     if (!is_object($cart) || !method_exists($cart, 'get_cart')) return;
     $fees = 0;
-    foreach ($cart->get_cart() as $item) if (isset($item['tj'])) $fees += TJ_Rest::ticket_fee((float) $item['tj']['unit']) * (int) $item['quantity'];
+    $evs = array(); // v3.0.20: each event's fee setting (off / organizer pays = no fee for the buyer)
+    foreach ($cart->get_cart() as $item) {
+      if (!isset($item['tj'])) continue;
+      $eid = (string) (isset($item['tj']['eventId']) ? $item['tj']['eventId'] : '');
+      if (!array_key_exists($eid, $evs)) $evs[$eid] = $eid !== '' ? TJ_Store::get_event($eid) : null;
+      $fees += TJ_Rest::buyer_fee($evs[$eid], (float) $item['tj']['unit']) * (int) $item['quantity'];
+    }
     if ($fees > 0) $cart->add_fee('Ticket service fee', round($fees, 2), false);
   }
 

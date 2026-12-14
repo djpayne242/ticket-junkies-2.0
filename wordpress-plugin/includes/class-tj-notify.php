@@ -656,7 +656,7 @@ class TJ_Notify {
     $subject = $fill(trim((string) ($n['organizerWelcomeSubject'] ?? '')) !== '' ? trim($n['organizerWelcomeSubject']) : self::ORG_WELCOME_SUBJECT);
     $steps = array(
       array('🗓️', 'Create your event in 3 steps', 'Details and flyer → date and place → tickets, then publish. Your event page is ready to share.'),
-      array('🎟️', 'Sell tickets', 'Buyers get QR tickets by email and text, saved in My Tickets. You set the price; buyers pay a small service fee (' . $fee . ' per paid ticket). Free tickets have no fee.'),
+      array('🎟️', 'Sell tickets', 'Buyers get QR tickets by email and text, saved in My Tickets. You set the price. There is a small service fee (' . $fee . ' per paid ticket): buyers can pay it on top, or you can pay it yourself so buyers pay exactly your price. Free tickets have no fee.'),
       array('📩', 'RSVP events', 'Guests reply Yes, Maybe or No. Use a guest limit with a waitlist, and Notify guests from 📩 RSVP in your menu.'),
       array('📺', 'Pay-Per-View', 'Stream your event online. Viewers buy a watch code that works on one device.'),
       array('📷', 'Door check-in', 'Scan tickets with the Ticket Scanner on any phone (green = admitted) and add door staff.'),
@@ -918,7 +918,7 @@ class TJ_Notify {
         'tag' => 'organizer.sale',
         'heading' => 'You sold ' . $qty . ' ticket' . self::s($qty) . '!',
         'preheader' => $o['buyerName'] . ' bought ' . $qty . ' ticket' . self::s($qty) . ' for ' . $ev['title'] . '.',
-        'body' => self::detail_table(array(array('Event', '<strong>' . self::h($ev['title']) . '</strong>'), array('When', self::h(self::when($ev['startsAt']))), array('Order #', $orderCell), array('Buyer', $buyerCell), array('Tickets', $itemsHtml), array('Your revenue (this order)', '<strong>' . self::money($o['subtotal']) . '</strong>'), array('Total sold', $stats['sold'] . ' / ' . $stats['capacity']), array('Total revenue to date', self::money($stats['revenue'])))) . self::attendee_table($o),
+        'body' => self::detail_table(array(array('Event', '<strong>' . self::h($ev['title']) . '</strong>'), array('When', self::h(self::when($ev['startsAt']))), array('Order #', $orderCell), array('Buyer', $buyerCell), array('Tickets', $itemsHtml), array('Your revenue (this order)', !empty($o['orgFees']) ? '<strong>' . self::money(round($o['subtotal'] - $o['orgFees'], 2)) . '</strong><br><span style="color:#6b7280;font-weight:400">' . self::money($o['subtotal']) . ' ticket sales − ' . self::money($o['orgFees']) . ' service fee (you chose to pay it)</span>' : '<strong>' . self::money($o['subtotal']) . '</strong>'), array('Total sold', $stats['sold'] . ' / ' . $stats['capacity']), array('Total revenue to date', self::money(!empty($stats['orgFees']) ? $stats['net'] : $stats['revenue'])))) . self::attendee_table($o),
         'cta' => array('label' => 'View attendees', 'url' => self::route('#/attendees/' . $ev['id'])),
       ));
       foreach ($o['items'] as $it) {
@@ -938,7 +938,7 @@ class TJ_Notify {
         array('Buyer', $buyerCell),
         array('Tickets', $itemsHtml),
         array('Ticket sales', self::money($o['subtotal'])),
-        array('Platform fees (yours)', '<strong>' . self::money($o['fees']) . '</strong>'),
+        array('Platform fees (yours)', '<strong>' . self::money(round((float) $o['fees'] + (float) (isset($o['orgFees']) ? $o['orgFees'] : 0), 2)) . '</strong>' . (!empty($o['orgFees']) ? ' <span style="color:#6b7280;font-weight:400">(' . self::money($o['orgFees']) . ' paid by the organizer)</span>' : '')),
         array('Total collected', '<strong>' . self::money($o['total']) . '</strong>'),
         !empty($o['cardLast4']) ? array('Payment', self::h(!empty($o['cardBrand']) ? $o['cardBrand'] : 'Card') . ' •••• ' . self::h($o['cardLast4']) . (!empty($o['cardHolder']) ? ' · ' . self::h($o['cardHolder']) : '')) : null,
         $guests ? array('Guest emails sent', (string) count($guests)) : null,

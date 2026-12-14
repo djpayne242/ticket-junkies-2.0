@@ -22,6 +22,24 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.20 — Service fee: buyer or organizer pays; admin fee off per event
+
+**Service fee: you choose who pays it**
+- **Organizers** pick who pays the service fee on each event (step 3 of Create/Edit event → **💳 Service fee**):
+  - **🧾 Buyer pays the fee**: added on top of the ticket price, as before (the default).
+  - **🤝 I pay the fee**: buyers pay exactly the ticket price; the fee comes out of the organizer's ticket money.
+- **🧮 Price helper**: type the total buyers should pay (e.g. $20) and it suggests the ticket price that, with the fee added, comes to that total. **Use** puts it on a ticket. Each ticket price also shows what the buyer pays and what the organizer gets.
+- **Admins** can turn the service fee off for any single event: **💳 Fee: on/off** on Admin → Events, or the **Charge a service fee on this event** tick box on the event form (admins only).
+- Event page, cart, WooCommerce checkout, order emails, reports and spreadsheets all follow the event's fee setting. Fees an organizer pays are shown as **Fee paid by organizer** and taken off **Your earnings**; admin totals count them as platform fees.
+
+**Admin Panel side menu**
+- Every item in the Sidebar layout now shows at once (Cities, Cookie Settings … Users, Venues), with no scroll bar inside the menu. On screens tall enough it stays in view while you scroll the page.
+
+**Phones: smaller search box**
+- On phones the home page search shows just the search box, **⚙️ Filters** and **Search**; one tap on ⚙️ Filters opens all the filters. Tablets and computers are unchanged (all filters open). Filters already in use stay open.
+
+**FAQ** — updated answers about the service fee, a new "Can buyers pay one round price, fees included?" answer, and the phone search.
+
 ## What's new in 3.0.19 — Phones: buttons no longer stuck together
 
 - **You're going! page** (after buying or registering): **Go to My Dashboard**, **Download tickets (PDF)** and **Find more events** now sit in their own row with space between them; on phones they stack as equal, full-width buttons 12 px apart instead of touching.

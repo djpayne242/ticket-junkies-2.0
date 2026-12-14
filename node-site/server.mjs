@@ -45,6 +45,13 @@ const ticketFee = (price) => {
   const s = (db && db.settings) || { feePercent: FEE_PERCENT, feeFixed: FEE_FIXED };
   return price > 0 ? round2(price * s.feePercent + s.feeFixed) : 0;
 };
+// v3.0.20: service fee per event. An admin can switch the fee off for one event (ev.feeOff).
+// The organizer picks who pays it (ev.feePayer): 'buyer' = added on top of the ticket price (default),
+// 'organizer' = buyers pay exactly the ticket price and the fee comes out of the organizer's ticket money.
+const feePayerOf = (ev) => (ev && ev.feePayer === 'organizer' ? 'organizer' : 'buyer');
+const evTicketFee = (ev, price) => (ev && ev.feeOff ? 0 : ticketFee(price));
+const buyerFee = (ev, price) => (feePayerOf(ev) === 'organizer' ? 0 : evTicketFee(ev, price));
+const orgFee = (ev, price) => (feePayerOf(ev) === 'organizer' ? evTicketFee(ev, price) : 0);
 
 function hashPassword(pw, salt = crypto.randomBytes(16).toString('hex')) {
   return `${salt}:${crypto.scryptSync(pw, salt, 64).toString('hex')}`;
@@ -385,10 +392,11 @@ function publicEvent(ev, viewer) {
     series: ev.seriesId ? seriesDates(ev, viewer) : [],
     organizerName: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : ''),
     isOwner: !!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'),
+    feePayer: feePayerOf(ev), feeOff: !!ev.feeOff,
     // Private ticket types (comps, guest list, staff…) are only visible to the event's organizer and admins.
     // Cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown.
     tiers: ev.tiers.filter((t) => !t.deleted && (isPublicTier(t) || (!!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))))
-      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, Math.min(t.quantity - t.sold, seatCap(t))), seated: !!ev.seating && t.seated !== false, fee: ticketFee(t.price), addons: publicAddons(t), addonPick: t.addonPick === 'one' ? 'one' : 'many' })),
+      .map((t) => ({ id: t.id, name: t.name, description: t.description || '', visibility: t.visibility === 'private' || t.cancelled ? 'private' : 'public', cancelled: !!t.cancelled, kind: tierKind(t), price: t.price, suggested: t.suggested ?? null, salesStart: t.salesStart || null, salesEnd: t.salesEnd || null, saleState: tierSaleState(t), onSale: tierOnSale(t), maxPerPerson: t.maxPerPerson || null, boughtByYou: mine[t.id] || 0, remaining: Math.max(0, Math.min(t.quantity - t.sold, seatCap(t))), seated: !!ev.seating && t.seated !== false, fee: buyerFee(ev, t.price), addons: publicAddons(t), addonPick: t.addonPick === 'one' ? 'one' : 'many' })),
   };
 }
 // Cancelled ticket types (sales stopped) and deleted ones are never for sale; tickets already sold stay valid.
@@ -715,7 +723,7 @@ function validateEvent(b, existing) {
     ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, geoPrecision: b.geoPrecision === 'pin' ? 'pin' : (['venue', 'address', 'city'].includes(b.geoPrecision) ? b.geoPrecision : 'pin') }
     : { lat: null, lng: null, geoPrecision: null };
   if (ppv) for (const t of tiers) t.maxPerPerson = Math.min(Number(t.maxPerPerson) || ppv.maxPerOrder, ppv.maxPerOrder);
-  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating: ppv ? null : seating, imageUrl, imageShareUrl, imageLabel, flyers, status, tiers, rsvp, ppv, ...geo };
+  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating: ppv ? null : seating, imageUrl, imageShareUrl, imageLabel, flyers, status, tiers, rsvp, ppv, feePayer: b.feePayer === 'organizer' ? 'organizer' : 'buyer', ...geo };
 }
 
 // Looks up map coordinates for an event that has none (never overrides an organizer's pin).
@@ -748,7 +756,8 @@ function eventStats(ev) {
   const checkedIn = orders.reduce((a, o) => a + o.tickets.filter((t) => t.checkedIn).length, 0);
   const extrasSold = orders.reduce((a, o) => a + (o.extras || []).reduce((x, e) => x + e.qty, 0), 0);
   const extrasRevenue = round2(orders.reduce((a, o) => a + (o.extras || []).reduce((x, e) => x + e.price * e.qty, 0), 0));
-  return { extrasSold, extrasRevenue, sold, capacity, comped, paidSold: sold - comped, revenue, orders: orders.filter((o) => !o.comp).length, compOrders: orders.filter((o) => o.comp).length, checkedIn, shareViews: ev.shareViews || 0 };
+  const orgFees = round2(orders.reduce((a, o) => a + (o.orgFees || 0), 0)); // service fees the organizer paid
+  return { extrasSold, extrasRevenue, sold, capacity, comped, paidSold: sold - comped, revenue, orgFees, net: round2(revenue - orgFees), orders: orders.filter((o) => !o.comp).length, compOrders: orders.filter((o) => o.comp).length, checkedIn, shareViews: ev.shareViews || 0 };
 }
 
 // First/last name for any order (older orders only stored a full name)
@@ -795,7 +804,7 @@ function orgWelcomeParts(u, over = null) {
   const links = [['Organizer Dashboard', L('#/dashboard'), '#376eb8'], ['Contact us', contact, '#6b7280']];
   const steps = [
     ['🗓️', 'Create your event in 3 steps', 'Details and flyer → date and place → tickets, then publish. Your event page is ready to share.'],
-    ['🎟️', 'Sell tickets', `Buyers get QR tickets by email and text, saved in My Tickets. You set the price; buyers pay a small service fee (${fee} per paid ticket). Free tickets have no fee.`],
+    ['🎟️', 'Sell tickets', `Buyers get QR tickets by email and text, saved in My Tickets. You set the price. There is a small service fee (${fee} per paid ticket): buyers can pay it on top, or you can pay it yourself so buyers pay exactly your price. Free tickets have no fee.`],
     ['📩', 'RSVP events', 'Guests reply Yes, Maybe or No. Use a guest limit with a waitlist, and Notify guests from 📩 RSVP in your menu.'],
     ['📺', 'Pay-Per-View', 'Stream your event online. Viewers buy a watch code that works on one device.'],
     ['📷', 'Door check-in', 'Scan tickets with the Ticket Scanner on any phone (green = admitted) and add door staff.'],
@@ -1069,7 +1078,7 @@ const Notify = {
         tag: 'organizer.sale',
         heading: `You sold ${qty} ticket${qty > 1 ? 's' : ''}!`,
         preheader: `${o.buyerName} bought ${qty} ticket${qty > 1 ? 's' : ''} for ${ev.title}.`,
-        body: `${detailTable([['Event', `<strong>${h(ev.title)}</strong>`], ['When', h(when(ev.startsAt))], ['Order #', `${h(o.id.slice(-8).toUpperCase())} · ${h(when(o.createdAt))}`], ['Buyer', buyerCell], ['Tickets', itemsHtml], ['Your revenue (this order)', `<strong>${money(o.subtotal)}</strong>`], ['Total sold', `${stats.sold} / ${stats.capacity}`], ['Total revenue to date', money(stats.revenue)]])}${attendeeTable(o)}`,
+        body: `${detailTable([['Event', `<strong>${h(ev.title)}</strong>`], ['When', h(when(ev.startsAt))], ['Order #', `${h(o.id.slice(-8).toUpperCase())} · ${h(when(o.createdAt))}`], ['Buyer', buyerCell], ['Tickets', itemsHtml], ['Your revenue (this order)', o.orgFees ? `<strong>${money(round2(o.subtotal - o.orgFees))}</strong><br><span style="color:#6b7280;font-weight:400">${money(o.subtotal)} ticket sales − ${money(o.orgFees)} service fee (you chose to pay it)</span>` : `<strong>${money(o.subtotal)}</strong>`], ['Total sold', `${stats.sold} / ${stats.capacity}`], ['Total revenue to date', money(stats.orgFees ? stats.net : stats.revenue)]])}${attendeeTable(o)}`,
         cta: { label: 'View attendees', url: `${site()}/#/attendees/${ev.id}` },
       });
       for (const it of o.items) {
@@ -1089,7 +1098,7 @@ const Notify = {
         ['Buyer', buyerCell],
         ['Tickets', itemsHtml],
         ['Ticket sales', money(o.subtotal)],
-        ['Platform fees (yours)', `<strong>${money(o.fees)}</strong>`],
+        ['Platform fees (yours)', `<strong>${money(round2(o.fees + (o.orgFees || 0)))}</strong>${o.orgFees ? ` <span style="color:#6b7280;font-weight:400">(${money(o.orgFees)} paid by the organizer)</span>` : ''}`],
         ['Total collected', `<strong>${money(o.total)}</strong>`],
         o.cardLast4 && ['Payment', `${h(o.cardBrand || 'Card')} •••• ${h(o.cardLast4)}${o.cardHolder ? ` · ${h(o.cardHolder)}` : ''}`],
         guests.size && ['Guest emails sent', String(guests.size)],
@@ -1650,7 +1659,7 @@ route('POST', '/api/events', async ({ req, body }) => {
       if (!sn.endsAt || isNaN(new Date(sn.endsAt)) || new Date(sn.endsAt) <= new Date(sn.startsAt)) fail(400, `${label}: end time must be after the start time`);
       const own = sn.imageUrl ? { imageUrl: sn.imageUrl, imageShareUrl: sn.imageShareUrl || '', imageLabel: sn.imageLabel || '', flyers: [...(base.imageUrl ? [{ url: base.imageUrl, shareUrl: base.imageShareUrl || '', label: base.imageLabel || '' }] : []), ...(Array.isArray(base.flyers) ? base.flyers : [])] } : {};
       const data = validateEvent({ ...base, ...own, startsAt: sn.startsAt, endsAt: sn.endsAt, sessionLabel: sn.label || '' }, null);
-      return { id: newId('evt'), organizerId: user.id, ...data, seriesId, createdAt: now };
+      return { id: newId('evt'), organizerId: user.id, ...data, ...(user.role === 'admin' && body.feeOff ? { feeOff: true } : {}), seriesId, createdAt: now };
     });
     const seen = new Set();
     for (const e of made) { if (seen.has(e.startsAt)) fail(400, 'Two dates/times start at exactly the same moment. Change or remove one.'); seen.add(e.startsAt); }
@@ -1668,7 +1677,7 @@ route('POST', '/api/events', async ({ req, body }) => {
   if (base.schedule === 'series') base.schedule = 'single';
   const data = validateEvent(base, null);
   const ppvNote = ppvGate(data, user, ppvCfg());
-  const ev = { id: newId('evt'), organizerId: user.id, ...data, createdAt: new Date().toISOString() };
+  const ev = { id: newId('evt'), organizerId: user.id, ...data, ...(user.role === 'admin' && body.feeOff ? { feeOff: true } : {}), createdAt: new Date().toISOString() };
   db.events.push(ev);
   followLeadOrganizer([ev], user);
   syncDirectory(ev, db.users.find((u) => u.id === ev.organizerId) || user);
@@ -1691,6 +1700,7 @@ route('PUT', '/api/events/:id', async ({ req, body, params }) => {
   const data = validateEvent(merged, ev);
   const ppvNote = ppvGate(data, user, ppvCfg());
   Object.assign(ev, data, { updatedAt: new Date().toISOString() });
+  if (user.role === 'admin' && body.feeOff !== undefined) { if (body.feeOff) ev.feeOff = true; else delete ev.feeOff; }
   const rsvpMoved = rsvpWhatChanged(was, ev);
   if (rsvpMoved.length && ev.rsvp && was.startsAt !== ev.startsAt) delete ev.rsvp.remindedAt;
   const moved2 = followLeadOrganizer([ev], user);
@@ -1876,7 +1886,8 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
   const discount = cpnDiscount(coupon, ev, lines);
   const extrasTotal = round2(extras.reduce((a, x) => a + x.price * x.qty, 0));
   const subtotal = round2(gross - discount + extrasTotal);
-  const fees = round2(lines.reduce((a, l) => a + ticketFee(l.unit) * l.qty, 0));
+  const fees = round2(lines.reduce((a, l) => a + buyerFee(ev, l.unit) * l.qty, 0));
+  const orgFees = round2(lines.reduce((a, l) => a + orgFee(ev, l.unit) * l.qty, 0)); // fee the organizer pays out of the ticket money
   const total = round2(subtotal + fees);
 
   // DEMO PAYMENT: validates card format only. Replace with Stripe/PayPal before going live.
@@ -1899,7 +1910,7 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
     id: newId('ord'), userId: user.id, eventId: ev.id,
     items: lines.map((l) => ({ tierId: l.tier.id, tierName: l.tier.name, price: l.unit, qty: l.qty, ...(tierKind(l.tier) === 'donation' ? { donation: true } : {}) })),
     ...(extras.length ? { extras } : {}),
-    tickets, buyerName, buyerFirstName, buyerLastName, buyerEmail, buyerPhone, subtotal, fees, total, ...(discount ? { discount, coupon: coupon.code } : {}), ...card, status: 'paid',
+    tickets, buyerName, buyerFirstName, buyerLastName, buyerEmail, buyerPhone, subtotal, fees, ...(orgFees ? { orgFees } : {}), total, ...(discount ? { discount, coupon: coupon.code } : {}), ...card, status: 'paid',
     key: crypto.randomBytes(12).toString('hex'), createdAt: new Date().toISOString(),
   };
   if (cartId) order.cartId = cartId;
@@ -1908,6 +1919,16 @@ function placeOrder(user, ev, body, { dry = false, cartId = '', coupon = null } 
   saveDb();
   return order;
 }
+
+// v3.0.20: Admin → Events: turn the service fee on or off for one event
+route('PUT', '/api/admin/events/:id/fee', ({ req, body, params }) => {
+  requireAdmin(req);
+  const ev = db.events.find((e) => e.id === params.id) || fail(404, 'Event not found');
+  if (body.feeOff) ev.feeOff = true; else delete ev.feeOff;
+  ev.updatedAt = new Date().toISOString();
+  saveDb();
+  return { id: ev.id, feeOff: !!ev.feeOff, feePayer: feePayerOf(ev) };
+});
 
 // Complimentary tickets: organizer (own events) or admin issues free tickets from any ticket type, public or private.
 route('POST', '/api/events/:id/comp', ({ req, body, params }) => {
@@ -3655,7 +3676,7 @@ route('GET', '/api/admin/stats', ({ req }) => {
   requireAdmin(req);
   const paid = paidOrders();
   const now = Date.now();
-  const sum = (k) => round2(paid.reduce((a, o) => a + o[k], 0));
+  const sum = (k) => round2(paid.reduce((a, o) => a + (o[k] || 0), 0));
   const byRole = (r) => db.users.filter((u) => u.role === r).length;
   const live = db.users.filter((u) => u.role !== 'deleted');
   return {
@@ -3665,7 +3686,7 @@ route('GET', '/api/admin/stats', ({ req }) => {
     liveEvents: db.events.filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() > now).length,
     orders: paid.length, refunds: db.orders.filter((o) => o.status === 'refunded' && !o.test).length,
     ticketsSold: paid.reduce((a, o) => a + o.tickets.length, 0),
-    grossSales: sum('subtotal'), platformFees: sum('fees'), totalCollected: sum('total'),
+    grossSales: round2(sum('subtotal') - sum('orgFees')), platformFees: round2(sum('fees') + sum('orgFees')), totalCollected: sum('total'),
     recentOrders: [...db.orders].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 8).map(adminOrder),
     recentUsers: [...live].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 6).map(adminUser),
   };
@@ -5567,7 +5588,7 @@ function buildReport({ events, query, withCards }) {
   const summary = {
     orders: sales.length, tickets: sales.reduce((a, o) => a + o.tickets.length, 0),
     compOrders: comps.length, compTickets: comps.reduce((a, o) => a + o.tickets.length, 0),
-    grossSales: sum(paid, (o) => o.subtotal), fees: sum(paid, (o) => o.fees), totalCollected: sum(paid, (o) => o.total),
+    grossSales: sum(paid, (o) => o.subtotal), fees: sum(paid, (o) => o.fees), orgFees: sum(paid, (o) => o.orgFees || 0), netSales: sum(paid, (o) => o.subtotal - (o.orgFees || 0)), totalCollected: sum(paid, (o) => o.total),
     refundedOrders: refunded.length, refundedAmount: sum(refunded, (o) => o.total),
     buyers: new Set(sales.map((o) => o.buyerEmail.toLowerCase())).size,
     cards: new Set(paid.map(cardKey).filter(Boolean)).size,
@@ -5586,7 +5607,7 @@ function buildReport({ events, query, withCards }) {
       id: e.id, title: e.title, startsAt: e.startsAt, venue: e.venue, status: e.status, organizer: e.organizerName || prom?.organization || prom?.name || '',
       capacity: e.tiers.reduce((a, t) => a + t.quantity, 0), soldAllTime: e.tiers.reduce((a, t) => a + t.sold, 0),
       orders: p.length, tickets: p.reduce((a, o) => a + o.tickets.length, 0),
-      gross: sum(p, (o) => o.subtotal), fees: sum(p, (o) => o.fees), total: sum(p, (o) => o.total),
+      gross: sum(p, (o) => o.subtotal), fees: sum(p, (o) => o.fees), orgFees: sum(p, (o) => o.orgFees || 0), total: sum(p, (o) => o.total), feePayer: feePayerOf(e), feeOff: !!e.feeOff,
       comps: pc.reduce((a, o) => a + o.tickets.length, 0),
       refunds: os.length - pAll.length, checkedIn: pAll.reduce((a, o) => a + o.tickets.filter((t) => t.checkedIn).length, 0),
       tiers: e.tiers.map((t) => {
@@ -5643,7 +5664,7 @@ function buildReport({ events, query, withCards }) {
       buyerName: o.buyerName, ...splitName(o), buyerEmail: o.buyerEmail, buyerPhone: o.buyerPhone || '',
       items: o.items.map((i) => ({ name: i.tierName, qty: i.qty, price: i.price })),
       qty: o.tickets.length, codes: o.tickets.map((t) => t.code), checkedIn: o.tickets.filter((t) => t.checkedIn).length,
-      subtotal: o.subtotal, fees: o.fees, total: o.total, refundedAt: o.refundedAt || null,
+      subtotal: o.subtotal, fees: o.fees, orgFees: o.orgFees || 0, total: o.total, refundedAt: o.refundedAt || null,
     };
     if (withCards) Object.assign(row, { cardBrand: o.cardBrand || '', cardLast4: o.cardLast4 || '', cardHolder: o.cardHolder || '', cardFingerprint: cardKey(o) });
     return row;
@@ -5715,12 +5736,12 @@ function reportModel(r, sections, who) {
     model.sections.push({ title: 'Transactions', sheet: 'Transactions', columns: [
       { label: 'Sale date', width: 14, type: 'date' }, { label: 'Order #', width: 9 }, ...(single ? [] : [{ label: 'Event', width: 18 }]), { label: 'Buyer', width: 14 }, { label: 'Email', width: 20 }, { label: 'Phone', width: 12 },
       ...(r.withCards ? [{ label: 'Card', width: 13 }, { label: 'Name on card', width: 13 }] : []), { label: 'Qty', width: 5, type: 'int' }, { label: 'Ticket types', width: 15 }, { label: 'Ticket codes', width: 16 },
-      { label: 'Subtotal', width: 9, type: 'money' }, { label: 'Fees', width: 8, type: 'money' }, { label: 'Total', width: 9, type: 'money' }, { label: 'Status', width: 9 }],
+      { label: 'Subtotal', width: 9, type: 'money' }, { label: 'Fees', width: 8, type: 'money' }, ...(r.transactions.some((t) => t.orgFees) ? [{ label: 'Fee paid by organizer', width: 10, type: 'money' }] : []), { label: 'Total', width: 9, type: 'money' }, { label: 'Status', width: 9 }],
       rows: r.transactions.map((t) => [t.createdAt, t.ref, ...(single ? [] : [t.event]), t.buyerName, t.buyerEmail, t.buyerPhone,
         ...(r.withCards ? [t.cardLast4 ? `${t.cardBrand || 'Card'} •••• ${t.cardLast4}` : 'Free', t.cardHolder] : []), t.qty, t.items.map((i) => `${i.qty}× ${i.name}`).join(', '), t.codes.join(', '),
-        t.subtotal, t.fees, t.total, (t.status === 'refunded' ? 'Refunded' : t.comp ? 'Complimentary' : 'Paid')]),
+        t.subtotal, t.fees, ...(r.transactions.some((x) => x.orgFees) ? [t.orgFees || 0] : []), t.total, (t.status === 'refunded' ? 'Refunded' : t.comp ? 'Complimentary' : 'Paid')]),
       totals: ['Total', '', ...(single ? [] : ['']), '', '', '', ...(r.withCards ? ['', ''] : []), r.transactions.reduce((a, t) => a + t.qty, 0), '', '',
-        round2(r.transactions.reduce((a, t) => a + t.subtotal, 0)), round2(r.transactions.reduce((a, t) => a + t.fees, 0)), round2(r.transactions.reduce((a, t) => a + t.total, 0)), ''] });
+        round2(r.transactions.reduce((a, t) => a + t.subtotal, 0)), round2(r.transactions.reduce((a, t) => a + t.fees, 0)), ...(r.transactions.some((x) => x.orgFees) ? [round2(r.transactions.reduce((a, t) => a + (t.orgFees || 0), 0))] : []), round2(r.transactions.reduce((a, t) => a + t.total, 0)), ''] });
   }
   if (want('attendees')) {
     const rows = r.transactions.flatMap((t) => { const types = t.items.flatMap((i) => Array(i.qty).fill(i)); return t.codes.map((c, k) => [c, ...(single ? [] : [t.event]), types[k]?.name || '', types[k]?.price ?? 0, t.buyerFirstName, t.buyerLastName, t.buyerEmail, t.buyerPhone, t.ref, t.createdAt, t.status === 'refunded' ? 'Refunded (void)' : t.comp ? 'Valid (comp)' : 'Valid']); });

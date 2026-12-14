@@ -9,7 +9,7 @@
       ],
       [
         "Can I search for events by price?",
-        "Yes. The search box on the home page shows all its filters: <strong>Event</strong>, Category, Organizer, Venue, Date and <strong>Price</strong>. For Price, pick Free, Under $25, $25 – $50, $50 – $100 or $100 and up, or choose <strong>Custom range…</strong> and type your own lowest and highest price. Pick an event name under <strong>Event</strong> to see every date of that event. Press <strong>⚙️ Filters</strong> to hide or show the filters. On the <strong>Live Events on the Map</strong>, press <strong>⚙️</strong> next to the map search to show only events in your price range or category."
+        "Yes. On a computer or tablet, the search box on the home page shows all its filters: <strong>Event</strong>, Category, Organizer, Venue, Date and <strong>Price</strong>. For Price, pick Free, Under $25, $25 – $50, $50 – $100 or $100 and up, or choose <strong>Custom range…</strong> and type your own lowest and highest price. Pick an event name under <strong>Event</strong> to see every date of that event. On a phone the search stays small: press <strong>⚙️ Filters</strong> to open them. You can always press <strong>⚙️ Filters</strong> to hide or show the filters. On the <strong>Live Events on the Map</strong>, press <strong>⚙️</strong> next to the map search to show only events in your price range or category."
       ],
       [
         "Do I need an account to buy tickets?",
@@ -25,7 +25,7 @@
       ],
       [
         "What is the service fee?",
-        "Paid tickets have a small service fee on top of the ticket price. It is shown next to each price and in your total before you pay, so there are no surprises. Free tickets have no fee."
+        "Most paid tickets have a small service fee on top of the ticket price. Some organizers choose to pay the fee themselves, and some events have no fee at all; then you pay exactly the ticket price. Any fee is shown next to each price and in your total before you pay, so there are no surprises. Free tickets have no fee."
       ],
       [
         "How long are tickets held in my cart?",
@@ -145,7 +145,11 @@
       ],
       [
         "What does it cost to sell tickets?",
-        "Creating an organizer account and events is free. Buyers pay a small service fee per paid ticket on top of your price. Free events have no fees."
+        "Creating an organizer account and events is free. Each paid ticket has a small service fee, and you choose who pays it in <strong>💳 Service fee</strong> when you create or edit an event: <strong>Buyer pays the fee</strong> (added on top of your price) or <strong>I pay the fee</strong> (buyers pay exactly your price and the fee comes out of your ticket money). Free events have no fees."
+      ],
+      [
+        "Can buyers pay one round price, fees included?",
+        "Yes, two ways. Choose <strong>I pay the fee</strong>: a $20 ticket then costs buyers exactly $20 and the fee comes out of your $20. Or keep <strong>Buyer pays the fee</strong> and use the <strong>🧮 Price helper</strong> under 💳 Service fee: type the total you want buyers to pay (for example $20) and it suggests the ticket price that, with the fee added, comes to that total. Press <strong>Use</strong> to put that price on a ticket."
       ],
       [
         "Can more than one organizer run an event?",
@@ -317,7 +321,7 @@
       ],
       [
         "How do I buy a watch code?",
-        "Open the pay-per-view event and buy a watch code like any other ticket. You can buy one code or several in one order (for example, one for each person who will watch on their own device). The usual service fee applies to paid codes."
+        "Open the pay-per-view event and buy a watch code like any other ticket. You can buy one code or several in one order (for example, one for each person who will watch on their own device). Paid codes have the same service fee as tickets, unless the organizer pays it or the event has no fee."
       ],
       [
         "Where do I find my watch code?",

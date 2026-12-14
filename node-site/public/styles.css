@@ -4052,3 +4052,41 @@ body:has(.tjc) #tjTop.tj-top { display: none; }
   .confirm-actions { flex-direction: column; align-items: stretch; gap: 12px; max-width: 360px; margin-left: auto; margin-right: auto; }
   .confirm-actions .btn { width: 100%; justify-content: center; text-align: center; }
 }
+
+/* ===== v3.0.20: admin side menu shows every item at once: no scrolling inside the menu box, slimmer rows so all 24 fit on a laptop screen ===== */
+@media (min-width: 901px) {
+  .admin-wrap.al-side .admin-menu { position: static; gap: 1px; padding: 6px; max-height: none; overflow: visible; }
+  .admin-wrap.al-side .am-card { padding: 2px 8px; gap: 8px; min-height: 0; }
+  .admin-wrap.al-side .am-ico { flex-basis: 22px; width: 22px; height: 22px; font-size: .85rem; border-radius: 6px; }
+  .admin-wrap.al-side .am-txt strong { font-size: .86rem; line-height: 1.2; }
+}
+/* tall enough screens: the whole menu stays in view while the page scrolls */
+@media (min-width: 901px) and (min-height: 840px) {
+  .admin-wrap.al-side .admin-menu { position: sticky; top: 104px; }
+}
+
+/* ===== v3.0.20: service fee on the event form (who pays it, price helper) + admin fee switch ===== */
+.ev-fee .fee-on { margin: 0 0 12px; align-items: flex-start; }
+.ev-fee .fee-rate { margin: 0 0 10px; }
+.fee-pick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.fee-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); cursor: pointer; }
+.fee-opt input { margin-top: 3px; flex: none; }
+.fee-opt span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.fee-opt small { color: var(--muted); line-height: 1.4; }
+.fee-opt:has(input:checked) { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(55, 110, 184, .25); }
+.fee-calc { margin-top: 14px; padding: 12px 14px; border: 1px dashed var(--line); border-radius: 14px; display: flex; flex-direction: column; gap: 8px; }
+.fee-calc-in { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-weight: 700; }
+.fee-calc-in input { width: 140px; max-width: 100%; }
+.fee-use { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; align-items: center; }
+.fee-use select { width: auto; max-width: 100%; }
+.tier-fee-note { display: block; margin-top: 4px; }
+.fee-sw.on { border-color: var(--green, #84d65f); }
+.rsvp-only .ev-fee { display: none !important; }
+@media (max-width: 600px) { .fee-pick { grid-template-columns: minmax(0, 1fr); } .fee-calc-in input { width: 100%; } }
+.fee-calc input, .fee-use select { padding: 9px 12px; border-radius: 10px; border: 1px solid var(--field-line); font-size: 1rem; font-family: inherit; background: var(--card); color: var(--ink); }
+.fee-calc input:focus, .fee-use select:focus { outline: 2px solid rgba(55,110,184,.35); border-color: var(--blue); }
+
+/* ===== v3.0.20: footer links stay clear of the floating buttons on phones and tablets =====
+   back-to-top alone needs ~76px; on event pages the Share button sits under it (back-to-top raised to 88px), so ~146px. */
+@media (max-width: 1024px) { .footer { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+@media (max-width: 900px) { body:has(.fab-share) .footer, body:has(.fab-share) .tjt-el-footer-wrap, body:has(.fab-share) .tjt-footer { padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)); } }

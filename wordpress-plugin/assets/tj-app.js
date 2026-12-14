@@ -98,6 +98,8 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const money = (n) => '$' + Number(n).toFixed(2);
 const round2 = (n) => Math.round(n * 100) / 100;
 const fee = (p) => (p > 0 ? round2(p * META.feePercent + META.feeFixed) : 0);
+// v3.0.20: the fee the buyer pays on top for this event (0 when the admin turned the fee off or the organizer pays it)
+const feeFor = (ev, p) => (ev && (ev.feeOff || ev.feePayer === 'organizer') ? 0 : fee(p));
 const fmtLong = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const fmtShort = (iso) => new Date(iso).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const fmtTime = (iso) => new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
@@ -1107,7 +1109,9 @@ function searchFormHtml(v, o = {}) {
   ].filter(Boolean);
   // v3.0.17: every filter shows by default; the ⚙️ Filters button hides / shows them
   const nOn = SEARCH_KEYS.filter((k) => k !== 'q' && v[k]).length;
-  const open = o.filtersOpen !== false || nOn > 0;
+  // v3.0.20: phones get a minimal search (box + ⚙️ Filters + Search); tablets and desktop keep every filter open
+  const phone = typeof matchMedia === 'function' && matchMedia('(max-width: 767px)').matches;
+  const open = nOn > 0 || (o.filtersOpen !== false && !phone);
   const pr = priceRange(v.price);
   return `<form class="search search-adv${o.layout === 'inline' ? ' sf-inline' : ''}" role="search">
     <div class="sf-main">
@@ -1826,7 +1830,7 @@ async function pageEvent(id) {
   const extOk = (t) => !(qty[t.id] > 0) || (t.addons || []).every((x) => !(x.choices || []).length || ((ext[t.id] || {})[x.id] || []).every((c) => x.choices.includes(c)));
   const totals = () => {
     let subtotal = 0, fees = 0, count = 0, products = 0;
-    for (const t of ev.tiers) { const u = unitOf(t); subtotal += u * qty[t.id]; fees += fee(u) * qty[t.id]; count += qty[t.id]; products += extSum(t); }
+    for (const t of ev.tiers) { const u = unitOf(t); subtotal += u * qty[t.id]; fees += feeFor(ev, u) * qty[t.id]; count += qty[t.id]; products += extSum(t); }
     const xok = ev.tiers.every(extOk);
     return { tickets: round2(subtotal), products: round2(products), subtotal: round2(subtotal + products), fees: round2(fees), total: round2(subtotal + products + fees), count, xok, ok: ev.tiers.every(amtOk) && xok };
   };
@@ -1857,7 +1861,7 @@ async function pageEvent(id) {
       if (tierSaleState(t) === 'soon') return `<div class="tier tier-soon">
         <div><div class="tier-name">${esc(t.name)}</div>
           ${t.description ? `<div class="tier-desc">${esc(t.description)}</div>` : ''}
-          <div class="small">${tierKindOf(t) === 'donation' ? `<span class="kind-badge donation">💝 Donation</span> ${t.price > 0 ? 'Minimum ' + money(t.price) : 'Pay what you want'}` : tierKindOf(t) === 'free' || t.price === 0 ? '<span class="kind-badge free">🎁 Free</span>' : `<strong>${money(t.price)}</strong> <span class="muted">+ ${money(t.fee)} fee</span>`}</div>
+          <div class="small">${tierKindOf(t) === 'donation' ? `<span class="kind-badge donation">💝 Donation</span> ${t.price > 0 ? 'Minimum ' + money(t.price) : 'Pay what you want'}` : tierKindOf(t) === 'free' || t.price === 0 ? '<span class="kind-badge free">🎁 Free</span>' : `<strong>${money(t.price)}</strong> <span class="muted">${t.fee ? `+ ${money(t.fee)} fee` : 'no extra fees'}</span>`}</div>
           <div class="muted small">On sale ${esc(fmtLong(t.salesStart))}${t.salesEnd ? ` · until ${esc(fmtLong(t.salesEnd))}` : ''}</div></div>
         <span class="badge soon">Coming soon</span>
         <div class="tier-cd">${clockHtml({ start: t.salesStart, end: ev.endsAt, size: 'tier', kind: 'sale', label: '🕒 On sale in', look: clockStyle('ticket') })}</div>
@@ -1875,7 +1879,7 @@ async function pageEvent(id) {
           ${t.description ? `<div class="tier-desc">${esc(t.description)}</div>` : ''}
           <div class="small">${tierKindOf(t) === 'donation'
             ? `<span class="kind-badge donation">💝 Donation</span> <strong>${t.price > 0 ? 'Minimum ' + money(t.price) : 'Pay what you want'}</strong>${t.suggested ? ` <span class="muted">· suggested ${money(t.suggested)}</span>` : ''}`
-            : tierKindOf(t) === 'free' || t.price === 0 ? '<span class="kind-badge free">🎁 Free</span>' : `<strong>${money(t.price)}</strong> <span class="muted">+ ${money(t.fee)} fee</span>`}</div>
+            : tierKindOf(t) === 'free' || t.price === 0 ? '<span class="kind-badge free">🎁 Free</span>' : `<strong>${money(t.price)}</strong> <span class="muted">${t.fee ? `+ ${money(t.fee)} fee` : 'no extra fees'}</span>`}</div>
           ${tierKindOf(t) === 'donation' && qty[t.id] > 0 ? `<label class="don-amt"><span>Your donation per ticket</span><span class="don-in">$<input type="number" inputmode="decimal" min="${t.price}" step="0.01" data-amt="${esc(t.id)}" value="${esc(amt[t.id])}" /></span></label>${amtOk(t) ? '' : `<div class="error small" style="margin:6px 0 0">Minimum is ${money(t.price)}</div>`}` : ''}
           <div class="muted small">${t.remaining > 0 ? (t.remaining <= 20 ? `Only ${t.remaining} left!` : 'Available') : 'Sold out'}${salesWindowText(t) ? ' · ' + esc(salesWindowText(t)) : ''}</div>
           ${t.maxPerPerson ? `<div class="limit-note">👤 Limit ${t.maxPerPerson} per person${t.boughtByYou ? ` · you have ${t.boughtByYou}` : ''}</div>` : ''}
@@ -2215,7 +2219,7 @@ async function cartLines() {
 }
 const cartTotals = (groups) => {
   let subtotal = 0, fees = 0, count = 0;
-  for (const g of groups) if (!g.problem) { for (const l of g.lines) { subtotal += l.unit * l.qty; fees += fee(l.unit) * l.qty; count += l.qty; } for (const x of g.extras || []) subtotal += x.a.price * x.qty; }
+  for (const g of groups) if (!g.problem) { for (const l of g.lines) { subtotal += l.unit * l.qty; fees += feeFor(g.ev, l.unit) * l.qty; count += l.qty; } for (const x of g.extras || []) subtotal += x.a.price * x.qty; }
   return { subtotal: round2(subtotal), fees: round2(fees), total: round2(subtotal + fees), count };
 };
 
@@ -2294,7 +2298,7 @@ async function pageCart() {
           </div>
           ${g.lines.map((l) => `
           <div class="cart-line">
-            <div><strong>${esc(l.t.name)}</strong> <span class="muted small">${tierKindOf(l.t) === 'donation' ? `💝 ${money(l.unit)} each` : l.unit ? `${money(l.unit)} + ${money(fee(l.unit))} fee` : 'Free'}</span>${l.note ? `<div class="small cart-warn">⚠️ ${esc(l.note)}</div>` : ''}</div>
+            <div><strong>${esc(l.t.name)}</strong> <span class="muted small">${tierKindOf(l.t) === 'donation' ? `💝 ${money(l.unit)} each` : l.unit ? (feeFor(g.ev, l.unit) ? `${money(l.unit)} + ${money(feeFor(g.ev, l.unit))} fee` : `${money(l.unit)} · no extra fees`) : 'Free'}</span>${l.note ? `<div class="small cart-warn">⚠️ ${esc(l.note)}</div>` : ''}</div>
             ${l.cap > 0 && !g.problem ? `<label class="cart-qty"><span class="muted small">Qty</span><select data-cart-ev="${esc(g.id)}" data-cart-tier="${esc(l.t.id)}" aria-label="Quantity of ${esc(l.t.name)}">${Array.from({ length: l.cap + 1 }, (_, i) => `<option ${i === l.qty ? 'selected' : ''}>${i}</option>`).join('')}</select></label>` : '<span class="badge">Unavailable</span>'}
             <strong class="cart-amt">${l.qty ? (l.unit ? money(l.unit * l.qty) : 'Free') : '—'}</strong>
           </div>
@@ -3076,7 +3080,7 @@ async function pageDashboard() {
       <td><a href="#/event/${esc(e.id)}"><strong>${esc(e.title)}</strong></a><div class="muted small">${esc(fmtShort(e.startsAt))} · ${esc(e.venue)}</div></td>
       <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span>${ppBadge(e)}</td>
       <td>${e.stats.sold} / ${e.stats.capacity}<div class="progress"><div style="width:${pct}%"></div></div></td>
-      <td><strong>${money(e.stats.revenue)}</strong></td>
+      <td><strong>${money(e.stats.revenue)}</strong>${e.stats.orgFees ? `<div class="muted small" title="Service fees you chose to pay">you get ${money(e.stats.net)}</div>` : ""}</td>
       <td><div class="actions">
         <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
@@ -3594,6 +3598,7 @@ function evSteps(form, editing) {
   const rsv = q('.ev-rsvp'); if (sse && rsv) sse.after(rsv);
   const pv = q('.ev-ppv'); if (pv && stx) stx.before(pv);
   if (pv) parts[2].unshift(pv);
+  const fes = q('.ev-fee'); if (fes && (pv || tk)) { (pv || tk).after(fes); parts[2].push(fes); }
   const isPpvForm = form.classList.contains('ppv-only');
   const names = ['Event details', isPpvForm ? 'Date & time' : 'Date & place', isPpvForm ? 'Price & publish' : form.classList.contains('rsvp-only') ? 'RSVP & publish' : 'Tickets, RSVP & publish'];
   const bar = document.createElement('ol');
@@ -3834,10 +3839,29 @@ async function pageEventForm(id, kind) {
         </div>
 
         <div class="form-section ev-tickets"><h3>🎟️ Tickets</h3>
-          <p class="muted small" style="margin-top:-8px">Buyers pay a service fee of ${(META.feePercent * 100).toFixed(1)}% + ${money(META.feeFixed)} per paid ticket on top of your price. Use price 0 for free tickets. Set a ticket type to <strong>🔒 Private</strong> to hide it from the public (e.g. "Complimentary", "Guest list", "Staff") and send those tickets yourself from the Attendees page.</p>
+          <p class="muted small" style="margin-top:-8px">Choose who pays the service fee in <strong>💳 Service fee</strong> below. Use price 0 for free tickets. Set a ticket type to <strong>🔒 Private</strong> to hide it from the public (e.g. "Complimentary", "Guest list", "Staff") and send those tickets yourself from the Attendees page.</p>
           <div id="tiers"></div>
           <button type="button" class="btn btn-ghost btn-sm" id="addTier">+ Add ticket type</button>
         </div>
+        ${(() => {
+          // v3.0.20: who pays the service fee (organizer) + fee on/off for this event (admin only)
+          const adm = !!(me && me.role === 'admin'), off = !!v.feeOff, pay = v.feePayer === 'organizer' ? 'organizer' : 'buyer';
+          const rate = `${+(META.feePercent * 100).toFixed(2)}%${META.feeFixed ? ' + ' + money(META.feeFixed) : ''}`;
+          return `<div class="form-section ev-fee"><h3>💳 Service fee</h3>
+          ${adm ? `<label class="check fee-on"><input type="checkbox" name="feeOn" ${off ? '' : 'checked'} /> <span><strong>Charge a service fee on this event</strong> <span class="muted small">(admin only · untick for no fee at all)</span></span></label>`
+            : off ? '<div class="notice fee-off-note">✅ <strong>No service fee on this event.</strong> Ticket Junkies turned the fee off, so buyers pay exactly your price and you keep all of it.</div>' : ''}
+          <div class="fee-body${off ? ' hidden' : ''}">
+            <p class="muted small fee-rate">The service fee is ${rate} per paid ticket (free tickets have no fee). Choose who pays it:</p>
+            <div class="fee-pick">
+              <label class="fee-opt"><input type="radio" name="feePayer" value="buyer" ${pay === 'buyer' ? 'checked' : ''} /><span><strong>🧾 Buyer pays the fee</strong><small>Added on top of your price. <span data-fee-ex="buyer"></span></small></span></label>
+              <label class="fee-opt"><input type="radio" name="feePayer" value="organizer" ${pay === 'organizer' ? 'checked' : ''} /><span><strong>🤝 I pay the fee</strong><small>Buyers pay exactly your price. The fee comes out of your ticket money. <span data-fee-ex="organizer"></span></small></span></label>
+            </div>
+            <div class="fee-calc">
+              <label class="fee-calc-in"><span>🧮 Price helper: what should buyers pay in total?</span><input id="feeWant" type="number" min="0" step="0.01" inputmode="decimal" placeholder="e.g. 20.00" /></label>
+              <div class="fee-calc-out small" id="feeCalcOut" aria-live="polite"><span class="muted">Type the total and we'll suggest your ticket price.</span></div>
+            </div>
+          </div></div>`;
+        })()}
         <div class="form-section ev-seat"><h3>🪑 Seating</h3>
           <div class="notice ev-seat-virtual hidden">Seating charts are for in-person events. This event is virtual, so its tickets have no seats.</div>
           <div class="ev-seat-body">
@@ -4143,7 +4167,7 @@ async function pageEventForm(id, kind) {
           <option value="paid" ${tierKindOf(t) === 'paid' ? 'selected' : ''}>💵 Paid</option>
           <option value="free" ${tierKindOf(t) === 'free' ? 'selected' : ''}>🎁 Free</option>
           <option value="donation" ${tierKindOf(t) === 'donation' ? 'selected' : ''}>💝 Donation</option></select></div>
-        <div class="field ${tierKindOf(t) === 'free' ? 'hidden' : ''}" data-f="price"><label>${tierKindOf(t) === 'donation' ? 'Minimum donation ($)' : 'Price ($)'}</label><input data-k="price" type="number" min="${tierKindOf(t) === 'paid' ? '0.01' : '0'}" step="0.01" value="${esc(tierKindOf(t) === 'free' ? 0 : t.price)}" ${t.sold ? 'title="New price applies to new buyers. People who already bought keep the price they paid."' : ''} ${tierKindOf(t) === 'free' ? '' : 'required'} /></div>
+        <div class="field ${tierKindOf(t) === 'free' ? 'hidden' : ''}" data-f="price"><label>${tierKindOf(t) === 'donation' ? 'Minimum donation ($)' : 'Price ($)'}</label><input data-k="price" type="number" min="${tierKindOf(t) === 'paid' ? '0.01' : '0'}" step="0.01" value="${esc(tierKindOf(t) === 'free' ? 0 : t.price)}" ${t.sold ? 'title="New price applies to new buyers. People who already bought keep the price they paid."' : ''} ${tierKindOf(t) === 'free' ? '' : 'required'} /><span class="tier-fee-note muted small" data-tfn="${i}"></span></div>
         <div class="field ${tierKindOf(t) === 'donation' ? '' : 'hidden'}" data-f="suggested"><label>Suggested ($) <span class="muted small">(optional)</span></label><input data-k="suggested" type="number" min="0" step="0.01" value="${esc(t.suggested ?? '')}" placeholder="e.g. 20" /></div>
         <div class="field"><label>Quantity${t.sold ? ` <span class="muted small">(${t.sold} used)</span>` : ''}</label><input data-k="quantity" type="number" min="${t.sold || 1}" step="1" value="${esc(t.quantity)}" required /></div>
         <div class="field"><label>Max per person <span class="muted small">(optional)</span></label><input data-k="maxPerPerson" type="number" min="1" max="100" step="1" value="${esc(t.maxPerPerson ?? '')}" placeholder="No limit" title="Most tickets of this type one person can buy (1–100). Empty = up to 10 per order." /></div>
@@ -4181,7 +4205,7 @@ async function pageEventForm(id, kind) {
           <button type="button" class="btn btn-ghost btn-sm" data-xadd="${i}" ${(t.addons || []).length >= 10 ? 'disabled title="Up to 10 products per ticket"' : ''}>＋ Add a product</button>
         </div>
       </div>`).join('');
-    seatOptSync();
+    seatOptSync(); feeNotes();
     document.querySelectorAll('[data-k=seated]').forEach((c) => (c.onchange = () => {
       syncTiers();
       const note = c.closest('.tier-seat-opt').querySelector('.tier-seat-note');
@@ -4253,6 +4277,55 @@ async function pageEventForm(id, kind) {
       renderTiers();
     }));
   };
+  // v3.0.20: service fee section: examples, a note under each ticket price and the price helper
+  function feeState() {
+    const on = document.querySelector('#evForm [name=feeOn]');
+    const off = on ? !on.checked : !!v.feeOff;
+    const pay = (document.querySelector('#evForm [name=feePayer]:checked') || {}).value === 'organizer' ? 'organizer' : 'buyer';
+    return { off, pay };
+  }
+  function feeNotes() {
+    const { off, pay } = feeState();
+    document.querySelectorAll('#tiers [data-tfn]').forEach((el) => {
+      const row = el.closest('.tier-row'), kind = (row.querySelector('[data-k=kind]') || {}).value, p = round2(Number((row.querySelector('[data-k=price]') || {}).value) || 0);
+      if (kind === 'free' || !(p > 0)) { el.textContent = ''; return; }
+      const fe = off ? 0 : fee(p);
+      el.textContent = kind === 'donation' ? (fe && pay === 'buyer' ? `Buyers add a ${money(fe)} fee at this amount` : '')
+        : !fe ? `Buyer pays ${money(p)} · no fee` : pay === 'organizer' ? `Buyer pays ${money(p)} · you get ${money(round2(p - fe))}` : `Buyer pays ${money(round2(p + fe))} (${money(p)} + ${money(fe)} fee)`;
+    });
+    const ex = 20, fe = fee(ex);
+    const b = document.querySelector('[data-fee-ex=buyer]'), o = document.querySelector('[data-fee-ex=organizer]');
+    if (b) b.textContent = `A ${money(ex)} ticket costs the buyer ${money(round2(ex + fe))}.`;
+    if (o) o.textContent = `A ${money(ex)} ticket costs the buyer ${money(ex)} and you get ${money(round2(ex - fe))}.`;
+    feeCalc();
+  }
+  function feeCalc() {
+    const out = document.getElementById('feeCalcOut'), inp = document.getElementById('feeWant');
+    if (!out || !inp) return;
+    const want = round2(Number(inp.value));
+    if (!inp.value || !(want > 0)) { out.innerHTML = '<span class="muted">Type the total and we\'ll suggest your ticket price.</span>'; return; }
+    const { off, pay } = feeState();
+    let sug = want;
+    if (!off && pay === 'buyer') {
+      sug = round2((want - META.feeFixed) / (1 + META.feePercent));
+      while (sug > 0 && round2(sug + fee(sug)) > want) sug = round2(sug - 0.01);
+      while (round2(sug + 0.01 + fee(round2(sug + 0.01))) <= want) sug = round2(sug + 0.01);
+    }
+    if (!(sug > 0)) { out.innerHTML = '<span class="muted">That total is too low to cover the service fee.</span>'; return; }
+    const fe = off ? 0 : fee(sug);
+    const paid = tiers.map((t, i) => [t, i]).filter(([t]) => (t.kind || tierKindOf(t)) === 'paid');
+    const why = off ? `No fee on this event: buyers pay ${money(sug)} and you get all of it.`
+      : pay === 'buyer' ? `${money(sug)} + ${money(fe)} fee = <strong>${money(round2(sug + fe))}</strong> for the buyer. You get ${money(sug)}.`
+      : `You pay the fee, so buyers pay exactly <strong>${money(sug)}</strong> and you get ${money(round2(sug - fe))}.`;
+    out.innerHTML = `<div>Set your ticket price to <strong class="fee-sug">${money(sug)}</strong>. ${why}</div>${paid.length ? `<div class="fee-use"><select id="feeTier" aria-label="Ticket to use this price for">${paid.map(([t, i]) => `<option value="${i}">${esc(t.name || 'Ticket ' + (i + 1))}</option>`).join('')}</select><button type="button" class="btn btn-ghost btn-sm" id="feeUse">Use ${money(sug)}</button></div>` : ''}`;
+    const use = document.getElementById('feeUse');
+    if (use) use.onclick = () => { syncTiers(); const t = tiers[Number(document.getElementById('feeTier').value)]; if (t) { t.price = sug; renderTiers(); toast(`${t.name || 'Ticket'} is now ${money(sug)}`); } };
+  }
+  document.getElementById('tiers').addEventListener('input', feeNotes);
+  document.getElementById('tiers').addEventListener('change', feeNotes);
+  document.querySelectorAll('#evForm [name=feePayer]').forEach((r) => (r.onchange = feeNotes));
+  { const on = document.querySelector('#evForm [name=feeOn]'); if (on) on.onchange = () => { document.querySelector('.ev-fee .fee-body').classList.toggle('hidden', !on.checked); feeNotes(); }; }
+  { const w = document.getElementById('feeWant'); if (w) w.oninput = feeCalc; }
   renderTiers();
   document.getElementById('addTier').onclick = () => {
     syncTiers();
@@ -4894,6 +4967,7 @@ async function pageEventForm(id, kind) {
     if (xvBad >= 0) return showErr('evErr', `Venue #${xvBad + 2} needs a name (or remove that row)`);
     addTag(); // a tag still being typed counts too
     const f = { ...Object.fromEntries(new FormData(e.target)), organizers: orgs, organizerName: orgs.join(' & '), extraVenues: xvClean };
+    { const on = e.target.querySelector('[name=feeOn]'); if (on) f.feeOff = !on.checked; delete f.feeOn; }
     let extra = {};
     if (!ev) {
       const shows = buildShows();
@@ -8116,9 +8190,10 @@ async function pageAdmin(tab, sub, params) {
         <td><a href="#/admin/user/${esc(e.organizerId)}">${esc(e.organizer)}</a><div class="muted small">${esc(e.organizerEmail)}</div></td>
         <td><span class="badge ${esc(e.status)}">${esc(e.status)}</span>${ppBadge(e)}</td>
         <td>${e.stats.sold} / ${e.stats.capacity}</td>
-        <td><strong>${money(e.stats.revenue)}</strong></td>
+        <td><strong>${money(e.stats.revenue)}</strong>${e.feeOff ? '<div class="muted small">No service fee</div>' : e.feePayer === 'organizer' ? `<div class="muted small">Organizer pays fee${e.stats.orgFees ? ' · ' + money(e.stats.orgFees) : ''}</div>` : ''}</td>
         <td><div class="actions">
           <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
+          <button type="button" class="btn btn-sm ${e.feeOff ? 'btn-ghost fee-sw' : 'btn-ghost fee-sw on'}" data-feesw="${esc(e.id)}" data-off="${e.feeOff ? 1 : 0}" title="${e.feeOff ? 'No service fee on this event. Click to charge it again.' : 'Click to turn the service fee off for this event'}">${e.feeOff ? '💳 Fee: off' : '💳 Fee: on'}</button>
           <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
           <button type="button" class="btn btn-ghost btn-sm" data-evqr="${esc(e.id)}">🔗 Link &amp; QR</button>
           ${e.ppv ? `<a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">📺 Pay-per-view${e.ppv.review === 'pending' ? ' · ⏳ approve' : ''}</a>` : ''}
@@ -8130,6 +8205,10 @@ async function pageAdmin(tab, sub, params) {
         </div></td></tr>`).join('')}</tbody></table></div>` : '<div class="empty"><div class="big">🎪</div><h3>No events found</h3></div>'}`;
     document.getElementById('ef').onsubmit = (e) => { e.preventDefault(); go('#/admin/events?' + new URLSearchParams(new FormData(e.target))); };
     bindAssignOrg(body, reload);
+    body.querySelectorAll('[data-feesw]').forEach((b) => (b.onclick = async () => {
+      const off = b.dataset.off !== '1';
+      try { await api(`/api/admin/events/${encodeURIComponent(b.dataset.feesw)}/fee`, { method: 'PUT', body: { feeOff: off } }); toast(off ? 'Service fee turned off for this event' : 'Service fee turned on for this event'); reload(); } catch (e) { toast(e.message, true); }
+    }));
     body.querySelectorAll('[data-st]').forEach((b) => (b.onclick = async () => {
       try { await api('/api/events/' + b.dataset.id, { method: 'PUT', body: { status: b.dataset.st } }); toast('Event updated'); reload(); } catch (e) { toast(e.message, true); }
     }));
@@ -10233,8 +10312,8 @@ async function pageReports(adminBody, params) {
 
     <div class="stats report-stats">
       <div class="stat"><div class="muted small">Tickets sold</div><div class="num">${s.tickets.toLocaleString()}</div><div class="muted small">${s.orders} orders · ${s.checkedIn} checked in${s.compTickets ? ` · 🎁 ${s.compTickets} comps` : ''}</div></div>
-      <div class="stat"><div class="muted small">Ticket sales${admin ? ' (to organizers)' : ' (your revenue)'}</div><div class="num">${money(s.grossSales)}</div><div class="muted small">avg order ${money(s.avgOrder)}</div></div>
-      <div class="stat"><div class="muted small">${admin ? 'Platform fees (yours)' : 'Service fees paid by buyers'}</div><div class="num">${money(s.fees)}</div><div class="muted small">total collected ${money(s.totalCollected)}</div></div>
+      <div class="stat"><div class="muted small">Ticket sales${admin ? ' (to organizers)' : ' (your revenue)'}</div><div class="num">${money(s.orgFees ? s.netSales : s.grossSales)}</div><div class="muted small">${s.orgFees ? `${money(s.grossSales)} sales − ${money(s.orgFees)} fees ${admin ? 'organizers paid' : 'you paid'}` : `avg order ${money(s.avgOrder)}`}</div></div>
+      <div class="stat"><div class="muted small">${admin ? 'Platform fees (yours)' : 'Service fees paid by buyers'}</div><div class="num">${money(admin ? round2(s.fees + (s.orgFees || 0)) : s.fees)}</div><div class="muted small">${admin && s.orgFees ? `${money(s.fees)} from buyers · ${money(s.orgFees)} from organizers` : !admin && s.orgFees ? `you paid ${money(s.orgFees)} · total collected ${money(s.totalCollected)}` : `total collected ${money(s.totalCollected)}`}</div></div>
       <div class="stat"><div class="muted small">Buyers${admin ? ' · cards' : ''}</div><div class="num">${s.buyers}${admin ? ` <span style="font-size:1rem;color:var(--muted)">· ${s.cards} cards</span>` : ''}</div><div class="muted small">${s.refundedOrders} refunded (${money(s.refundedAmount)})</div></div>
     </div>
 
