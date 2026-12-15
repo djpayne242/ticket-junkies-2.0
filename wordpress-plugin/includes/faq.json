@@ -443,7 +443,7 @@
       ],
       [
         "What is the security check when I sign up or pay?",
-        "To stop bots and spam, some forms (sign up and checkout) ask you to tick Google's <strong>I'm not a robot</strong> box inside the 🛡️ Quick security check panel. Tick it, and if Google asks, pick the matching pictures. The panel turns green with <strong>✓ You're verified</strong>, and you can carry on."
+        "To stop bots and spam, some forms ask you to tick Google's <strong>I'm not a robot</strong> box. When you sign up it is in the 🛡️ Quick security check panel; on the secure checkout page it is right under the <strong>Place Order</strong> button, in the same box. Tick it (and if Google asks, pick the matching pictures), then carry on. The box turns green when you are verified."
       ],
       [
         "How do I delete an account?",

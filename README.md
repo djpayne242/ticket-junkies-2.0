@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.25 — Secure checkout: robot check right under Place Order
+
+**Secure checkout: the robot check sits right under Place Order**
+- On the WooCommerce secure checkout page, Google's **I'm not a robot** box now sits right under the **Place Order** button, in the same box, instead of in a separate "Security check" box above it. The box line reads: Tick "I'm not a robot" below, then press Place Order.
+- The box border turns green once you're verified and red if an order was refused, as before.
+- Works on the block checkout and the classic checkout, on phones (the order total, Place Order and the robot check share the one box) and computers.
+
+**FAQ** — updated "What is the security check when I sign up or pay?".
+
 ## What's new in 3.0.24 — Ticket texts: one short link to your ticket & QR code
 
 **Ticket texts: one short link to your ticket and QR code**

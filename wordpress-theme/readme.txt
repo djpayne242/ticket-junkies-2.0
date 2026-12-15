@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.25 =
+* Released together with plugin 3.0.25 (checkout robot check under Place Order). No theme changes.
+
 = 3.0.24 =
 * Released together with plugin 3.0.24 (ticket texts: one short ticket & QR link). No theme changes.
 
