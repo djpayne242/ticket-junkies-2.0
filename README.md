@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.30 — Tickets keep their colour in the cart
+
+**Tickets keep their colour in the cart**
+- Each ticket type keeps the colour it has on the event page (Ticket 1 orange, Ticket 2 blue, Ticket 3 green…) when it goes to the **cart**: the ticket line gets the coloured bar, tint and dot, and its products and attendee boxes ("Ticket 1 · Bleacher Seat"…) get a matching colour line, so buyers can see which details belong to which ticket.
+
+No FAQ change.
+
 ## What's new in 3.0.29 — Ticket colours and better ticket row box sizes
 
 **Event form: better box sizes in the ticket row**

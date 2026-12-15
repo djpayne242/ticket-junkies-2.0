@@ -4156,3 +4156,9 @@ body:has(.tjc) #tjTop.tj-top { display: none; }
 .tier[data-tc] { border: 1px solid color-mix(in srgb, var(--tc) 35%, var(--line)); border-left: 5px solid var(--tc); border-radius: 12px; padding: 12px 14px; margin-bottom: 10px; background: linear-gradient(100deg, color-mix(in srgb, var(--tc) 12%, transparent), transparent 60%); }
 .tier[data-tc]:last-child { margin-bottom: 0; }
 .tier-row.tier-cancelled[data-tc] { border-left-color: #f0a3a3; }
+
+/* v3.0.30: tickets keep their colour in the cart (ticket line, its products and its attendee details) */
+.cart-line[data-tc] { border-left: 5px solid var(--tc); padding-left: 12px; padding-right: 10px; border-radius: 10px; background: linear-gradient(100deg, color-mix(in srgb, var(--tc) 12%, transparent), transparent 60%); }
+.cart-line.cart-tier[data-tc] strong:first-child::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--tc); margin-right: 7px; vertical-align: 1px; box-shadow: 0 0 0 3px color-mix(in srgb, var(--tc) 25%, transparent); }
+.cart-line.cart-extra[data-tc] { border-left-width: 3px; margin-left: 14px; background: color-mix(in srgb, var(--tc) 6%, transparent); }
+.cart-atts[data-tc] { border-left: 3px solid color-mix(in srgb, var(--tc) 60%, transparent); margin-left: 14px; padding-left: 10px; }

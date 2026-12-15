@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.30 =
+* Released together with plugin 3.0.30 (ticket colours in the cart). No theme changes.
+
 = 3.0.29 =
 * Released together with plugin 3.0.29 (ticket colours, ticket row box sizes). No theme changes.
 

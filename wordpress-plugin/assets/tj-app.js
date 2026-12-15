@@ -2194,6 +2194,8 @@ setInterval(() => {
 }, 1000);
 
 // Loads every event in the cart with live availability; quantities are trimmed to what can still be bought.
+// Ticket colour = the ticket's place in the event's list (Ticket 1, 2, 3…), the same as in the event form and on the event page
+const tierColor = (ev, t) => { const i = ev && Array.isArray(ev.tiers) ? ev.tiers.findIndex((x) => x.id === t.id) : -1; return i < 0 ? '' : ` data-tc="${i % 8}"`; };
 async function cartLines() {
   const c = cartLoad();
   const ids = Object.keys(c);
@@ -2312,19 +2314,19 @@ async function pageCart() {
             </div>
             <button class="btn btn-ghost btn-sm" data-cart-remove="${esc(g.id)}" title="Remove this event from your cart">✕ Remove event</button>
           </div>
-          ${g.lines.map((l) => `
-          <div class="cart-line">
+          ${g.lines.map((l) => { const tc = tierColor(g.ev, l.t); return `
+          <div class="cart-line cart-tier"${tc}>
             <div><strong>${esc(l.t.name)}</strong> <span class="muted small">${tierKindOf(l.t) === 'donation' ? `💝 ${money(l.unit)} each` : l.unit ? (feeFor(g.ev, l.unit) ? `${money(l.unit)} + ${money(feeFor(g.ev, l.unit))} fee` : `${money(l.unit)} · no extra fees`) : 'Free'}</span>${l.note ? `<div class="small cart-warn">⚠️ ${esc(l.note)}</div>` : ''}</div>
             ${l.cap > 0 && !g.problem ? `<label class="cart-qty"><span class="muted small">Qty</span><select data-cart-ev="${esc(g.id)}" data-cart-tier="${esc(l.t.id)}" aria-label="Quantity of ${esc(l.t.name)}">${Array.from({ length: l.cap + 1 }, (_, i) => `<option ${i === l.qty ? 'selected' : ''}>${i}</option>`).join('')}</select></label>` : '<span class="badge">Unavailable</span>'}
             <strong class="cart-amt">${l.qty ? (l.unit ? money(l.unit * l.qty) : 'Free') : '—'}</strong>
           </div>
           ${!g.problem && l.qty ? (g.extras || []).filter((x) => x.t.id === l.t.id).map((x) => `
-          <div class="cart-line cart-extra">
+          <div class="cart-line cart-extra"${tc}>
             <div>🛍️ <strong>${esc(x.a.name)}</strong>${x.choice ? ` <span class="tx-pill">${esc(x.a.choiceLabel || 'Option')}: ${esc(x.choice)}</span>` : ''} <span class="muted small">${x.a.price ? money(x.a.price) + ' each' : 'Free'}</span></div>
             <span class="cart-xq"><span class="muted small">× ${x.qty}</span><button type="button" class="btn btn-ghost btn-sm" data-cart-xrm="${esc(g.id)}|${esc(l.t.id)}|${esc(x.a.id)}|${esc(x.choice)}" title="Remove this product" aria-label="Remove ${esc(x.a.name)}">✕</button></span>
             <strong class="cart-amt">${x.a.price ? money(x.a.price * x.qty) : 'Free'}</strong>
           </div>`).join('') : ''}
-          ${!g.problem && l.qty ? `<div class="cart-atts">${(g.att[l.t.id] || []).slice(0, l.qty).map((a, i) => attBlockHtml(`${g.id}|${l.t.id}|${i}`, a, ++n, l.t.name, true)).join('')}</div>` : ''}`).join('')}
+          ${!g.problem && l.qty ? `<div class="cart-atts"${tc}>${(g.att[l.t.id] || []).slice(0, l.qty).map((a, i) => attBlockHtml(`${g.id}|${l.t.id}|${i}`, a, ++n, l.t.name, true)).join('')}</div>` : ''}`; }).join('')}
         </div>`; }).join('')}
       </div>
       <aside class="panel checkout-summary">
