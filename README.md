@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.29 — Ticket colours and better ticket row box sizes
+
+**Event form: better box sizes in the ticket row**
+- **Price** and **Max per person** are a little narrower, and **Visibility** is wider, so "🌐 Public — on sale" / "🔒 Private — hidden" shows in full. "(optional)" in the labels is a little smaller so every label still fits on one line.
+
+**Each ticket type has its own colour**
+- In the event form every ticket (Ticket 1, 2, 3…) has its own colour: a colour bar down the left, a light tint and a coloured dot next to "Ticket 1".
+- On the event page each ticket in the **Tickets** box gets the same colour, so buyers can tell ticket types apart at a glance.
+- Colours go in order: orange, blue, green, purple, pink, teal, gold, red (then start again). Moving a ticket up or down moves its colour with its position.
+
+No FAQ change.
+
 ## What's new in 3.0.28 — Event form: ticket rows on one straight line
 
 **Event form: ticket rows on one straight line**

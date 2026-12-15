@@ -1791,14 +1791,14 @@ async function pageEvent(id) {
   </div>`;
 
   function renderPicker() {
-    const tiers = ev.tiers.map((t) => {
-      if (t.visibility === 'private') return `<div class="tier tier-private">
+    const tiers = ev.tiers.map((t, ti) => {
+      if (t.visibility === 'private') return `<div class="tier tier-private" data-tc="${ti % 8}">
         <div><div class="tier-name">${t.cancelled ? '🚫' : '🔒'} ${esc(t.name)} <span class="badge private">${t.cancelled ? 'Sales cancelled' : 'Private'}</span></div>
           ${t.description ? `<div class="tier-desc">${esc(t.description)}</div>` : ''}
           <div class="muted small">Hidden from the public · ${t.remaining} left</div>
           <a class="btn btn-green btn-sm comp-tab" href="#/attendees/${esc(ev.id)}">🎁 Send complimentary tickets</a></div>
       </div>`;
-      if (tierSaleState(t) === 'soon') return `<div class="tier tier-soon">
+      if (tierSaleState(t) === 'soon') return `<div class="tier tier-soon" data-tc="${ti % 8}">
         <div><div class="tier-name">${esc(t.name)}</div>
           ${t.description ? `<div class="tier-desc">${esc(t.description)}</div>` : ''}
           <div class="small">${tierKindOf(t) === 'donation' ? `<span class="kind-badge donation">💝 Donation</span> ${t.price > 0 ? 'Minimum ' + money(t.price) : 'Pay what you want'}` : tierKindOf(t) === 'free' || t.price === 0 ? '<span class="kind-badge free">🎁 Free</span>' : `<strong>${money(t.price)}</strong> <span class="muted">${t.fee ? `+ ${money(t.fee)} fee` : 'no extra fees'}</span>`}</div>
@@ -1806,7 +1806,7 @@ async function pageEvent(id) {
         <span class="badge soon">Coming soon</span>
         <div class="tier-cd">${clockHtml({ start: t.salesStart, end: ev.endsAt, size: 'tier', kind: 'sale', label: '🕒 On sale in', look: clockStyle('ticket') })}</div>
       </div>`;
-      if (tierSaleState(t) === 'closed') return `<div class="tier tier-closed">
+      if (tierSaleState(t) === 'closed') return `<div class="tier tier-closed" data-tc="${ti % 8}">
         <div><div class="tier-name">${esc(t.name)}</div>
           ${t.description ? `<div class="tier-desc">${esc(t.description)}</div>` : ''}
           <div class="muted small">Sales ended ${esc(fmtLong(t.salesEnd))}</div></div>
@@ -1814,7 +1814,7 @@ async function pageEvent(id) {
       </div>`;
       const max = tierCap(t);
       const opts = Array.from({ length: max + 1 }, (_, i) => `<option ${i === qty[t.id] ? 'selected' : ''}>${i}</option>`).join('');
-      return `<div class="tier">
+      return `<div class="tier" data-tc="${ti % 8}">
         <div><div class="tier-name">${esc(t.name)}</div>
           ${t.description ? `<div class="tier-desc">${esc(t.description)}</div>` : ''}
           <div class="small">${tierKindOf(t) === 'donation'
@@ -4098,7 +4098,7 @@ async function pageEventForm(id, kind) {
   };
   const renderTiers = () => {
     document.getElementById('tiers').innerHTML = tiers.map((t, i) => `
-      <div class="tier-row${t.cancelled ? ' tier-cancelled' : ''}" data-idx="${i}">
+      <div class="tier-row${t.cancelled ? ' tier-cancelled' : ''}" data-idx="${i}" data-tc="${i % 8}">
         <div class="tier-bar">
           <span class="tier-handle" title="Drag to change the order on the event page" aria-hidden="true">⠿</span>
           <span class="tier-pos">Ticket ${i + 1}${tiers.length > 1 ? ' <span class="muted small">· drag to reorder</span>' : ''}</span>
