@@ -61,6 +61,18 @@ final class TJ_Frontend {
     });
     add_filter('wp_resource_hints', function ($urls, $rel) { if ($rel === 'preconnect') { $urls[] = 'https://fonts.googleapis.com'; $urls[] = ['href' => 'https://fonts.gstatic.com', 'crossorigin' => 'anonymous']; } return $urls; }, 10, 2);
     add_filter('body_class', function ($c) { $c[] = 'tj-page'; return $c; });
+    // v3.0.22: some phones and SMS apps send "#" as "%23" (…/ticket/%23/t/<order>/<key>), which WordPress can't find.
+    // Send those visitors to the same page with a real "#" so the app opens the right screen.
+    add_action('template_redirect', function () {
+      if (!is_404()) return;
+      $uri = isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '';
+      $at = stripos($uri, '%23/');
+      if ($at === false) return;
+      $path = substr($uri, 0, $at); $hash = rawurldecode(substr($uri, $at + 3));
+      if (!preg_match('~^/[\w\-/?=&.]*$~', $hash)) return;
+      wp_safe_redirect(preg_replace('~^(https?://[^/]+).*$~', '$1', home_url('/')) . $path . '#' . $hash, 302);
+      exit;
+    }, 1);
     self::hardening();
     add_shortcode('ticketjunkies', [__CLASS__, 'shortcode']);
     // [tj_flyer_slider source="all" seconds="6" limit="8" title="…" play="yes" arrows="yes" dots="yes" info="yes" autoplay="yes"]

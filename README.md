@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.22 — Ticket link in text messages fixed
+
+**Fix: ticket link in the text message said "Page not found"**
+- The "Your QR tickets" link in ticket texts (and the "View my tickets" button in emails) is now a plain address, `…/ticket/?order=…&k=…`. The old link used a `#`, which some phones, messaging apps and link shorteners cut off or changed into `%23`, so the page opened without the order and showed "Page not found".
+- Links in texts already sent keep working, including ones where the `#` arrived as `%23`.
+- Opening the ticket page without an order now goes to **My Tickets** (log in first) instead of "Page not found".
+
 ## What's new in 3.0.21 — Admin side menu: bigger, Dock-style hover glow
 
 **Admin Panel side menu: bigger and easier to see**

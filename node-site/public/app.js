@@ -892,6 +892,13 @@ function hidePreloader(minMs = 350) {
 let lastRoutePath = null;
 async function route() {
   tjRoutedHref = location.href;
+  // v3.0.22: ticket link from a text or email (…?order=<id>&k=<key>, no "#")
+  { const sp = new URLSearchParams(location.search), o = sp.get('order'), k = sp.get('k');
+    if (o && k && /^[\w-]+$/.test(o) && /^[\w-]+$/.test(k) && !/^#\/t\/./.test(location.hash)) {
+      sp.delete('order'); sp.delete('k'); const rest = sp.toString();
+      if (history.replaceState) history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + '#/t/' + o + '/' + k);
+      else location.hash = '#/t/' + o + '/' + k;
+    } }
   // stand-alone site: leaving a pretty event address for another screen → back to "/#/…"
   if (typeof tjRouteUrl !== 'function' && location.hash && location.pathname !== '/' && history.replaceState) history.replaceState(history.state, '', '/' + location.search + location.hash);
   const rp = parseHash().parts.join('/');
@@ -966,6 +973,7 @@ async function routePage() {
     if (a === 'login-settings') return needLogin() || (await pageLoginSettings());
     if (a === 'order' && b) return needLogin() || (await pageOrder(b));
     if (a === 't' && b && c) return await pagePublicTickets(b, c);
+    if (a === 't') return go('#/tickets'); // v3.0.22: ticket link without its order details → My Tickets
     if (a === 'dashboard') return needLogin('organizer') || (await pageDashboard());
     if (a === 'org-profile') return needLogin('organizer') || (await pageOrgProfile());
     if (a === 'reports') return needLogin('organizer') || (await pageReports(null, params));

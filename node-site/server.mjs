@@ -830,7 +830,8 @@ function sendOrgWelcome(u, { force = false, to = '', over = null } = {}) {
 const when = (iso) => new Date(iso).toLocaleString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' });
 const adminRecipients = () => (N().adminEmail ? N().adminEmail.split(/[,;\s]+/).filter(Boolean) : activeAdmins().map((u) => u.email));
 const organizerOf = (ev) => db.users.find((u) => u.id === ev.organizerId);
-const ticketLink = (o) => `${site()}/#/t/${o.id}/${o.key}`;
+// v3.0.22: no "#" in ticket links (some phones / SMS apps cut it off); the app turns ?order=…&k=… into the ticket viewer
+const ticketLink = (o) => `${site()}/?order=${encodeURIComponent(o.id)}&k=${encodeURIComponent(o.key)}`;
 const ticketKey = (o, code) => crypto.createHmac('sha256', o.key).update(code).digest('hex').slice(0, 20);
 const ticketPdfLink = (o, t) => `${site()}/api/tickets/${o.id}/pdf?code=${encodeURIComponent(t.code)}&tk=${ticketKey(o, t.code)}`;
 const orderPdfLink = (o) => `${site()}/api/tickets/${o.id}/pdf?k=${o.key}`;

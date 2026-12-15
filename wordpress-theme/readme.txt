@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.22 =
+* Released together with plugin 3.0.22 (ticket link in text messages fixed). No theme changes.
+
 = 3.0.21 =
 * Released together with plugin 3.0.21 (admin side menu: bigger, Dock-style hover glow). No theme changes.
 

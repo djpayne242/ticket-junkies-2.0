@@ -182,7 +182,12 @@ class TJ_Notify {
           ' . $holder('#1b1f2a') . '
         </td></tr></table>';
   }
-  public static function ticket_link($o) { return self::route('#/t/' . $o['id'] . '/' . $o['key']); }
+  // v3.0.22: ticket links in texts and emails use ?order=…&k=… (no "#"): some phones and SMS apps cut the link at "#" or
+  // turn it into %23, which opened "Page not found". The ticket page turns the address back into the ticket viewer.
+  public static function ticket_link($o) {
+    $base = function_exists('tj_page_url') ? tj_page_url('ticket') : home_url('/ticket/');
+    return add_query_arg(array('order' => rawurlencode($o['id']), 'k' => rawurlencode($o['key'])), $base);
+  }
   public static function ticket_key($o, $code) { return substr(hash_hmac('sha256', (string) $code, (string) $o['key']), 0, 20); }
   public static function ticket_pdf_link($o, $t) { return add_query_arg(array('code' => rawurlencode($t['code']), 'tk' => self::ticket_key($o, $t['code'])), rest_url('tj/v1/tickets/' . $o['id'] . '/pdf')); }
   public static function order_pdf_link($o) { return add_query_arg(array('k' => $o['key']), rest_url('tj/v1/tickets/' . $o['id'] . '/pdf')); }
