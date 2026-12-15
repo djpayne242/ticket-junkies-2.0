@@ -4024,8 +4024,14 @@ async function locateVenue(v) {
 }
 
 // ---------- v3.0.8: Organizer carousel (home page) + public organizer page (#/org/<id>) ----------
-const ORGCAR_DEF = { on: true, title: '🎤 Our Organizers', speed: 'normal', show: 'upcoming', logosOnly: false, max: 20 };
-const orgCarCfg = () => ({ ...ORGCAR_DEF, ...(db.settings.orgCarousel || {}) });
+// v3.0.32: every organizer shows by default (new organizers appear straight away, before their first event);
+// organizers with upcoming events still come first. A saved "upcoming only" from before is switched over once.
+const ORGCAR_DEF = { on: true, title: '🎤 Our Organizers', speed: 'normal', show: 'all', logosOnly: false, max: 20 };
+function orgCarCfg() {
+  const s = db.settings.orgCarousel;
+  if (s && !s.v332) { if (s.show === 'upcoming') s.show = 'all'; s.v332 = true; saveDb(); }
+  return { ...ORGCAR_DEF, ...(s || {}) };
+}
 const orgEventsOf = (o) => db.events.filter((e) => e.status === 'published' && eventOrganizers(e).some((n) => norm(n) === norm(o.name)));
 function orgCarCard(o) {
   const now = Date.now();
@@ -4059,7 +4065,8 @@ route('PUT', '/api/admin/org-carousel', ({ req, body }) => {
   if (body.on !== undefined) c.on = !!body.on;
   if (body.title !== undefined) c.title = str(body.title, { name: 'Title', max: 80 }) || ORGCAR_DEF.title;
   if (body.speed !== undefined) c.speed = ['slow', 'normal', 'fast'].includes(body.speed) ? body.speed : 'normal';
-  if (body.show !== undefined) c.show = ['upcoming', 'any', 'all'].includes(body.show) ? body.show : 'upcoming';
+  if (body.show !== undefined) c.show = ['upcoming', 'any', 'all'].includes(body.show) ? body.show : 'all';
+  c.v332 = true;
   if (body.logosOnly !== undefined) c.logosOnly = !!body.logosOnly;
   if (body.max !== undefined) { const m = Math.round(Number(body.max)); if (!(m >= 3 && m <= 60)) fail(400, 'Show between 3 and 60 organizers'); c.max = m; }
   db.settings.orgCarousel = c; saveDb();
@@ -5394,7 +5401,7 @@ function cleanSponsor(x, n) {
   for (const k of VENUE_SOCIALS) { const v = str(sIn[k], { name: at + 'Social link', max: 200 }); if (v) { if (/[\s"'<>]/.test(v)) fail(400, at + 'Social handles cannot contain spaces'); socials[k] = v; } }
   const logoUrl = cleanLogoUrl(x.logoUrl);
   if (!name && (email || phone || website || description || logoUrl || Object.keys(socials).length)) fail(400, at + 'Enter the sponsor name (or remove that row)');
-  return name ? { name, logoUrl, email, phone: phone || '', website, description, socials } : null;
+  return name ? { name, logoUrl, email, phone: phone || '', website, description, socials, ...(x.dark ? { dark: true } : {}) } : null;
 }
 function cleanSponsors(v, max = 20) {
   if (!Array.isArray(v)) return [];
@@ -5430,7 +5437,8 @@ route('PUT', '/api/admin/sponsors', ({ req, body }) => {
       const sp = cleanSponsor(x, i + 1); if (!sp) return null;
       let id = /^spn_[\w]{1,60}$/.test(String(x.id || '')) && !seen.has(x.id) ? x.id : newId('spn');
       seen.add(id);
-      return { id, ...sp, on: x.on !== false, ...(x.dark ? { dark: true } : {}) };
+      const { dark, ...rest } = sp;
+      return { id, ...rest, on: x.on !== false, ...(x.dark ? { dark: true } : {}) };
     }).filter(Boolean);
   }
   db.settings.sponsors = c;

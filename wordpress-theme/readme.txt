@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.32 =
+* Released together with plugin 3.0.32 (organizer carousel, sponsor picker and sponsor pages). No theme changes.
+
 = 3.0.31 =
 * Released together with plugin 3.0.31 (sponsors). No theme changes.
 

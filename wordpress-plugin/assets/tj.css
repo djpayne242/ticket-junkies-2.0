@@ -4224,6 +4224,31 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 /* v3.0.31: an open card's title is at least as tall as its minimise button, so the intro text never runs under the button */
 .tj-root .settings-page > .fold-card:not(.folded) > h3 { min-height: 42px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
 
+/* v3.0.32: pick a saved sponsor in the event form; sponsor page */
+.tj-root .sp-pick-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.tj-root .sp-pick-row select, .tj-root .sp-pick-row .btn { height: 46px; box-sizing: border-box; margin: 0; }
+.tj-root .sp-pick-row select { flex: 0 1 340px; min-width: 0; }
+.tj-root .org-logo.sp-logo.dark { background: #1d2233; border-color: #1d2233; }
+.tj-root .sp-page { padding-top: 6px; }
+.tj-root .sp-back { display: inline-block; margin-bottom: 12px; }
+.tj-root .sp-hero { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; margin-bottom: 22px; position: relative; }
+.tj-root .sp-hero-logo { flex: 0 0 260px; width: 260px; height: 160px; border-radius: 18px; background: #fff; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; overflow: hidden; }
+.tj-root .sp-hero-logo.dark { background: #1d2233; border-color: #1d2233; }
+.tj-root .sp-hero-logo img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.tj-root .sp-hero-logo span { font-size: 3rem; font-weight: 800; color: var(--blue); }
+.tj-root .sp-hero-txt { flex: 1 1 280px; min-width: 0; }
+.tj-root .sp-hero-txt h1 { font-size: 2.3rem; margin: 4px 0 12px; overflow-wrap: anywhere; }
+.tj-root .sp-hero-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+.tj-root .sp-edit { align-self: flex-start; }
+@media (max-width: 600px) {
+  .tj-root .sp-pick-row select { flex: 1 1 100%; }
+  .tj-root .sp-pick-row .sp-pick-or { display: none; }
+  .tj-root .sp-pick-row .btn { flex: 1 1 100%; }
+  .tj-root .sp-hero-logo { flex: 1 1 100%; width: 100%; height: 140px; }
+  .tj-root .sp-hero-txt h1 { font-size: 1.8rem; }
+  .tj-root .sp-hero-btns .btn { flex: 1 1 auto; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration

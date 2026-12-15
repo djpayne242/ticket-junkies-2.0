@@ -22,6 +22,19 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.32 — Every organizer in the carousel, saved sponsors, sponsor pages
+
+**Organizer carousel shows every organizer**
+- New organizers now appear in the **Our Organizers** carousel on the home page straight away, even before their first event. Before, only organizers with an upcoming published event were shown, so newly added organizers were missing.
+- Organizers with upcoming events still come first. If you prefer the old way, choose **Which organizers → Only organizers with upcoming events** in Admin → Organizers; your choice is kept.
+
+**Sponsors**
+- **Choose from saved sponsors:** the Sponsors section of the Create/Edit Event and Pay-Per-View forms has a **Choose from saved sponsors** list (the sponsors in Admin → Settings → Sponsors). Picking one adds it with its logo and details filled in. **+ Add a new sponsor** is still there for anyone else.
+- **Sponsor pages:** tapping a sponsor logo on the home page opens that sponsor's own page: logo, About, and Contact (email, phone, website, social media) with Email / Call / Visit website buttons.
+- **Fixed (from 3.0.31):** the ✕ that removes a sponsor in the event form could remove a ticket type instead. Sponsor and ticket buttons are now kept apart.
+
+**FAQ:** updated "How do I get into the Organizers carousel on the home page?" and "Can I show my sponsors on my event?", and added "How do I contact one of the sponsors on the home page?" (applied once when the dashboard is opened).
+
 ## What's new in 3.0.31 — Sponsors
 
 **Sponsors**

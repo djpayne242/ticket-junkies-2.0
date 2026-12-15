@@ -3088,8 +3088,10 @@ class TJ_Rest {
   }
   // ---------- v3.0.8: Organizer carousel (home page) + public organizer page (#/org/<id>) ----------
   private static function orgcar_cfg() {
-    $d = array('on' => true, 'title' => '🎤 Our Organizers', 'speed' => 'normal', 'show' => 'upcoming', 'logosOnly' => false, 'max' => 20);
+    // v3.0.32: every organizer shows by default (new ones appear before their first event); a saved "upcoming only" is switched over once
+    $d = array('on' => true, 'title' => '🎤 Our Organizers', 'speed' => 'normal', 'show' => 'all', 'logosOnly' => false, 'max' => 20);
     $s = get_option('tj_org_carousel', array());
+    if (is_array($s) && $s && empty($s['v332'])) { if (($s['show'] ?? '') === 'upcoming') $s['show'] = 'all'; $s['v332'] = true; update_option('tj_org_carousel', $s, false); self::bump_cache(); }
     return array_merge($d, is_array($s) ? $s : array());
   }
   private static function org_events_of($o) {
@@ -3144,7 +3146,8 @@ class TJ_Rest {
     if (self::has($b, 'on')) $cfg['on'] = (bool) $b['on'];
     if (self::has($b, 'title')) { $t = self::str($b['title'], 'Title', 80); $cfg['title'] = $t !== '' ? $t : '🎤 Our Organizers'; }
     if (self::has($b, 'speed')) $cfg['speed'] = in_array($b['speed'], array('slow', 'normal', 'fast'), true) ? $b['speed'] : 'normal';
-    if (self::has($b, 'show')) $cfg['show'] = in_array($b['show'], array('upcoming', 'any', 'all'), true) ? $b['show'] : 'upcoming';
+    if (self::has($b, 'show')) $cfg['show'] = in_array($b['show'], array('upcoming', 'any', 'all'), true) ? $b['show'] : 'all';
+    $cfg['v332'] = true;
     if (self::has($b, 'logosOnly')) $cfg['logosOnly'] = (bool) $b['logosOnly'];
     if (self::has($b, 'max')) { $m = (int) round((float) $b['max']); if ($m < 3 || $m > 60) self::fail(400, 'Show between 3 and 60 organizers'); $cfg['max'] = $m; }
     update_option('tj_org_carousel', $cfg, false);
@@ -3711,7 +3714,10 @@ class TJ_Rest {
     }
     $logo = self::clean_logo_url(self::g($x, 'logoUrl'));
     if ($name === '' && ($email !== '' || $phone !== '' || $website !== '' || $desc !== '' || $logo !== '' || count($socials))) self::fail(400, $at . 'Enter the sponsor name (or remove that row)');
-    return $name === '' ? null : array('name' => $name, 'logoUrl' => $logo, 'email' => $email, 'phone' => $phone ? $phone : '', 'website' => $website, 'description' => $desc, 'socials' => $socials ? $socials : (object) array());
+    if ($name === '') return null;
+    $out = array('name' => $name, 'logoUrl' => $logo, 'email' => $email, 'phone' => $phone ? $phone : '', 'website' => $website, 'description' => $desc, 'socials' => $socials ? $socials : (object) array());
+    if (!empty($x['dark'])) $out['dark'] = true;
+    return $out;
   }
   private static function clean_sponsors($v, $max = 20) {
     if (!is_array($v)) return array();
@@ -3780,6 +3786,7 @@ class TJ_Rest {
         $sp = self::clean_sponsor($x, $i); if (!$sp) continue;
         $id = is_string(self::g($x, 'id')) && preg_match('~^spn_\w{1,60}$~', $x['id']) && !isset($seen[$x['id']]) ? $x['id'] : TJ_Store::new_id('spn');
         $seen[$id] = 1;
+        unset($sp['dark']);
         $row = array_merge(array('id' => $id), $sp, array('on' => self::g($x, 'on') !== false));
         if (!empty($x['dark'])) $row['dark'] = true;
         $list[] = $row;

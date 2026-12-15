@@ -46,6 +46,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v326_once'), 27);
     add_action('admin_init', array(__CLASS__, 'faq_v327_once'), 28);
     add_action('admin_init', array(__CLASS__, 'faq_v331_once'), 29);
+    add_action('admin_init', array(__CLASS__, 'faq_v332_once'), 30);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -613,6 +614,11 @@ class TJ_Pages {
       '_tj_faq_before_310'), false);
   }
   /** Once (v3.0.27): unpaid printed tickets are never added to a ticket purchase. Runs after v3.0.26. Page before: post meta _tj_faq_before_327. */
+  /** Once (v3.0.32): every organizer is in the carousel; pick saved sponsors; sponsor pages from the home page. Runs after v3.0.31. Page before: post meta _tj_faq_before_332. */
+  public static function faq_v332_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v332') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v331')) return;
+    update_option('tj_faq_v332', self::faq_sync_items(array('How do I get into the Organizers carousel on the home page?', 'Can I show my sponsors on my event?'), array(array('I have a coupon code. Where do I use it?', 'How do I contact one of the sponsors on the home page?')), '_tj_faq_before_332'), false);
+  }
   /** Once (v3.0.31): organizers can add sponsors to an event (shown under the organizer). Runs after v3.0.27. Page before: post meta _tj_faq_before_331. */
   public static function faq_v331_once() {
     if (!current_user_can('manage_options') || get_option('tj_faq_v331') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v327')) return;
