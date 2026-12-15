@@ -4257,3 +4257,36 @@ a.sp-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(20, 3
   .sp-hero-txt h1 { font-size: 1.8rem; }
   .sp-hero-btns .btn { flex: 1 1 auto; }
 }
+
+/* v3.0.33: Admin → Organizers list always fits its box (no sideways scrolling): fixed columns, long names / emails / links wrap, buttons wrap */
+.org-dir-wrap { overflow-x: hidden; }
+table.org-dir-table { table-layout: fixed; width: 100%; }
+.org-dir-table col.odc-name { width: 23%; }
+.org-dir-table col.odc-contact { width: 22%; }
+.org-dir-table col.odc-acct { width: 17%; }
+.org-dir-table col.odc-num { width: 10%; }
+.org-dir-table col.odc-act { width: 18%; }
+.org-dir-table th { white-space: normal; overflow-wrap: break-word; padding: 12px 10px; }
+.org-dir-table td, .table-wrap .org-dir-table td.small { white-space: normal; overflow-wrap: anywhere; min-width: 0; padding: 12px 10px; vertical-align: top; }
+.org-dir-table td:nth-child(4), .org-dir-table td:nth-child(5) { overflow-wrap: normal; }
+.org-dir-table td:nth-child(4) .muted { font-size: .78rem; white-space: nowrap; }
+.org-dir-table td .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.org-dir-table td .actions .btn { margin: 0; white-space: nowrap; }
+@media (min-width: 1101px) { .org-dir-table td .actions .btn { flex: 1 1 auto; justify-content: center; text-align: center; } }
+@media (min-width: 641px) and (max-width: 1100px) {
+  .org-dir-table th, .org-dir-table td, .table-wrap .org-dir-table td.small { padding: 10px 7px; }
+  .org-dir-table col.odc-name { width: 22%; }
+  .org-dir-table col.odc-contact { width: 22%; }
+  .org-dir-table col.odc-acct { width: 17%; }
+  .org-dir-table col.odc-num { width: 11.5%; }
+  .org-dir-table col.odc-act { width: 16%; }
+  .org-dir-table th { font-size: .66rem; letter-spacing: .1px; }
+  .org-dir-table td:nth-child(4) .muted { white-space: normal; font-size: .74rem; }
+  .org-dir-table td .actions { flex-direction: column; align-items: stretch; }
+  .org-dir-table td .actions .btn { width: 100%; justify-content: center; text-align: center; padding: 6px 4px; white-space: normal; line-height: 1.2; }
+}
+@media (max-width: 640px) {
+  table.org-dir-table { table-layout: auto; }
+  .org-dir-table td, .table-wrap .org-dir-table td.small { padding: 8px 0 !important; }
+  .org-dir-table td:nth-child(4) .muted { white-space: normal; }
+}

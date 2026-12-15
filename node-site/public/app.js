@@ -8430,7 +8430,7 @@ async function adminOrganizers(body, params, reload) {
       <button type="button" class="btn btn-primary" id="dirNew" style="margin-left:auto">+ Add organizer</button></form>
     <div class="form-card dir-form hidden" id="dirForm"></div>
     <p class="muted small">${organizers.length} organizer${organizers.length === 1 ? '' : 's'}. These are the names organizers pick from when they create an event. Renaming one here also renames it on every event that uses it.</p>
-    ${organizers.length ? `<div class="table-wrap"><table><thead><tr><th>Organizer</th><th>Contact</th><th>Linked account</th><th>Events</th><th>Tickets sold</th><th></th></tr></thead><tbody>
+    ${organizers.length ? `<div class="table-wrap org-dir-wrap"><table class="org-dir-table"><colgroup><col class="odc-name" /><col class="odc-contact" /><col class="odc-acct" /><col class="odc-num" /><col class="odc-num" /><col class="odc-act" /></colgroup><thead><tr><th>Organizer</th><th>Contact</th><th>Linked account</th><th>Events</th><th>Tickets sold</th><th></th></tr></thead><tbody>
       ${organizers.map((o) => `<tr>
         <td><strong>${esc(o.name)}</strong>${o.website ? `<div class="small"><a href="${esc(/^https?:/i.test(o.website) ? o.website : 'https://' + o.website)}" target="_blank" rel="noopener">${esc(o.website)}</a></div>` : ''}${o.notes ? `<div class="muted small">${esc(o.notes)}</div>` : ''}${extrasHtml(o.extra)}</td>
         <td class="small">${esc(o.email || '—')}<div class="muted">${esc(o.phone || '')}</div></td>

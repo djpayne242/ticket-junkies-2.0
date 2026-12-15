@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.33 — Admin organizers list fits its box
+
+**Admin → Organizers list always fits its box**
+- The organizers table no longer needs scrolling left and right. Columns have fixed widths that always match the box, so every organizer's name, contact, linked account, events, tickets sold and buttons stay inside it.
+- Long names, emails, website links and notes wrap onto extra lines inside their own column instead of stretching the table. Ordinary words are never split; only very long emails or links break where they must.
+- The Edit / In carousel / Page / Delete buttons wrap neatly (on tablets they stack in one column). On phones each organizer is still shown as its own card.
+- Works the same for any future organizer, however long their details are. Tested at 360–1600 px on Node and WordPress with a deliberately extra-long organizer.
+
+No FAQ change.
+
 ## What's new in 3.0.32 — Every organizer in the carousel, saved sponsors, sponsor pages
 
 **Organizer carousel shows every organizer**

@@ -4249,6 +4249,39 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .sp-hero-btns .btn { flex: 1 1 auto; }
 }
 
+/* v3.0.33: Admin → Organizers list always fits its box (no sideways scrolling): fixed columns, long names / emails / links wrap, buttons wrap */
+.tj-root .org-dir-wrap { overflow-x: hidden; }
+.tj-root table.org-dir-table { table-layout: fixed; width: 100%; }
+.tj-root .org-dir-table col.odc-name { width: 23%; }
+.tj-root .org-dir-table col.odc-contact { width: 22%; }
+.tj-root .org-dir-table col.odc-acct { width: 17%; }
+.tj-root .org-dir-table col.odc-num { width: 10%; }
+.tj-root .org-dir-table col.odc-act { width: 18%; }
+.tj-root .org-dir-table th { white-space: normal; overflow-wrap: break-word; padding: 12px 10px; }
+.tj-root .org-dir-table td, .tj-root .table-wrap .org-dir-table td.small { white-space: normal; overflow-wrap: anywhere; min-width: 0; padding: 12px 10px; vertical-align: top; }
+.tj-root .org-dir-table td:nth-child(4), .tj-root .org-dir-table td:nth-child(5) { overflow-wrap: normal; }
+.tj-root .org-dir-table td:nth-child(4) .muted { font-size: .78rem; white-space: nowrap; }
+.tj-root .org-dir-table td .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+.tj-root .org-dir-table td .actions .btn { margin: 0; white-space: nowrap; }
+@media (min-width: 1101px) { .tj-root .org-dir-table td .actions .btn { flex: 1 1 auto; justify-content: center; text-align: center; } }
+@media (min-width: 641px) and (max-width: 1100px) {
+  .tj-root .org-dir-table th, .tj-root .org-dir-table td, .tj-root .table-wrap .org-dir-table td.small { padding: 10px 7px; }
+  .tj-root .org-dir-table col.odc-name { width: 22%; }
+  .tj-root .org-dir-table col.odc-contact { width: 22%; }
+  .tj-root .org-dir-table col.odc-acct { width: 17%; }
+  .tj-root .org-dir-table col.odc-num { width: 11.5%; }
+  .tj-root .org-dir-table col.odc-act { width: 16%; }
+  .tj-root .org-dir-table th { font-size: .66rem; letter-spacing: .1px; }
+  .tj-root .org-dir-table td:nth-child(4) .muted { white-space: normal; font-size: .74rem; }
+  .tj-root .org-dir-table td .actions { flex-direction: column; align-items: stretch; }
+  .tj-root .org-dir-table td .actions .btn { width: 100%; justify-content: center; text-align: center; padding: 6px 4px; white-space: normal; line-height: 1.2; }
+}
+@media (max-width: 640px) {
+  .tj-root table.org-dir-table { table-layout: auto; }
+  .tj-root .org-dir-table td, .tj-root .table-wrap .org-dir-table td.small { padding: 8px 0 !important; }
+  .tj-root .org-dir-table td:nth-child(4) .muted { white-space: normal; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration
