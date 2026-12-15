@@ -4301,6 +4301,31 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .side-sp .org-socials { margin-top: 10px; }
 .tj-root .side-col.sticky.tall { position: static; }
 
+/* v3.0.35: event sponsors: clickable cards with more details; "Sponsoring" event on the sponsor page */
+.tj-root .sp-card-link { cursor: pointer; transition: border-color .15s ease, box-shadow .15s ease; }
+.tj-root .sp-card-link:hover { border-color: var(--orange, #eb742a); box-shadow: 0 6px 18px rgba(20, 30, 60, .12); }
+.tj-root .sp-card-title { display: flex; flex-direction: column; min-width: 0; gap: 2px; }
+.tj-root a.sp-card-name { color: var(--ink); font-weight: 800; overflow-wrap: anywhere; line-height: 1.25; text-decoration: none; }
+.tj-root a.sp-card-name:hover { color: var(--orange, #eb742a); }
+.tj-root .sp-card-role { font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: var(--orange, #eb742a); }
+.tj-root a.sp-card-logo { text-decoration: none; }
+.tj-root .sp-card-about { margin: 8px 0 0; font-size: .86rem; color: var(--muted); overflow-wrap: anywhere; }
+.tj-root .sp-card-more { margin-top: 12px; }
+.tj-root .sp-from { display: flex; gap: 14px; align-items: center; padding: 12px; text-decoration: none; color: inherit; max-width: 620px; }
+.tj-root .sp-from:hover { border-color: var(--orange, #eb742a); }
+.tj-root .sp-from img { flex: 0 0 96px; width: 96px; height: 96px; object-fit: cover; border-radius: 10px; }
+.tj-root .sp-from > span { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tj-root .sp-from strong { overflow-wrap: anywhere; }
+.tj-root .sp-from-note { font-size: .9rem; overflow-wrap: anywhere; }
+@media (max-width: 600px) { .tj-root .sp-from img { flex-basis: 72px; width: 72px; height: 72px; } }
+
+/* v3.0.35: event page map stretches straight across the page, under both columns */
+.tj-root .ev-map-wide { margin-top: 8px; }
+.tj-root .ev-map-wide > h2 { margin-top: 28px !important; }
+.tj-root .ev-map-wide .venue-map-frame { height: 440px; }
+@media (max-width: 900px) { .tj-root .ev-map-wide .venue-map-frame { height: 360px; } }
+@media (max-width: 600px) { .tj-root .ev-map-wide .venue-map-frame { height: 300px; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

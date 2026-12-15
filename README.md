@@ -22,6 +22,19 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.35 — Clickable event sponsors, full-width event map
+
+**Event page sponsors: more details, and clickable**
+- Each sponsor in the event page's **Sponsors** box (right-hand column, under Add to calendar) now shows more: logo, name, an **Event sponsor** label, the sponsorship description, an **About** line from the sponsor's saved profile, website / email / phone and social media buttons.
+- When an organizer picked a saved sponsor but left some details blank, the missing details are filled in from **Admin → Settings → Sponsors**, so the box is never bare.
+- **Tap a sponsor** (its logo, name, card or the **View sponsor page →** button) to open that sponsor's own page, with Email / Call / Visit website buttons, About, Contact, and a new **Sponsoring** link back to the event.
+- Sponsors an organizer typed in themselves (not in the saved list) get a sponsor page too.
+
+**Event page map stretches across the page**
+- The **Venue & Directions** map now runs straight across the full width of the page, under both columns, instead of sitting in the left column. It is also taller on computers.
+
+**FAQ:** sponsor answers updated (applied once when the dashboard is opened).
+
 ## What's new in 3.0.34 — Event sponsors in the right-hand column
 
 **Event sponsors move to the right-hand column**

@@ -3717,6 +3717,8 @@ class TJ_Rest {
     if ($name === '') return null;
     $out = array('name' => $name, 'logoUrl' => $logo, 'email' => $email, 'phone' => $phone ? $phone : '', 'website' => $website, 'description' => $desc, 'socials' => $socials ? $socials : (object) array());
     if (!empty($x['dark'])) $out['dark'] = true;
+    $sid = self::g($x, 'sid');
+    if (is_string($sid) && preg_match('~^spn_\w{1,60}$~', $sid)) $out['sid'] = $sid;
     return $out;
   }
   private static function clean_sponsors($v, $max = 20) {
@@ -3786,7 +3788,7 @@ class TJ_Rest {
         $sp = self::clean_sponsor($x, $i); if (!$sp) continue;
         $id = is_string(self::g($x, 'id')) && preg_match('~^spn_\w{1,60}$~', $x['id']) && !isset($seen[$x['id']]) ? $x['id'] : TJ_Store::new_id('spn');
         $seen[$id] = 1;
-        unset($sp['dark']);
+        unset($sp['dark'], $sp['sid']);
         $row = array_merge(array('id' => $id), $sp, array('on' => self::g($x, 'on') !== false));
         if (!empty($x['dark'])) $row['dark'] = true;
         $list[] = $row;

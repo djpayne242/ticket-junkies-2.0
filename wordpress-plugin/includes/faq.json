@@ -41,7 +41,7 @@
       ],
       [
         "How do I contact one of the sponsors on the home page?",
-        "Tap a sponsor logo in the <strong>Sponsors</strong> section on the {home}. It opens that sponsor’s page with what they do and how to reach them: email, phone, website and social media (whatever the sponsor has shared)."
+        "Tap a sponsor logo in the <strong>Sponsors</strong> section on the {home}, or tap a sponsor in the <strong>Sponsors</strong> box on an event page. It opens that sponsor’s page with what they do and how to reach them: email, phone, website and social media (whatever the sponsor has shared)."
       ]
     ]
   },
@@ -199,7 +199,7 @@
       ],
       [
         "Can I show my sponsors on my event?",
-        "Yes. In the <strong>Create Event</strong> or <strong>Pay-Per-View</strong> form, open the <strong>Sponsors</strong> section in step 1 (Event details). Pick a sponsor from <strong>Choose from saved sponsors</strong> (its logo and details are filled in for you), or tap <strong>+ Add a new sponsor</strong> and enter the name and a short description of the sponsorship. A logo, email, phone number, website and social media handles are optional. You can add up to 20 sponsors. They show on your event page in the right-hand column, under <strong>Add to calendar</strong>. To change them later, edit your event."
+        "Yes. In the <strong>Create Event</strong> or <strong>Pay-Per-View</strong> form, open the <strong>Sponsors</strong> section in step 1 (Event details). Pick a sponsor from <strong>Choose from saved sponsors</strong> (its logo and details are filled in for you), or tap <strong>+ Add a new sponsor</strong> and enter the name and a short description of the sponsorship. A logo, email, phone number, website and social media handles are optional. You can add up to 20 sponsors. They show on your event page in the right-hand column, under <strong>Add to calendar</strong>, with their details. Visitors can tap a sponsor to open its own page. To change them later, edit your event."
       ],
       [
         "Can I change my event after it's published?",

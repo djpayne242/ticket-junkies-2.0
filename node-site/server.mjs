@@ -5401,7 +5401,8 @@ function cleanSponsor(x, n) {
   for (const k of VENUE_SOCIALS) { const v = str(sIn[k], { name: at + 'Social link', max: 200 }); if (v) { if (/[\s"'<>]/.test(v)) fail(400, at + 'Social handles cannot contain spaces'); socials[k] = v; } }
   const logoUrl = cleanLogoUrl(x.logoUrl);
   if (!name && (email || phone || website || description || logoUrl || Object.keys(socials).length)) fail(400, at + 'Enter the sponsor name (or remove that row)');
-  return name ? { name, logoUrl, email, phone: phone || '', website, description, socials, ...(x.dark ? { dark: true } : {}) } : null;
+  const sid = /^spn_\w{1,60}$/.test(String(x.sid || '')) ? String(x.sid) : '';
+  return name ? { name, logoUrl, email, phone: phone || '', website, description, socials, ...(x.dark ? { dark: true } : {}), ...(sid ? { sid } : {}) } : null;
 }
 function cleanSponsors(v, max = 20) {
   if (!Array.isArray(v)) return [];
@@ -5437,7 +5438,7 @@ route('PUT', '/api/admin/sponsors', ({ req, body }) => {
       const sp = cleanSponsor(x, i + 1); if (!sp) return null;
       let id = /^spn_[\w]{1,60}$/.test(String(x.id || '')) && !seen.has(x.id) ? x.id : newId('spn');
       seen.add(id);
-      const { dark, ...rest } = sp;
+      const { dark, sid, ...rest } = sp;
       return { id, ...rest, on: x.on !== false, ...(x.dark ? { dark: true } : {}) };
     }).filter(Boolean);
   }

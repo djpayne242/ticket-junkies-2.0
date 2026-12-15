@@ -967,7 +967,7 @@ async function routePage() {
     if (a === 'watch' && b) return await pageWatch(b, params);
     if (a === 'ppv' && b) return needLogin('organizer') || (await pagePpv(b));
     if (a === 'venue' && b) return await pageVenue(b);
-    if (a === 'sponsor' && b) return pageSponsor(b);
+    if (a === 'sponsor' && b) return await pageSponsor(b, params);
     if (a === 'org' && b) return await pageOrg(b);
     if (a === 'city' && b) return await pageCity(b);
     if (a === 'checkout' && b) return await pageCheckout(b);
@@ -1631,7 +1631,7 @@ async function pageEvent(id) {
           ${ev.seating ? `<div class="meta-row"><div class="meta-ico">🪑</div><div><strong>Assigned seating</strong><div class="muted small">${ev.seating.total} seats · pick your own seats when you choose your tickets</div></div></div>` : ''}
           <div class="meta-row${ev.format === 'virtual' ? ' hidden' : ''}"><div class="meta-ico">📍</div><div><strong>${ev.venueId ? `<a href="#/venue/${esc(ev.venueId)}" title="About this venue">${esc(ev.venue)}</a>` : esc(ev.venue)}</strong><div class="muted small">${esc([ev.address, ev.city].filter(Boolean).join(', '))}${evOn('venue') ? ' · <a href="#venue" id="toMap">View map</a>' : ''} · <a href="${mapUrl}" target="_blank" rel="noopener">Directions</a></div>${(ev.extraVenues || []).map((x) => `<div style="margin-top:8px"><strong>${esc(x.name)}</strong><div class="muted small">${esc([x.address, x.city].filter(Boolean).join(', '))}${[x.address, x.city].some(Boolean) || x.name ? ` · <a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(Number.isFinite(x.lat) && Number.isFinite(x.lng) ? x.lat + ',' + x.lng : [x.name, x.address, x.city].filter(Boolean).join(', '))}" target="_blank" rel="noopener">Directions</a>` : ''}</div></div>`).join('')}</div></div>
         </div>
-        ${evSecs.filter((s) => s.on && evParts[s.k]).map((s, i, a) => evParts[s.k](s, a[i - 1])).join('\n        ')}
+        ${evSecs.filter((s) => s.on && evParts[s.k] && s.k !== 'venue').map((s, i, a) => evParts[s.k](s, a[i - 1])).join('\n        ')}
       </div>
       <div class="sticky side-col">
         ${!me && ev.status !== 'draft' && ev.status !== 'cancelled' ? registerCardHtml(ev) : ''}
@@ -1645,6 +1645,7 @@ async function pageEvent(id) {
         ${evSponsorsHtml(ev)}
       </div>
     </div>
+    ${evOn('venue') && ev.format !== 'virtual' ? `<section class="ev-map-wide">${evParts.venue(evSecs.find((s) => s.k === 'venue'))}</section>` : ''}
     ${evSecs.find((s) => s.k === 'slider').on ? '<div id="evSlider" class="fs-wrap"></div>' : ''}
     ${ev.status !== 'draft' && evOn('similar') ? '<div id="evSimilar" class="sim-wrap"></div>' : ''}
     ${ev.status !== 'draft' ? `<button class="fab-share" id="fabShare" aria-label="Share this event">${SHARE_ICON.replace(/16/g, '22')}</button>` : ''}`;
@@ -1654,6 +1655,7 @@ async function pageEvent(id) {
   bindAddCal(ev);
   if (document.getElementById('venueMap')) TJGeo.venueMap(document.getElementById('venueMap'), ev);
   if (document.getElementById('eventWx')) TJGeo.eventWeather(document.getElementById('eventWx'), ev);
+  $app.querySelectorAll('.sp-card-link').forEach((c) => c.addEventListener('click', (e) => { if (e.target.closest('a, button')) return; location.hash = c.dataset.href.replace(/^#/, ''); }));
   { const side = $app.querySelector('.event-layout > .side-col');
     if (side && typeof ResizeObserver === 'function') { const fit = () => side.classList.toggle('tall', side.offsetHeight > window.innerHeight - 110); new ResizeObserver(fit).observe(side); window.addEventListener('resize', fit, { passive: true }); fit(); } }
   mountFlyerSlider(document.getElementById('evSlider'), ev.id);
@@ -6898,23 +6900,45 @@ function evSponsorsHtml(ev) {
   const site = (u) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
   return `<div class="panel side-sp" id="evSponsors">
           <div class="side-cal-h side-sp-h"><span class="side-cal-ico side-sp-ico" aria-hidden="true">🤝</span><div><h3 class="ev-sp-head">${list.length === 1 ? 'Sponsor' : 'Sponsors'}</h3>
-          <p class="muted small">Thank you to ${list.length === 1 ? 'the sponsor' : 'the sponsors'} of this event.</p></div></div>
-          <div class="ev-sp-cards">${list.map((o) => `<div class="sp-card">
+          <p class="muted small">Thank you to ${list.length === 1 ? 'the sponsor' : `the ${list.length} sponsors`} of this event. Tap a sponsor to see more and get in touch.</p></div></div>
+          <div class="ev-sp-cards">${list.map((o0, i) => { const o = evSponsorFull(o0); const href = evSponsorHref(ev, o0, i); return `<div class="sp-card sp-card-link" data-href="${esc(href)}">
             <div class="sp-card-top">
-              ${o.logoUrl ? `<span class="sp-card-logo${o.dark ? ' dark' : ''}"><img src="${esc(spLogoUrl(o.logoUrl))}" alt="${esc(o.name)} logo" loading="lazy" /></span>` : `<span class="sp-card-logo sp-card-initial" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
-              <strong class="sp-card-name">${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.name)}</a>` : esc(o.name)}</strong>
+              <a class="sp-card-logo${o.dark ? ' dark' : ''}${o.logoUrl ? '' : ' sp-card-initial'}" href="${esc(href)}" tabindex="-1" aria-hidden="true">${o.logoUrl ? `<img src="${esc(spLogoUrl(o.logoUrl))}" alt="" loading="lazy" />` : esc(o.name.trim().charAt(0).toUpperCase())}</a>
+              <div class="sp-card-title"><a class="sp-card-name" href="${esc(href)}">${esc(o.name)}</a><span class="sp-card-role">Event sponsor</span></div>
             </div>
             ${o.description ? `<p class="sp-card-desc">${esc(o.description)}</p>` : ''}
+            ${o.about && o.about !== o.description ? `<p class="sp-card-about"><strong>About:</strong> ${esc(o.about)}</p>` : ''}
             ${o.email || o.phone || o.website ? `<div class="sp-card-contact">${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">🌐 ${esc(site(o.website))}</a>` : ''}${o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : ''}${o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : ''}</div>` : ''}
             ${orgSocialsHtml(o)}
-          </div>`).join('')}</div>
+            <a class="btn btn-ghost btn-sm btn-block sp-card-more" href="${esc(href)}">View sponsor page →</a>
+          </div>`; }).join('')}</div>
         </div>`;
 }
+// v3.0.35: an event's sponsor, with anything the organizer left blank filled in from the saved sponsor (Admin → Settings → Sponsors)
+function savedSponsorFor(o) {
+  const list = savedSponsors();
+  return (o.sid && list.find((y) => y.id === o.sid)) || list.find((y) => y.name.trim().toLowerCase() === String(o.name || '').trim().toLowerCase()) || null;
+}
+function evSponsorFull(o) {
+  const sv = savedSponsorFor(o);
+  if (!sv) return { ...o, socials: o.socials || {} };
+  const pick = (k) => (o[k] ? o[k] : sv[k] || '');
+  const socials = { ...(sv.socials || {}), ...(o.socials || {}) };
+  return { ...o, savedId: sv.id, logoUrl: pick('logoUrl'), email: pick('email'), phone: pick('phone'), website: pick('website'), description: pick('description'), about: sv.description || '', socials, dark: o.logoUrl ? !!o.dark : !!sv.dark };
+}
+const evSponsorHref = (ev, o, i) => { const sv = savedSponsorFor(o); return sv ? `#/sponsor/${sv.id}?ev=${ev.id}` : `#/sponsor/e-${ev.id}-${i}`; };
 // v3.0.32: the saved sponsors (Admin → Settings → Sponsors) that are switched on
 const savedSponsors = () => ((META.sponsors && Array.isArray(META.sponsors.list)) ? META.sponsors.list : []).filter((x) => x && x.id && x.name);
 // v3.0.32: a sponsor's own page (#/sponsor/<id>), opened from the home page sponsors: logo, about, contact details, social media
-function pageSponsor(id) {
-  const x = savedSponsors().find((y) => y.id === id);
+async function pageSponsor(id, params = {}) {
+  let x = savedSponsors().find((y) => y.id === id) || null, from = null, forEvent = '';
+  const m = /^e-(evt_\w+)-(\d+)$/.exec(id);
+  const pEv = params && typeof params.get === 'function' ? params.get('ev') : (params && params.ev);
+  const evId = m ? m[1] : (pEv && /^evt_\w+$/.test(pEv) ? pEv : '');
+  if (evId) { loading(); try { from = (await api('/api/events/' + encodeURIComponent(evId))).event; } catch { from = null; } }
+  if (m && from) { const o = (from.sponsors || [])[Number(m[2])]; if (o) x = evSponsorFull(o); }
+  if (x && from && !m) { const o = (from.sponsors || []).find((y) => savedSponsorFor(y) && savedSponsorFor(y).id === x.id); if (o && o.description && o.description !== x.description) forEvent = o.description; }
+  if (x && m && x.about && x.about !== x.description) { forEvent = x.description; x = { ...x, description: x.about }; }
   if (!x) { $app.innerHTML = '<div class="empty"><div class="big">🤝</div><h3>Sponsor not found</h3><p class="muted">It may have been removed. <a href="#/">Back to the home page</a></p></div>'; return; }
   document.title = x.name + ' · Sponsor · TicketJunkies';
   const site = x.website ? x.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') : '';
@@ -6942,6 +6966,8 @@ function pageSponsor(id) {
         <div>
           <h2>About ${esc(x.name)}</h2>
           <div class="desc">${x.description ? esc(x.description) : '<span class="muted">More about this sponsor is coming soon.</span>'}</div>
+          ${from ? `<h2 style="margin-top:28px">Sponsoring</h2>
+          <a class="panel sp-from" href="#/event/${esc(from.id)}">${from.imageUrl ? `<img src="${esc(from.imageUrl)}" alt="" loading="lazy" />` : ''}<span><strong>${esc(from.title)}</strong><span class="muted small">${esc(fmtLong(from.startsAt))}${from.venue ? ' · ' + esc(from.venue) : ''}</span>${forEvent ? `<span class="sp-from-note">${esc(forEvent)}</span>` : ''}</span></a>` : ''}
         </div>
         <div class="sticky side-col">
           <aside class="panel vn-contact"><h3 style="margin-top:0">Contact</h3>
