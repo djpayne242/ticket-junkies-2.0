@@ -1642,6 +1642,7 @@ async function pageEvent(id) {
           <div class="quick-share" style="justify-content:center">${quickShareHtml(ev)}</div>
         </div>` : ''}
         ${ev.status !== 'draft' && ev.status !== 'cancelled' && new Date(ev.endsAt || ev.startsAt) > new Date() ? addCalHtml(ev) : ''}
+        ${evSponsorsHtml(ev)}
       </div>
     </div>
     ${evSecs.find((s) => s.k === 'slider').on ? '<div id="evSlider" class="fs-wrap"></div>' : ''}
@@ -1653,6 +1654,8 @@ async function pageEvent(id) {
   bindAddCal(ev);
   if (document.getElementById('venueMap')) TJGeo.venueMap(document.getElementById('venueMap'), ev);
   if (document.getElementById('eventWx')) TJGeo.eventWeather(document.getElementById('eventWx'), ev);
+  { const side = $app.querySelector('.event-layout > .side-col');
+    if (side && typeof ResizeObserver === 'function') { const fit = () => side.classList.toggle('tall', side.offsetHeight > window.innerHeight - 110); new ResizeObserver(fit).observe(side); window.addEventListener('resize', fit, { passive: true }); fit(); } }
   mountFlyerSlider(document.getElementById('evSlider'), ev.id);
   mountSimilarEvents(document.getElementById('evSimilar'), ev, pageSection('event', 'similar').title);
   const toMap = document.getElementById('toMap');
@@ -6888,18 +6891,24 @@ function orgCardsHtml(ev, s) {
             ${ev.status === 'published' ? `<a class="btn btn-blue btn-sm org-msg" href="#/contact-organizer/${esc(ev.id)}?o=${i}">✉️ Contact organizer</a>` : ''}
           </div></div>`).join('')}</div>`;
 }
-// v3.0.31: the event's sponsors (entered in the event form), under the organizer, same card style
+// v3.0.34: the event's sponsors (entered in the event form), in the right-hand column under "Add to calendar"
 function evSponsorsHtml(ev) {
   const list = (Array.isArray(ev.sponsors) ? ev.sponsors : []).filter((o) => o && o.name);
   if (!list.length) return '';
-  return `<h2 style="margin-top:28px" class="ev-sp-head">${list.length === 1 ? 'Sponsor' : 'Sponsors'}</h2>
-        <div class="org-cards ev-sp-cards">${list.map((o) => `<div class="org-card sp-card">
-          ${o.logoUrl ? `<img class="org-logo sp-logo${o.dark ? ' dark' : ''}" src="${esc(spLogoUrl(o.logoUrl))}" alt="${esc(o.name)} logo" loading="lazy" />` : `<span class="org-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
-          <div class="org-info"><strong class="org-name">${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.name)}</a>` : esc(o.name)}</strong>
-            ${o.description ? `<p class="org-desc">${esc(o.description)}</p>` : ''}
-            ${o.email || o.phone || o.website ? `<div class="org-contact">${o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : ''}${o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : ''}${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">🌐 ${esc(o.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : ''}</div>` : ''}
+  const site = (u) => u.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '');
+  return `<div class="panel side-sp" id="evSponsors">
+          <div class="side-cal-h side-sp-h"><span class="side-cal-ico side-sp-ico" aria-hidden="true">🤝</span><div><h3 class="ev-sp-head">${list.length === 1 ? 'Sponsor' : 'Sponsors'}</h3>
+          <p class="muted small">Thank you to ${list.length === 1 ? 'the sponsor' : 'the sponsors'} of this event.</p></div></div>
+          <div class="ev-sp-cards">${list.map((o) => `<div class="sp-card">
+            <div class="sp-card-top">
+              ${o.logoUrl ? `<span class="sp-card-logo${o.dark ? ' dark' : ''}"><img src="${esc(spLogoUrl(o.logoUrl))}" alt="${esc(o.name)} logo" loading="lazy" /></span>` : `<span class="sp-card-logo sp-card-initial" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
+              <strong class="sp-card-name">${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.name)}</a>` : esc(o.name)}</strong>
+            </div>
+            ${o.description ? `<p class="sp-card-desc">${esc(o.description)}</p>` : ''}
+            ${o.email || o.phone || o.website ? `<div class="sp-card-contact">${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">🌐 ${esc(site(o.website))}</a>` : ''}${o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : ''}${o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : ''}</div>` : ''}
             ${orgSocialsHtml(o)}
-          </div></div>`).join('')}</div>`;
+          </div>`).join('')}</div>
+        </div>`;
 }
 // v3.0.32: the saved sponsors (Admin → Settings → Sponsors) that are switched on
 const savedSponsors = () => ((META.sponsors && Array.isArray(META.sponsors.list)) ? META.sponsors.list : []).filter((x) => x && x.id && x.name);
@@ -7029,7 +7038,7 @@ function orgSocialsHtml(o) {
 }
 // Organizer card(s) with the venue card beside them, in the same style
 function orgVenueHtml(ev, s, mapUrl) {
-  const org = orgCardsHtml(ev, s) + evSponsorsHtml(ev);
+  const org = orgCardsHtml(ev, s);
   if (!ev.venue) return org;
   const vi = ev.venueInfo || null;
   const vid = ev.venueId || (vi && vi.id);

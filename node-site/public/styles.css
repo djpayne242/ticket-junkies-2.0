@@ -4290,3 +4290,22 @@ table.org-dir-table { table-layout: fixed; width: 100%; }
   .org-dir-table td, .table-wrap .org-dir-table td.small { padding: 8px 0 !important; }
   .org-dir-table td:nth-child(4) .muted { white-space: normal; }
 }
+
+/* v3.0.34: event sponsors in the right-hand column, under "Add to calendar" */
+.side-sp { padding: 16px; border-top: 3px solid var(--orange, #eb742a); }
+.side-sp-ico { background: rgba(235, 116, 42, .14); }
+.side-sp .ev-sp-cards { display: grid; gap: 10px; }
+.side-sp .sp-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); min-width: 0; }
+.sp-card-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.sp-card-logo { flex: 0 0 88px; width: 88px; height: 52px; border-radius: 10px; background: #fff; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; padding: 5px; box-sizing: border-box; overflow: hidden; }
+.sp-card-logo.dark { background: #1d2233; border-color: #1d2233; }
+.sp-card-logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.sp-card-initial { font-weight: 800; font-size: 1.3rem; color: var(--blue); }
+.sp-card-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.sp-card-name a { color: inherit; }
+.sp-card-name a:hover { color: var(--orange); }
+.sp-card-desc { margin: 10px 0 0; font-size: .88rem; color: var(--muted); overflow-wrap: anywhere; }
+.sp-card-contact { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: .86rem; }
+.sp-card-contact a { overflow-wrap: anywhere; }
+.side-sp .org-socials { margin-top: 10px; }
+.side-col.sticky.tall { position: static; }

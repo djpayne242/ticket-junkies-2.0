@@ -4282,6 +4282,25 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .org-dir-table td:nth-child(4) .muted { white-space: normal; }
 }
 
+/* v3.0.34: event sponsors in the right-hand column, under "Add to calendar" */
+.tj-root .side-sp { padding: 16px; border-top: 3px solid var(--orange, #eb742a); }
+.tj-root .side-sp-ico { background: rgba(235, 116, 42, .14); }
+.tj-root .side-sp .ev-sp-cards { display: grid; gap: 10px; }
+.tj-root .side-sp .sp-card { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); min-width: 0; }
+.tj-root .sp-card-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.tj-root .sp-card-logo { flex: 0 0 88px; width: 88px; height: 52px; border-radius: 10px; background: #fff; border: 1px solid var(--line); display: flex; align-items: center; justify-content: center; padding: 5px; box-sizing: border-box; overflow: hidden; }
+.tj-root .sp-card-logo.dark { background: #1d2233; border-color: #1d2233; }
+.tj-root .sp-card-logo img { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+.tj-root .sp-card-initial { font-weight: 800; font-size: 1.3rem; color: var(--blue); }
+.tj-root .sp-card-name { min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.tj-root .sp-card-name a { color: inherit; }
+.tj-root .sp-card-name a:hover { color: var(--orange); }
+.tj-root .sp-card-desc { margin: 10px 0 0; font-size: .88rem; color: var(--muted); overflow-wrap: anywhere; }
+.tj-root .sp-card-contact { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; font-size: .86rem; }
+.tj-root .sp-card-contact a { overflow-wrap: anywhere; }
+.tj-root .side-sp .org-socials { margin-top: 10px; }
+.tj-root .side-col.sticky.tall { position: static; }
+
 
 /* =========================================================
    WordPress / Elementor integration
