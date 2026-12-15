@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.26 — Secure checkout: Verify it's you (email or text) on every visit
+
+**Secure checkout: "Verify it's you" with Email or Text message is back on every visit**
+- Each time a buyer opens the secure checkout page, the 🔐 **Verify it's you** box starts with the **✉️ Email / 💬 Text message** choice and **Continue to payment**. Before, someone who had verified in the last 2 hours only saw "✅ Verified" with no choice, which looked like the step had disappeared.
+- The **I'm not a robot** box now stays hidden until the buyer is verified, then appears right under **Place order** in the same box (v3.0.25 left it on its own under the verify box).
+- On narrow phones the robot check shrinks to fit inside the box instead of sticking out on the right.
+
+**FAQ**: updated "Why was I sent a verification code at checkout?" and "What is the security check when I sign up or pay?".
+
 ## What's new in 3.0.25 — Secure checkout: robot check right under Place Order
 
 **Secure checkout: the robot check sits right under Place Order**

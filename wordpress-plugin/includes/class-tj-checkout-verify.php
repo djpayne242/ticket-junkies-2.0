@@ -69,6 +69,10 @@ class TJ_Checkout_Verify {
   public static function box() {
     if (wp_doing_ajax() || !self::needed()) return;
     if (function_exists('is_wc_endpoint_url') && (is_wc_endpoint_url('order-pay') || is_wc_endpoint_url('order-received'))) return;
+    // v3.0.26: every new visit to the Secure Checkout page starts with the email / text message choice
+    // (a code from an earlier visit no longer skips it). Page refreshes by WooCommerce itself are AJAX and keep the answer.
+    $sess = self::sess();
+    if ($sess) $sess->set('tj_cv_ok', null);
     $sms = self::sms_ready();
     $ch = self::channel();
     $choice = $sms && $ch === 'choice';
@@ -285,7 +289,7 @@ class TJ_Checkout_Verify {
     if (!self::enabled() || !function_exists('is_checkout') || !is_checkout() || (function_exists('is_order_received_page') && is_order_received_page())) return;
     $ink = 'var(--tjt-ink, #1b1f2a)'; $muted = 'var(--tjt-muted, #6b7280)'; $card = 'var(--tjt-card, #fff)'; $line = 'var(--tjt-line, #e5e7eb)'; $r = 'var(--tjt-radius, 14px)';
     echo "<style id='tj-cv-css'>
-body.tj-cv-on:not(.tj-cv-ok) .woocommerce-checkout #payment{display:none!important}
+body.tj-cv-on:not(.tj-cv-ok) .woocommerce-checkout #payment,body.tj-cv-on:not(.tj-cv-ok) .woocommerce-checkout #tjWcap{display:none!important}
 .woocommerce-checkout .tj-cv{margin:18px 0;padding:18px;border:1px solid $line;border-radius:$r;background:$card;color:$ink;box-shadow:0 6px 18px rgba(20,30,60,.06)}
 .woocommerce-checkout .tj-cv-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
 .woocommerce-checkout .tj-cv-ico{flex:none;width:42px;height:42px;border-radius:12px;display:grid;place-items:center;font-size:22px;background:linear-gradient(135deg,rgba(55,110,184,.16),rgba(235,116,42,.16))}

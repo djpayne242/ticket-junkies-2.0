@@ -55,7 +55,7 @@
       ],
       [
         "Why was I sent a verification code at checkout?",
-        "To protect your order, checkout may ask you to confirm your email address or mobile number with a short code. Enter the code we send you and continue."
+        "To protect your order, the secure checkout page shows a 🔐 <strong>Verify it's you</strong> box before the card form. Choose <strong>✉️ Email</strong> or <strong>💬 Text message</strong>, tap <strong>Continue to payment</strong>, then type the 6-digit code we send you. You're asked each time you open the checkout page. Once you're verified, the card form, the <strong>Place order</strong> button and the <strong>I'm not a robot</strong> box appear."
       ],
       [
         "My payment didn't go through. What should I do?",
@@ -443,7 +443,7 @@
       ],
       [
         "What is the security check when I sign up or pay?",
-        "To stop bots and spam, some forms ask you to tick Google's <strong>I'm not a robot</strong> box. When you sign up it is in the 🛡️ Quick security check panel; on the secure checkout page it is right under the <strong>Place Order</strong> button, in the same box. Tick it (and if Google asks, pick the matching pictures), then carry on. The box turns green when you are verified."
+        "To stop bots and spam, some forms ask you to tick Google's <strong>I'm not a robot</strong> box. When you sign up it is in the 🛡️ Quick security check panel; on the secure checkout page it appears right under the <strong>Place order</strong> button, in the same box, after you verify your 6-digit code. Tick it (and if Google asks, pick the matching pictures), then carry on. The box turns green when you are verified."
       ],
       [
         "How do I delete an account?",
