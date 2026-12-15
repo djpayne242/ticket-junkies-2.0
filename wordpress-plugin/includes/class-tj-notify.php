@@ -188,6 +188,38 @@ class TJ_Notify {
     $base = function_exists('tj_page_url') ? tj_page_url('ticket') : home_url('/ticket/');
     return add_query_arg(array('order' => rawurlencode($o['id']), 'k' => rawurlencode($o['key'])), $base);
   }
+  // v3.0.23: one person's ticket. Opens without logging in: QR code, details and a PDF download (links in texts and emails)
+  public static function pass_link($o, $t) {
+    $base = function_exists('tj_page_url') ? tj_page_url('ticket') : home_url('/ticket/');
+    return add_query_arg(array('order' => rawurlencode($o['id']), 'code' => rawurlencode($t['code']), 'tk' => self::ticket_key($o, $t['code'])), $base);
+  }
+  public static function qr_png_url($t) { return self::qr_url($t['code']); }
+  public static function same_phone($a, $b) { $x = preg_replace('/\D/', '', (string) $a); $y = preg_replace('/\D/', '', (string) $b); return $x !== '' && $y !== '' && substr($x, -10) === substr($y, -10); }
+  /** The text an attendee gets: their own ticket link(s), the PDF and the QR code as a picture. */
+  public static function ticket_text_for($o, $ev, $tickets, $name = '', $from = '') {
+    $n = count($tickets); $first = self::first_name($name);
+    $head = 'TicketJunkies: ' . ($first !== '' ? 'Hi ' . $first . '! ' : '') . ($from !== '' ? $from . ' sent you' : 'Here is') . ' ' . ($n > 1 ? $n . ' tickets' : 'your ticket') . ' for ' . $ev['title'] . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '.';
+    if ($n === 1) $links = ' Your ticket (no login needed): ' . self::pass_link($o, $tickets[0]) . ' PDF: ' . self::ticket_pdf_link($o, $tickets[0]);
+    else { $parts = array(); foreach (array_values($tickets) as $i => $t) $parts[] = 'Ticket ' . ($i + 1) . ': ' . self::pass_link($o, $t); $links = ' ' . implode(' ', $parts); }
+    return array('body' => $head . $links . ' Show the QR code at the door.', 'media' => array_map(array(__CLASS__, 'qr_png_url'), array_slice(array_values($tickets), 0, 10)));
+  }
+  /** v3.0.23: one ticket sent to its holder (My Dashboard → 📤 Send a ticket): email with the ticket + PDF, and/or a text. */
+  public static function ticket_sent($o, $ev, $t, $name, $email, $phone) {
+    $first = self::first_name($name); if ($first === '') $first = 'there';
+    if ($email !== '') self::mail($email, 'Your ticket: ' . $ev['title'], array(
+      'tag' => 'buyer.attendee',
+      'heading' => "You're going, " . $first . '! 🎟️',
+      'preheader' => $o['buyerName'] . ' sent you a ticket for ' . $ev['title'] . '.',
+      'body' => '<p>Hi ' . self::h($first) . ', <strong>' . self::h($o['buyerName']) . '</strong> sent you a ticket for <strong>' . self::h($ev['title']) . '</strong>. Show the QR code below at the door, on your phone or printed. It admits one person and can be scanned once.</p>
+        ' . self::ticket_block_for($t, $ev) . '
+        <p style="margin:0 0 16px"><a href="' . self::h(self::ticket_pdf_link($o, $t)) . '" style="display:inline-block;background:#376eb8;color:#ffffff;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px">⬇ Download my ticket (PDF)</a></p>
+        ' . self::detail_table(array_merge(self::ev_rows($ev), array(array('Ticket', self::h($t['tierName'])), array('From', self::h($o['buyerName']))))) . '
+        <p style="font-size:13px;color:#6b7280">Your ticket is attached as a PDF you can save, print or share, plus a QR image. No account or login needed.</p>',
+      'cta' => array('label' => 'Open my ticket', 'url' => self::pass_link($o, $t)),
+      'attachments' => array_values(array_filter(array(self::pdf_attachment($o, $ev, array($t), $t['code']), class_exists('TJ_QR') ? array('filename' => $t['code'] . '.png', 'content' => TJ_QR::png($t['code'], 10)) : null))),
+    ));
+    if ($phone !== '') self::sms(array_merge(array('to' => $phone, 'tag' => 'buyer.attendee'), self::ticket_text_for($o, $ev, array($t), $name, $o['buyerName'])));
+  }
   public static function ticket_key($o, $code) { return substr(hash_hmac('sha256', (string) $code, (string) $o['key']), 0, 20); }
   public static function ticket_pdf_link($o, $t) { return add_query_arg(array('code' => rawurlencode($t['code']), 'tk' => self::ticket_key($o, $t['code'])), rest_url('tj/v1/tickets/' . $o['id'] . '/pdf')); }
   public static function order_pdf_link($o) { return add_query_arg(array('k' => $o['key']), rest_url('tj/v1/tickets/' . $o['id'] . '/pdf')); }
@@ -329,7 +361,8 @@ class TJ_Notify {
     $entry = self::record(array(
       'channel' => 'sms', 'tag' => $m['tag'], 'test' => !empty($m['test']), 'ref' => isset($m['ref']) ? $m['ref'] : '',
       'to' => $m['to'], 'subject' => function_exists('mb_substr') ? mb_substr($body, 0, 60) : substr($body, 0, 60), 'text' => $body, 'status' => 'pending',
-    ));
+    ) + (!empty($m['media']) && is_array($m['media']) ? array('media' => array_slice(array_values(array_filter($m['media'], function ($u) { return is_string($u) && strpos($u, 'https://') === 0; })), 0, 10)) : array()));
+    if (isset($entry['media']) && !$entry['media']) unset($entry['media']);
     if (empty($n['smsEnabled']) || empty($n['twilioSid']) || empty($n['twilioToken']) || empty($n['twilioFrom'])) {
       $entry['status'] = 'preview';
       $entry['detail'] = 'Text messaging is not connected yet (Admin → Settings). Saved for preview.';
@@ -403,18 +436,26 @@ class TJ_Notify {
 
   private static function send_sms_now($entry) {
     $n = self::N();
-    $res = wp_remote_post('https://api.twilio.com/2010-04-01/Accounts/' . rawurlencode($n['twilioSid']) . '/Messages.json', array(
-      'timeout' => 15,
-      'headers' => array('Authorization' => 'Basic ' . base64_encode($n['twilioSid'] . ':' . $n['twilioToken'])),
-      'body' => array('To' => $entry['to'], 'From' => $n['twilioFrom'], 'Body' => $entry['text']),
-    ));
-    if (is_wp_error($res)) { $entry['status'] = 'failed'; $entry['detail'] = $res->get_error_message(); }
-    else {
+    $media = !empty($entry['media']) ? (array) $entry['media'] : array();
+    // v3.0.23: QR pictures go as MMS (Twilio repeats MediaUrl); if the number or network can't take pictures, send the text without them
+    $post = function ($withMedia) use ($n, $entry, $media) {
+      $body = http_build_query(array('To' => $entry['to'], 'From' => $n['twilioFrom'], 'Body' => $entry['text']));
+      if ($withMedia) foreach ($media as $u) $body .= '&MediaUrl=' . rawurlencode($u);
+      $res = wp_remote_post('https://api.twilio.com/2010-04-01/Accounts/' . rawurlencode($n['twilioSid']) . '/Messages.json', array(
+        'timeout' => 15,
+        'headers' => array('Authorization' => 'Basic ' . base64_encode($n['twilioSid'] . ':' . $n['twilioToken']), 'Content-Type' => 'application/x-www-form-urlencoded'),
+        'body' => $body,
+      ));
+      if (is_wp_error($res)) return array(false, $res->get_error_message(), '');
       $code = (int) wp_remote_retrieve_response_code($res);
       $data = json_decode(wp_remote_retrieve_body($res), true);
-      if ($code >= 200 && $code < 300) { $entry['status'] = 'sent'; $entry['detail'] = 'Twilio sid ' . (isset($data['sid']) ? $data['sid'] : ''); }
-      else { $entry['status'] = 'failed'; $entry['detail'] = isset($data['message']) ? $data['message'] : 'Twilio error ' . $code; }
-    }
+      if ($code >= 200 && $code < 300) return array(true, '', isset($data['sid']) ? $data['sid'] : '');
+      return array(false, isset($data['message']) ? $data['message'] : 'Twilio error ' . $code, '');
+    };
+    $r = $post(!empty($media)); $note = '';
+    if (!$r[0] && $media) { $note = ' (sent without the QR picture: ' . $r[1] . ')'; $r = $post(false); }
+    if ($r[0]) { $entry['status'] = 'sent'; $entry['detail'] = 'Twilio sid ' . $r[2] . ($media && $note === '' ? ' · ' . count($media) . ' QR picture' . (count($media) > 1 ? 's' : '') : '') . $note; }
+    else { $entry['status'] = 'failed'; $entry['detail'] = $r[1]; }
     if ($entry['status'] === 'failed') error_log('[tj sms] failed -> ' . $entry['to'] . ' ' . $entry['detail']);
     return TJ_Store::update_message($entry);
   }
@@ -871,7 +912,7 @@ class TJ_Notify {
         'cta' => array('label' => 'View my tickets', 'url' => self::ticket_link($o)),
         'attachments' => self::qr_attachments($o),
       ));
-      if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.comp', 'body' => 'TicketJunkies: ' . $fromRaw . ' sent you ' . $qty . ' complimentary ticket' . self::s($qty) . ' for ' . $ev['title'] . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Your QR tickets: ' . self::ticket_link($o)));
+      if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.comp', 'body' => 'TicketJunkies: ' . $fromRaw . ' sent you ' . $qty . ' complimentary ticket' . self::s($qty) . ' for ' . $ev['title'] . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Open your tickets (no login needed): ' . self::ticket_link($o) . ' PDF: ' . self::order_pdf_link($o), 'media' => array_map(array(__CLASS__, 'qr_png_url'), array_slice($o['tickets'], 0, 10))));
       return; // comps are not sales: no sale emails to the organizer or admin
     }
     $isPpv = is_array(isset($ev['ppv']) ? $ev['ppv'] : null) && !empty($ev['ppv']['on']) && class_exists('TJ_Ppv');
@@ -889,7 +930,7 @@ class TJ_Notify {
       'cta' => array('label' => 'View my tickets', 'url' => self::ticket_link($o)),
       'attachments' => $withPdf(self::pdf_attachment($o, $ev, $o['tickets']), $pngs($o['tickets'])),
     ));
-    if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.tickets', 'body' => 'TicketJunkies: You\'re going to ' . $ev['title'] . '! ' . $qty . ' ticket' . self::s($qty) . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Order ' . self::ref($o) . ', total ' . self::money($o['total']) . '. Your QR tickets: ' . self::ticket_link($o)));
+    if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.tickets', 'body' => 'TicketJunkies: You\'re going to ' . $ev['title'] . '! ' . $qty . ' ticket' . self::s($qty) . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Order ' . self::ref($o) . ', total ' . self::money($o['total']) . '. Open your tickets (no login needed): ' . self::ticket_link($o) . ' PDF: ' . self::order_pdf_link($o), 'media' => array_map(array(__CLASS__, 'qr_png_url'), array_slice($o['tickets'], 0, 10))));
     if (!empty($opts['buyerOnly'])) return;
 
     // Each guest: their own ticket(s) + a PDF they can download or share
@@ -912,6 +953,17 @@ class TJ_Notify {
         'cta' => array('label' => 'Download my ticket' . self::s($n) . ' (PDF)', 'url' => self::ticket_pdf_link($o, $g['tickets'][0])),
         'attachments' => $withPdf(self::pdf_attachment($o, $ev, $g['tickets'], $suffix), $pngs($g['tickets'])),
       ));
+    }
+
+    // v3.0.23: each attendee with their own mobile number also gets their ticket by text (link, PDF and QR picture)
+    if ($sendSms) {
+      $byPhone = array();
+      foreach ($o['tickets'] as $t) {
+        if (empty($t['holderPhone']) || self::same_phone($t['holderPhone'], isset($o['buyerPhone']) ? $o['buyerPhone'] : '')) continue;
+        if (!isset($byPhone[$t['holderPhone']])) $byPhone[$t['holderPhone']] = array('name' => isset($t['holderName']) ? $t['holderName'] : '', 'tickets' => array());
+        $byPhone[$t['holderPhone']]['tickets'][] = $t;
+      }
+      foreach ($byPhone as $ph => $g) self::sms(array_merge(array('to' => $ph, 'tag' => 'buyer.attendee'), self::ticket_text_for($o, $ev, $g['tickets'], $g['name'], $o['buyerName'])));
     }
 
     // Organizer: sale notification + sold-out alerts

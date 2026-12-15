@@ -893,6 +893,13 @@ let lastRoutePath = null;
 async function route() {
   tjRoutedHref = location.href;
   // v3.0.22: ticket link from a text or email (…?order=<id>&k=<key>, no "#")
+  { const sp = new URLSearchParams(location.search), o = sp.get('order'), cd = sp.get('code'), tk = sp.get('tk');
+    // v3.0.23: one person's ticket (…?order=<id>&code=<ticket>&tk=<ticket key>)
+    if (o && cd && tk && /^[\w-]+$/.test(o) && /^[\w-]+$/.test(cd) && /^[\w-]+$/.test(tk) && !/^#\/tt\/./.test(location.hash)) {
+      sp.delete('order'); sp.delete('code'); sp.delete('tk'); const rest = sp.toString();
+      if (history.replaceState) history.replaceState(history.state, '', location.pathname + (rest ? '?' + rest : '') + '#/tt/' + o + '/' + cd + '/' + tk);
+      else location.hash = '#/tt/' + o + '/' + cd + '/' + tk;
+    } }
   { const sp = new URLSearchParams(location.search), o = sp.get('order'), k = sp.get('k');
     if (o && k && /^[\w-]+$/.test(o) && /^[\w-]+$/.test(k) && !/^#\/t\/./.test(location.hash)) {
       sp.delete('order'); sp.delete('k'); const rest = sp.toString();
@@ -972,6 +979,7 @@ async function routePage() {
     if (a === 'tickets') return needLogin() || (await pageTickets());
     if (a === 'login-settings') return needLogin() || (await pageLoginSettings());
     if (a === 'order' && b) return needLogin() || (await pageOrder(b));
+    if (a === 'tt' && b && c && parts[3]) return await pagePublicTicket(b, c, parts[3]); // v3.0.23: one person's ticket, no login
     if (a === 't' && b && c) return await pagePublicTickets(b, c);
     if (a === 't') return go('#/tickets'); // v3.0.22: ticket link without its order details → My Tickets
     if (a === 'dashboard') return needLogin('organizer') || (await pageDashboard());
@@ -2762,10 +2770,12 @@ function orderBlock(o) {
       <button type="button" class="btn btn-ghost btn-sm" data-resend="email" data-order="${esc(o.id)}">📧 Resend email</button>
       ${o.buyerPhone ? `<button type="button" class="btn btn-ghost btn-sm" data-resend="sms" data-order="${esc(o.id)}">📱 Resend text</button>` : ''}
       <a class="btn btn-ghost btn-sm" href="#/t/${esc(o.id)}/${esc(o.key)}">🔗 Full-screen tickets</a>
+      ${ev.ppv ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-sendtk="${esc(o.id)}" data-k="${esc(o.key)}">📤 Send a ticket</button>`}
     </div>` : ''}
   </div>`;
 }
 function bindOrderActions() {
+  bindSendTicket($app);
   $app.querySelectorAll('[data-resend]').forEach((b) => (b.onclick = async () => {
     const label = b.textContent; b.disabled = true; b.textContent = 'Sending…';
     try {
@@ -13179,16 +13189,92 @@ async function pagePublicTickets(id, key) {
       ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
       <p><strong>${esc(order.buyerName)}</strong> · ${order.tickets.length} ticket${order.tickets.length > 1 ? 's' : ''} · Order ${esc(order.id.slice(-8).toUpperCase())}</p>
       <p class="muted small">Show these QR codes at the door. Each code admits one person.</p>
-      ${order.status !== 'refunded' ? `<a class="btn btn-primary" href="/api/tickets/${esc(order.id)}/pdf?k=${esc(key)}" download>⬇ Download tickets (PDF)</a>` : ''}
+      ${order.status !== 'refunded' ? `<div class="confirm-actions"><a class="btn btn-primary" href="/api/tickets/${esc(order.id)}/pdf?k=${esc(key)}" download>⬇ Download tickets (PDF)</a>${ev.ppv ? '' : `<button type="button" class="btn btn-blue" data-sendtk="${esc(order.id)}" data-k="${esc(key)}">📤 Send a ticket to someone</button>`}</div>` : ''}
     </div>
     <div class="big-tickets">${order.tickets.map((t) => `
       <div class="big-ticket">
         <div class="tier-name" style="color:var(--orange-d);text-transform:uppercase;font-size:.85rem">${esc(t.tierName)}</div>
         <img loading="lazy" decoding="async" src="/qr/${esc(t.code)}.svg" alt="QR ${esc(t.code)}" />
         <div class="code">${esc(t.code)}</div>
+        ${t.holderName ? `<div class="muted small">👤 ${esc(t.holderName)}</div>` : ''}
         ${t.checkedIn ? '<div class="checked">✓ Already checked in</div>' : ''}
+        ${order.status !== 'refunded' && !ev.ppv ? `<button type="button" class="btn btn-ghost btn-sm" data-sendtk="${esc(order.id)}" data-k="${esc(key)}" data-code="${esc(t.code)}">📤 Send this ticket</button>` : ''}
       </div>`).join('')}</div>`;
+  bindSendTicket($app);
   warmTicketsOffline();
+}
+// ---------- v3.0.23: one person's ticket (link in a text or email, no login): QR code, details, PDF ----------
+const tkApiUrl = (p) => (typeof tjApi === 'function' ? tjApi(p) : p);
+async function pagePublicTicket(id, code, tk) {
+  loading();
+  const { order } = await api(`/api/tickets/${encodeURIComponent(id)}?code=${encodeURIComponent(code)}&tk=${encodeURIComponent(tk)}`);
+  const ev = order.event || { title: 'Event' };
+  const t = order.tickets[0];
+  const pdf = tkApiUrl(`/api/tickets/${encodeURIComponent(id)}/pdf?code=${encodeURIComponent(code)}&tk=${encodeURIComponent(tk)}`);
+  $app.innerHTML = `
+    <div class="confirm-hero">
+      <div class="big">🎟️</div>
+      <h1 class="display" style="font-size:2rem">${esc(ev.title)}</h1>
+      <p class="muted">${ev.startsAt ? esc(fmtLong(ev.startsAt)) : ''}<br>${esc([ev.venue, ev.address, ev.city].filter(Boolean).join(', '))}</p>
+      ${order.status === 'refunded' ? '<div class="error">This ticket was refunded and is no longer valid.</div>' : ''}
+      ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
+      <p>${t.holderName ? `<strong>${esc(t.holderName)}</strong> · ` : ''}1 ticket${order.buyerName && order.buyerName !== t.holderName ? ` · from ${esc(order.buyerName)}` : ''}</p>
+      <p class="muted small">Show this QR code at the door. It admits one person.</p>
+      ${order.status !== 'refunded' ? `<div class="confirm-actions"><a class="btn btn-primary" href="${esc(pdf)}" download>⬇ Download my ticket (PDF)</a><a class="btn btn-ghost" href="#/event/${esc(ev.id || '')}">Event details</a></div>` : ''}
+    </div>
+    <div class="big-tickets"><div class="big-ticket">
+      <div class="tier-name" style="color:var(--orange-d);text-transform:uppercase;font-size:.85rem">${esc(t.tierName)}</div>
+      <img loading="lazy" decoding="async" src="/qr/${esc(t.code)}.svg" alt="QR ${esc(t.code)}" />
+      <div class="code">${esc(t.code)}</div>
+      ${t.seat ? `<div class="muted small">🪑 ${esc(t.seat)}</div>` : ''}
+      ${t.checkedIn ? '<div class="checked">✓ Already checked in</div>' : ''}
+    </div></div>`;
+}
+// "📤 Send a ticket": text and/or email one ticket to the person who will use it (no account needed for them)
+function bindSendTicket(root) {
+  root.querySelectorAll('[data-sendtk]').forEach((b) => (b.onclick = () => openSendTicket(b.dataset.sendtk, b.dataset.k, b.dataset.code || '')));
+}
+async function openSendTicket(id, key, code) {
+  let order;
+  try { ({ order } = await api(`/api/tickets/${encodeURIComponent(id)}?k=${encodeURIComponent(key)}`)); } catch (e) { toast(e.message, true); return; }
+  const list = order.tickets;
+  const pick = list.find((t) => t.code === code) || list[0];
+  const label = (t, i) => `Ticket ${i + 1} · ${t.tierName} · ${t.code}${t.holderName ? ' · ' + t.holderName : ''}`;
+  document.getElementById('sendTkModal')?.remove();
+  const wrap = document.createElement('div');
+  wrap.id = 'sendTkModal'; wrap.className = 'modal-backdrop tj-root';
+  wrap.innerHTML = `<div class="modal" role="dialog" aria-modal="true" aria-label="Send a ticket">
+    <div class="modal-head"><h3>📤 Send a ticket</h3><button class="modal-x" aria-label="Close">×</button></div>
+    <p class="muted small" style="margin:0 0 12px">They get a link that opens their ticket straight away (no account or login), the QR code and a PDF.</p>
+    <form id="sendTkForm">
+      ${list.length > 1 ? `<div class="field"><label for="stkCode">Which ticket</label><select id="stkCode" name="code">${list.map((t, i) => `<option value="${esc(t.code)}" ${t.code === pick.code ? 'selected' : ''}>${esc(label(t, i))}</option>`).join('')}</select></div>` : `<input type="hidden" name="code" value="${esc(pick.code)}" />`}
+      <div class="field"><label for="stkName">Their name</label><input id="stkName" name="name" maxlength="80" autocomplete="off" value="${esc(pick.holderName && pick.holderName !== order.buyerName ? pick.holderName : '')}" placeholder="e.g. Ann Smith" /></div>
+      <div class="field"><label for="stkPhone">Text it to (mobile)</label><input id="stkPhone" name="phone" type="tel" inputmode="tel" autocomplete="off" placeholder="e.g. 242 555 1234" /></div>
+      <div class="field"><label for="stkEmail">Email it to</label><input id="stkEmail" name="email" type="email" autocomplete="off" placeholder="e.g. ann@example.com" /></div>
+      <p class="muted small" style="margin:-4px 0 10px">Fill in a mobile number, an email address, or both.</p>
+      <div class="error hidden" id="stkErr"></div>
+      <div class="confirm-actions" style="justify-content:flex-end;margin-top:6px"><button type="button" class="btn btn-ghost" data-x>Cancel</button><button class="btn btn-primary" id="stkGo">📤 Send ticket</button></div>
+    </form>
+  </div>`;
+  document.body.appendChild(wrap);
+  const close = () => wrap.remove();
+  wrap.onclick = (e) => { if (e.target === wrap || e.target.closest('.modal-x,[data-x]')) close(); };
+  const f = wrap.querySelector('#sendTkForm');
+  const sel = f.querySelector('#stkCode');
+  if (sel) sel.onchange = () => { const t = list.find((x) => x.code === sel.value); f.name.value = t && t.holderName && t.holderName !== order.buyerName ? t.holderName : ''; };
+  f.name.focus();
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const err = wrap.querySelector('#stkErr'); err.classList.add('hidden');
+    const body = { k: key, code: f.code.value, name: f.name.value.trim(), phone: f.phone.value.trim(), email: f.email.value.trim() };
+    if (!body.phone && !body.email) { err.textContent = 'Enter a mobile number, an email address, or both.'; err.classList.remove('hidden'); return; }
+    const go2 = wrap.querySelector('#stkGo'); go2.disabled = true; go2.textContent = 'Sending…';
+    try {
+      const r = await api(`/api/tickets/${encodeURIComponent(id)}/send`, { method: 'POST', body });
+      close();
+      toast(`✓ Ticket ${r.ticket.code} sent${r.sentTo.sms ? ' by text to ' + r.sentTo.sms : ''}${r.sentTo.sms && r.sentTo.email ? ' and' : ''}${r.sentTo.email ? ' by email to ' + r.sentTo.email : ''}`);
+    } catch (ex) { err.textContent = ex.message; err.classList.remove('hidden'); go2.disabled = false; go2.textContent = '📤 Send ticket'; }
+  };
 }
 
 // ---------- boot ----------

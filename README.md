@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.23 — Tickets by text: straight to the ticket, QR + PDF, no login; send a ticket
+
+**Tickets by text: straight to the ticket, with the QR code and PDF. No login needed.**
+- **Buyer's text**: a link that opens all their tickets with no account or login, a link to the PDF, and the QR codes as pictures (on phones and numbers that can receive pictures; otherwise the text still arrives without them).
+- **Each attendee gets their own text**: when a ticket has its own mobile number, that person gets a text with *their* ticket only, with a link that opens it straight away (QR code, name, Download my ticket (PDF)), the PDF link and the QR picture. They never see the buyer's other tickets or details. (Each attendee already got their own email with the PDF attached.)
+- **📤 Send a ticket** (new): in My Dashboard and on the full-screen tickets page, the buyer picks a ticket, types the person's name and mobile number and/or email, and sends it. The person gets the text and/or email with their own ticket link, QR code and PDF, and is saved as that ticket's holder.
+- Each person's ticket link is protected by its own secret key: it opens only that one ticket.
+
+**FAQ** — updated "Can I buy tickets for my friends?" and "Where are my tickets?", and added "How do I send a ticket to someone after I buy?".
+
 ## What's new in 3.0.22 — Ticket link in text messages fixed
 
 **Fix: ticket link in the text message said "Page not found"**

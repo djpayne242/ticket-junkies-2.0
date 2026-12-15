@@ -40,6 +40,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v316_once'), 21);
     add_action('admin_init', array(__CLASS__, 'faq_v317_once'), 22);
     add_action('admin_init', array(__CLASS__, 'faq_v320_once'), 23);
+    add_action('admin_init', array(__CLASS__, 'faq_v323_once'), 24);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -605,6 +606,11 @@ class TJ_Pages {
       array('Can I change my reply?', 'Why does it say RSVPs are closed?', 'How do I create an RSVP as a host?', 'How do I share my RSVP link?', 'Where do I see who replied?', 'How many RSVPs can I collect for free?'),
       array(array('Why does it say RSVPs are closed?', 'What is the RSVP waitlist?'), array('Where do I see who replied?', 'How do I manage my RSVPs and change a reply?'), array('How do I manage my RSVPs and change a reply?', 'How do I send an update to my RSVP guests?')),
       '_tj_faq_before_310'), false);
+  }
+  /** Once (v3.0.23): tickets by text open without login (QR + PDF); send a ticket to someone. Runs after v3.0.20. Page before: post meta _tj_faq_before_323. */
+  public static function faq_v323_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v323') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v320')) return;
+    update_option('tj_faq_v323', self::faq_sync_items(array('Can I buy tickets for my friends?', 'Where are my tickets?'), array(array('Where are my tickets?', 'How do I send a ticket to someone after I buy?')), '_tj_faq_before_323'), false);
   }
   /** Once (v3.0.20): phones get a small search (filters behind ⚙️ Filters); who pays the service fee (buyer or organizer), admin fee off per event. Runs after v3.0.17. Page before: post meta _tj_faq_before_320. */
   public static function faq_v320_once() {

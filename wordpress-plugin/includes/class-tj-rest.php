@@ -192,6 +192,7 @@ class TJ_Rest {
     self::route('GET', '/orders/:id', 'r_order');
     self::route('GET', '/orders/:id/tickets.pdf', 'r_order_pdf');
     self::route('POST', '/orders/:id/resend', 'r_resend');
+    self::route('POST', '/tickets/:id/send', 'r_ticket_send');
     self::route('GET', '/organizer/events', 'r_org_events');
     self::route('GET', '/organizer/events/:id', 'r_org_event');
     self::route('GET', '/organizer/events/:id/attendees', 'r_attendees');
@@ -1944,12 +1945,53 @@ class TJ_Rest {
   /** Public ticket page (link sent by text/email) — protected by the order's secret key */
   public static function r_ticket_page($c) {
     $o = TJ_Store::get_order($c['params']['id']);
+    // v3.0.23: one person's ticket (?code=…&tk=…): only that ticket, never the order key or the buyer's details
+    $code = (string) self::q($c, 'code');
+    if ($code !== '') {
+      $one = null;
+      if ($o) foreach ($o['tickets'] as $t) if ($t['code'] === $code) $one = $t;
+      if (!$one || !hash_equals(TJ_Notify::ticket_key($o, $code), (string) self::q($c, 'tk'))) self::fail(404, 'Ticket not found');
+      $v = self::order_view($o);
+      $tk = array('code' => $one['code'], 'tierName' => $one['tierName'], 'holderName' => (string) self::g($one, 'holderName', ''), 'checkedIn' => !empty($one['checkedIn']));
+      if (self::g($one, 'seat')) $tk['seat'] = $one['seat'];
+      return array('order' => array('id' => $o['id'], 'status' => $o['status'], 'single' => true, 'event' => $v['event'], 'buyerName' => $o['buyerName'], 'tickets' => array($tk)));
+    }
     if (!self::key_ok($o, (string) self::q($c, 'k'))) self::fail(404, 'Tickets not found');
     $safe = self::order_view($o);
     unset($safe['userId'], $safe['cardLast4'], $safe['cardBrand'], $safe['cardHolder']);
     return array('order' => $safe);
   }
 
+  /** v3.0.23: send one ticket to the person who will use it (text and/or email). Needs the order's secret key
+   *  (My Dashboard and the full-screen tickets page have it). Saves them as the ticket holder. */
+  public static function r_ticket_send($c) {
+    $b = $c['body'];
+    $o = TJ_Store::get_order($c['params']['id']);
+    if (!self::key_ok($o, (string) self::g($b, 'k', ''))) self::fail(404, 'Tickets not found');
+    if ($o['status'] === 'refunded') self::fail(400, 'This order was refunded, so its tickets are no longer valid');
+    $ev = TJ_Store::get_event($o['eventId']);
+    if (!$ev) self::fail(404, 'This event no longer exists');
+    $idx = -1; foreach ($o['tickets'] as $i => $t) if ($t['code'] === (string) self::g($b, 'code', '')) $idx = $i;
+    if ($idx < 0) self::fail(404, 'Ticket not found');
+    $name = self::str(self::g($b, 'name', ''), 'Name', 80, false);
+    $email = strtolower(self::str(self::g($b, 'email', ''), 'Email', 160, false));
+    if ($email !== '' && !self::valid_email($email)) self::fail(400, 'Enter a valid email address');
+    $rawPhone = (string) self::g($b, 'phone', '');
+    $phone = trim($rawPhone) !== '' ? (string) TJ_Notify::normalize_phone($rawPhone) : '';
+    if (trim($rawPhone) !== '' && $phone === '') self::fail(400, 'Enter a valid mobile number, with the country code if it is not a US or Bahamas number');
+    if ($email === '' && $phone === '') self::fail(400, 'Enter an email address, a mobile number, or both');
+    $key = 'tj_tksend_' . md5($o['id']); $now = time(); $log = get_transient($key); $recent = array();
+    foreach (is_array($log) ? $log : array() as $x) if ($now - $x < 3600) $recent[] = $x;
+    if (count($recent) >= 20) self::fail(429, 'You can send tickets up to 20 times an hour. Please try again later.');
+    $recent[] = $now; set_transient($key, $recent, 3600);
+    if ($name !== '') { $parts = preg_split('/\s+/', $name); $o['tickets'][$idx]['holderName'] = $name; $o['tickets'][$idx]['holderFirstName'] = array_shift($parts); $o['tickets'][$idx]['holderLastName'] = implode(' ', $parts); }
+    if ($email !== '') $o['tickets'][$idx]['holderEmail'] = $email;
+    if ($phone !== '') $o['tickets'][$idx]['holderPhone'] = $phone;
+    TJ_Store::save_order($o);
+    $t = $o['tickets'][$idx];
+    TJ_Notify::ticket_sent($o, $ev, $t, $name !== '' ? $name : (string) self::g($t, 'holderName', ''), $email, $phone);
+    return array('ok' => true, 'sentTo' => array('email' => $email !== '' ? $email : null, 'sms' => $phone !== '' ? $phone : null), 'ticket' => array('code' => $t['code'], 'holderName' => (string) self::g($t, 'holderName', '')));
+  }
   public static function r_resend($c) {
     $user = self::require_user();
     $body = $c['body'];

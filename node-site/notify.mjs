@@ -68,28 +68,37 @@ export function createNotifier({ getSettings, getLog, save, getContext = () => (
     return entry;
   }
 
-  async function deliverSms({ to, body, tag, test = false, ref = '' }) {
+  async function deliverSms({ to, body, tag, test = false, ref = '', media = [] }) {
     if (test && !body.startsWith('[TEST]')) body = '[TEST] ' + body;
     const s = getSettings().notifications;
     if (!to) return null;
-    const entry = record({ channel: 'sms', tag, test, ref, to, subject: body.slice(0, 60), text: body, status: 'pending' });
+    media = (Array.isArray(media) ? media : []).filter((u) => /^https:\/\//.test(u)).slice(0, 10); // v3.0.23: QR pictures (Twilio needs public https links)
+    const entry = record({ channel: 'sms', tag, test, ref, to, subject: body.slice(0, 60), text: body, ...(media.length ? { media } : {}), status: 'pending' });
     if (!s.smsEnabled || !s.twilioSid || !s.twilioToken || !s.twilioFrom) {
       Object.assign(entry, { status: 'preview', detail: 'Text messaging is not connected yet (Admin \u2192 Settings). Saved for preview.' });
       save();
       return entry;
     }
-    try {
+    const post = async (withMedia) => {
+      const p = new URLSearchParams({ To: to, From: s.twilioFrom, Body: body });
+      if (withMedia) for (const u of media) p.append('MediaUrl', u);
       const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(s.twilioSid)}/Messages.json`, {
         method: 'POST',
         headers: {
           Authorization: 'Basic ' + Buffer.from(`${s.twilioSid}:${s.twilioToken}`).toString('base64'),
           'Content-Type': 'application/x-www-form-urlencoded',
         },
-        body: new URLSearchParams({ To: to, From: s.twilioFrom, Body: body }),
+        body: p,
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.message || `Twilio error ${res.status}`);
-      Object.assign(entry, { status: 'sent', detail: `Twilio sid ${data.sid || ''}` });
+      return data;
+    };
+    try {
+      let data, note = '';
+      try { data = await post(media.length > 0); }
+      catch (e) { if (!media.length) throw e; data = await post(false); note = ` (sent without the QR picture: ${e.message})`; }
+      Object.assign(entry, { status: 'sent', detail: `Twilio sid ${data.sid || ''}${media.length && !note ? ` · ${media.length} QR picture${media.length > 1 ? 's' : ''}` : ''}${note}` });
     } catch (e) {
       Object.assign(entry, { status: 'failed', detail: String(e.message || e) });
       console.error('[sms] failed ->', to, e.message);

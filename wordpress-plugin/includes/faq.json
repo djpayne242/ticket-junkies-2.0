@@ -17,7 +17,7 @@
       ],
       [
         "Can I buy tickets for my friends?",
-        "Yes. Every ticket has its own attendee name, email and mobile number, so each person gets their own QR ticket by email and text message."
+        "Yes. Every ticket has its own attendee name, email and mobile number, so each person gets their own ticket by email and by text message: a link that opens their ticket straight away (no account or login needed), their QR code and a PDF. You can also send a ticket to someone later from {tickets} with <strong>📤 Send a ticket</strong>."
       ],
       [
         "Is there a limit on how many tickets I can buy?",
@@ -69,7 +69,11 @@
     "items": [
       [
         "Where are my tickets?",
-        "Each attendee gets their QR ticket by email (and by text message when a mobile number is given). All your tickets are also saved in {tickets}, where you can open them on your phone or download a PDF."
+        "Each attendee gets their ticket by email (with the PDF attached) and by text message when a mobile number is given. The text has a link that opens the ticket straight away with no login, a link to the PDF and, on phones that can receive pictures, the QR code itself. All your tickets are also saved in {tickets}, where you can open them on your phone or download a PDF."
+      ],
+      [
+        "How do I send a ticket to someone after I buy?",
+        "Open {tickets} and press <strong>📤 Send a ticket</strong> on the order (or <strong>📤 Send this ticket</strong> on the full-screen tickets page). Pick the ticket, type the person's name and their mobile number, email address or both, and press <strong>Send ticket</strong>. They get a link that opens their ticket without an account or login, the QR code and a PDF. Only that one ticket is sent, never the rest of your order."
       ],
       [
         "I didn't get my ticket email.",

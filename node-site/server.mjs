@@ -836,6 +836,18 @@ const ticketKey = (o, code) => crypto.createHmac('sha256', o.key).update(code).d
 const ticketPdfLink = (o, t) => `${site()}/api/tickets/${o.id}/pdf?code=${encodeURIComponent(t.code)}&tk=${ticketKey(o, t.code)}`;
 const orderPdfLink = (o) => `${site()}/api/tickets/${o.id}/pdf?k=${o.key}`;
 const ticketPdfName = (ev, o, suffix = '') => `TicketJunkies-${String(ev.title || 'Event').replace(/[^\w]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)}-${suffix || o.id.slice(-8).toUpperCase()}.pdf`;
+// v3.0.23: one person's ticket. Opens without logging in: QR code, details and a PDF download (links in texts and emails)
+const passLink = (o, t) => `${site()}/?order=${encodeURIComponent(o.id)}&code=${encodeURIComponent(t.code)}&tk=${ticketKey(o, t.code)}`;
+const qrPngUrl = (t) => `${site()}/qr/${t.code}.png`;
+const samePhone = (a, b) => { const x = String(a || '').replace(/\D/g, ''), y = String(b || '').replace(/\D/g, ''); return !!x && !!y && x.slice(-10) === y.slice(-10); };
+// The text an attendee gets: their own ticket link(s), the PDF and the QR code as a picture
+function ticketTextFor(o, ev, tickets, { name = '', from = '' } = {}) {
+  const n = tickets.length, first = String(name || '').trim().split(/\s+/)[0];
+  const head = `TicketJunkies: ${first ? 'Hi ' + first + '! ' : ''}${from ? from + ' sent you' : 'Here is'} ${n > 1 ? n + ' tickets' : 'your ticket'} for ${ev.title}, ${when(ev.startsAt)} @ ${ev.venue}.`;
+  const links = n === 1 ? ` Your ticket (no login needed): ${passLink(o, tickets[0])} PDF: ${ticketPdfLink(o, tickets[0])}`
+    : ' ' + tickets.map((t, i) => `Ticket ${i + 1}: ${passLink(o, t)}`).join(' ');
+  return { body: head + links + ' Show the QR code at the door.', media: tickets.slice(0, 10).map(qrPngUrl) };
+}
 const pdfAttachment = (o, ev, tickets, suffix = '') => ({ filename: ticketPdfName(ev, o, suffix), content: ticketPdfBuf({ ...o, tickets }, ev) });
 // Table of every ticket on an order and who it belongs to (organizer + admin sale emails)
 function attendeeTable(o) {
@@ -989,6 +1001,23 @@ const Notify = {
   },
 
   // opts: { buyerOnly, email, sms } — buyerOnly is used when a customer asks to resend their tickets
+  /** v3.0.23: one ticket sent to its holder (My Dashboard → 📤 Send a ticket): email with the ticket + PDF, and/or a text. */
+  ticketSent(o, ev, t, { name = '', email = '', phone = '' } = {}) {
+    const first = String(name || '').trim().split(/\s+/)[0] || 'there';
+    if (email) mail(email, `Your ticket: ${ev.title}`, {
+      tag: 'buyer.attendee',
+      heading: `You're going, ${h(first)}! 🎟️`,
+      preheader: `${o.buyerName} sent you a ticket for ${ev.title}.`,
+      body: `<p>Hi ${h(first)}, <strong>${h(o.buyerName)}</strong> sent you a ticket for <strong>${h(ev.title)}</strong>. Show the QR code below at the door, on your phone or printed. It admits one person and can be scanned once.</p>
+        ${ticketBlockFor(t, ev)}
+        <p style="margin:0 0 16px"><a href="${ticketPdfLink(o, t)}" style="display:inline-block;background:#376eb8;color:#ffffff;font-weight:700;text-decoration:none;padding:10px 16px;border-radius:10px">⬇ Download my ticket (PDF)</a></p>
+        ${detailTable([...evRows(ev), ['Ticket', h(t.tierName)], ['From', h(o.buyerName)]])}
+        <p style="font-size:13px;color:#6b7280">Your ticket is attached as a PDF you can save, print or share, plus a QR image. No account or login needed.</p>`,
+      cta: { label: 'Open my ticket', url: passLink(o, t) },
+      attachments: [pdfAttachment(o, ev, [t], t.code), { filename: `${t.code}.png`, content: qrPng(t.code, 10) }],
+    });
+    if (phone) notifier.sms({ to: phone, tag: 'buyer.attendee', ...ticketTextFor(o, ev, [t], { name, from: o.buyerName }) });
+  },
   orderPlaced(o, ev, opts = {}) {
     const sendEmail = opts.email !== false, sendSms = opts.sms !== false;
     const p = organizerOf(ev);
@@ -1019,7 +1048,7 @@ const Notify = {
         cta: { label: 'View my tickets', url: ticketLink(o) },
         attachments: o.tickets.map((t) => ({ filename: `${t.code}.png`, content: qrPng(t.code, 10) })),
       });
-      if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.comp', body: `TicketJunkies: ${(ev?.organizerName || p?.organization || p?.name) || 'The organizer'} sent you ${qty} complimentary ticket${qty > 1 ? 's' : ''} for ${ev.title}, ${when(ev.startsAt)} @ ${ev.venue}. Your QR tickets: ${ticketLink(o)}` });
+      if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.comp', body: `TicketJunkies: ${(ev?.organizerName || p?.organization || p?.name) || 'The organizer'} sent you ${qty} complimentary ticket${qty > 1 ? 's' : ''} for ${ev.title}, ${when(ev.startsAt)} @ ${ev.venue}. Open your tickets (no login needed): ${ticketLink(o)} PDF: ${orderPdfLink(o)}`, media: o.tickets.slice(0, 10).map(qrPngUrl) });
       return; // comps are not sales: no sale emails to the organizer or admin
     }
     if (sendEmail && ev.ppv && ev.ppv.on) {
@@ -1050,7 +1079,7 @@ const Notify = {
     });
 
     // Buyer: text message
-    if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.tickets', body: `TicketJunkies: You're going to ${ev.title}! ${qty} ticket${qty > 1 ? 's' : ''}, ${when(ev.startsAt)} @ ${ev.venue}. Order ${o.id.slice(-8).toUpperCase()}, total ${money(o.total)}. Your QR tickets: ${ticketLink(o)}` });
+    if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.tickets', body: `TicketJunkies: You're going to ${ev.title}! ${qty} ticket${qty > 1 ? 's' : ''}, ${when(ev.startsAt)} @ ${ev.venue}. Order ${o.id.slice(-8).toUpperCase()}, total ${money(o.total)}. Open your tickets (no login needed): ${ticketLink(o)} PDF: ${orderPdfLink(o)}`, media: o.tickets.slice(0, 10).map(qrPngUrl) });
     if (opts.buyerOnly) return;
 
     // Each guest: their own ticket(s) + a PDF they can download or share
@@ -1069,6 +1098,13 @@ const Notify = {
         cta: { label: `Download my ticket${n > 1 ? 's' : ''} (PDF)`, url: ticketPdfLink(o, g.tickets[0]) },
         attachments: [pdfAttachment(o, ev, g.tickets, n > 1 ? `${o.id.slice(-8).toUpperCase()}-${g.name.replace(/[^\w]+/g, '-').slice(0, 20)}` : g.tickets[0].code), ...pngs(g.tickets)],
       });
+    }
+
+    // v3.0.23: each attendee with their own mobile number also gets their ticket by text (link, PDF and QR picture)
+    if (sendSms) {
+      const byPhone = new Map();
+      for (const t of o.tickets) if (t.holderPhone && !samePhone(t.holderPhone, o.buyerPhone)) { const g = byPhone.get(t.holderPhone) || { name: t.holderName, tickets: [] }; g.tickets.push(t); byPhone.set(t.holderPhone, g); }
+      for (const [phone, g] of byPhone) notifier.sms({ to: phone, tag: 'buyer.attendee', ...ticketTextFor(o, ev, g.tickets, { name: g.name, from: o.buyerName }) });
     }
 
     // Organizer: sale notification + sold-out alerts
@@ -5786,6 +5822,16 @@ route('GET', '/api/organizer/reports/export', ({ req, res, query }) => {
 route('GET', '/api/tickets/:id', ({ params, query }) => {
   const o = db.orders.find((x) => x.id === params.id);
   const k = String(query.get('k') || '');
+  // v3.0.23: one person's ticket (?code=…&tk=…): only that ticket, never the order key or the buyer's details
+  const code = String(query.get('code') || '');
+  if (code) {
+    const t = o && o.tickets.find((x) => x.code === code);
+    const tk = String(query.get('tk') || ''), want = t ? ticketKey(o, code) : '';
+    if (!t || tk.length !== want.length || !crypto.timingSafeEqual(Buffer.from(tk), Buffer.from(want))) fail(404, 'Ticket not found');
+    const v = orderView(o);
+    return { order: { id: o.id, status: o.status, single: true, event: v.event, buyerName: o.buyerName,
+      tickets: [{ code: t.code, tierName: t.tierName, holderName: t.holderName || '', checkedIn: !!t.checkedIn, ...(t.seat ? { seat: t.seat } : {}) }] } };
+  }
   if (!o || !k || k.length !== o.key.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(o.key))) fail(404, 'Tickets not found');
   const { userId, cardLast4, cardBrand, cardHolder, ...safe } = orderView(o);
   return { order: safe };
@@ -5820,6 +5866,33 @@ route('GET', '/api/tickets/:id/pdf', ({ res, params, query }) => {
   const k = String(query.get('k') || '');
   if (!o || !k || k.length !== o.key.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(o.key))) fail(404, 'Tickets not found');
   return sendTicketPdf(res, o);
+});
+// v3.0.23: send one ticket to the person who will use it (by text and/or email). Allowed with the order's secret key
+// (My Dashboard and the full-screen tickets page have it). Saves them as the ticket holder.
+const sendLog = new Map(); // orderId -> [timestamps]
+route('POST', '/api/tickets/:id/send', ({ body, params }) => {
+  const o = db.orders.find((x) => x.id === params.id);
+  const k = String(body.k || '');
+  if (!o || !k || k.length !== o.key.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(o.key))) fail(404, 'Tickets not found');
+  if (o.status === 'refunded') fail(400, 'This order was refunded, so its tickets are no longer valid');
+  const ev = db.events.find((e) => e.id === o.eventId) || fail(404, 'This event no longer exists');
+  const t = o.tickets.find((x) => x.code === String(body.code || '')) || fail(404, 'Ticket not found');
+  const name = str(body.name, { name: 'Name', max: 80 });
+  const email = str(body.email, { name: 'Email', max: 160 }).toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  const phone = body.phone ? normalizePhone(body.phone) : '';
+  if (body.phone && !phone) fail(400, 'Enter a valid mobile number, with the country code if it is not a US or Bahamas number');
+  if (!email && !phone) fail(400, 'Enter an email address, a mobile number, or both');
+  const now = Date.now();
+  const recent = (sendLog.get(o.id) || []).filter((x) => now - x < 60 * 60000);
+  if (recent.length >= 20) fail(429, 'You can send tickets up to 20 times an hour. Please try again later.');
+  recent.push(now); sendLog.set(o.id, recent);
+  if (name) { const [f, ...l] = name.split(/\s+/); Object.assign(t, { holderName: name, holderFirstName: f, holderLastName: l.join(' ') }); }
+  if (email) t.holderEmail = email;
+  if (phone) t.holderPhone = phone;
+  saveDb();
+  Notify.ticketSent(o, ev, t, { name: name || t.holderName || '', email, phone });
+  return { ok: true, sentTo: { email: email || null, sms: phone || null }, ticket: { code: t.code, holderName: t.holderName || '' } };
 });
 const resendLog = new Map(); // orderId -> [timestamps]
 route('POST', '/api/orders/:id/resend', ({ req, body, params }) => {
