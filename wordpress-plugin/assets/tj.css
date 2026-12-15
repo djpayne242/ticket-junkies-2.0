@@ -4326,6 +4326,11 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 @media (max-width: 900px) { .tj-root .ev-map-wide .venue-map-frame { height: 360px; } }
 @media (max-width: 600px) { .tj-root .ev-map-wide .venue-map-frame { height: 300px; } }
 
+/* v3.0.36: no-activity warning in Admin → Settings → Log in & security */
+.tj-root .sec-idle-note { margin: 22px 0 0; font-size: .86rem; line-height: 1.45; }
+.tj-root .sec-idle-note[hidden] { display: none; }
+@media (max-width: 700px) { .tj-root .sec-idle-note { margin-top: 4px; } }
+
 
 /* =========================================================
    WordPress / Elementor integration

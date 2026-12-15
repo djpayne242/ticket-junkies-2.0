@@ -146,12 +146,17 @@ async function api(url, { method = 'GET', body } = {}) {
   if (!API_PENDING.has(key)) API_PENDING.set(key, apiFetch(url, 'GET').finally(() => API_PENDING.delete(key)));
   return apiCopy(await API_PENDING.get(key));
 }
-async function apiFetch(url, method, body) {
+async function apiFetch(url, method, body, retried) {
   const headers = { 'X-WP-Nonce': TJ.nonce };
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(tjApi(url), { method, credentials: 'same-origin', headers, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
   if (data && typeof data.nonce === 'string' && data.nonce) { TJ.nonce = data.nonce; if (window.TJ_CONFIG) window.TJ_CONFIG.nonce = data.nonce; } // v3.0.15: keep both copies current
+  // v3.0.36: the page's security code was out of date (page open a long time, or logged in on another tab): get a fresh one and try once more, instead of looking logged out
+  if (!retried && res.headers.get('X-TJ-Stale-Nonce') && !/auth\/(ping|login|logout)(\?|$)/.test(url)) {
+    const p = await fetch(tjApi('/api/auth/ping'), { credentials: 'same-origin', cache: 'no-store', headers: { 'X-WP-Nonce': TJ.nonce } }).then((r) => r.json()).catch(() => null);
+    if (p && p.in && p.nonce) { TJ.nonce = p.nonce; if (window.TJ_CONFIG) window.TJ_CONFIG.nonce = p.nonce; return apiFetch(url, method, body, true); }
+  }
   if (!res.ok) { const e = new Error(data.error || data.message || 'Request failed'); e.status = res.status; throw e; }
   return data;
 }
@@ -9071,8 +9076,8 @@ function securitySettingsHtml(settings) {
         <div class="field"><label>Keep administrators logged in for</label><select name="adminSessionHours">${opt(HOURS_LIST, s.adminSessionHours)}</select><span class="muted small">A shorter time keeps the Admin Panel safer.</span></div>
       </div>
       <div class="row">
-        <div class="field"><label>Log out automatically after no activity</label><select name="idleMinutes">${opt(IDLE_LIST, s.idleMinutes)}</select><span class="muted small">A 1-minute warning shows first, so people can stay logged in.</span></div>
-        <div></div>
+        <div class="field"><label>Log out automatically after no activity</label><select name="idleMinutes">${opt(IDLE_LIST, s.idleMinutes)}</select><span class="muted small">A 1-minute warning shows first, so people can stay logged in. Moving the mouse, typing or scrolling counts as activity.</span></div>
+        <div class="field"><div class="notice sec-idle-note" id="secIdleNote"${s.idleMinutes ? '' : ' hidden'}>⚠️ <strong>This logs people out sooner than the time above.</strong> Anyone who leaves the site alone for <span id="secIdleTxt">${esc(durText(s.idleMinutes || 0))}</span> must log in again, even if "Keep people logged in" is longer. Pick <strong>Never (off)</strong> to keep everyone logged in for the full time.</div></div>
       </div>
       <h4 class="sec-sub">🚫 Wrong passwords</h4>
       <div class="row">
@@ -9131,6 +9136,8 @@ function readLanding() {
 function bindSecuritySettings() {
   const f = document.getElementById('secForm');
   if (!f) return;
+  { const sel = f.elements.namedItem('idleMinutes'), note = document.getElementById('secIdleNote'), txt = document.getElementById('secIdleTxt');
+    if (sel && note) sel.addEventListener('change', () => { const m = Number(sel.value) || 0; note.hidden = !m; if (txt && m) txt.textContent = durText(m); }); }
   f.querySelectorAll('[data-land]').forEach((s) => (s.onchange = () => { const c = f.querySelector(`[data-land-custom="${s.dataset.land}"]`); c.classList.toggle('hidden', s.value !== 'custom'); if (s.value === 'custom') c.focus(); }));
   f.onsubmit = async (e) => {
     e.preventDefault();
@@ -9157,10 +9164,16 @@ function bindSecuritySettings() {
   let last = Date.now(), wrote = 0, warned = false;
   const shared = () => { try { return Number(localStorage.getItem(KEY)) || 0; } catch { return 0; } };
   const hideWarn = () => { warned = false; const w = document.getElementById('idleWarn'); if (w) w.remove(); };
+  // v3.0.36: while someone is using the page (mouse, keys, scrolling) it checks in with the server now and then,
+  // so the server's no-activity timer never logs out a person who is busy on one page (filling a long form, reading)
+  let pinged = Date.now();
+  const checkIn = () => { pinged = Date.now(); api('/api/auth/ping').catch(() => {}); };
   const bump = () => {
     last = Date.now();
     if (last - wrote > 5000) { wrote = last; try { localStorage.setItem(KEY, String(last)); } catch {} }
     if (warned) hideWarn();
+    const mins = (META.security && META.security.idleMinutes) || 0;
+    if (me && last - pinged > (mins ? Math.min(120000, mins * 20000) : 1800000)) checkIn();
   };
   ['pointerdown', 'keydown', 'scroll', 'touchstart', 'mousemove', 'wheel'].forEach((ev) => window.addEventListener(ev, bump, { passive: true, capture: true }));
   setInterval(async () => {
@@ -9181,7 +9194,7 @@ function bindSecuritySettings() {
       const w = document.createElement('div');
       w.id = 'idleWarn'; w.className = 'tj-root idle-warn'; w.setAttribute('role', 'alertdialog');
       w.innerHTML = '<div class="idle-box"><strong>⏳ Still there?</strong><span>You\'ll be logged out in 1 minute because there has been no activity.</span><button type="button" class="btn btn-primary btn-sm">Stay logged in</button></div>';
-      w.querySelector('button').onclick = () => { bump(); api('/api/auth/me').catch(() => {}); };
+      w.querySelector('button').onclick = () => { bump(); checkIn(); };
       document.body.appendChild(w);
     }
   }, 5000);

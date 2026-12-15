@@ -49,6 +49,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v332_once'), 30);
     add_action('admin_init', array(__CLASS__, 'faq_v334_once'), 31);
     add_action('admin_init', array(__CLASS__, 'faq_v335_once'), 32);
+    add_action('admin_init', array(__CLASS__, 'faq_v336_once'), 33);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -616,6 +617,11 @@ class TJ_Pages {
       '_tj_faq_before_310'), false);
   }
   /** Once (v3.0.27): unpaid printed tickets are never added to a ticket purchase. Runs after v3.0.26. Page before: post meta _tj_faq_before_327. */
+  /** Once (v3.0.36): staying logged in while active; the no-activity timer. Runs after v3.0.35. Page before: post meta _tj_faq_before_336. */
+  public static function faq_v336_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v336') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v335')) return;
+    update_option('tj_faq_v336', self::faq_sync_items(array('How long do I stay logged in?'), array(), '_tj_faq_before_336'), false);
+  }
   /** Once (v3.0.35): event-page sponsors show details and open the sponsor page. Runs after v3.0.34. Page before: post meta _tj_faq_before_335. */
   public static function faq_v335_once() {
     if (!current_user_can('manage_options') || get_option('tj_faq_v335') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v334')) return;

@@ -4334,3 +4334,8 @@ a.sp-card-logo { text-decoration: none; }
 .ev-map-wide .venue-map-frame { height: 440px; }
 @media (max-width: 900px) { .ev-map-wide .venue-map-frame { height: 360px; } }
 @media (max-width: 600px) { .ev-map-wide .venue-map-frame { height: 300px; } }
+
+/* v3.0.36: no-activity warning in Admin → Settings → Log in & security */
+.sec-idle-note { margin: 22px 0 0; font-size: .86rem; line-height: 1.45; }
+.sec-idle-note[hidden] { display: none; }
+@media (max-width: 700px) { .sec-idle-note { margin-top: 4px; } }

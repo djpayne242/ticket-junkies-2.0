@@ -300,6 +300,8 @@ function parseCookies(req) {
 // Log-in & security settings (Admin → Settings → Log in & security)
 const SEC = () => db.settings.security;
 const sessionMs = (user) => (user.role === 'admin' ? SEC().adminSessionHours : SEC().sessionHours) * 3600000;
+// v3.0.36: the page checks in while someone is using it (mouse, keys, scrolling), so this grace only covers the gap between check-ins
+const IDLE_GRACE_MS = 150000;
 let sessSaveT = null;
 const saveSessionsSoon = () => { if (!sessSaveT) sessSaveT = setTimeout(() => { sessSaveT = null; saveDb(); }, 10000); };
 function currentUser(req) {
@@ -311,7 +313,7 @@ function currentUser(req) {
   const created = s.created || s.expires - SESSION_DAYS * 86400000;
   const idle = SEC().idleMinutes * 60000;
   // Ends the session when it is past its time limit, or nobody used it for longer than the idle limit.
-  if (!user || s.expires < now || created + Math.min(s.ms || Infinity, sessionMs(user)) < now || (idle && s.lastSeen && now - s.lastSeen > idle)) { delete db.sessions[token]; saveSessionsSoon(); return null; }
+  if (!user || s.expires < now || created + Math.min(s.ms || Infinity, sessionMs(user)) < now || (idle && s.lastSeen && now - s.lastSeen > idle + IDLE_GRACE_MS)) { delete db.sessions[token]; saveSessionsSoon(); return null; }
   if (!s.lastSeen || now - s.lastSeen > 60000) { s.lastSeen = now; saveSessionsSoon(); }
   // Door scanner accounts stop working the moment their organizer turns them off
   return !user.suspended && (user.role !== 'scanner' || scannerUsable(user)) ? user : null;
@@ -1477,6 +1479,8 @@ route('POST', '/api/auth/logout', ({ req, res }) => {
 });
 
 route('GET', '/api/auth/me', ({ req }) => ({ user: publicUser(currentUser(req)) }));
+// v3.0.36: "still here" check-in from an open page while the person is active: keeps the no-activity timer in step
+route('GET', '/api/auth/ping', ({ req }) => ({ in: !!currentUser(req) }));
 // v3.0.15: Log in & log out settings (#/login-settings)
 function loginPrefsView(req, u) {
   const token = parseCookies(req).tj_session, s = token && db.sessions[token];

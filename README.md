@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.36 — Log-in timer fixes
+
+**Log-in timer fixes: no more being logged out while you're using the site**
+- **Busy on one page no longer counts as "away".** The page now checks in with the server every couple of minutes while you move the mouse, type or scroll. Before, only loading data counted, so spending 15+ minutes on one page (for example filling in the event form) could log you out on your next click.
+- **An out-of-date security code no longer looks like being logged out.** When a page has been open for a long time, or you logged in again on another tab, the site quietly fetches a fresh code and repeats the request instead of showing you as logged out. Only the site's own pages can get a fresh code.
+- **The server gives a short grace period** (2½ minutes) on top of the no-activity limit, so it never logs someone out a moment before the page's own 1-minute warning would.
+- **Admin → Settings → Log in & security:** when "Log out automatically after no activity" is on, a warning now explains that it logs people out sooner than "Keep people logged in for", and that **Never (off)** keeps everyone logged in for the full time.
+
+**FAQ:** "How long do I stay logged in?" now explains the no-activity timer (applied once when the dashboard is opened).
+
 ## What's new in 3.0.35 — Clickable event sponsors, full-width event map
 
 **Event page sponsors: more details, and clickable**

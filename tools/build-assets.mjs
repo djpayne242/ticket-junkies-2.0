@@ -17,6 +17,9 @@ fs.copyFileSync(path.join(SRC, 'cookie-notice.js'), path.join(OUT, 'tj-cookie.js
 fs.mkdirSync(path.join(OUT, 'vendor'), { recursive: true });
 fs.copyFileSync(path.join(SRC, 'vendor', 'jsQR.js'), path.join(OUT, 'vendor', 'jsQR.js'));
 for (const f of fs.readdirSync(path.join(SRC, 'og'))) fs.copyFileSync(path.join(SRC, 'og', f), path.join(OUT, 'img', 'og', f));
+// v3.0.31: the starter sponsor logos
+fs.mkdirSync(path.join(OUT, 'img', 'sponsors'), { recursive: true });
+for (const f of fs.readdirSync(path.join(SRC, 'sponsors'))) fs.copyFileSync(path.join(SRC, 'sponsors', f), path.join(OUT, 'img', 'sponsors', f));
 fs.mkdirSync(path.join(OUT, 'img', 'preloader'), { recursive: true });
 for (const f of fs.readdirSync(path.join(SRC, 'preloader'))) fs.copyFileSync(path.join(SRC, 'preloader', f), path.join(OUT, 'img', 'preloader', f));
 
@@ -63,18 +66,23 @@ app = patch(app, [
   const data = await res.json().catch(() => ({}));
   if (!res.ok) { const e = new Error(data.error || 'Request failed'); e.status = res.status; throw e; }
   return data;
-}`, `async function apiFetch(url, method, body) {
+}`, `async function apiFetch(url, method, body, retried) {
   const headers = { 'X-WP-Nonce': TJ.nonce };
   if (body) headers['Content-Type'] = 'application/json';
   const res = await fetch(tjApi(url), { method, credentials: 'same-origin', headers, body: body ? JSON.stringify(body) : undefined });
   const data = await res.json().catch(() => ({}));
-  if (data && typeof data.nonce === 'string' && data.nonce) TJ.nonce = data.nonce;
+  if (data && typeof data.nonce === 'string' && data.nonce) { TJ.nonce = data.nonce; if (window.TJ_CONFIG) window.TJ_CONFIG.nonce = data.nonce; } // v3.0.15: keep both copies current
+  // v3.0.36: the page's security code was out of date (page open a long time, or logged in on another tab): get a fresh one and try once more, instead of looking logged out
+  if (!retried && res.headers.get('X-TJ-Stale-Nonce') && !/auth\\/(ping|login|logout)(\\?|$)/.test(url)) {
+    const p = await fetch(tjApi('/api/auth/ping'), { credentials: 'same-origin', cache: 'no-store', headers: { 'X-WP-Nonce': TJ.nonce } }).then((r) => r.json()).catch(() => null);
+    if (p && p.in && p.nonce) { TJ.nonce = p.nonce; if (window.TJ_CONFIG) window.TJ_CONFIG.nonce = p.nonce; return apiFetch(url, method, body, true); }
+  }
   if (!res.ok) { const e = new Error(data.error || data.message || 'Request failed'); e.status = res.status; throw e; }
   return data;
 }`],
   ["const t = document.getElementById('toast');", "const t = tjFloat('toast');"],
   ['const go = (hash) => { location.hash = hash; };', 'const go = (hash) => tjGo(hash);'],
-  ['const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);', 'const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${TJ.home}e/${ev.id}`);'],
+  ['const shareUrl = (ev) => (ev.shareUrl ? ev.shareUrl : ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);', 'const shareUrl = (ev) => (ev.shareUrl ? ev.shareUrl : ev.url ? new URL(ev.url, location.href).href : `${TJ.home}e/${ev.id}`);'],
   ["  const h = location.hash || '#/';\n  const link = (href, label)", "  if (!document.getElementById('nav')) return;\n  const h = tjCurrentRoute();\n  const link = (href, label)"],
   ["document.getElementById('menuBtn').onclick = () => $nav.classList.toggle('open');",
    "document.addEventListener('click', (e) => { if (e.target.closest('#menuBtn')) $nav.classList.toggle('open'); });"],

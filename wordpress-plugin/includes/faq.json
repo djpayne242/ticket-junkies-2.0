@@ -451,7 +451,7 @@
       ],
       [
         "How long do I stay logged in?",
-        "You choose. On the log-in page, pick how long to <strong>keep me logged in</strong>: until you log out, 1 hour, 8 hours, 1 day, 7 days or 30 days. You can also tick <strong>Log me out when I close my browser</strong>, on its own or together with a time. To change it later, press <strong>🔐</strong> (Stay logged in) next to Log Out, or open <strong>My Dashboard → 🔐 Stay logged in</strong>. That page also lets you log out of your other devices. For safety, nobody stays logged in longer than the limit TicketJunkies sets."
+        "You choose. On the log-in page, pick how long to <strong>keep me logged in</strong>: until you log out, 1 hour, 8 hours, 1 day, 7 days or 30 days. You can also tick <strong>Log me out when I close my browser</strong>, on its own or together with a time. To change it later, press <strong>🔐</strong> (Stay logged in) next to Log Out, or open <strong>My Dashboard → 🔐 Stay logged in</strong>. That page also lets you log out of your other devices. For safety, nobody stays logged in longer than the limit TicketJunkies sets. If the site also logs people out after a time with no activity, you will see a 1-minute warning first; moving the mouse, typing or scrolling counts as activity, so you are never logged out while you are using a page."
       ],
       [
         "What is the security check when I sign up or pay?",

@@ -44,11 +44,15 @@ class TJ_Rest {
     add_filter('rest_authentication_errors', array(__CLASS__, 'stale_nonce_as_guest'), 101);
   }
 
+  public static $stale_nonce = false;
   public static function stale_nonce_as_guest($result) {
     if (!is_wp_error($result) || $result->get_error_code() !== 'rest_cookie_invalid_nonce') return $result;
     $route = isset($GLOBALS['wp']->query_vars['rest_route']) ? (string) $GLOBALS['wp']->query_vars['rest_route'] : '';
     if ($route === '' && isset($_SERVER['REQUEST_URI'])) $route = (string) wp_parse_url((string) $_SERVER['REQUEST_URI'], PHP_URL_PATH);
     if (strpos($route, '/' . self::NS . '/') === false) return $result;
+    self::$stale_nonce = true;
+    // v3.0.36: the check-in keeps the person (their log-in cookie is still good) and gives the page a fresh code
+    if (preg_match('~/' . preg_quote(self::NS, '~') . '/auth/ping/?$~', $route) && self::same_site_request()) return true;
     wp_set_current_user(0);
     return true;
   }
@@ -119,6 +123,7 @@ class TJ_Rest {
       $res = new WP_REST_Response(array('error' => 'Something went wrong'), 500);
     }
     $res->header('Cache-Control', 'no-store');
+    if (self::$stale_nonce) $res->header('X-TJ-Stale-Nonce', '1'); // v3.0.36: the page retries once with a fresh code
     return $res;
   }
 
@@ -172,6 +177,7 @@ class TJ_Rest {
     self::route('POST', '/auth/login', 'r_login');
     self::route('POST', '/auth/logout', 'r_logout');
     self::route('GET', '/auth/me', 'r_me');
+    self::route('GET', '/auth/ping', 'r_ping');
     self::route('PUT', '/auth/layout', 'r_layout');
     self::route('GET', '/auth/login-prefs', 'r_login_prefs');
     self::route('PUT', '/auth/login-prefs', 'r_login_prefs_save');
@@ -1128,6 +1134,21 @@ class TJ_Rest {
   }
 
   public static function r_me($c) { return array('user' => self::public_user(self::current_user())); }
+  /** v3.0.36: "still here" check-in from an open page while the person is active. Keeps the no-activity timer in step
+   *  and hands the page a fresh security code (nonce), so a page left open for a long time doesn't look logged out. */
+  public static function r_ping($c) {
+    $u = self::current_user();
+    return $u ? array('in' => true, 'nonce' => wp_create_nonce('wp_rest')) : array('in' => false);
+  }
+  /** Only the site's own pages may swap an old security code for a new one (never another website). */
+  private static function same_site_request() {
+    $sfs = isset($_SERVER['HTTP_SEC_FETCH_SITE']) ? strtolower((string) $_SERVER['HTTP_SEC_FETCH_SITE']) : '';
+    if ($sfs !== '') return $sfs === 'same-origin';
+    $origin = isset($_SERVER['HTTP_ORIGIN']) ? (string) $_SERVER['HTTP_ORIGIN'] : '';
+    if ($origin === '') return true;
+    $h = wp_parse_url(home_url('/'));
+    return strtolower($origin) === strtolower($h['scheme'] . '://' . $h['host'] . (isset($h['port']) ? ':' . $h['port'] : ''));
+  }
 
   // ---------- v3.0.15: each person chooses how long they stay logged in ----------
   const KEEP_HOURS = array(0, 1, 8, 24, 168, 720);
@@ -3544,7 +3565,7 @@ class TJ_Rest {
       $min = (int) TJ_Store::settings()['security']['idleMinutes'];
       $now = time();
       $last = (int) get_user_meta($uid, 'tj_last_seen', true);
-      if ($min > 0 && $last && $now - $last > $min * 60) {
+      if ($min > 0 && $last && $now - $last > $min * 60 + 150) { // v3.0.36: small grace; open pages check in while people are active
         wp_logout();
         wp_set_current_user(0);
         return;

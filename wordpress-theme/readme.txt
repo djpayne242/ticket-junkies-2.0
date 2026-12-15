@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.36 =
+* Released together with plugin 3.0.36 (log-in timer fixes). No theme changes.
+
 = 3.0.35 =
 * Released together with plugin 3.0.35 (clickable event sponsors, full-width event map). No theme changes.
 

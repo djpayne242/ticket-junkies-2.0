@@ -16,7 +16,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', 'rsvp-manager': 'organizer', venue: 'event', org: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', tt: 'ticket', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', 'rsvp-manager': 'organizer', venue: 'event', sponsor: 'event', org: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets', 'login-settings': 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -40,7 +40,7 @@ const TJ_SCREEN_DEFAULT = {
   event: () => { const id = new URLSearchParams(location.search).get('id'); return id ? '#/event/' + id : (TJ.sampleEvent ? '#/event/' + TJ.sampleEvent : '#/event/'); },
   // the Ticket Cart page shows the cart (the old "#/checkout/<event>" address forwarded to the event page)
   checkout: () => '#/cart',
-  tickets: () => '#/tickets', organizer: () => '#/dashboard', scanner: () => '#/scan', admin: () => '#/admin', login: () => '#/login', register: () => '#/register', ticket: () => '#/t',
+  tickets: () => '#/tickets', organizer: () => '#/dashboard', scanner: () => '#/scan', admin: () => '#/admin', login: () => '#/login', register: () => '#/register', ticket: () => { const sp = new URLSearchParams(location.search), o = sp.get('order'), k = sp.get('k'), cd = sp.get('code'), tk = sp.get('tk'); if (o && cd && tk && /^[\w-]+$/.test(o) && /^[\w-]+$/.test(cd) && /^[\w-]+$/.test(tk)) return '#/tt/' + o + '/' + cd + '/' + tk; return o && k && /^[\w-]+$/.test(o) && /^[\w-]+$/.test(k) ? '#/t/' + o + '/' + k : '#/t'; }, // v3.0.22: ?order=…&k=… from texts/emails
 };
 function tjScreenAllows(hash) { return !!TJ_SCREEN && tjPageOf(hash) === TJ_SCREEN.key; }
 function tjCurrentRoute() {

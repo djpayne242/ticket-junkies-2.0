@@ -170,8 +170,8 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 }
 /* header designed in Elementor (Customize → Header → My Elementor template) */
 .tj-el-header.tj-el-sticky { position: sticky; top: 0; z-index: 9990; }
-.admin-bar .tj-el-header.tj-el-sticky { top: 32px; }
-@media (max-width: 782px) { .admin-bar .tj-el-header.tj-el-sticky { top: 0; } }
+/* v3.0.16: no empty strip under the WordPress toolbar (the page already starts below the toolbar, so the header needs no extra offset) */
+.admin-bar .tj-el-header.tj-el-sticky { top: 0; }
 .tj-el-header .tj-site-header { position: relative; top: auto; }
 .elementor-widget-tj_site_header .tj-site-header { position: relative; top: auto; z-index: 5; }
 
@@ -181,3 +181,42 @@ html.tjt-mm-open #tjTop.tj-top, body:has(.modal-backdrop) #tjTop.tj-top { displa
 
 /* seat picker open: stop the page behind it from scrolling */
 body.seat-open { overflow: hidden; }
+
+/* ===== v3.0.16: every page in the TicketJunkies look ===== */
+/* theme pages (archives, search, WooCommerce account / cart) use the same 1600 px width as the rest of the site */
+body.tjt { --tjt-width: 1640px; }
+/* WooCommerce log in / register / lost password: a TicketJunkies card */
+body.woocommerce-account:not(.logged-in) .woocommerce, body.woocommerce-lost-password .woocommerce { max-width: 520px; margin: 30px auto 50px; }
+body.woocommerce-account:not(.logged-in) .woocommerce-MyAccount-content, body.woocommerce-account:not(.logged-in) .entry-header, body.woocommerce-account .woocommerce > h2 { text-align: center; }
+.woocommerce form.woocommerce-form-login, .woocommerce form.woocommerce-form-register, .woocommerce form.lost_reset_password, .woocommerce form.woocommerce-ResetPassword {
+  margin: 0; padding: 26px 24px; border: 1px solid var(--line); border-top: 4px solid var(--orange, #eb742a); border-radius: var(--radius, 14px); background: var(--card); box-shadow: var(--shadow); }
+.woocommerce form.woocommerce-form-login .button, .woocommerce form.lost_reset_password .button, .woocommerce form.woocommerce-ResetPassword .button { width: 100%; margin-top: 8px; }
+.woocommerce form .password-input { display: block; position: relative; }
+.woocommerce form .password-input .show-password-input { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); }
+/* empty cart: one TicketJunkies card ("Browse events"), no empty "New in store" list */
+.wp-block-woocommerce-empty-cart-block { max-width: 640px; margin: 30px auto 50px; padding: 34px 26px; border: 1px solid var(--line); border-radius: var(--radius, 14px); background: var(--card); box-shadow: var(--shadow); text-align: center; }
+.wp-block-woocommerce-empty-cart-block > h2:not(.wc-block-cart__empty-cart__title), .wp-block-woocommerce-empty-cart-block > .wp-block-separator,
+.wp-block-woocommerce-empty-cart-block > .wp-block-woocommerce-product-new, .wp-block-woocommerce-empty-cart-block > .wc-block-grid, .wp-block-woocommerce-empty-cart-block > div[data-block-name="woocommerce/product-new"] { display: none !important; }
+.woocommerce .cart-empty.woocommerce-info { max-width: 640px; margin: 30px auto 14px; }
+.woocommerce .return-to-shop { text-align: center; }
+/* Thank-you card */
+.tj-thanks-page { padding: 30px 10px 60px; }
+
+/* ===== v3.0.18: phones & tablets ===== */
+/* Elementor sizes widgets in a column box from a quick first measure; tall TicketJunkies widgets (Popular cities, venues …)
+   could come out shorter than their content and spill over the next section / the footer. Full width = measured right. */
+.e-con > .elementor-widget[class*=" elementor-widget-tj"], .e-con > .e-con-inner > .elementor-widget[class*=" elementor-widget-tj"] { width: 100%; }
+/* the green ↑ Back to top button no longer covers the last footer links */
+@media (max-width: 1024px) { .tjt-el-footer-wrap, .tjt-footer { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
+/* v3.0.18: the ↑ Back to top button stays out of the way while the cookie notice is open (it covered "Accept all" on phones) */
+body:has(.tjc) #tjTop.tj-top { display: none; }
+
+/* ===== v3.0.20: Admin Panel sidebar stays in view on WordPress too =====
+   body.tj-page has overflow-x:hidden, which turns <body> into a scroll box and stops position:sticky.
+   Only on the admin page with the Sidebar layout: clip instead (no scroll box). The site header keeps scrolling away as before. */
+body.tj-page:has(.admin-wrap.al-side) { overflow-x: clip; }
+body.tj-page:has(.admin-wrap.al-side) .tj-el-header.tj-el-sticky { position: relative; }
+@media (min-width: 901px) and (min-height: 1060px) {
+  body.tj-page .admin-wrap.al-side .admin-menu { top: 16px; }
+  body.admin-bar.tj-page .admin-wrap.al-side .admin-menu { top: 48px; }
+}
