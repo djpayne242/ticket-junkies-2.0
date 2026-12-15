@@ -457,6 +457,7 @@ final class TJ_Frontend {
       self::w('tj_chips', []),
       self::w('tj_map', []),
       self::w('tj_calendar', []),
+      self::w('tj_sponsors', []),
       self::w('tj_grid', ['show_ticketgen' => '', 'show_slider' => '', 'show_past' => '', 'show_venues' => '', 'show_cities' => '']),
       self::w('tj_ticketgen', []),
       self::w('tj_seating', []),
@@ -519,6 +520,39 @@ final class TJ_Frontend {
     delete_post_meta($id, '_elementor_element_cache');
     if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
     return $added;
+  }
+
+  /** v3.0.31: puts the new "TJ Sponsors" widget just under the calendar on the home page (once). The old layout is kept in "_tj_elementor_data_before_3031". */
+  public static function add_sponsors_widget() {
+    if (get_option('tj_home_sponsors_v1') || !current_user_can('edit_pages')) return;
+    update_option('tj_home_sponsors_v1', 1, false);
+    $pg = get_option('tj_pages', []);
+    $ids = array_unique(array_filter([(int) get_option('page_on_front'), is_array($pg) ? (int) ($pg['home'] ?? 0) : 0]));
+    foreach ($ids as $id) self::add_sponsors_to_page($id);
+  }
+  public static function add_sponsors_to_page($id) {
+    $raw = get_post_meta($id, '_elementor_data', true);
+    if (!$raw || !is_string($raw) || strpos($raw, '"tj_sponsors"') !== false) return false;
+    $data = json_decode($raw, true);
+    if (!is_array($data)) return false;
+    $done = false;
+    $fix = function (array $els) use (&$fix, &$done) {
+      $out = [];
+      foreach ($els as $e) {
+        if (!empty($e['elements']) && is_array($e['elements'])) $e['elements'] = $fix($e['elements']);
+        $out[] = $e;
+        if (!$done && ($e['widgetType'] ?? '') === 'tj_calendar') { $done = true; $out[] = self::w('tj_sponsors', []); }
+      }
+      return $out;
+    };
+    $data = $fix($data);
+    if (!$done) return false;
+    if (!get_post_meta($id, '_tj_elementor_data_before_3031', true)) update_post_meta($id, '_tj_elementor_data_before_3031', wp_slash($raw));
+    update_post_meta($id, '_elementor_data', wp_slash(wp_json_encode($data)));
+    delete_post_meta($id, '_elementor_css');
+    delete_post_meta($id, '_elementor_element_cache');
+    if (class_exists('\Elementor\Plugin') && isset(\Elementor\Plugin::$instance->files_manager)) \Elementor\Plugin::$instance->files_manager->clear_cache();
+    return true;
   }
 
   // ------------------------------------------------------------------ Elementor → Page Audit (v2.0.88)

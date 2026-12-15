@@ -4154,6 +4154,76 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .cart-line.cart-extra[data-tc] { border-left-width: 3px; margin-left: 14px; background: color-mix(in srgb, var(--tc) 6%, transparent); }
 .tj-root .cart-atts[data-tc] { border-left: 3px solid color-mix(in srgb, var(--tc) 60%, transparent); margin-left: 14px; padding-left: 10px; }
 
+/* v3.0.31: Sponsors: editor rows (event form + Admin → Settings), event page cards, home page widget */
+.tj-root .sp-ed-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; margin: 8px 0 12px; }
+.tj-root .sp-ed { min-width: 0; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+.tj-root .sp-ed.sp-off { opacity: .6; }
+.tj-root .sp-ed-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px; min-height: 46px; }
+.tj-root .sp-ed-thumb { flex: 0 0 76px; width: 76px; height: 40px; box-sizing: border-box; border-radius: 8px; border: 1px solid var(--line); background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; cursor: pointer; font-size: 1.1rem; }
+.tj-root .sp-ed-thumb.dark { background: #1d2233; }
+.tj-root .sp-ed-thumb img { max-width: 92%; max-height: 86%; object-fit: contain; display: block; }
+.tj-root .sp-ed-name { flex: 1 1 auto; min-width: 0; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.tj-root .sp-ed-on { margin: 0; flex: 0 0 auto; }
+.tj-root .sp-ed-move { display: inline-flex; gap: 4px; flex: 0 0 auto; }
+.tj-root .sp-ed-head .btn-sm { flex: 0 0 auto; }
+.tj-root .sp-ed-body { padding: 4px 12px 12px; border-top: 1px solid var(--line); }
+.tj-root .sp-ed-body[hidden] { display: none; }
+.tj-root .sp-ed-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; }
+.tj-root .sp-ed-grid .sp-ed-desc { grid-column: 1 / -1; }
+.tj-root .sp-ed-logo { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; min-height: 46px; }
+.tj-root .sp-ed-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin-top: 6px; }
+.tj-root .sp-ed-none { margin: 0; }
+@media (max-width: 600px) {
+  .tj-root .sp-ed-grid { grid-template-columns: 1fr; }
+  .tj-root .sp-ed-head { flex-wrap: wrap; gap: 8px; }
+  .tj-root .sp-ed-thumb { flex-basis: 64px; width: 64px; order: 0; }
+  .tj-root .sp-ed-name { flex: 1 1 calc(100% - 128px); order: 1; }
+  .tj-root .sp-ed-rm { order: 2; }
+  .tj-root .sp-ed-on { order: 3; }
+  .tj-root .sp-ed-move { order: 4; }
+  .tj-root .sp-ed-edit { order: 5; margin-left: auto; }
+}
+/* event page: sponsor cards under the organizer */
+.tj-root .org-logo.sp-logo { flex: 0 0 96px; width: 96px; height: 56px; border-radius: 10px; padding: 4px; }
+.tj-root .sp-card .org-contact a { word-break: break-word; }
+/* home page widget */
+.tj-root .sp-section { margin: 6px 0 18px; }
+.tj-root .sp-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; perspective: 900px; }
+.tj-root .sp-grid.sp-n1 { grid-template-columns: minmax(0, 300px); justify-content: center; }
+.tj-root .sp-grid.sp-n2 { grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; }
+.tj-root .sp-grid.sp-n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tj-root .sp-grid.sp-n5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.tj-root .sp-grid.sp-n6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.tj-root .sp-grid.sp-n7, .tj-root .sp-grid.sp-n8 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.tj-root .sp-tile { display: flex; align-items: center; justify-content: center; overflow: hidden; box-sizing: border-box; height: 140px; padding: 14px 18px; border-radius: 16px; background: #fff; border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(20, 30, 60, .06); transition: transform .2s ease, box-shadow .2s ease; }
+.tj-root .sp-tile.dark { background: #1d2233; border-color: #1d2233; }
+.tj-root a.sp-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(20, 30, 60, .12); }
+.tj-root .sp-tile img { max-width: 100%; max-height: 100%; min-width: 0; min-height: 0; width: auto; height: auto; flex: 0 1 auto; object-fit: contain; display: block; }
+:root[data-theme="dark"] .tj-root .sp-tile:not(.dark) { border-color: transparent; }
+.tj-root .sp-grid.sp-out .sp-tile, .tj-root .sp-grid.sp-in .sp-tile { animation-duration: .55s; animation-fill-mode: both; animation-timing-function: cubic-bezier(.4, 0, .2, 1); animation-delay: calc(var(--i, 0) * 70ms); }
+.tj-root .sp-grid.sp-in .sp-tile { animation-duration: .7s; }
+.tj-root .sp-fx-fade.sp-out .sp-tile { animation-name: spFadeOut; } .tj-root .sp-fx-fade.sp-in .sp-tile { animation-name: spFadeIn; }
+.tj-root .sp-fx-zoom.sp-out .sp-tile { animation-name: spZoomOut; } .tj-root .sp-fx-zoom.sp-in .sp-tile { animation-name: spZoomIn; }
+.tj-root .sp-fx-slide.sp-out .sp-tile { animation-name: spSlideOut; } .tj-root .sp-fx-slide.sp-in .sp-tile { animation-name: spSlideIn; }
+.tj-root .sp-fx-flip.sp-out .sp-tile { animation-name: spFlipOut; } .tj-root .sp-fx-flip.sp-in .sp-tile { animation-name: spFlipIn; }
+.tj-root .sp-fx-blur.sp-out .sp-tile { animation-name: spBlurOut; } .tj-root .sp-fx-blur.sp-in .sp-tile { animation-name: spBlurIn; }
+@keyframes spFadeOut { to { opacity: 0; } } @keyframes spFadeIn { from { opacity: 0; } }
+@keyframes spZoomOut { to { opacity: 0; transform: scale(.82); } } @keyframes spZoomIn { from { opacity: 0; transform: scale(1.12); } }
+@keyframes spSlideOut { to { opacity: 0; transform: translateY(-24px); } } @keyframes spSlideIn { from { opacity: 0; transform: translateY(24px); } }
+@keyframes spFlipOut { to { opacity: 0; transform: rotateY(90deg); } } @keyframes spFlipIn { from { opacity: 0; transform: rotateY(-90deg); } }
+@keyframes spBlurOut { to { opacity: 0; filter: blur(10px); } } @keyframes spBlurIn { from { opacity: 0; filter: blur(10px); } }
+@media (max-width: 1100px) { .tj-root .sp-grid.sp-n5, .tj-root .sp-grid.sp-n6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } .tj-root .sp-tile { height: 120px; } }
+@media (max-width: 700px) {
+  .tj-root .sp-grid, .tj-root .sp-grid.sp-n3, .tj-root .sp-grid.sp-n5, .tj-root .sp-grid.sp-n6, .tj-root .sp-grid.sp-n7, .tj-root .sp-grid.sp-n8 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .tj-root .sp-grid.sp-n1 { grid-template-columns: minmax(0, 1fr); }
+  .tj-root .sp-tile { height: 96px; padding: 10px 12px; border-radius: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .tj-root .sp-grid.sp-out .sp-tile, .tj-root .sp-grid.sp-in .sp-tile { animation-name: none !important; } }
+
+.tj-root .sp-ed-desc textarea { min-height: 70px; }
+/* v3.0.31: an open card's title is at least as tall as its minimise button, so the intro text never runs under the button */
+.tj-root .settings-page > .fold-card:not(.folded) > h3 { min-height: 42px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; }
+
 
 /* =========================================================
    WordPress / Elementor integration

@@ -393,6 +393,7 @@ function publicEvent(ev, viewer) {
     organizerName: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : ''),
     isOwner: !!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'),
     feePayer: feePayerOf(ev), feeOff: !!ev.feeOff,
+    sponsors: Array.isArray(ev.sponsors) ? ev.sponsors : [],
     // Private ticket types (comps, guest list, staff…) are only visible to the event's organizer and admins.
     // Cancelled ticket types are shown like private ones (owner and admins only); deleted ones are never shown.
     tiers: ev.tiers.filter((t) => !t.deleted && (isPublicTier(t) || (!!viewer && (viewer.id === ev.organizerId || viewer.role === 'admin'))))
@@ -542,7 +543,7 @@ function organizerProfiles(e) {
 function cleanLogoUrl(v) {
   const s = String(v ?? '').trim();
   if (!s) return '';
-  if (s.length > 500 || !(/^\/uploads\/[\w.-]+$/.test(s) || /^https?:\/\/\S+$/i.test(s))) fail(400, 'Please upload the logo again');
+  if (s.length > 500 || !(/^\/uploads\/[\w.-]+$/.test(s) || /^\/sponsors\/[\w.-]+$/.test(s) || /^https?:\/\/\S+$/i.test(s))) fail(400, 'Please upload the logo again');
   return s;
 }
 function eventVenueNames(e) { return [e.venue, ...(e.extraVenues || []).map((v) => v.name)].filter(Boolean); }
@@ -723,7 +724,7 @@ function validateEvent(b, existing) {
     ? { lat: Math.round(lat * 1e6) / 1e6, lng: Math.round(lng * 1e6) / 1e6, geoPrecision: b.geoPrecision === 'pin' ? 'pin' : (['venue', 'address', 'city'].includes(b.geoPrecision) ? b.geoPrecision : 'pin') }
     : { lat: null, lng: null, geoPrecision: null };
   if (ppv) for (const t of tiers) t.maxPerPerson = Math.min(Number(t.maxPerPerson) || ppv.maxPerOrder, ppv.maxPerOrder);
-  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating: ppv ? null : seating, imageUrl, imageShareUrl, imageLabel, flyers, status, tiers, rsvp, ppv, feePayer: b.feePayer === 'organizer' ? 'organizer' : 'buyer', ...geo };
+  return { title, organizerName, organizers, extraVenues, schedule, sessionLabel, category, tags, description, startsAt: start.toISOString(), endsAt: end.toISOString(), venue, address, city, format, onlineUrl, seating: ppv ? null : seating, imageUrl, imageShareUrl, imageLabel, flyers, status, tiers, rsvp, ppv, feePayer: b.feePayer === 'organizer' ? 'organizer' : 'buyer', sponsors: cleanSponsors(b.sponsors), ...geo };
 }
 
 // Looks up map coordinates for an event that has none (never overrides an organizer's pin).
@@ -1341,6 +1342,7 @@ route('GET', '/api/meta', ({ req }) => {
     preloader: db.settings.preloader,
     clock: db.settings.clock,
     slider: sliderSettings(),
+    sponsors: sponsorsPublic(),
     hero: heroSettings(),
     pages: pagesSettings(),
     forms: formsPublic(),
@@ -4340,7 +4342,7 @@ function settingsView() {
   const n = { ...N() };
   for (const k of SECRET_KEYS) n[k] = n[k] ? '••••' + n[k].slice(-4) : '';
   n.mailMethods = ['resend']; n.mailActive = N().resendApiKey ? 'resend' : 'none';
-  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), pages: pagesSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
+  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), sponsors: sponsorSettings(), pages: pagesSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
 }
 
 route('GET', '/api/admin/settings', ({ req }) => { requireAdmin(req); return { settings: settingsView() }; });
@@ -5277,7 +5279,7 @@ route('GET', '/api/venues/:id', ({ req, params }) => {
 
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');
@@ -5374,6 +5376,67 @@ route('POST', '/api/admin/event-links/test', async ({ req }) => {
   return { test: { host, dns: !!subIp, ip: subIp, mainIp, http: httpOk, https: httpsOk, ready: !!subIp && httpsOk } };
 });
 
+// ---------- v3.0.31: Sponsors (event form "Sponsors" section; home page widget under the calendar; Admin → Settings → Sponsors) ----------
+// One sponsor: name, logo, optional email / phone / website, a short description and social media handles.
+function cleanSponsor(x, n) {
+  const at = n ? `Sponsor #${n}: ` : '';
+  const name = str(x.name, { name: at + 'Sponsor name', max: 100 });
+  const email = str(x.email, { name: at + 'Email', max: 160 }).toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, at + 'Enter a valid email address');
+  let phone = '';
+  if (String(x.phone || '').trim()) { phone = normalizePhone(x.phone); if (!phone) fail(400, at + 'Enter a valid phone number'); }
+  let website = str(x.website, { name: at + 'Website', max: 200 });
+  if (website && !/^https?:\/\//i.test(website)) website = 'https://' + website;
+  if (website && !/^https?:\/\/[^\s"'<>]+\.[^\s"'<>]+$/i.test(website)) fail(400, at + 'Enter a valid website address');
+  const description = str(x.description, { name: at + 'Description', max: 300 });
+  const socials = {};
+  const sIn = x.socials && typeof x.socials === 'object' ? x.socials : {};
+  for (const k of VENUE_SOCIALS) { const v = str(sIn[k], { name: at + 'Social link', max: 200 }); if (v) { if (/[\s"'<>]/.test(v)) fail(400, at + 'Social handles cannot contain spaces'); socials[k] = v; } }
+  const logoUrl = cleanLogoUrl(x.logoUrl);
+  if (!name && (email || phone || website || description || logoUrl || Object.keys(socials).length)) fail(400, at + 'Enter the sponsor name (or remove that row)');
+  return name ? { name, logoUrl, email, phone: phone || '', website, description, socials } : null;
+}
+function cleanSponsors(v, max = 20) {
+  if (!Array.isArray(v)) return [];
+  if (v.length > max) fail(400, `Add up to ${max} sponsors`);
+  return v.map((x, i) => (x && typeof x === 'object' ? cleanSponsor(x, i + 1) : null)).filter(Boolean);
+}
+const SPONSOR_EFFECTS = ['mix', 'fade', 'zoom', 'slide', 'flip', 'blur'];
+const SPONSOR_SEED = [{"id":"spn_bamboo_shack_express","name":"Bamboo Shack Express","logoUrl":"/sponsors/bamboo-shack-express.png"},{"id":"spn_bahamasair","name":"Bahamasair","logoUrl":"/sponsors/bahamasair.png"},{"id":"spn_co_entertainment","name":"CO Entertainment","logoUrl":"/sponsors/co-entertainment.png"},{"id":"spn_corona","name":"Corona","logoUrl":"/sponsors/corona.png"},{"id":"spn_nassau_cruise_port","name":"Nassau Cruise Port","logoUrl":"/sponsors/nassau-cruise-port.png"},{"id":"spn_discover_joy","name":"Discover Joy","logoUrl":"/sponsors/discover-joy.png","dark":true},{"id":"spn_dj_payne","name":"DJ Payne","logoUrl":"/sponsors/dj-payne.png"},{"id":"spn_elite_conceptz_solutions","name":"Elite Conceptz & Solutions","logoUrl":"/sponsors/elite-conceptz-solutions.png"},{"id":"spn_jimmys_wines_spirits","name":"Jimmy's Wines & Spirits","logoUrl":"/sponsors/jimmys-wines-spirits.png"},{"id":"spn_joy_fm","name":"Joy FM","logoUrl":"/sponsors/joy-fm.png"},{"id":"spn_kb_photography","name":"KB Photography","logoUrl":"/sponsors/kb-photography.png"},{"id":"spn_liquor_well","name":"Liquor Well","logoUrl":"/sponsors/liquor-well.png"},{"id":"spn_maritime_express","name":"Maritime Express","logoUrl":"/sponsors/maritime-express.png"},{"id":"spn_nemiroff_vodka","name":"Nemiroff Vodka","logoUrl":"/sponsors/nemiroff-vodka.png"},{"id":"spn_bahamas_red_cross","name":"Bahamas Red Cross","logoUrl":"/sponsors/bahamas-red-cross.png"},{"id":"spn_remy_martin","name":"Rémy Martin","logoUrl":"/sponsors/remy-martin.png"},{"id":"spn_sign_island","name":"Sign Island","logoUrl":"/sponsors/sign-island.png"},{"id":"spn_select_entertainment_ventures","name":"Select Entertainment Ventures","logoUrl":"/sponsors/select-entertainment-ventures.png"},{"id":"spn_sperone","name":"Sperone","logoUrl":"/sponsors/sperone.png"},{"id":"spn_stoli","name":"Stoli","logoUrl":"/sponsors/stoli.png"}];
+const SPONSORS_DEFAULTS = { enabled: true, seconds: 5, perView: 4, effect: 'mix' };
+function sponsorSettings() {
+  const c = { ...SPONSORS_DEFAULTS, ...(db.settings.sponsors || {}) };
+  if (!Array.isArray(c.list)) c.list = SPONSOR_SEED.map((x) => ({ ...x, email: '', phone: '', website: '', description: '', socials: {}, on: true }));
+  return c;
+}
+// what visitors get: only the sponsors switched on
+function sponsorsPublic() {
+  const c = sponsorSettings();
+  return { enabled: c.enabled, seconds: c.seconds, perView: c.perView, effect: c.effect, list: c.list.filter((x) => x.on !== false) };
+}
+route('PUT', '/api/admin/sponsors', ({ req, body }) => {
+  requireAdmin(req);
+  const c = sponsorSettings();
+  if (body.enabled !== undefined) c.enabled = !!body.enabled;
+  if (body.seconds !== undefined) { const v = Number(body.seconds); if (!Number.isFinite(v) || v < 2 || v > 30) fail(400, 'Each group of sponsors can stay on screen for 2 to 30 seconds'); c.seconds = Math.round(v * 2) / 2; }
+  if (body.perView !== undefined) { const v = Number(body.perView); if (!Number.isInteger(v) || v < 4 || v > 8) fail(400, 'Show 4 to 8 sponsors at a time'); c.perView = v; }
+  if (body.effect !== undefined) { if (!SPONSOR_EFFECTS.includes(body.effect)) fail(400, 'Pick a transition effect'); c.effect = body.effect; }
+  if (body.list !== undefined) {
+    if (!Array.isArray(body.list)) fail(400, 'Sponsor list is not valid');
+    if (body.list.length > 100) fail(400, 'Add up to 100 sponsors');
+    const seen = new Set();
+    c.list = body.list.map((x, i) => {
+      if (!x || typeof x !== 'object') return null;
+      const sp = cleanSponsor(x, i + 1); if (!sp) return null;
+      let id = /^spn_[\w]{1,60}$/.test(String(x.id || '')) && !seen.has(x.id) ? x.id : newId('spn');
+      seen.add(id);
+      return { id, ...sp, on: x.on !== false, ...(x.dark ? { dark: true } : {}) };
+    }).filter(Boolean);
+  }
+  db.settings.sponsors = c;
+  saveDb();
+  return { settings: settingsView() };
+});
 route('PUT', '/api/admin/slider', ({ req, body }) => {
   requireAdmin(req);
   const c = sliderSettings();

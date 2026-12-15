@@ -22,6 +22,17 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.31 — Sponsors
+
+**Sponsors**
+- **Event and Pay-Per-View forms:** a new **🤝 Sponsors** section in step 1 (Event details). For each sponsor: name, short description of the sponsorship, and optional logo, email, phone, website and social media handles (Instagram, Facebook, X, TikTok, YouTube). Up to 20 per event.
+- **Event page:** the event's sponsors show in the left column, directly under the organizer, in the same card style (logo, name, description, contact links, social buttons).
+- **Home page:** a new **Sponsors** section just under the calendar. It shows 4 logos at a time (up to 8 can be set) and swaps them as a group every few seconds with a different transition each time (fade, zoom, slide, flip, blur). Tapping a logo opens the sponsor's website when it has one. On WordPress this is the new **TJ Sponsors** Elementor widget; it is placed under the calendar on the home page automatically the first time the dashboard opens after the update.
+- **Admin → Settings → 🤝 Sponsors:** turn the section on or off, choose how many show at a time, the seconds per group and the effect (or Mix), and manage the sponsor list: add, edit, hide (Show switch), reorder, remove, upload logos and set a dark background for light logos.
+- **Starter sponsors:** 20 sponsors are set up from the supplied logos, ready for their details to be filled in.
+
+**FAQ:** new question "Can I show my sponsors on my event?" under Creating an event (added once when the dashboard is opened).
+
 ## What's new in 3.0.30 — Tickets keep their colour in the cart
 
 **Tickets keep their colour in the cart**

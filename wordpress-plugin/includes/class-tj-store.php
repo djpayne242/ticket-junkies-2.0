@@ -163,6 +163,7 @@ class TJ_Store {
       'clock' => array('style' => 'classic', 'seconds' => true),
       'slider' => array('enabled' => true, 'source' => 'featured', 'seconds' => 5, 'autoplay' => true, 'playButton' => true, 'arrows' => true, 'dots' => true, 'showInfo' => true, 'title' => 'Featured Events', 'limit' => 12, 'fit' => 'auto', 'height' => 520, 'width' => 100, 'pastCount' => 4),
       'hero' => array('enabled' => true, 'images' => array(), 'effect' => 'fade', 'seconds' => 6, 'speed' => 1.2, 'order' => 'inOrder', 'tint' => 'brand', 'tintStrength' => 45, 'dots' => true, 'pauseOnHover' => false),
+      'sponsors' => array('enabled' => true, 'seconds' => 5, 'perView' => 4, 'effect' => 'mix'),
       'campaigns' => array('autoSuggest' => false, 'autoMatch' => 'either', 'autoDelayHours' => 1, 'autoSince' => ''),
     );
   }
@@ -174,7 +175,7 @@ class TJ_Store {
     $d = self::defaults();
     $out = $d;
     foreach (array('feePercent', 'feeFixed', 'cardHashKey') as $k) if (isset($s[$k])) $out[$k] = $s[$k];
-    foreach (array('notifications', 'captcha', 'maps', 'preloader', 'security', 'clock', 'campaigns', 'slider', 'hero') as $k) {
+    foreach (array('notifications', 'captcha', 'maps', 'preloader', 'security', 'clock', 'campaigns', 'slider', 'hero', 'sponsors') as $k) {
       if (isset($s[$k]) && is_array($s[$k])) $out[$k] = array_merge($d[$k], $s[$k]);
     }
     $out['notifications']['adminAlerts'] = array_merge($d['notifications']['adminAlerts'], isset($s['notifications']['adminAlerts']) && is_array($s['notifications']['adminAlerts']) ? $s['notifications']['adminAlerts'] : array());

@@ -1580,6 +1580,7 @@ async function pageHome(params) {
       <div class="events-map" id="eventsMap"><div class="loading">Loading map…</div></div>
     </section>`,
     calendar: (s) => calendarHtml({ title: s.title }),
+    sponsors: () => '<div id="homeSponsors" class="sp-wrap"></div>',
     events: (s) => `<div class="section-head ev-head"><h2>${searchActive(sv) ? 'Search results' : esc(s.title)}</h2><div class="ev-head-r"><span class="muted small" id="count"></span>${evStyleHtml()}</div></div>
     <div class="grid ev-view-${evStyle()}" id="grid"><div class="loading">Loading events…</div></div>`,
     ticketgen: (s) => `<div class="tg-wrap">${ticketGenHtml(s)}</div>`,
@@ -1610,6 +1611,7 @@ async function pageHome(params) {
   wireEvStyle($app);
   mountHeroBg($app.querySelector('section.hero'));
   mountFlyerSlider(document.getElementById('homeSlider'));
+  mountSponsors(document.getElementById('homeSponsors'), pageSection('home', 'sponsors').title);
   mountOrgCarousel(document.getElementById('homeOrgs'));
   mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
   mountVenues(document.getElementById('homeVenues'), pageSection('home', 'venues').title);
@@ -3607,7 +3609,7 @@ function evSteps(form, editing) {
   const q = (sel) => form.querySelector(sel);
   const up = (el, sel) => (el ? el.closest(sel) : null);
   const parts = [
-    [up(q('[name=title]'), '.field'), up(q('#orgPick'), '.field'), up(q('[name=category]'), '.field'), q('.ev-tags-field'), q('.ev-flyer'), q('.ev-desc')],
+    [up(q('[name=title]'), '.field'), up(q('#orgPick'), '.field'), up(q('[name=category]'), '.field'), q('.ev-tags-field'), q('.ev-flyer'), q('.ev-desc'), q('.ev-sponsors')],
     [up(q('[name=startsAt]'), '.form-section'), up(q('[name=venue]'), '.form-section')],
     [up(q('#tiers'), '.form-section'), q('.ev-seat'), q('.ev-rsvp'), q('.ev-status')],
   ].map((a) => a.filter(Boolean));
@@ -3848,6 +3850,11 @@ async function pageEventForm(id, kind) {
         <div class="form-section ev-desc">
         <div class="field"><label>Description</label><textarea name="description" maxlength="5000" required placeholder="What should people know? Line-up, dress code, age limit, parking…">${esc(v.description)}</textarea></div>
         </div>
+        ${rsvpOnly ? '' : `<div class="form-section ev-sponsors"><h3>🤝 Sponsors <span class="muted small">(optional)</span></h3>
+          <p class="muted small">Sponsors show on the event page under the organizer. Email, phone, website and social media are optional.</p>
+          <div id="evSpRows" class="sp-ed-rows"></div>
+          <button type="button" class="btn btn-ghost btn-sm" id="evSpAdd">+ Add sponsor</button>
+        </div>`}
         <div class="form-section ev-status">
         <div class="field"><label>Status</label><select name="status">
             <option value="published" ${v.status === 'published' ? 'selected' : ''}>${rsvpOnly ? 'Published — open for RSVPs now' : 'Published — on sale now'}</option>
@@ -4063,6 +4070,8 @@ async function pageEventForm(id, kind) {
   if (vs) vs.onchange = () => { const sv = dir.venues.find((x) => x.id === vs.value); if (sv) fillMain(sv); vs.value = ''; };
   document.querySelector('#evForm [name=venue]').addEventListener('input', (e) => { const sv = savedVenue(e.target.value); const f = document.getElementById('evForm'); if (sv && !f.address.value && !f.city.value) fillMain(sv); });
 
+  // ---- v3.0.31: sponsors ----
+  const evSp = document.getElementById('evSpRows') ? sponsorEditor(document.getElementById('evSpRows'), document.getElementById('evSpAdd'), (ev && ev.sponsors) || [], { max: 20 }) : null;
   // ---- more venues ----
   const xvRows = document.getElementById('xvRows');
   const readXv = () => xvRows.querySelectorAll('.xv-row').forEach((r, i) => { const g = (k) => r.querySelector(`[data-k="${k}"]`).value.trim(); extraVenues[i] = { ...extraVenues[i], name: g('name'), address: g('address'), city: g('city') }; });
@@ -4986,7 +4995,9 @@ async function pageEventForm(id, kind) {
     const xvBad = xvClean.findIndex((x) => !x.name);
     if (xvBad >= 0) return showErr('evErr', `Venue #${xvBad + 2} needs a name (or remove that row)`);
     addTag(); // a tag still being typed counts too
-    const f = { ...Object.fromEntries(new FormData(e.target)), organizers: orgs, organizerName: orgs.join(' & '), extraVenues: xvClean };
+    const spList = evSp ? evSp.read() : null;
+    if (spList) { const bad = spList.findIndex((x) => !x.name && (x.email || x.phone || x.website || x.description || x.logoUrl || Object.keys(x.socials).length)); if (bad >= 0) { evSp.open(bad); return showErr('evErr', `Sponsor #${bad + 1} needs a name (or remove that row)`); } }
+    const f = { ...Object.fromEntries(new FormData(e.target)), organizers: orgs, organizerName: orgs.join(' & '), extraVenues: xvClean, ...(spList ? { sponsors: spList.filter((x) => x.name) } : {}) };
     { const on = e.target.querySelector('[name=feeOn]'); if (on) f.feeOff = !on.checked; delete f.feeOn; }
     let extra = {};
     if (!ev) {
@@ -6947,6 +6958,87 @@ function orgCardsHtml(ev, s) {
             ${ev.status === 'published' ? `<a class="btn btn-blue btn-sm org-msg" href="#/contact-organizer/${esc(ev.id)}?o=${i}">✉️ Contact organizer</a>` : ''}
           </div></div>`).join('')}</div>`;
 }
+// v3.0.31: the event's sponsors (entered in the event form), under the organizer, same card style
+function evSponsorsHtml(ev) {
+  const list = (Array.isArray(ev.sponsors) ? ev.sponsors : []).filter((o) => o && o.name);
+  if (!list.length) return '';
+  return `<h2 style="margin-top:28px" class="ev-sp-head">${list.length === 1 ? 'Sponsor' : 'Sponsors'}</h2>
+        <div class="org-cards ev-sp-cards">${list.map((o) => `<div class="org-card sp-card">
+          ${o.logoUrl ? `<img class="org-logo sp-logo" src="${esc(spLogoUrl(o.logoUrl))}" alt="${esc(o.name)} logo" loading="lazy" />` : `<span class="org-logo" aria-hidden="true">${esc(o.name.trim().charAt(0).toUpperCase())}</span>`}
+          <div class="org-info"><strong class="org-name">${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">${esc(o.name)}</a>` : esc(o.name)}</strong>
+            ${o.description ? `<p class="org-desc">${esc(o.description)}</p>` : ''}
+            ${o.email || o.phone || o.website ? `<div class="org-contact">${o.email ? `<a href="mailto:${esc(o.email)}">✉️ ${esc(o.email)}</a>` : ''}${o.phone ? `<a href="tel:${esc(o.phone)}">📞 ${esc(orgPhone(o.phone))}</a>` : ''}${o.website ? `<a href="${esc(o.website)}" target="_blank" rel="noopener">🌐 ${esc(o.website.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, ''))}</a>` : ''}</div>` : ''}
+            ${orgSocialsHtml(o)}
+          </div></div>`).join('')}</div>`;
+}
+// the 20 starter sponsor logos ship with the site (/sponsors/…); uploaded logos are full links
+const spLogoUrl = (u) => (/^\/sponsors\/[\w.-]+$/.test(String(u || '')) ? preAsset(String(u).slice(1)) : String(u || ''));
+// Sponsor rows (event form and Admin → Settings → Sponsors): name, logo, email, phone, website, short description, social media
+function sponsorEditor(box, addBtn, start, opts = {}) {
+  const max = opts.max || 20, admin = !!opts.admin;
+  let list = (start || []).map((x) => ({ ...x, socials: { ...(x.socials || {}) } }));
+  const openSet = new Set();
+  const read = () => {
+    box.querySelectorAll('.sp-ed').forEach((r) => {
+      const i = Number(r.dataset.i); const g = (k) => { const el = r.querySelector(`[data-k="${k}"]`); return el ? el.value.trim() : ''; };
+      const soc = {}; r.querySelectorAll('[data-soc]').forEach((el) => { if (el.value.trim()) soc[el.dataset.soc] = el.value.trim(); });
+      list[i] = { ...list[i], name: g('name'), email: g('email'), phone: g('phone'), website: g('website'), description: g('description'), socials: soc };
+      if (admin) { list[i].on = r.querySelector('[data-k="on"]').checked; list[i].dark = r.querySelector('[data-k="dark"]').checked; }
+      if (!r.querySelector('.sp-ed-body').hidden) openSet.add(list[i]); else openSet.delete(list[i]);
+    });
+    return list.map((x) => ({ ...x }));
+  };
+  const render = () => {
+    box.innerHTML = list.map((x, i) => `<div class="sp-ed${admin && x.on === false ? ' sp-off' : ''}" data-i="${i}">
+      <div class="sp-ed-head"><span class="sp-ed-thumb${x.dark ? ' dark' : ''}">${x.logoUrl ? `<img src="${esc(spLogoUrl(x.logoUrl))}" alt="" />` : '🤝'}</span>
+        <span class="sp-ed-name">${esc(x.name || 'New sponsor')}</span>
+        ${admin ? `<label class="check sp-ed-on" title="Show this sponsor on the home page"><input type="checkbox" data-k="on" ${x.on !== false ? 'checked' : ''} /> <span>Show</span></label>
+        <span class="sp-ed-move"><button type="button" class="ps-btn" data-up="${i}" aria-label="Move up" title="Move up">▲</button><button type="button" class="ps-btn" data-down="${i}" aria-label="Move down" title="Move down">▼</button></span>` : ''}
+        <button type="button" class="btn btn-ghost btn-sm sp-ed-edit" aria-expanded="${openSet.has(x)}">${openSet.has(x) ? 'Close' : 'Edit'}</button>
+        <button type="button" class="btn btn-ghost btn-sm sp-ed-rm" data-rm="${i}" title="Remove sponsor" aria-label="Remove sponsor">✕</button></div>
+      <div class="sp-ed-body"${openSet.has(x) ? '' : ' hidden'}>
+        <div class="sp-ed-grid">
+          <div class="field"><label>Sponsor name</label><input data-k="name" maxlength="100" value="${esc(x.name || '')}" placeholder="e.g. Bahamasair" /></div>
+          <div class="field"><label>Logo <span class="muted small">(optional)</span></label><div class="sp-ed-logo"><button type="button" class="btn btn-ghost btn-sm" data-logo="${i}">${x.logoUrl ? 'Change logo' : 'Upload logo'}</button>${x.logoUrl ? `<button type="button" class="btn btn-ghost btn-sm" data-nologo="${i}">Remove logo</button>` : ''}</div></div>
+          <div class="field"><label>Email <span class="muted small">(optional)</span></label><input data-k="email" type="email" maxlength="160" value="${esc(x.email || '')}" placeholder="name@company.com" /></div>
+          <div class="field"><label>Phone <span class="muted small">(optional)</span></label><input data-k="phone" type="tel" maxlength="30" value="${esc(x.phone || '')}" placeholder="+1 242 555 1234" /></div>
+          <div class="field"><label>Website <span class="muted small">(optional)</span></label><input data-k="website" maxlength="200" value="${esc(x.website || '')}" placeholder="www.example.com" /></div>
+          <div class="field sp-ed-desc"><label>Short description of the sponsorship</label><textarea data-k="description" rows="2" maxlength="300" placeholder="e.g. Official airline partner">${esc(x.description || '')}</textarea></div>
+        </div>
+        <div class="field"><label>Social media handles <span class="muted small">(optional)</span></label>
+          <div class="vn-soc-grid">${VENUE_SOCIALS.map(([k, label]) => `<div class="field"><label>${esc(label)}</label><input data-soc="${k}" maxlength="200" value="${esc((x.socials || {})[k] || '')}" placeholder="@handle or link" /></div>`).join('')}</div></div>
+        ${admin ? `<label class="check"><input type="checkbox" data-k="dark" ${x.dark ? 'checked' : ''} /> <span>Dark background behind the logo (for white or very light logos)</span></label>` : ''}
+      </div></div>`).join('') || '<p class="muted small sp-ed-none">No sponsors yet.</p>';
+    box.querySelectorAll('[data-rm]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); read(); const i = Number(b.dataset.rm); if (admin && list[i].name && !confirm(`Remove ${list[i].name}?`)) return; list.splice(i, 1); render(); }));
+    box.querySelectorAll('[data-up],[data-down]').forEach((b) => (b.onclick = (e) => { e.preventDefault(); read(); const i = Number(b.dataset.up ?? b.dataset.down), j = b.dataset.up !== undefined ? i - 1 : i + 1; if (j < 0 || j >= list.length) return; [list[i], list[j]] = [list[j], list[i]]; render(); }));
+    box.querySelectorAll('[data-k="on"]').forEach((c) => (c.onchange = () => c.closest('.sp-ed').classList.toggle('sp-off', !c.checked)));
+    const tog = (r, show) => { const b = r.querySelector('.sp-ed-body'), e = r.querySelector('.sp-ed-edit'); b.hidden = !show; e.textContent = show ? 'Close' : 'Edit'; e.setAttribute('aria-expanded', String(show)); };
+    box.querySelectorAll('.sp-ed').forEach((r) => { r.querySelector('.sp-ed-edit').onclick = () => tog(r, r.querySelector('.sp-ed-body').hidden); r.querySelectorAll('.sp-ed-thumb,.sp-ed-name').forEach((x) => (x.onclick = () => tog(r, r.querySelector('.sp-ed-body').hidden))); });
+    box.querySelectorAll('[data-k="dark"]').forEach((c) => (c.onchange = () => { const t = c.closest('.sp-ed').querySelector('.sp-ed-thumb'); if (t) t.classList.toggle('dark', c.checked); }));
+    box.querySelectorAll('[data-k="name"]').forEach((inp) => inp.addEventListener('input', () => { inp.closest('.sp-ed').querySelector('.sp-ed-name').textContent = inp.value.trim() || 'New sponsor'; }));
+    box.querySelectorAll('[data-nologo]').forEach((b) => (b.onclick = () => { read(); list[Number(b.dataset.nologo)].logoUrl = ''; render(); }));
+    box.querySelectorAll('[data-logo]').forEach((b) => (b.onclick = () => {
+      const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/png,image/jpeg,image/webp,image/gif';
+      inp.onchange = async () => {
+        const file = inp.files && inp.files[0]; if (!file) return;
+        b.disabled = true; b.textContent = 'Uploading…';
+        try { const url = await uploadLogo(file); read(); list[Number(b.dataset.logo)].logoUrl = url; render(); }
+        catch (err) { toast(err.message, true); b.disabled = false; b.textContent = 'Upload logo'; }
+      };
+      inp.click();
+    }));
+  };
+  if (addBtn) addBtn.onclick = () => {
+    read();
+    if (list.length >= max) return toast(`Add up to ${max} sponsors`, true);
+    const x = { name: '', logoUrl: '', email: '', phone: '', website: '', description: '', socials: {}, ...(admin ? { on: true } : {}) };
+    list.push(x); openSet.add(x); render();
+    const last = box.querySelector('.sp-ed:last-child [data-k="name"]'); if (last) last.focus();
+  };
+  render();
+  return { read, open: (i) => { const d = box.querySelectorAll('.sp-ed')[i]; if (d) { d.querySelector('.sp-ed-body').hidden = false; d.querySelector('.sp-ed-edit').textContent = 'Close'; const n = d.querySelector('[data-k="name"]'); if (n) n.focus(); } } };
+}
+
 // v3.0.8: organizer social links (same look as venue pages)
 function orgSocialsHtml(o) {
   const s = (o && o.socials) || {};
@@ -6955,7 +7047,7 @@ function orgSocialsHtml(o) {
 }
 // Organizer card(s) with the venue card beside them, in the same style
 function orgVenueHtml(ev, s, mapUrl) {
-  const org = orgCardsHtml(ev, s);
+  const org = orgCardsHtml(ev, s) + evSponsorsHtml(ev);
   if (!ev.venue) return org;
   const vi = ev.venueInfo || null;
   const vid = ev.venueId || (vi && vi.id);
@@ -8280,6 +8372,7 @@ async function pageAdmin(tab, sub, params) {
       ${clockSettingsHtml(settings)}
       ${pageSectionsSettingsHtml(settings)}
       ${sliderSettingsHtml(settings)}
+      ${sponsorsSettingsHtml(settings)}
       ${pastSlideSettingsHtml(settings)}
       ${preloaderSettingsHtml(settings)}
       ${securitySettingsHtml(settings)}
@@ -8301,7 +8394,7 @@ async function pageAdmin(tab, sub, params) {
     try { foldableCards(document.getElementById('adminSettings'), 'adminSettings'); } catch (err) { console.error('[TicketJunkies] settings fold:', err); }
     // each card is wired on its own: a problem in one card never stops the others from working
     for (const [name, fn] of [['categories', () => bindCategoriesSettings()], ['pay-per-view', () => bindPpvSettings()], ['notifications', () => bindNotifSettings()], ['maps', () => bindMapsSettings()], ['captcha', () => bindCaptchaSettings()],
-      ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()],
+      ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()], ['sponsors', () => bindSponsorsSettings(settings)],
       ['past events', () => bindPastSlideSettings()], ['event links', () => bindEventLinksSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
       try { const p = fn(); if (p && typeof p.catch === 'function') p.catch((err) => console.error('[TicketJunkies] settings card "' + name + '":', err)); }
       catch (err) { console.error('[TicketJunkies] settings card "' + name + '":', err); }
@@ -9255,6 +9348,48 @@ function pastEventCard(e) {
 /** How many expired events scroll in the home page band (Admin → Settings → Expired events slider). */
 const pastCount = (n) => { const v = Number(n || (typeof META !== 'undefined' && META && META.slider && META.slider.pastCount) || 4); return Math.min(10, Math.max(2, Number.isInteger(v) ? v : 4)); };
 /** Fills `el` with the Expired events section: the most recent ones slide left to right in an endless loop (removed when there are none). */
+// v3.0.31: home page sponsors: groups of 4 (or more) logos that fade out and in with a different effect each time
+const SP_FX = ['fade', 'zoom', 'slide', 'flip', 'blur'];
+function mountSponsors(el, title) {
+  if (!el) return;
+  const c = META.sponsors || {};
+  const all = (Array.isArray(c.list) ? c.list : []).filter((x) => x && x.name && x.logoUrl);
+  if (c.enabled === false || !all.length) { el.innerHTML = ''; return; }
+  const n = Math.max(4, Math.min(8, Number(c.perView) || 4));
+  const groups = [];
+  if (all.length <= n) groups.push(all);
+  else for (let i = 0; i < all.length; i += n) groups.push(Array.from({ length: n }, (_, j) => all[(i + j) % all.length]));
+  const tile = (x, i) => {
+    const inner = `<img src="${esc(spLogoUrl(x.logoUrl))}" alt="${esc(x.name)}" loading="lazy" decoding="async" />`;
+    return x.website ? `<a class="sp-tile${x.dark ? ' dark' : ''}" style="--i:${i}" href="${esc(x.website)}" target="_blank" rel="noopener" title="${esc(x.name)}">${inner}</a>`
+      : `<div class="sp-tile${x.dark ? ' dark' : ''}" style="--i:${i}" title="${esc(x.name)}">${inner}</div>`;
+  };
+  el.innerHTML = `<section class="sp-section"><div class="section-head"><h2>${esc(title || '🤝 Our Sponsors')}</h2></div>
+    <div class="sp-grid sp-n${Math.min(n, groups[0].length)}" aria-live="off">${groups[0].map(tile).join('')}</div></section>`;
+  if (groups.length < 2) return;
+  const grid = el.querySelector('.sp-grid');
+  // the next group's logos are loaded ahead of time so they appear together
+  const warm = (g) => g.forEach((x) => { const im = new Image(); im.src = spLogoUrl(x.logoUrl); });
+  warm(groups[1]);
+  let at = 0, k = 0, busy = false;
+  const ms = Math.max(2, Number(c.seconds) || 5) * 1000;
+  const reduce = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const step = () => {
+    if (!document.body.contains(grid)) return clearInterval(timer);
+    if (document.hidden || busy) return;
+    const fx = reduce ? 'fade' : (SP_FX.includes(c.effect) ? c.effect : SP_FX[k++ % SP_FX.length]);
+    busy = true;
+    grid.className = grid.className.replace(/ sp-(in|out)| sp-fx-\w+/g, '') + ' sp-out sp-fx-' + fx;
+    setTimeout(() => {
+      at = (at + 1) % groups.length;
+      grid.innerHTML = groups[at].map(tile).join('');
+      grid.className = grid.className.replace(/ sp-out/, ' sp-in');
+      warm(groups[(at + 1) % groups.length]);
+      setTimeout(() => { grid.className = grid.className.replace(/ sp-(in|out)| sp-fx-\w+/g, ''); busy = false; }, 900 + n * 70);
+    }, 560 + n * 70);
+  };
+  const timer = setInterval(step, ms);
+}
 async function mountPastEvents(el, title, count) {
   if (!el) return;
   let events = [];
@@ -9665,6 +9800,7 @@ const PAGE_SECTIONS = {
     { k: 'chips', label: '🏷️ Category buttons' },
     { k: 'map', label: '🗺️ Events map', title: '🗺️ Live Events on the Map' },
     { k: 'calendar', label: '📅 Calendar', title: '📅 Calendar of Events' },
+    { k: 'sponsors', label: '🤝 Sponsors', title: '🤝 Our Sponsors', note: 'Sponsor logos, 4 or more at a time, changing every few seconds. The list, timing and effects are set in the Sponsors card.' },
     { k: 'events', label: '🎟️ Upcoming events', title: 'Upcoming Events' },
     { k: 'ticketgen', label: '🖨️ Ticket Generator', title: '🎟️ Ticket Generator', text: "Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.", button: '🖨️ Order printed tickets' },
     { k: 'seating', label: '💺 Seated events', title: '💺 Sell Seated Events', text: "Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue's floor plan and fill it with seats.", button: '💺 Create a seated event' },
@@ -9762,6 +9898,47 @@ function bindPageSectionsSettings() {
   };
 }
 
+// ---------- v3.0.31: Admin → Settings → 🤝 Sponsors (home page widget under the calendar) ----------
+function sponsorsSettingsHtml(settings) {
+  const c = { enabled: true, seconds: 5, perView: 4, effect: 'mix', ...(settings.sponsors || {}) };
+  const fx = [['mix', 'Mix: a different effect each time'], ['fade', 'Fade'], ['zoom', 'Zoom'], ['slide', 'Slide up'], ['flip', 'Flip'], ['blur', 'Blur']];
+  return `<div class="form-card" style="max-width:820px;margin-top:20px" id="sponsorsCard">
+    <h3>🤝 Sponsors</h3>
+    <p class="muted small">Sponsor logos on the home page, just under the calendar. They show 4 or more at a time and fade out and in as a group. Visitors tap a logo to open the sponsor's website (when it has one). The title and place of the section are set in Page sections. Sponsors that organizers add to their own events show on those event pages only.</p>
+    ${errBox('spErr')}
+    <form id="spForm">
+      <label class="check"><input type="checkbox" name="enabled" ${c.enabled ? 'checked' : ''} /> <span><strong>Show sponsors on the home page</strong></span></label>
+      <div class="row">
+        <div class="field"><label>Sponsors at a time</label><select name="perView">${[4, 5, 6, 7, 8].map((v) => `<option value="${v}"${c.perView === v ? ' selected' : ''}>${v}</option>`).join('')}</select></div>
+        <div class="field"><label>Seconds per group</label><input name="seconds" type="number" min="2" max="30" step="0.5" value="${esc(String(c.seconds))}" /></div>
+        <div class="field"><label>Transition effect</label><select name="effect">${fx.map(([v, l]) => `<option value="${v}"${c.effect === v ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
+      </div>
+      <h4 style="margin:16px 0 6px">Sponsor list <span class="muted small" id="spCount"></span></h4>
+      <p class="muted small" style="margin-top:0">Tap a sponsor to fill in its details. Switch <strong>Show</strong> off to hide one without deleting it. Use ▲ ▼ to change the order.</p>
+      <div id="spRows" class="sp-ed-rows"></div>
+      <div class="sp-ed-actions"><button type="button" class="btn btn-ghost btn-sm" id="spAdd">+ Add sponsor</button><button class="btn btn-primary">Save sponsors</button></div>
+    </form>
+  </div>`;
+}
+function bindSponsorsSettings(settings) {
+  const f = document.getElementById('spForm'); if (!f) return;
+  const c = settings.sponsors || {};
+  const ed = sponsorEditor(document.getElementById('spRows'), document.getElementById('spAdd'), c.list || [], { max: 100, admin: true });
+  const count = () => { const l = ed.read(); const on = l.filter((x) => x.on !== false).length; document.getElementById('spCount').textContent = `(${l.length}, ${on} shown)`; };
+  count(); f.addEventListener('change', count); f.addEventListener('click', (e) => { if (e.target.closest('[data-rm],#spAdd')) setTimeout(count, 0); });
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const list = ed.read();
+    const bad = list.findIndex((x) => !x.name);
+    if (bad >= 0) { ed.open(bad); return showErr('spErr', `Sponsor #${bad + 1} needs a name (or remove that row)`); }
+    try {
+      const r = await api('/api/admin/sponsors', { method: 'PUT', body: { enabled: f.enabled.checked, perView: Number(f.perView.value), seconds: Number(f.seconds.value), effect: f.effect.value, list } });
+      const sp = r.settings.sponsors; settings.sponsors = sp;
+      META.sponsors = { enabled: sp.enabled, seconds: sp.seconds, perView: sp.perView, effect: sp.effect, list: sp.list.filter((x) => x.on !== false) };
+      document.getElementById('spErr').classList.add('hidden'); toast('Sponsors saved');
+    } catch (err) { showErr('spErr', err.message); }
+  };
+}
 function sliderSettingsHtml(settings) {
   const c = { ...SLIDER_DEFAULTS, ...(settings.slider || {}) };
   const chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''} /> <span>${label}</span></label>`;
@@ -13586,6 +13763,11 @@ const TJ_WIDGETS = {
     el.innerHTML = calendarHtml(o);
     mountCalendar(el.querySelector('.cal-section'));
   },
+  // [ticketjunkies widget="sponsors" title="Our Sponsors"] / "TJ Sponsors" Elementor widget (v3.0.31)
+  sponsors(el, o) {
+    el.innerHTML = '<div class="sp-wrap"></div>';
+    mountSponsors(el.firstChild, o.title || pageSection('home', 'sponsors').title);
+  },
   // [ticketjunkies widget="past" title="Expired Events"] / "TJ Expired Events" Elementor widget
   past(el, o) {
     el.innerHTML = '<div class="pe-wrap"></div>';
@@ -13718,7 +13900,7 @@ function tjArrangeHome() {
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
-    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, seating: q('[data-tj-widget="seating"]'),
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), sponsors: q('[data-tj-widget="sponsors"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, seating: q('[data-tj-widget="seating"]'),
     slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};

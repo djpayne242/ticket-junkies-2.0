@@ -293,6 +293,14 @@ class TJ_W_Slider extends TJ_Widget_Base { protected $tj_type = 'slider';
   }
 }
 
+class TJ_W_Sponsors extends TJ_Widget_Base { protected $tj_type = 'sponsors';
+  public function get_name() { return 'tj_sponsors'; } public function get_title() { return 'TJ Sponsors'; } public function get_icon() { return 'eicon-logo'; }
+  protected function tj_content_controls() {
+    $this->add_control('title', ['label' => 'Title', 'type' => Controls_Manager::TEXT, 'default' => '', 'placeholder' => '🤝 Our Sponsors', 'description' => 'Leave empty to use the title from Admin → Settings → Page sections.']);
+    $this->add_control('sponsors_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Sponsor logos, 4 or more at a time, fading out and in as a group. The sponsors, timing and effects are set in <b>Admin → Settings → Sponsors</b>.</small>']);
+  }
+  protected function tj_opts(array $s) { return ['title' => (string) ($s['title'] ?? '')]; }
+}
 class TJ_W_Past extends TJ_Widget_Base { protected $tj_type = 'past';
   public function get_name() { return 'tj_past'; } public function get_title() { return 'TJ Expired Events'; } public function get_icon() { return 'eicon-history'; }
   protected function tj_content_controls() {
@@ -539,5 +547,5 @@ class TJ_W_Blog extends \Elementor\Widget_Base {
 }
 
 function tj_elementor_widget_classes() {
-  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Seating', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home', 'TJ_W_ContactForm', 'TJ_W_Blog'];
+  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Seating', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Sponsors', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home', 'TJ_W_ContactForm', 'TJ_W_Blog'];
 }

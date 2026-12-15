@@ -260,6 +260,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/preloader', 'r_admin_preloader');
     self::route('PUT', '/admin/clock', 'r_admin_clock');
     self::route('PUT', '/admin/slider', 'r_admin_slider');
+    self::route('PUT', '/admin/sponsors', 'r_admin_sponsors');
     self::route('GET', '/admin/event-links', 'r_admin_event_links');
     self::route('PUT', '/admin/event-links', 'r_admin_event_links_save');
     self::route('POST', '/admin/event-links/test', 'r_admin_event_links_test');
@@ -646,6 +647,7 @@ class TJ_Rest {
       'sessionLabel' => (string) self::g($ev, 'sessionLabel', ''), 'series' => self::g($ev, 'seriesId') ? self::series_dates($ev, $viewer) : array(),
       'isOwner' => (bool) $own,
       'feePayer' => self::fee_payer($ev), 'feeOff' => !empty($ev['feeOff']),
+      'sponsors' => is_array(self::g($ev, 'sponsors')) ? $ev['sponsors'] : array(),
       'venueId' => self::venue_id_for($ev['venue'], (string) $ev['city']),
       'tiers' => $tiers,
     );
@@ -858,6 +860,7 @@ class TJ_Rest {
     if ($ppv) { foreach ($tiers as &$pt) $pt['maxPerPerson'] = min(self::g($pt, 'maxPerPerson') ? (int) $pt['maxPerPerson'] : $ppv['maxPerOrder'], $ppv['maxPerOrder']); unset($pt); $seating = null; }
     return array_merge(array(
       'feePayer' => self::g($b, 'feePayer') === 'organizer' ? 'organizer' : 'buyer',
+      'sponsors' => self::clean_sponsors(self::g($b, 'sponsors')),
       'title' => $title, 'category' => $category, 'tags' => $tags, 'description' => $description, 'startsAt' => self::iso_ms($start), 'endsAt' => self::iso_ms($end),
       'organizerName' => $organizerName, 'organizers' => $organizers, 'extraVenues' => $extraVenues, 'schedule' => $schedule, 'sessionLabel' => $sessionLabel, 'venue' => $venue, 'address' => $address, 'city' => $city, 'format' => $format, 'onlineUrl' => $onlineUrl, 'seating' => $seating, 'rsvp' => $rsvp, 'imageUrl' => $imageUrl, 'imageShareUrl' => $imageShareUrl, 'flyers' => $flyers, 'imageLabel' => $imageLabel, 'status' => $status, 'tiers' => $tiers, 'ppv' => $ppv,
     ), $geo);
@@ -1010,6 +1013,7 @@ class TJ_Rest {
       'preloader' => $s['preloader'],
       'clock' => $s['clock'],
       'slider' => $s['slider'],
+      'sponsors' => self::sponsors_public(),
       'hero' => $s['hero'],
       'pages' => $s['pages'],
       'forms' => class_exists('TJ_Forms') ? TJ_Forms::all_public() : (object) array(),
@@ -3322,7 +3326,7 @@ class TJ_Rest {
     $cap = $s['captcha'];
     $cap['secretKey'] = !empty($cap['secretKey']) ? '••••' . substr($cap['secretKey'], -4) : '';
     $cap['testKeys'] = $s['captcha']['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE;
-    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'slider' => $s['slider'], 'pages' => $s['pages'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
+    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'slider' => $s['slider'], 'sponsors' => self::sponsor_settings(), 'pages' => $s['pages'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
       'defaultAdminRecipients' => array_map(function ($u) { return $u['email']; }, TJ_Notify::active_admins()));
   }
   public static function r_admin_settings($c) { self::require_admin(); return array('settings' => self::settings_view()); }
@@ -3683,6 +3687,110 @@ class TJ_Rest {
     return array('test' => array('host' => $host, 'dns' => (bool) $subIp, 'ip' => $subIp, 'mainIp' => $mainIp, 'http' => $http, 'https' => $https, 'ready' => (bool) $subIp && $https));
   }
 
+  // ---------- v3.0.31: Sponsors (event form "Sponsors" section; home page widget under the calendar; Admin → Settings → Sponsors) ----------
+  private static function clean_sponsor($x, $n) {
+    $at = $n ? 'Sponsor #' . $n . ': ' : '';
+    $x = is_object($x) ? (array) $x : (is_array($x) ? $x : array());
+    $name = self::str(self::g($x, 'name'), $at . 'Sponsor name', 100);
+    $email = strtolower(self::str(self::g($x, 'email'), $at . 'Email', 160));
+    if ($email !== '' && !is_email($email)) self::fail(400, $at . 'Enter a valid email address');
+    $phone = '';
+    $pin = self::g($x, 'phone');
+    if (is_scalar($pin) && trim((string) $pin) !== '') { $phone = TJ_Notify::normalize_phone($pin); if (!$phone) self::fail(400, $at . 'Enter a valid phone number'); }
+    $website = self::str(self::g($x, 'website'), $at . 'Website', 200);
+    if ($website !== '' && !preg_match('~^https?://~i', $website)) $website = 'https://' . $website;
+    if ($website !== '' && !preg_match('~^https?://[^\s"\'<>]+\.[^\s"\'<>]+$~i', $website)) self::fail(400, $at . 'Enter a valid website address');
+    $desc = self::str(self::g($x, 'description'), $at . 'Description', 300);
+    $socials = array();
+    $in = self::g($x, 'socials'); $in = is_object($in) ? (array) $in : (is_array($in) ? $in : array());
+    foreach (self::$VENUE_SOCIALS as $k) {
+      $v = self::str(self::g($in, $k), $at . 'Social link', 200);
+      if ($v === '') continue;
+      if (preg_match('~[\s"\'<>]~', $v)) self::fail(400, $at . 'Social handles cannot contain spaces');
+      $socials[$k] = $v;
+    }
+    $logo = self::clean_logo_url(self::g($x, 'logoUrl'));
+    if ($name === '' && ($email !== '' || $phone !== '' || $website !== '' || $desc !== '' || $logo !== '' || count($socials))) self::fail(400, $at . 'Enter the sponsor name (or remove that row)');
+    return $name === '' ? null : array('name' => $name, 'logoUrl' => $logo, 'email' => $email, 'phone' => $phone ? $phone : '', 'website' => $website, 'description' => $desc, 'socials' => $socials ? $socials : (object) array());
+  }
+  private static function clean_sponsors($v, $max = 20) {
+    if (!is_array($v)) return array();
+    if (count($v) > $max) self::fail(400, 'Add up to ' . $max . ' sponsors');
+    $out = array(); $i = 0;
+    foreach (array_values($v) as $x) { $i++; $sp = self::clean_sponsor($x, $i); if ($sp) $out[] = $sp; }
+    return $out;
+  }
+  private static $SPONSOR_EFFECTS = array('mix', 'fade', 'zoom', 'slide', 'flip', 'blur');
+  /** The 20 starter sponsors (logos ship with the plugin in assets/img/sponsors/); details are filled in later in Admin → Settings → Sponsors. */
+  private static function sponsor_seed() {
+    $rows = array(
+      array('spn_bamboo_shack_express', 'Bamboo Shack Express', 'bamboo-shack-express'),
+      array('spn_bahamasair', 'Bahamasair', 'bahamasair'),
+      array('spn_co_entertainment', 'CO Entertainment', 'co-entertainment'),
+      array('spn_corona', 'Corona', 'corona'),
+      array('spn_nassau_cruise_port', 'Nassau Cruise Port', 'nassau-cruise-port'),
+      array('spn_discover_joy', 'Discover Joy', 'discover-joy', true),
+      array('spn_dj_payne', 'DJ Payne', 'dj-payne'),
+      array('spn_elite_conceptz_solutions', 'Elite Conceptz & Solutions', 'elite-conceptz-solutions'),
+      array('spn_jimmys_wines_spirits', 'Jimmy\'s Wines & Spirits', 'jimmys-wines-spirits'),
+      array('spn_joy_fm', 'Joy FM', 'joy-fm'),
+      array('spn_kb_photography', 'KB Photography', 'kb-photography'),
+      array('spn_liquor_well', 'Liquor Well', 'liquor-well'),
+      array('spn_maritime_express', 'Maritime Express', 'maritime-express'),
+      array('spn_nemiroff_vodka', 'Nemiroff Vodka', 'nemiroff-vodka'),
+      array('spn_bahamas_red_cross', 'Bahamas Red Cross', 'bahamas-red-cross'),
+      array('spn_remy_martin', 'Rémy Martin', 'remy-martin'),
+      array('spn_sign_island', 'Sign Island', 'sign-island'),
+      array('spn_select_entertainment_ventures', 'Select Entertainment Ventures', 'select-entertainment-ventures'),
+      array('spn_sperone', 'Sperone', 'sperone'),
+      array('spn_stoli', 'Stoli', 'stoli')
+    );
+    $out = array();
+    foreach ($rows as $r) { $sp = array('id' => $r[0], 'name' => $r[1], 'logoUrl' => '/sponsors/' . $r[2] . '.png', 'email' => '', 'phone' => '', 'website' => '', 'description' => '', 'socials' => (object) array(), 'on' => true); if (!empty($r[3])) $sp['dark'] = true; $out[] = $sp; }
+    return $out;
+  }
+  public static function sponsor_settings() {
+    $c = self::settings()['sponsors'];
+    if (!isset($c['list']) || !is_array($c['list'])) $c['list'] = self::sponsor_seed();
+    return $c;
+  }
+  /** What visitors get: only the sponsors switched on. */
+  public static function sponsors_public() {
+    $c = self::sponsor_settings();
+    $list = array(); foreach ($c['list'] as $x) if (!isset($x['on']) || $x['on'] !== false) $list[] = $x;
+    return array('enabled' => (bool) $c['enabled'], 'seconds' => (float) $c['seconds'], 'perView' => (int) $c['perView'], 'effect' => (string) $c['effect'], 'list' => $list);
+  }
+  public static function r_admin_sponsors($c) {
+    self::require_admin();
+    $b = $c['body'];
+    $s = self::settings();
+    $k = self::sponsor_settings();
+    if (self::has($b, 'enabled')) $k['enabled'] = (bool) $b['enabled'];
+    if (self::has($b, 'seconds')) { $v = $b['seconds']; if (!is_numeric($v) || $v < 2 || $v > 30) self::fail(400, 'Each group of sponsors can stay on screen for 2 to 30 seconds'); $k['seconds'] = round($v * 2) / 2; }
+    if (self::has($b, 'perView')) { $v = $b['perView']; if (!is_numeric($v) || (int) $v != $v || $v < 4 || $v > 8) self::fail(400, 'Show 4 to 8 sponsors at a time'); $k['perView'] = (int) $v; }
+    if (self::has($b, 'effect')) { if (!in_array($b['effect'], self::$SPONSOR_EFFECTS, true)) self::fail(400, 'Pick a transition effect'); $k['effect'] = $b['effect']; }
+    if (self::has($b, 'list')) {
+      if (!is_array($b['list'])) self::fail(400, 'Sponsor list is not valid');
+      if (count($b['list']) > 100) self::fail(400, 'Add up to 100 sponsors');
+      $list = array(); $seen = array(); $i = 0;
+      foreach (array_values($b['list']) as $x) {
+        $i++;
+        $x = is_object($x) ? (array) $x : (is_array($x) ? $x : null);
+        if (!$x) continue;
+        $sp = self::clean_sponsor($x, $i); if (!$sp) continue;
+        $id = is_string(self::g($x, 'id')) && preg_match('~^spn_\w{1,60}$~', $x['id']) && !isset($seen[$x['id']]) ? $x['id'] : TJ_Store::new_id('spn');
+        $seen[$id] = 1;
+        $row = array_merge(array('id' => $id), $sp, array('on' => self::g($x, 'on') !== false));
+        if (!empty($x['dark'])) $row['dark'] = true;
+        $list[] = $row;
+      }
+      $k['list'] = $list;
+    }
+    $s['sponsors'] = $k;
+    TJ_Store::save_settings($s);
+    do_action('litespeed_purge_all');
+    return array('settings' => self::settings_view());
+  }
   public static function r_admin_slider($c) {
     self::require_admin();
     $b = $c['body'];
@@ -3957,7 +4065,7 @@ class TJ_Rest {
     return array('ok' => true);
   }
   // ---------- page sections (Admin → Settings → Page sections) ----------
-  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'organizers', 'venue', 'slider', 'similar'));
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'organizers', 'venue', 'slider', 'similar'));
   public static function clean_page_sections($kind, $list) {
     if (!is_array($list)) self::fail(400, 'Page sections must be a list');
     $out = array(); $seen = array();
