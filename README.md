@@ -22,6 +22,17 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.28 — Event form: ticket rows on one straight line
+
+**Event form: ticket rows on one straight line**
+- In Create / Edit event → Step 3 → Tickets, every ticket's boxes now sit on one straight line: **Ticket name, Ticket type, Price, Quantity, Max per person, Visibility, Cancel and Delete**. All labels are on one line at the same height, and every box and button is the same height.
+- The **"Buyer pays…"** note now sits underneath the price instead of pushing the price box up.
+- **Cancel** and **Delete** sit side by side, level with the boxes, instead of stacked.
+- The row uses the full width of the form (it used to leave empty space on the right).
+- Smaller laptops and tablets (1001–1279px wide) and donation tickets (which have an extra "Suggested" box) get two neat straight lines. Phones keep one box per line.
+
+No FAQ change.
+
 ## What's new in 3.0.27 — Checkout total fix (nothing extra added to a ticket purchase)
 
 **Checkout total fix: nothing extra is added to a ticket purchase**

@@ -4118,3 +4118,31 @@ body:has(.tjc) #tjTop.tj-top { display: none; }
 .tk-pass .tk-pass-qr img { width: 100%; max-width: 260px; height: auto; }
 .tk-pass-name { font-weight: 700; margin-top: 6px; }
 .big-ticket .btn { margin-top: 8px; }
+
+/* v3.0.28: ticket rows in the event form sit on one straight line. Every box starts at the same height (labels on one
+   line), the "Buyer pays…" note goes underneath the price, and Cancel / Delete sit side by side level with the boxes. */
+.tier-row { align-items: start; }
+.tier-row > .field > label { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-height: 22px; line-height: 22px; margin-bottom: 5px; }
+.tier-row > .field > label .muted { font-weight: 500; }
+.tier-row > .field > input, .tier-row > .field > select { height: 46px; }
+.tier-row .tier-fee-note { margin-top: 6px; font-size: .8rem; line-height: 1.35; }
+.tier-row .tier-actions { flex-wrap: nowrap; align-items: center; gap: 8px; }
+.tier-row > .field { gap: 6px; }
+.tier-row .tier-actions .btn { white-space: nowrap; min-height: 46px; padding: 0 14px; }
+@media (min-width: 1280px) {
+  .tier-row { grid-template-columns: minmax(110px, 1.5fr) minmax(105px, 1fr) minmax(118px, 1.2fr) minmax(135px, 1fr) minmax(186px, 1.3fr) minmax(170px, 1.3fr) auto; }
+  /* donation tickets have 8 boxes: two straight lines of 4 */
+  .tier-row:has([data-f="suggested"]:not(.hidden)) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tier-row:has([data-f="suggested"]:not(.hidden)) .tier-actions { justify-content: flex-end; }
+  .tier-row:has([data-f="price"].hidden) { grid-template-columns: minmax(150px, 2fr) minmax(112px, 1fr) minmax(100px, 1fr) minmax(190px, 1.35fr) minmax(178px, 1.35fr) auto; }
+}
+@media (min-width: 1001px) and (max-width: 1279px) {
+  /* tablets / small laptops: two straight lines (name, type, price, quantity) + (max, visibility, buttons) */
+  .tier-row { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .tier-row .tier-actions { grid-column: span 2; justify-content: flex-end; }
+  .tier-row:has([data-f="suggested"]:not(.hidden)) .tier-actions, .tier-row:has([data-f="price"].hidden) .tier-actions { grid-column: span 1; }
+}
+@media (min-width: 1001px) {
+  /* level with the boxes: label line 22px + 5px + 6px gap */
+  .tier-row .tier-actions { margin-top: 33px; }
+}
