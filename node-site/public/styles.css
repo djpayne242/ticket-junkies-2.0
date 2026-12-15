@@ -4111,3 +4111,10 @@ body:has(.tjc) #tjTop.tj-top { display: none; }
    back-to-top alone needs ~76px; on event pages the Share button sits under it (back-to-top raised to 88px), so ~146px. */
 @media (max-width: 1024px) { .footer { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 900px) { body:has(.fab-share) .footer, body:has(.fab-share) .tjt-el-footer-wrap, body:has(.fab-share) .tjt-footer { padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)); } }
+
+/* ===== v3.0.24: one person's ticket (link in a text): QR code first, Save QR code + PDF under it ===== */
+.tk-pass { padding-top: 22px; }
+.tk-pass .tk-pass-qr { margin: 6px auto 0; max-width: 340px; box-shadow: none; }
+.tk-pass .tk-pass-qr img { width: 100%; max-width: 260px; height: auto; }
+.tk-pass-name { font-weight: 700; margin-top: 6px; }
+.big-ticket .btn { margin-top: 8px; }

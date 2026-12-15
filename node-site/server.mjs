@@ -839,14 +839,29 @@ const ticketPdfName = (ev, o, suffix = '') => `TicketJunkies-${String(ev.title |
 // v3.0.23: one person's ticket. Opens without logging in: QR code, details and a PDF download (links in texts and emails)
 const passLink = (o, t) => `${site()}/?order=${encodeURIComponent(o.id)}&code=${encodeURIComponent(t.code)}&tk=${ticketKey(o, t.code)}`;
 const qrPngUrl = (t) => `${site()}/qr/${t.code}.png`;
+// v3.0.24: short links for texts. Phones cut long links at "_" (order numbers have one), so texts use /tk/<token>,
+// which forwards to the ticket page. Ticket: /tk/<code without TJ->-<ticket key>; order: /tk/o<order number>-<order key>.
+const shortTicketLink = (o, t) => `${site()}/tk/${t.code.replace(/^TJ-/, '')}-${ticketKey(o, t.code)}`;
+const shortOrderLink = (o) => `${site()}/tk/o${o.id.replace(/^ord_/, '')}-${o.key}`;
+const loginLink = () => `${site()}/#/tickets`;
+function shortLinkTarget(token) {
+  let m = /^o([0-9a-f]+)-([0-9a-f]+)$/i.exec(token);
+  if (m) { const o = db.orders.find((x) => x.id === 'ord_' + m[1]); return o && o.key === m[2] ? ticketLink(o) : null; }
+  m = /^([0-9A-F]{8})-([0-9a-f]{20})$/i.exec(token);
+  if (!m) return null;
+  const code = 'TJ-' + m[1].toUpperCase();
+  const o = db.orders.find((x) => x.tickets.some((t) => t.code === code));
+  return o && ticketKey(o, code) === m[2].toLowerCase() ? passLink(o, o.tickets.find((t) => t.code === code)) : null;
+}
 const samePhone = (a, b) => { const x = String(a || '').replace(/\D/g, ''), y = String(b || '').replace(/\D/g, ''); return !!x && !!y && x.slice(-10) === y.slice(-10); };
 // The text an attendee gets: their own ticket link(s), the PDF and the QR code as a picture
 function ticketTextFor(o, ev, tickets, { name = '', from = '' } = {}) {
   const n = tickets.length, first = String(name || '').trim().split(/\s+/)[0];
   const head = `TicketJunkies: ${first ? 'Hi ' + first + '! ' : ''}${from ? from + ' sent you' : 'Here is'} ${n > 1 ? n + ' tickets' : 'your ticket'} for ${ev.title}, ${when(ev.startsAt)} @ ${ev.venue}.`;
-  const links = n === 1 ? ` Your ticket (no login needed): ${passLink(o, tickets[0])} PDF: ${ticketPdfLink(o, tickets[0])}`
-    : ' ' + tickets.map((t, i) => `Ticket ${i + 1}: ${passLink(o, t)}`).join(' ');
-  return { body: head + links + ' Show the QR code at the door.', media: tickets.slice(0, 10).map(qrPngUrl) };
+  // v3.0.24: one short link per ticket (view, download or save the ticket and QR code). No PDF link, no picture (MMS turned it into another link).
+  const links = n === 1 ? ` Your ticket & QR code (view, download or save, no account needed): ${shortTicketLink(o, tickets[0])}`
+    : ' Your tickets & QR codes (view, download or save, no account needed): ' + tickets.map((t, i) => `Ticket ${i + 1}: ${shortTicketLink(o, t)}`).join(' ');
+  return { body: head + links };
 }
 const pdfAttachment = (o, ev, tickets, suffix = '') => ({ filename: ticketPdfName(ev, o, suffix), content: ticketPdfBuf({ ...o, tickets }, ev) });
 // Table of every ticket on an order and who it belongs to (organizer + admin sale emails)
@@ -1048,7 +1063,7 @@ const Notify = {
         cta: { label: 'View my tickets', url: ticketLink(o) },
         attachments: o.tickets.map((t) => ({ filename: `${t.code}.png`, content: qrPng(t.code, 10) })),
       });
-      if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.comp', body: `TicketJunkies: ${(ev?.organizerName || p?.organization || p?.name) || 'The organizer'} sent you ${qty} complimentary ticket${qty > 1 ? 's' : ''} for ${ev.title}, ${when(ev.startsAt)} @ ${ev.venue}. Open your tickets (no login needed): ${ticketLink(o)} PDF: ${orderPdfLink(o)}`, media: o.tickets.slice(0, 10).map(qrPngUrl) });
+      if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.comp', body: `TicketJunkies: ${(ev?.organizerName || p?.organization || p?.name) || 'The organizer'} sent you ${qty} complimentary ticket${qty > 1 ? 's' : ''} for ${ev.title}, ${when(ev.startsAt)} @ ${ev.venue}. Your ticket${o.tickets.length > 1 ? 's' : ''} & QR code${o.tickets.length > 1 ? 's' : ''} (view, download or save, no account needed): ${shortOrderLink(o)} My tickets (log in): ${loginLink()}` });
       return; // comps are not sales: no sale emails to the organizer or admin
     }
     if (sendEmail && ev.ppv && ev.ppv.on) {
@@ -1079,7 +1094,7 @@ const Notify = {
     });
 
     // Buyer: text message
-    if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.tickets', body: `TicketJunkies: You're going to ${ev.title}! ${qty} ticket${qty > 1 ? 's' : ''}, ${when(ev.startsAt)} @ ${ev.venue}. Order ${o.id.slice(-8).toUpperCase()}, total ${money(o.total)}. Open your tickets (no login needed): ${ticketLink(o)} PDF: ${orderPdfLink(o)}`, media: o.tickets.slice(0, 10).map(qrPngUrl) });
+    if (sendSms && o.buyerPhone) notifier.sms({ to: o.buyerPhone, tag: 'buyer.tickets', body: `TicketJunkies: You're going to ${ev.title}! ${qty} ticket${qty > 1 ? 's' : ''}, ${when(ev.startsAt)} @ ${ev.venue}. Order ${o.id.slice(-8).toUpperCase()}, total ${money(o.total)}. Your ticket${o.tickets.length > 1 ? 's' : ''} & QR code${o.tickets.length > 1 ? 's' : ''} (view, download or save, no account needed): ${shortOrderLink(o)} My tickets (log in): ${loginLink()}` });
     if (opts.buyerOnly) return;
 
     // Each guest: their own ticket(s) + a PDF they can download or share
@@ -6525,6 +6540,9 @@ const server = http.createServer(async (req, res) => {
     res.writeHead(200, { 'Content-Type': png ? 'image/png' : 'image/svg+xml', 'Cache-Control': 'public, max-age=31536000, immutable' });
     return res.end(png ? qrPng(qr[1], 10) : qrSvg(qr[1]));
   }
+  // v3.0.24: short ticket links from text messages
+  const tkm = /^\/tk\/([A-Za-z0-9-]{10,80})\/?$/.exec(url.pathname);
+  if (tkm) { const to = shortLinkTarget(tkm[1]); res.writeHead(302, { Location: to || '/#/tickets', 'Cache-Control': 'no-store' }); return res.end(); }
   const share = /^\/e\/(evt_[0-9a-f]+)\/?$/.exec(url.pathname);
   if (share) return sharePage(req, res, share[1]);
   const evq = /^\/qr\/event\.(svg|png)$/.exec(url.pathname);

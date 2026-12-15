@@ -13198,6 +13198,7 @@ async function pagePublicTickets(id, key) {
         <div class="code">${esc(t.code)}</div>
         ${t.holderName ? `<div class="muted small">👤 ${esc(t.holderName)}</div>` : ''}
         ${t.checkedIn ? '<div class="checked">✓ Already checked in</div>' : ''}
+        ${order.status !== 'refunded' && !ev.ppv ? `<a class="btn btn-primary btn-sm" href="/qr/${esc(t.code)}.png" download="${esc(t.code)}.png">⬇ Save QR code</a>` : ''}
         ${order.status !== 'refunded' && !ev.ppv ? `<button type="button" class="btn btn-ghost btn-sm" data-sendtk="${esc(order.id)}" data-k="${esc(key)}" data-code="${esc(t.code)}">📤 Send this ticket</button>` : ''}
       </div>`).join('')}</div>`;
   bindSendTicket($app);
@@ -13211,24 +13212,25 @@ async function pagePublicTicket(id, code, tk) {
   const ev = order.event || { title: 'Event' };
   const t = order.tickets[0];
   const pdf = tkApiUrl(`/api/tickets/${encodeURIComponent(id)}/pdf?code=${encodeURIComponent(code)}&tk=${encodeURIComponent(tk)}`);
+  const void_ = order.status === 'refunded';
+  // v3.0.24: the QR code comes first, with Save QR code + Download ticket (PDF) right under it
   $app.innerHTML = `
-    <div class="confirm-hero">
-      <div class="big">🎟️</div>
-      <h1 class="display" style="font-size:2rem">${esc(ev.title)}</h1>
-      <p class="muted">${ev.startsAt ? esc(fmtLong(ev.startsAt)) : ''}<br>${esc([ev.venue, ev.address, ev.city].filter(Boolean).join(', '))}</p>
-      ${order.status === 'refunded' ? '<div class="error">This ticket was refunded and is no longer valid.</div>' : ''}
+    <div class="confirm-hero tk-pass">
+      <h1 class="display" style="font-size:1.8rem;margin-bottom:4px">${esc(ev.title)}</h1>
+      <p class="muted" style="margin:0 0 10px">${ev.startsAt ? esc(fmtLong(ev.startsAt)) : ''}<br>${esc([ev.venue, ev.address, ev.city].filter(Boolean).join(', '))}</p>
+      ${void_ ? '<div class="error">This ticket was refunded and is no longer valid.</div>' : ''}
       ${ev.status === 'cancelled' ? '<div class="error">This event has been cancelled.</div>' : ''}
-      <p>${t.holderName ? `<strong>${esc(t.holderName)}</strong> · ` : ''}1 ticket${order.buyerName && order.buyerName !== t.holderName ? ` · from ${esc(order.buyerName)}` : ''}</p>
-      <p class="muted small">Show this QR code at the door. It admits one person.</p>
-      ${order.status !== 'refunded' ? `<div class="confirm-actions"><a class="btn btn-primary" href="${esc(pdf)}" download>⬇ Download my ticket (PDF)</a><a class="btn btn-ghost" href="#/event/${esc(ev.id || '')}">Event details</a></div>` : ''}
-    </div>
-    <div class="big-tickets"><div class="big-ticket">
-      <div class="tier-name" style="color:var(--orange-d);text-transform:uppercase;font-size:.85rem">${esc(t.tierName)}</div>
-      <img loading="lazy" decoding="async" src="/qr/${esc(t.code)}.svg" alt="QR ${esc(t.code)}" />
-      <div class="code">${esc(t.code)}</div>
-      ${t.seat ? `<div class="muted small">🪑 ${esc(t.seat)}</div>` : ''}
-      ${t.checkedIn ? '<div class="checked">✓ Already checked in</div>' : ''}
-    </div></div>`;
+      <div class="big-ticket tk-pass-qr">
+        <div class="tier-name" style="color:var(--orange-d);text-transform:uppercase;font-size:.85rem">${esc(t.tierName)}</div>
+        <img decoding="async" src="/qr/${esc(t.code)}.svg" alt="QR code ${esc(t.code)}" />
+        <div class="code">${esc(t.code)}</div>
+        ${t.holderName ? `<div class="tk-pass-name">👤 ${esc(t.holderName)}</div>` : ''}
+        ${t.seat ? `<div class="muted small">🪑 ${esc(t.seat)}</div>` : ''}
+        ${t.checkedIn ? '<div class="checked">✓ Already checked in</div>' : ''}
+      </div>
+      <p class="muted small" style="margin:12px 0">Show this QR code at the door. It admits one person.${order.buyerName && order.buyerName !== t.holderName ? ` From ${esc(order.buyerName)}.` : ''}</p>
+      ${void_ ? '' : `<div class="confirm-actions"><a class="btn btn-primary" href="/qr/${esc(t.code)}.png" download="${esc(t.code)}.png">⬇ Save QR code</a><a class="btn btn-blue" href="${esc(pdf)}" download>⬇ Download ticket (PDF)</a><a class="btn btn-ghost" href="#/event/${esc(ev.id || '')}">Event details</a></div>`}
+    </div>`;
 }
 // "📤 Send a ticket": text and/or email one ticket to the person who will use it (no account needed for them)
 function bindSendTicket(root) {

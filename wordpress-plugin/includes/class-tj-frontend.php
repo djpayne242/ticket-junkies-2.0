@@ -61,6 +61,18 @@ final class TJ_Frontend {
     });
     add_filter('wp_resource_hints', function ($urls, $rel) { if ($rel === 'preconnect') { $urls[] = 'https://fonts.googleapis.com'; $urls[] = ['href' => 'https://fonts.gstatic.com', 'crossorigin' => 'anonymous']; } return $urls; }, 10, 2);
     add_filter('body_class', function ($c) { $c[] = 'tj-page'; return $c; });
+    // v3.0.24: short ticket links from text messages (/tk/<token>) → the ticket page. Runs before WordPress looks for a page.
+    add_action('init', function () {
+      $path = (string) wp_parse_url(isset($_SERVER['REQUEST_URI']) ? (string) wp_unslash($_SERVER['REQUEST_URI']) : '', PHP_URL_PATH);
+      $home = rtrim((string) wp_parse_url(home_url('/'), PHP_URL_PATH), '/');
+      if ($home !== '' && strpos($path, $home) === 0) $path = substr($path, strlen($home));
+      if (!preg_match('~^/tk/([A-Za-z0-9-]{10,80})/?$~', $path, $m)) return;
+      if (function_exists('do_action')) do_action('litespeed_control_set_nocache', 'ticket link');
+      nocache_headers();
+      $to = class_exists('TJ_Notify') ? TJ_Notify::short_link_target($m[1]) : null;
+      wp_safe_redirect($to ? $to : TJ_Notify::login_link(), 302);
+      exit;
+    }, 1);
     // v3.0.22: some phones and SMS apps send "#" as "%23" (…/ticket/%23/t/<order>/<key>), which WordPress can't find.
     // Send those visitors to the same page with a real "#" so the app opens the right screen.
     add_action('template_redirect', function () {

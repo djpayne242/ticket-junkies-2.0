@@ -41,6 +41,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v317_once'), 22);
     add_action('admin_init', array(__CLASS__, 'faq_v320_once'), 23);
     add_action('admin_init', array(__CLASS__, 'faq_v323_once'), 24);
+    add_action('admin_init', array(__CLASS__, 'faq_v324_once'), 25);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -606,6 +607,11 @@ class TJ_Pages {
       array('Can I change my reply?', 'Why does it say RSVPs are closed?', 'How do I create an RSVP as a host?', 'How do I share my RSVP link?', 'Where do I see who replied?', 'How many RSVPs can I collect for free?'),
       array(array('Why does it say RSVPs are closed?', 'What is the RSVP waitlist?'), array('Where do I see who replied?', 'How do I manage my RSVPs and change a reply?'), array('How do I manage my RSVPs and change a reply?', 'How do I send an update to my RSVP guests?')),
       '_tj_faq_before_310'), false);
+  }
+  /** Once (v3.0.24): ticket texts have one short link (Save QR code / Download ticket). Runs after v3.0.23. Page before: post meta _tj_faq_before_324. */
+  public static function faq_v324_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v324') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v323')) return;
+    update_option('tj_faq_v324', self::faq_sync_items(array('Where are my tickets?'), array(), '_tj_faq_before_324'), false);
   }
   /** Once (v3.0.23): tickets by text open without login (QR + PDF); send a ticket to someone. Runs after v3.0.20. Page before: post meta _tj_faq_before_323. */
   public static function faq_v323_once() {

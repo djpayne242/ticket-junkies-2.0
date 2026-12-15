@@ -22,6 +22,16 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.24 — Ticket texts: one short link to your ticket & QR code
+
+**Ticket texts: one short link to your ticket and QR code**
+- Ticket texts now have just **two links**: **Your ticket & QR code** (view, download or save, no account needed) and **My tickets (log in)**. Attendee texts have just the one ticket link.
+- The links are short (`ticketjunkies.com/tk/…`) with no underscore. Before, phones cut the long link at the `_` in the order number, so tapping it opened a broken page.
+- Removed the separate PDF link and the QR picture (Twilio turned the picture into an extra `p.twil.io` link on many phones).
+- The ticket page the link opens shows the **QR code first**, with **⬇ Save QR code** (PNG image) and **⬇ Download ticket (PDF)** right under it. The buyer's full-screen tickets page has a Save QR code button on every ticket too.
+
+**FAQ** — updated "Where are my tickets?".
+
 ## What's new in 3.0.23 — Tickets by text: straight to the ticket, QR + PDF, no login; send a ticket
 
 **Tickets by text: straight to the ticket, with the QR code and PDF. No login needed.**

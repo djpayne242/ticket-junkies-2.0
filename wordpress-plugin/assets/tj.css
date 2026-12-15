@@ -4103,6 +4103,13 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 @media (max-width: 1024px) { .tj-root .footer { padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px)); } }
 @media (max-width: 900px) { .tj-root:has(.fab-share) .footer, .tj-root:has(.fab-share) .tjt-el-footer-wrap, .tj-root:has(.fab-share) .tjt-footer { padding-bottom: calc(146px + env(safe-area-inset-bottom, 0px)); } }
 
+/* ===== v3.0.24: one person's ticket (link in a text): QR code first, Save QR code + PDF under it ===== */
+.tj-root .tk-pass { padding-top: 22px; }
+.tj-root .tk-pass .tk-pass-qr { margin: 6px auto 0; max-width: 340px; box-shadow: none; }
+.tj-root .tk-pass .tk-pass-qr img { width: 100%; max-width: 260px; height: auto; }
+.tj-root .tk-pass-name { font-weight: 700; margin-top: 6px; }
+.tj-root .big-ticket .btn { margin-top: 8px; }
+
 
 /* =========================================================
    WordPress / Elementor integration

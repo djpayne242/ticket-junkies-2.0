@@ -194,14 +194,36 @@ class TJ_Notify {
     return add_query_arg(array('order' => rawurlencode($o['id']), 'code' => rawurlencode($t['code']), 'tk' => self::ticket_key($o, $t['code'])), $base);
   }
   public static function qr_png_url($t) { return self::qr_url($t['code']); }
+  // v3.0.24: short links for texts. Phones cut long links at "_" (order numbers have one), so texts use /tk/<token>,
+  // which forwards to the ticket page. Ticket: /tk/<code without TJ->-<ticket key>; order: /tk/o<order number>-<order key>.
+  public static function short_ticket_link($o, $t) { return home_url('/tk/' . preg_replace('/^TJ-/', '', $t['code']) . '-' . self::ticket_key($o, $t['code'])); }
+  public static function short_order_link($o) { return home_url('/tk/o' . preg_replace('/^ord_/', '', $o['id']) . '-' . $o['key']); }
+  public static function login_link() { return function_exists('tj_page_url') ? tj_page_url('tickets') : home_url('/'); }
+  /** Where a short link goes (null = not found). */
+  public static function short_link_target($token) {
+    if (preg_match('/^o([0-9a-f]+)-([0-9a-f]+)$/i', $token, $m)) {
+      $o = TJ_Store::get_order('ord_' . $m[1]);
+      return $o && hash_equals((string) $o['key'], $m[2]) ? self::ticket_link($o) : null;
+    }
+    if (!preg_match('/^([0-9A-F]{8})-([0-9a-f]{20})$/i', $token, $m)) return null;
+    $code = 'TJ-' . strtoupper($m[1]);
+    global $wpdb;
+    $raw = $wpdb->get_col($wpdb->prepare('SELECT data FROM ' . TJ_Store::table('orders') . ' WHERE data LIKE %s LIMIT 5', '%' . $wpdb->esc_like('"' . $code . '"') . '%'));
+    foreach ((array) $raw as $r) {
+      $o = json_decode($r, true); if (!is_array($o) || empty($o['tickets'])) continue;
+      foreach ($o['tickets'] as $t) if ($t['code'] === $code && hash_equals(self::ticket_key($o, $code), strtolower($m[2]))) return self::pass_link($o, $t);
+    }
+    return null;
+  }
   public static function same_phone($a, $b) { $x = preg_replace('/\D/', '', (string) $a); $y = preg_replace('/\D/', '', (string) $b); return $x !== '' && $y !== '' && substr($x, -10) === substr($y, -10); }
   /** The text an attendee gets: their own ticket link(s), the PDF and the QR code as a picture. */
   public static function ticket_text_for($o, $ev, $tickets, $name = '', $from = '') {
     $n = count($tickets); $first = self::first_name($name);
     $head = 'TicketJunkies: ' . ($first !== '' ? 'Hi ' . $first . '! ' : '') . ($from !== '' ? $from . ' sent you' : 'Here is') . ' ' . ($n > 1 ? $n . ' tickets' : 'your ticket') . ' for ' . $ev['title'] . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '.';
-    if ($n === 1) $links = ' Your ticket (no login needed): ' . self::pass_link($o, $tickets[0]) . ' PDF: ' . self::ticket_pdf_link($o, $tickets[0]);
-    else { $parts = array(); foreach (array_values($tickets) as $i => $t) $parts[] = 'Ticket ' . ($i + 1) . ': ' . self::pass_link($o, $t); $links = ' ' . implode(' ', $parts); }
-    return array('body' => $head . $links . ' Show the QR code at the door.', 'media' => array_map(array(__CLASS__, 'qr_png_url'), array_slice(array_values($tickets), 0, 10)));
+    // v3.0.24: one short link per ticket (view, download or save the ticket and QR code). No PDF link, no picture (MMS turned it into another link).
+    if ($n === 1) $links = ' Your ticket & QR code (view, download or save, no account needed): ' . self::short_ticket_link($o, $tickets[0]);
+    else { $parts = array(); foreach (array_values($tickets) as $i => $t) $parts[] = 'Ticket ' . ($i + 1) . ': ' . self::short_ticket_link($o, $t); $links = ' Your tickets & QR codes (view, download or save, no account needed): ' . implode(' ', $parts); }
+    return array('body' => $head . $links);
   }
   /** v3.0.23: one ticket sent to its holder (My Dashboard → 📤 Send a ticket): email with the ticket + PDF, and/or a text. */
   public static function ticket_sent($o, $ev, $t, $name, $email, $phone) {
@@ -912,7 +934,7 @@ class TJ_Notify {
         'cta' => array('label' => 'View my tickets', 'url' => self::ticket_link($o)),
         'attachments' => self::qr_attachments($o),
       ));
-      if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.comp', 'body' => 'TicketJunkies: ' . $fromRaw . ' sent you ' . $qty . ' complimentary ticket' . self::s($qty) . ' for ' . $ev['title'] . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Open your tickets (no login needed): ' . self::ticket_link($o) . ' PDF: ' . self::order_pdf_link($o), 'media' => array_map(array(__CLASS__, 'qr_png_url'), array_slice($o['tickets'], 0, 10))));
+      if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.comp', 'body' => 'TicketJunkies: ' . $fromRaw . ' sent you ' . $qty . ' complimentary ticket' . self::s($qty) . ' for ' . $ev['title'] . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Your ticket' . self::s(count($o['tickets'])) . ' & QR code' . self::s(count($o['tickets'])) . ' (view, download or save, no account needed): ' . self::short_order_link($o) . ' My tickets (log in): ' . self::login_link()));
       return; // comps are not sales: no sale emails to the organizer or admin
     }
     $isPpv = is_array(isset($ev['ppv']) ? $ev['ppv'] : null) && !empty($ev['ppv']['on']) && class_exists('TJ_Ppv');
@@ -930,7 +952,7 @@ class TJ_Notify {
       'cta' => array('label' => 'View my tickets', 'url' => self::ticket_link($o)),
       'attachments' => $withPdf(self::pdf_attachment($o, $ev, $o['tickets']), $pngs($o['tickets'])),
     ));
-    if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.tickets', 'body' => 'TicketJunkies: You\'re going to ' . $ev['title'] . '! ' . $qty . ' ticket' . self::s($qty) . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Order ' . self::ref($o) . ', total ' . self::money($o['total']) . '. Open your tickets (no login needed): ' . self::ticket_link($o) . ' PDF: ' . self::order_pdf_link($o), 'media' => array_map(array(__CLASS__, 'qr_png_url'), array_slice($o['tickets'], 0, 10))));
+    if ($sendSms && !empty($o['buyerPhone'])) self::sms(array('to' => $o['buyerPhone'], 'tag' => 'buyer.tickets', 'body' => 'TicketJunkies: You\'re going to ' . $ev['title'] . '! ' . $qty . ' ticket' . self::s($qty) . ', ' . self::when($ev['startsAt']) . ' @ ' . $ev['venue'] . '. Order ' . self::ref($o) . ', total ' . self::money($o['total']) . '. Your ticket' . self::s(count($o['tickets'])) . ' & QR code' . self::s(count($o['tickets'])) . ' (view, download or save, no account needed): ' . self::short_order_link($o) . ' My tickets (log in): ' . self::login_link()));
     if (!empty($opts['buyerOnly'])) return;
 
     // Each guest: their own ticket(s) + a PDF they can download or share

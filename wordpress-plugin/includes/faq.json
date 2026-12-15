@@ -69,7 +69,7 @@
     "items": [
       [
         "Where are my tickets?",
-        "Each attendee gets their ticket by email (with the PDF attached) and by text message when a mobile number is given. The text has a link that opens the ticket straight away with no login, a link to the PDF and, on phones that can receive pictures, the QR code itself. All your tickets are also saved in {tickets}, where you can open them on your phone or download a PDF."
+        "Each attendee gets their ticket by email (with the PDF attached) and by text message when a mobile number is given. The text has one short link to your ticket: tap it to see your QR code and press <strong>⬇ Save QR code</strong> or <strong>⬇ Download ticket (PDF)</strong>. No account or login needed. All your tickets are also saved in {tickets}, where you can open them on your phone or download a PDF."
       ],
       [
         "How do I send a ticket to someone after I buy?",
