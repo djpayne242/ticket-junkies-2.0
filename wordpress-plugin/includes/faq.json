@@ -396,6 +396,10 @@
       [
         "How much do printed tickets cost?",
         "The price per ticket is shown on the Printed Tickets page, and it gets lower the more tickets you order. The page also shows the smallest order."
+      ],
+      [
+        "I didn't finish paying for my printed tickets. Where did they go?",
+        "Your request is saved on the <strong>Printed Tickets</strong> page as <strong>Awaiting payment</strong>. Press <strong>Pay</strong> there whenever you are ready. An unpaid printed-tickets request is never added to a ticket purchase: when you buy event tickets, the secure checkout shows only those tickets and their service fee."
       ]
     ]
   },

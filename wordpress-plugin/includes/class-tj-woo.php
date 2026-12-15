@@ -270,7 +270,10 @@ final class TJ_Woo {
     if (function_exists('wc_load_cart') && (!WC()->cart || !WC()->session)) wc_load_cart();
     if (!WC()->cart) throw new Exception('the store cart is unavailable');
     if (WC()->session && method_exists(WC()->session, 'set_customer_session_cookie')) WC()->session->set_customer_session_cookie(true);
-    foreach (WC()->cart->get_cart() as $key => $item) if (isset($item['tj']) || isset($item['tjx']) || self::is_ticket_product($item)) WC()->cart->remove_cart_item($key);
+    // v3.0.27: the store checkout is for THIS ticket purchase only. Anything left in the cart from before (an unpaid
+    // printed-tickets request, old tickets, any other product) is taken out, so it is never added to the ticket total.
+    // A printed-tickets request stays "awaiting payment" on the Printed Tickets page and can be paid from there.
+    foreach (WC()->cart->get_cart() as $key => $item) WC()->cart->remove_cart_item($key);
     self::$adding = true;
     try {
       foreach ($groups as $g) {

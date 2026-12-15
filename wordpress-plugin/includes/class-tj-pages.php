@@ -44,6 +44,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v324_once'), 25);
     add_action('admin_init', array(__CLASS__, 'faq_v325_once'), 26);
     add_action('admin_init', array(__CLASS__, 'faq_v326_once'), 27);
+    add_action('admin_init', array(__CLASS__, 'faq_v327_once'), 28);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -609,6 +610,11 @@ class TJ_Pages {
       array('Can I change my reply?', 'Why does it say RSVPs are closed?', 'How do I create an RSVP as a host?', 'How do I share my RSVP link?', 'Where do I see who replied?', 'How many RSVPs can I collect for free?'),
       array(array('Why does it say RSVPs are closed?', 'What is the RSVP waitlist?'), array('Where do I see who replied?', 'How do I manage my RSVPs and change a reply?'), array('How do I manage my RSVPs and change a reply?', 'How do I send an update to my RSVP guests?')),
       '_tj_faq_before_310'), false);
+  }
+  /** Once (v3.0.27): unpaid printed tickets are never added to a ticket purchase. Runs after v3.0.26. Page before: post meta _tj_faq_before_327. */
+  public static function faq_v327_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v327') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v326')) return;
+    update_option('tj_faq_v327', self::faq_sync_items(array(), array(array('How much do printed tickets cost?', 'I didn\'t finish paying for my printed tickets. Where did they go?')), '_tj_faq_before_327'), false);
   }
   /** Once (v3.0.26): checkout code (email or text, every visit) and the robot check after it. Runs after v3.0.25. Page before: post meta _tj_faq_before_326. */
   public static function faq_v326_once() {

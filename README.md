@@ -22,6 +22,15 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.27 — Checkout total fix (nothing extra added to a ticket purchase)
+
+**Checkout total fix: nothing extra is added to a ticket purchase**
+- An unpaid **printed-tickets request** (organizer/admin → Printed Tickets → Pay, then leaving without paying) stayed in the WooCommerce cart and was added to the next ticket purchase. Example: a $20 ticket + $2 service fee showed **$82** at checkout because a $60 printed-tickets request was still in the cart.
+- Buying tickets now always starts the secure checkout with only those tickets and their service fee. Anything else left in the cart from before is taken out.
+- Paying for printed tickets works the same way: its checkout shows only the printed tickets. The request stays **Awaiting payment** on the Printed Tickets page and can be paid from there any time.
+
+**FAQ**: new question "I didn't finish paying for my printed tickets. Where did they go?".
+
 ## What's new in 3.0.26 — Secure checkout: Verify it's you (email or text) on every visit
 
 **Secure checkout: "Verify it's you" with Email or Text message is back on every visit**

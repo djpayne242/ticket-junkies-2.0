@@ -538,7 +538,8 @@ class TJ_Print {
     if (function_exists('wc_load_cart') && (!WC()->cart || !WC()->session)) wc_load_cart();
     if (!WC()->cart) self::fail(500, 'The store cart is unavailable');
     if (WC()->session && method_exists(WC()->session, 'set_customer_session_cookie')) WC()->session->set_customer_session_cookie(true);
-    foreach (WC()->cart->get_cart() as $key => $item) if (isset($item['tjp'])) WC()->cart->remove_cart_item($key);
+    // v3.0.27: paying for printed tickets is its own checkout: tickets or anything else left in the cart are taken out
+    foreach (WC()->cart->get_cart() as $key => $item) WC()->cart->remove_cart_item($key);
     $ev = TJ_Store::get_event($po['eventId']);
     self::$adding = true;
     try { $key = WC()->cart->add_to_cart($pid, 1, 0, array(), array('tjp' => array('id' => $po['id'], 'ref' => self::ref($po), 'total' => (float) $po['price']['total'], 'qty' => (int) $po['price']['qty'], 'event' => $ev ? $ev['title'] : '', 'userId' => (int) $u['id']))); }
