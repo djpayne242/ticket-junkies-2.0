@@ -8212,7 +8212,7 @@ const ADMIN_MENU = [
   ['organizers', '📣', 'Organizers', 'Saved organizers, logos and contacts'],
   ['venues', '📍', 'Venues', 'Venue pages, photos and maps'],
   ['cities', '🏙️', 'Cities', 'Popular cities on the home page'],
-  ['town', '🏝️', 'Your Town', "\"What's happening in your town\" section and its places"],
+  ['town', '🏝️', 'Your Town', "\"What's happening in your town\": flyers, layout and descriptions"],
   ['events', '🎪', 'Events', 'Every event on the site'],
   ['seating', '🪑', 'Seating', 'Seat maps: sections, rows, chairs and tables'],
   ['orders', '🧾', 'Orders', 'Ticket orders and refunds'],
@@ -9418,46 +9418,27 @@ function mountSponsors(el, title) {
   };
   const timer = setInterval(step, ms);
 }
-// ---------- v3.0.37: "What's happening in your town" (home page; Admin → Your Town) ----------
-const townKey = (c) => String(c || '').trim().toLowerCase().replace(/\s+/g, ' ');
-const TOWN_KIND_LIST = [['city', 'City'], ['town', 'Town'], ['county', 'County'], ['state', 'State'], ['island', 'Island']];
-// Suggestions for places the site already knows (an admin can change any of them in Admin → Your Town)
-const TOWN_BS = { nassau: 'New Providence', 'new providence': 'New Providence', 'cable beach': 'New Providence', 'paradise island': 'Paradise Island', freeport: 'Grand Bahama', lucaya: 'Grand Bahama', 'west end': 'Grand Bahama', 'eight mile rock': 'Grand Bahama', 'grand bahama': 'Grand Bahama', 'marsh harbour': 'Abaco', 'hope town': 'Abaco', 'treasure cay': 'Abaco', 'green turtle cay': 'Abaco', abaco: 'Abaco', 'george town': 'Exuma', exuma: 'Exuma', 'great exuma': 'Exuma', "governor's harbour": 'Eleuthera', 'rock sound': 'Eleuthera', eleuthera: 'Eleuthera', 'harbour island': 'Harbour Island', 'alice town': 'Bimini', bimini: 'Bimini', andros: 'Andros', 'andros town': 'Andros', 'fresh creek': 'Andros', 'long island': 'Long Island', 'clarence town': 'Long Island', 'cat island': 'Cat Island', 'san salvador': 'San Salvador', inagua: 'Inagua', 'matthew town': 'Inagua', mayaguana: 'Mayaguana', acklins: 'Acklins', 'crooked island': 'Crooked Island', 'berry islands': 'Berry Islands', 'ragged island': 'Ragged Island' };
-const TOWN_ISLANDS = { kingston: ['Jamaica', 'Jamaica'], 'montego bay': ['Jamaica', 'Jamaica'], 'ocho rios': ['Jamaica', 'Jamaica'], negril: ['Jamaica', 'Jamaica'], bridgetown: ['Barbados', 'Barbados'], 'port of spain': ['Trinidad', 'Trinidad and Tobago'], 'san juan': ['Puerto Rico', 'Puerto Rico'], 'providenciales': ['Providenciales', 'Turks and Caicos'], 'grand turk': ['Grand Turk', 'Turks and Caicos'], 'george town cayman': ['Grand Cayman', 'Cayman Islands'], 'key west': ['Key West', 'Florida'], honolulu: ['Oahu', 'Hawaii'] };
-const TOWN_US = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', DC: 'District of Columbia', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming' };
-const TOWN_US_CITIES = { 'new york': 'NY', 'new york city': 'NY', brooklyn: 'NY', 'los angeles': 'CA', 'san francisco': 'CA', miami: 'FL', orlando: 'FL', tampa: 'FL', 'fort lauderdale': 'FL', jacksonville: 'FL', atlanta: 'GA', houston: 'TX', dallas: 'TX', austin: 'TX', chicago: 'IL', 'las vegas': 'NV', 'new orleans': 'LA', washington: 'DC', boston: 'MA', philadelphia: 'PA', nashville: 'TN', charlotte: 'NC', seattle: 'WA' };
-function townGuess(city) {
-  const raw = String(city || '').trim(), k = townKey(raw);
-  const parts = raw.split(',').map((x) => x.trim()).filter(Boolean);
-  const head = townKey(parts[0] || raw);
-  const p = { city: raw, town: parts[0] || raw, county: '', state: '', island: '' };
-  const bs = TOWN_BS[k] || TOWN_BS[head];
-  if (bs || /bahamas/i.test(raw)) { p.island = bs || ''; p.county = bs || ''; p.state = 'The Bahamas'; return p; }
-  const is = TOWN_ISLANDS[k] || TOWN_ISLANDS[head];
-  if (is) { p.island = is[0]; p.state = is[1]; return p; }
-  const last = parts.length > 1 ? parts[parts.length - 1] : '';
-  const ab = last && TOWN_US[last.toUpperCase()] ? last.toUpperCase() : TOWN_US_CITIES[head];
-  if (ab) p.state = TOWN_US[ab];
-  else if (last && Object.values(TOWN_US).some((n) => n.toLowerCase() === last.toLowerCase())) p.state = Object.values(TOWN_US).find((n) => n.toLowerCase() === last.toLowerCase());
-  return p;
-}
-// a city's place: what the admin saved for it, or the suggestion
-function townPlace(city, places) {
-  const sv = places && places[townKey(city)];
-  if (!sv) return townGuess(city);
-  return { city: sv.city || String(city || '').trim(), town: sv.town || '', county: sv.county || '', state: sv.state || '', island: sv.island || '' };
-}
-// v3.0.38: one event as its flyer (whole flyer, never cropped). No flyer yet: the event's coloured cover with its name.
-function townFlyer(ev) {
+// ---------- "What's happening in your town" (home page; Admin → Your Town) ----------
+// v3.0.39: flyers only (no location buttons, no venue list), in the layout picked in Admin → Your Town,
+// each with an optional description and a "Find out more" button (its own link, or the event page).
+const townLinkAttrs = (href) => /^https?:\/\//i.test(href) && !href.startsWith(location.origin) ? ' target="_blank" rel="noopener"' : '';
+function townFlyer(ev, it) {
   const url = (eventFlyers(ev)[0] || {}).url || '';
   const when = cardWhen(ev);
+  const evHref = '#/event/' + encodeURIComponent(ev.id);
   const label = `${ev.title}, ${when}${ev.venue ? ', ' + ev.venue : ''}`;
-  if (!url) return `<a class="tw-flyer tw-noimg" href="#/event/${esc(ev.id)}" aria-label="${esc(label)}">${cover(ev)}<span class="tw-fdate">${esc(when)}</span></a>`;
-  return `<a class="tw-flyer" href="#/event/${esc(ev.id)}" aria-label="${esc(label)}" title="${esc(ev.title)}">
-    <img class="tw-fbg" src="${esc(url)}" alt="" aria-hidden="true" loading="lazy" decoding="async" />
-    <img class="tw-fimg" src="${esc(url)}" alt="${esc(ev.title)} flyer" loading="lazy" decoding="async" />
-    ${ev.moreDates ? `<span class="tw-fmore">+${ev.moreDates} more date${ev.moreDates > 1 ? 's' : ''}</span>` : ''}
-  </a>`;
+  const pic = url
+    ? `<a class="tw-flyer" href="${evHref}" aria-label="${esc(label)}" title="${esc(ev.title)}">
+        <img class="tw-fbg" src="${esc(url)}" alt="" aria-hidden="true" loading="lazy" decoding="async" />
+        <img class="tw-fimg" src="${esc(url)}" alt="${esc(ev.title)} flyer" loading="lazy" decoding="async" />
+        ${ev.moreDates ? `<span class="tw-fmore">+${ev.moreDates} more date${ev.moreDates > 1 ? 's' : ''}</span>` : ''}
+      </a>`
+    : `<a class="tw-flyer tw-noimg" href="${evHref}" aria-label="${esc(label)}">${cover(ev)}<span class="tw-fdate">${esc(when)}</span></a>`;
+  const x = it || {};
+  const more = x.link || evHref;
+  return `<div class="tw-item">${pic}
+    <div class="tw-info">${x.text ? `<p class="tw-desc">${esc(x.text)}</p>` : ''}<a class="btn btn-primary btn-sm tw-findout" href="${esc(more)}"${townLinkAttrs(more)}>Find out more</a></div>
+  </div>`;
 }
 async function mountTown(el) {
   if (!el) return;
@@ -9465,44 +9446,34 @@ async function mountTown(el) {
   try { d = await api('/api/town'); } catch { el.remove(); return; }
   if (!el.isConnected) return;
   const c = d.cfg || {};
-  if (!c.on) { el.remove(); return; }
-  const events = d.events || [], venues = d.venues || [], places = d.places || {};
-  const groupsFor = (k) => {
-    const m = new Map();
-    const put = (city, list, item) => { const name = String(townPlace(city, places)[k] || '').trim(); if (!name) return; const key = name.toLowerCase(); const g = m.get(key) || { name, events: [], venues: [] }; g[list].push(item); m.set(key, g); };
-    events.forEach((e) => put(e.city, 'events', e));
-    venues.forEach((v) => put(v.city, 'venues', v));
-    let list = [...m.values()];
-    if (!c.showEmpty) list = list.filter((g) => g.events.length);
-    return list.sort((a, b) => b.events.length - a.events.length || a.name.localeCompare(b.name));
-  };
-  const kinds = (c.kinds || []).filter((k) => k.on).map((k) => ({ ...k, groups: groupsFor(k.k) })).filter((k) => k.groups.length);
-  if (!kinds.length) { el.remove(); return; }
-  let mem = {}; try { mem = JSON.parse(localStorage.getItem('tj_town') || '{}') || {}; } catch {}
-  let kind = kinds.find((k) => k.k === mem.k) || kinds.find((k) => k.k === c.defaultKind) || kinds[0];
-  let area = mem.k === kind.k ? mem.a : '';
+  const events = d.events || [], items = d.items || {};
+  if (!c.on || !events.length) { el.remove(); return; }
+  const per = Math.max(2, Number(c.perArea) || 8), cols = Math.min(6, Math.max(2, Number(c.cols) || 4));
+  const cards = c.display === 'cards', lay = c.layout || 'grid';
   let all = false;
-  const per = Math.max(2, Number(c.perArea) || 8);
-  const remember = () => { try { localStorage.setItem('tj_town', JSON.stringify({ k: kind.k, a: area })); } catch {} };
   const render = () => {
-    const g = kind.groups.find((x) => x.name.toLowerCase() === String(area || '').toLowerCase()) || kind.groups[0];
-    area = g.name;
-    const evs = all ? g.events : g.events.slice(0, per);
-    const n = g.events.length;
+    const evs = all || (!cards && lay === 'carousel') ? events : events.slice(0, per);
+    const n = events.length;
     el.innerHTML = `<section class="tw" aria-label="${esc(c.title)}">
       <div class="section-head tw-head"><div><h2>${esc(c.title)}</h2>${c.subtitle ? `<p class="muted tw-sub">${esc(c.subtitle)}</p>` : ''}</div></div>
-      ${kinds.length > 1 ? `<div class="tw-kinds" role="group" aria-label="Group events by">${kinds.map((k) => `<button type="button" class="tw-kind${k === kind ? ' on' : ''}" aria-pressed="${k === kind}" data-twk="${esc(k.k)}">${esc(k.label)}</button>`).join('')}</div>` : ''}
-      <div class="tw-areas" role="group" aria-label="${esc(kind.label)}">${kind.groups.map((x) => `<button type="button" class="tw-area${x === g ? ' on' : ''}" aria-pressed="${x === g}" data-twa="${esc(x.name)}">${esc(x.name)}<span class="tw-n">${x.events.length}</span></button>`).join('')}</div>
       <div class="tw-body">
-        <h3 class="tw-where">${n ? `🎉 ${n} upcoming event${n === 1 ? '' : 's'} in ${esc(g.name)}` : `No upcoming events in ${esc(g.name)} yet. Check back soon!`}</h3>
-        ${evs.length ? (c.display === 'cards' ? `<div class="grid tw-grid">${evs.map((e) => card(e)).join('')}</div>` : `<div class="tw-flyers">${evs.map(townFlyer).join('')}</div>`) : ''}
-        ${n > per ? `<div class="pe-foot"><button type="button" class="btn btn-ghost tw-more">${all ? 'Show fewer' : `See all ${n} events in ${esc(g.name)}`}</button></div>` : ''}
-        ${c.showVenues && g.venues.length ? `<div class="tw-venues"><h4>📍 Venues in ${esc(g.name)}</h4><div class="tw-vlist">${g.venues.map((v) => `<a class="tw-venue" href="#/venue/${esc(v.id)}"><img src="${esc(venueImg(v))}" alt="" loading="lazy" /><span class="tw-vtxt"><strong>${esc(v.name)}</strong><span class="muted small">${v.upcoming ? `🎟️ ${v.upcoming} upcoming` : esc(v.address || v.city)}</span></span></a>`).join('')}</div></div>` : ''}
+        ${cards ? `<div class="grid tw-grid">${evs.map((e) => card(e)).join('')}</div>`
+          : `<div class="tw-stage${lay === 'carousel' ? ' tw-car' : ''}">
+              <div class="tw-flyers lay-${esc(lay)} fit-${c.fit === 'fill' ? 'fill' : 'whole'}" style="--tw-cols:${cols}"${lay === 'carousel' ? ' tabindex="0" aria-label="Flyers, scroll sideways"' : ''}>${evs.map((e) => townFlyer(e, items[e.id])).join('')}</div>
+              ${lay === 'carousel' && n > 1 ? '<button type="button" class="tw-arrow tw-prev" data-twprev aria-label="Previous flyers">‹</button><button type="button" class="tw-arrow tw-next" data-twnext aria-label="More flyers">›</button>' : ''}
+            </div>`}
+        ${n > per && (cards || lay !== 'carousel') ? `<div class="pe-foot"><button type="button" class="btn btn-ghost tw-more">${all ? 'Show fewer' : `See all ${n} events`}</button></div>` : ''}
       </div>
     </section>`;
-    el.querySelectorAll('[data-twk]').forEach((b) => (b.onclick = () => { kind = kinds.find((k) => k.k === b.dataset.twk) || kind; area = ''; all = false; remember(); render(); }));
-    el.querySelectorAll('[data-twa]').forEach((b) => (b.onclick = () => { area = b.dataset.twa; all = false; remember(); render(); }));
     const more = el.querySelector('.tw-more'); if (more) more.onclick = () => { all = !all; render(); };
+    const row = el.querySelector('.tw-car .tw-flyers');
+    if (row) {
+      const step = (dir) => row.scrollBy({ left: dir * Math.max(200, row.clientWidth * 0.9), behavior: 'smooth' });
+      const prev = el.querySelector('[data-twprev]'), next = el.querySelector('[data-twnext]');
+      const upd = () => { if (!prev) return; prev.disabled = row.scrollLeft < 4; next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4; };
+      if (prev) { prev.onclick = () => step(-1); next.onclick = () => step(1); }
+      row.addEventListener('scroll', upd, { passive: true }); upd(); setTimeout(upd, 600);
+    }
     if (typeof tjFixLinks === 'function') tjFixLinks(el);
     tickCountdowns();
   };
@@ -9510,16 +9481,14 @@ async function mountTown(el) {
 }
 // ---------- Admin · Your Town ----------
 async function adminTown(body, params, reload) {
-  const { cfg, cities } = await api('/api/admin/town');
-  let kinds = cfg.kinds.map((k) => ({ ...k }));
-  const KL = Object.fromEntries(TOWN_KIND_LIST);
-  const rows = cities.map((x) => ({ x, key: townKey(x.name), saved: !!cfg.places[townKey(x.name)], p: townPlace(x.name, cfg.places) }));
-  const fresh = rows.filter((r) => !r.saved).length;
-  const cell = (r, f, ph) => `<input data-tf="${f}" maxlength="80" value="${esc(r.p[f] || '')}" placeholder="${esc(ph)}" aria-label="${esc(r.x.name)}: ${esc(ph)}" />`;
+  const { cfg, events } = await api('/api/admin/town');
+  const items = cfg.items || {};
+  const opt = (v, cur, label) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}>${label}</option>`;
+  const withText = events.filter((e) => items[e.id] && (items[e.id].text || items[e.id].link)).length;
   body.innerHTML = `
     <div class="form-card tw-admin">
       <h3>📍 What's happening in your town</h3>
-      <p class="muted small">A section on the home page, between the Ticket Generator and Seated events, that groups upcoming events by place. Visitors pick a grouping (City, Town, County, State or Island) and then a place to see its events and venues. You can also move or hide it in <a href="#/admin/settings">Settings → Page sections</a>.</p>
+      <p class="muted small">A section on the home page, between the Ticket Generator and Seated events, that shows the flyers of upcoming events. Each flyer can have a short description and a <strong>Find out more</strong> button with your own link. You can also move or hide it in <a href="#/admin/settings">Settings → Page sections</a>.</p>
       ${errBox('twErr')}
       <form id="twForm">
         <label class="check"><input type="checkbox" name="on" ${cfg.on ? 'checked' : ''} /> <span><strong>Show this section on the home page</strong></span></label>
@@ -9527,51 +9496,47 @@ async function adminTown(body, params, reload) {
           <div class="field"><label>Title</label><input name="title" maxlength="80" value="${esc(cfg.title)}" /></div>
           <div class="field"><label>Text under the title</label><input name="subtitle" maxlength="160" value="${esc(cfg.subtitle || '')}" /></div>
         </div>
-        <h4 class="sec-sub">Groupings</h4>
-        <p class="muted small" style="margin-top:0">Turn each grouping on or off, rename it (for example State → Country, or County → District) and use ▲ ▼ to change the order of the buttons.</p>
-        <div class="tw-krows" id="twKinds"></div>
-        <div class="row">
-          <div class="field"><label>Show first</label><select name="defaultKind" id="twDefault"></select></div>
-          <div class="field"><label>Show events as</label><select name="display"><option value="flyers"${cfg.display !== 'cards' ? ' selected' : ''}>Flyers</option><option value="cards"${cfg.display === 'cards' ? ' selected' : ''}>Event cards</option></select><span class="muted small">Flyers: just the event flyer; tap it to open the event. Cards: picture, date, venue and price. Events without a flyer show their coloured cover and name.</span></div>
-          <div class="field"><label>Events shown at a time</label><input name="perArea" type="number" min="2" max="24" value="${esc(String(cfg.perArea))}" /><span class="muted small">A "See all" button shows the rest.</span></div>
+        <h4 class="sec-sub">How the flyers show</h4>
+        <div class="tw-look">
+          <div class="field"><label>Layout</label><select name="layout">${opt('grid', cfg.layout, 'Grid (rows of flyers)')}${opt('list', cfg.layout, 'List (flyer with the description beside it)')}${opt('carousel', cfg.layout, 'Carousel (one row that slides sideways)')}</select></div>
+          <div class="field"><label>Flyers per row</label><select name="cols">${[2, 3, 4, 5, 6].map((n) => opt(n, cfg.cols, n)).join('')}</select><span class="muted small">On big screens. Tablets show up to 3, phones 2 (carousel: about 1½).</span></div>
+          <div class="field"><label>Flyer fit</label><select name="fit">${opt('whole', cfg.fit, 'Whole flyer (never cropped)')}${opt('fill', cfg.fit, 'Fill the box (edges may be cropped)')}</select></div>
+          <div class="field"><label>Flyers shown at a time</label><input name="perArea" type="number" min="2" max="24" value="${esc(String(cfg.perArea))}" /><span class="muted small">A "See all" button shows the rest. The carousel shows every flyer.</span></div>
+          <div class="field"><label>Show events as</label><select name="display">${opt('flyers', cfg.display, 'Flyers')}${opt('cards', cfg.display, 'Event cards')}</select><span class="muted small">Event cards show picture, date, venue and price, without descriptions.</span></div>
         </div>
-        <label class="check"><input type="checkbox" name="showVenues" ${cfg.showVenues ? 'checked' : ''} /> <span>Show the venues in each place (from Admin → Venues)</span></label>
-        <label class="check"><input type="checkbox" name="showEmpty" ${cfg.showEmpty ? 'checked' : ''} /> <span>Also list places that have venues but no upcoming events</span></label>
-        <h4 class="sec-sub" style="margin-top:22px">Places <span class="muted small">(${rows.length}${fresh ? `, ${fresh} new` : ''})</span></h4>
-        <p class="muted small" style="margin-top:0">Every city used by your events and venues is listed here automatically, so new events and venues sync on their own (new ones are marked <span class="badge draft">New</span>). Fill in each place's town, county, state and island so its events land in the right groups. Known places are filled in for you; change anything you like. Use <strong>Show as</strong> to join different spellings of one city (for example "Nassau, Bahamas" → "Nassau"). Leave a box empty to keep that place out of that grouping.</p>
-        ${rows.length ? `<div class="table-wrap tw-pl-wrap"><table class="tw-pl"><colgroup><col class="twc-city" /><col /><col /><col /><col /><col /></colgroup>
-          <thead><tr><th>City in events / venues</th><th>Show as (${esc(KL.city)})</th><th>Town</th><th>County</th><th>State</th><th>Island</th></tr></thead><tbody>
-          ${rows.map((r, i) => `<tr data-key="${esc(r.key)}" data-i="${i}"><td><strong>${esc(r.x.name)}</strong>${r.saved ? '' : ' <span class="badge draft">New</span>'}<div class="muted small">${r.x.upcoming} upcoming · ${r.x.events} event${r.x.events === 1 ? '' : 's'} · ${r.x.venues} venue${r.x.venues === 1 ? '' : 's'}</div></td>
-            <td>${cell(r, 'city', 'City')}</td><td>${cell(r, 'town', 'Town')}</td><td>${cell(r, 'county', 'County')}</td><td>${cell(r, 'state', 'State')}</td><td>${cell(r, 'island', 'Island')}</td></tr>`).join('')}
-          </tbody></table></div>` : '<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No places yet. They appear here as soon as an event or a venue has a city.</p></div>'}
+        <div class="tw-prevbox" id="twPrev" aria-hidden="true"></div>
+        <h4 class="sec-sub" style="margin-top:22px">Descriptions &amp; Find out more links <span class="muted small">(${events.length} upcoming event${events.length === 1 ? '' : 's'}${withText ? `, ${withText} filled in` : ''})</span></h4>
+        <p class="muted small" style="margin-top:0">Write a short description to show under each flyer (up to 400 characters) and paste the link for its <strong>Find out more</strong> button: a full web address (https://…), a page on this site (/about) or an app page (#/organizer/…). Leave the link empty to open the event's page. New events appear here on their own; ones that are over drop off.</p>
+        ${events.length ? `<div class="tw-evs">${events.map((e) => { const x = items[e.id] || {}; return `<div class="tw-ev" data-twev="${esc(e.id)}">
+            <div class="tw-ev-head">${e.imageUrl ? `<img src="${esc(e.imageUrl)}" alt="" loading="lazy" />` : '<span class="tw-ev-noimg" aria-hidden="true">🎟️</span>'}<div class="tw-ev-t"><strong>${esc(e.title)}</strong><span class="muted small">${esc(cardWhen(e))}${e.moreDates ? ` · +${e.moreDates} more date${e.moreDates > 1 ? 's' : ''}` : ''}${e.venue ? ' · ' + esc(e.venue) : ''}</span></div><a class="btn btn-ghost btn-sm" href="#/event/${esc(e.id)}" target="_blank" rel="noopener">View ↗</a></div>
+            <div class="tw-ev-f">
+              <div class="field"><label>Description</label><textarea data-twtext maxlength="400" rows="3" placeholder="For example: Live music, food and drinks all night. Doors open at 8 PM.">${esc(x.text || '')}</textarea><span class="muted small tw-count"></span></div>
+              <div class="field"><label>Find out more link</label><input data-twlink maxlength="500" value="${esc(x.link || '')}" placeholder="https://… (empty = the event's page)" /></div>
+            </div>
+          </div>`; }).join('')}</div>` : '<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No upcoming events yet. They appear here as soon as one is published.</p></div>'}
         <div class="actions" style="margin-top:16px"><button class="btn btn-primary">Save</button><a class="btn btn-ghost" href="#/" target="_blank" rel="noopener">View home page ↗</a></div>
       </form>
     </div>`;
   const f = document.getElementById('twForm');
-  const kbox = document.getElementById('twKinds'), dsel = document.getElementById('twDefault');
-  const readKinds = () => kbox.querySelectorAll('.tw-krow').forEach((r, i) => { kinds[i].on = r.querySelector('[data-kon]').checked; kinds[i].label = r.querySelector('[data-klabel]').value.trim() || KL[kinds[i].k]; });
-  const drawKinds = () => {
-    kbox.innerHTML = kinds.map((k, i) => `<div class="tw-krow${k.on ? '' : ' off'}">
-      <label class="check"><input type="checkbox" data-kon ${k.on ? 'checked' : ''} /> <span>Show</span></label>
-      <span class="tw-kname">${esc(KL[k.k])}</span>
-      <input data-klabel maxlength="30" value="${esc(k.label)}" aria-label="Button name for ${esc(KL[k.k])}" />
-      <span class="tw-kmove"><button type="button" class="ps-btn" data-twkup="${i}" aria-label="Move up" title="Move up">▲</button><button type="button" class="ps-btn" data-twkdn="${i}" aria-label="Move down" title="Move down">▼</button></span>
-    </div>`).join('');
-    const cur = dsel.value || cfg.defaultKind;
-    dsel.innerHTML = kinds.filter((k) => k.on).map((k) => `<option value="${esc(k.k)}"${k.k === cur ? ' selected' : ''}>${esc(k.label)}</option>`).join('');
-    kbox.querySelectorAll('[data-twkup],[data-twkdn]').forEach((b) => (b.onclick = () => { readKinds(); const i = Number(b.dataset.twkup ?? b.dataset.twkdn), j = b.dataset.twkup !== undefined ? i - 1 : i + 1; if (j < 0 || j >= kinds.length) return; [kinds[i], kinds[j]] = [kinds[j], kinds[i]]; drawKinds(); }));
-    kbox.querySelectorAll('[data-kon],[data-klabel]').forEach((x) => x.addEventListener('change', () => { readKinds(); drawKinds(); }));
+  // small live sketch of the chosen layout
+  const sketch = () => {
+    const lay = f.layout.value, n = Number(f.cols.value), cards = f.display.value === 'cards';
+    f.cols.disabled = cards || lay === 'list'; f.layout.disabled = cards; f.fit.disabled = cards;
+    const box = document.getElementById('twPrev');
+    const one = '<span class="tw-sk"><i></i><b></b><em></em></span>';
+    box.className = 'tw-prevbox sk-' + (cards ? 'grid' : lay);
+    box.style.setProperty('--tw-cols', cards ? 4 : n);
+    box.innerHTML = `<span class="muted small">Preview of the layout</span><div class="tw-sks">${one.repeat(cards ? 4 : lay === 'list' ? 2 : lay === 'carousel' ? n + 1 : n)}</div>`;
   };
-  drawKinds();
+  ['layout', 'cols', 'display'].forEach((k) => f[k].addEventListener('change', sketch)); sketch();
+  f.querySelectorAll('[data-twtext]').forEach((t) => { const c = t.parentElement.querySelector('.tw-count'); const u = () => { c.textContent = t.value.length ? `${t.value.length} / 400` : ''; }; t.addEventListener('input', u); u(); });
   f.onsubmit = async (e) => {
     e.preventDefault();
-    readKinds();
-    if (!kinds.some((k) => k.on)) return showErr('twErr', 'Turn on at least one grouping');
-    const places = {};
-    f.querySelectorAll('.tw-pl tbody tr').forEach((tr) => { const p = {}; tr.querySelectorAll('[data-tf]').forEach((inp) => { p[inp.dataset.tf] = inp.value.trim(); }); places[tr.dataset.key] = p; });
+    const its = {};
+    f.querySelectorAll('[data-twev]').forEach((r) => { its[r.dataset.twev] = { text: r.querySelector('[data-twtext]').value.trim(), link: r.querySelector('[data-twlink]').value.trim() }; });
     try {
-      await api('/api/admin/town', { method: 'PUT', body: { on: f.on.checked, title: f.title.value, subtitle: f.subtitle.value, defaultKind: dsel.value, display: f.display.value, perArea: Number(f.perArea.value), showVenues: f.showVenues.checked, showEmpty: f.showEmpty.checked, kinds: kinds.map(({ k, label, on }) => ({ k, label, on })), places } });
-      toast("Your Town section saved"); reload();
+      await api('/api/admin/town', { method: 'PUT', body: { on: f.on.checked, title: f.title.value, subtitle: f.subtitle.value, display: f.display.value, layout: f.layout.value, cols: Number(f.cols.value), fit: f.fit.value, perArea: Number(f.perArea.value), items: its } });
+      toast('Your Town section saved'); reload();
     } catch (err) { showErr('twErr', err.message); }
   };
 }
@@ -9988,7 +9953,7 @@ const PAGE_SECTIONS = {
     { k: 'sponsors', label: '🤝 Sponsors', title: '🤝 Our Sponsors', note: 'Sponsor logos, 4 or more at a time, changing every few seconds. The list, timing and effects are set in the Sponsors card.' },
     { k: 'events', label: '🎟️ Upcoming events', title: 'Upcoming Events' },
     { k: 'ticketgen', label: '🖨️ Ticket Generator', title: '🎟️ Ticket Generator', text: "Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.", button: '🖨️ Order printed tickets' },
-    { k: 'town', label: "📍 What's happening in your town", note: 'Upcoming events grouped by city, town, county, state or island, with the venues there. Its title, groupings and places are set in Admin → Your Town.' },
+    { k: 'town', label: "📍 What's happening in your town", note: 'Flyers of upcoming events, each with an optional description and a Find out more button. Its title, layout, descriptions and links are set in Admin → Your Town.' },
     { k: 'seating', label: '💺 Seated events', title: '💺 Sell Seated Events', text: "Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue's floor plan and fill it with seats.", button: '💺 Create a seated event' },
     { k: 'slider', label: '🎞️ Flyer slider', note: 'Its title and look are set in the Flyer slider card.' },
     { k: 'past', label: '⏮️ Expired events', title: '⏮️ Expired Events' },

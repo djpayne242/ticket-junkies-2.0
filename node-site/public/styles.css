@@ -4410,3 +4410,66 @@ table.tw-pl { table-layout: fixed; width: 100%; }
 .tw-admin .field select { height: auto; }
 @media (max-width: 600px) { .tw-noimg .cover-icon { display: none; } .tw-noimg .cover-title { font-size: 1rem; } }
 @media (max-width: 600px) { .tw-fdate { white-space: normal; line-height: 1.25; border-radius: 10px; font-size: .74rem; } }
+/* v3.0.39: Your Town — layouts (grid / list / carousel), flyer fit, description + Find out more */
+.tw-body { margin-top: 14px; }
+.tw-item { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tw-info { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; }
+.tw-desc { margin: 0; font-size: .92rem; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.tw-findout { align-self: flex-start; margin-top: auto; }
+.fit-fill .tw-fbg { display: none; }
+.fit-fill .tw-fimg { object-fit: cover; }
+.tw-flyers.lay-grid { grid-template-columns: repeat(var(--tw-cols, 4), minmax(0, 1fr)); align-items: stretch; }
+.tw-flyers.lay-list { grid-template-columns: 1fr; gap: 14px; }
+.lay-list .tw-item { flex-direction: row; align-items: stretch; gap: 18px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.lay-list .tw-flyer { flex: 0 0 220px; width: 220px; align-self: flex-start; }
+.lay-list .tw-desc { font-size: 1rem; }
+.tw-stage { position: relative; }
+.tw-flyers.lay-carousel { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - (var(--tw-cols, 4) - 1) * 16px) / var(--tw-cols, 4)); gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; padding: 4px 2px 10px; }
+.lay-carousel .tw-item { scroll-snap-align: start; }
+.tw-arrow { position: absolute; z-index: 3; top: 38%; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .94); color: #12161f; font-size: 1.6rem; line-height: 1; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: opacity .2s; }
+.tw-prev { left: -8px; }
+.tw-next { right: -8px; }
+.tw-arrow:disabled { opacity: 0; pointer-events: none; }
+@media (max-width: 1024px) {
+  .tw-flyers.lay-grid:is([style*="--tw-cols:4"], [style*="--tw-cols:5"], [style*="--tw-cols:6"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tw-flyers.lay-carousel:is([style*="--tw-cols:4"], [style*="--tw-cols:5"], [style*="--tw-cols:6"]) { grid-auto-columns: calc((100% - 32px) / 3); }
+}
+@media (max-width: 600px) {
+  .tw-flyers.lay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+  .tw-flyers.lay-carousel { grid-auto-columns: 62% !important; gap: 10px; }
+  .lay-grid .tw-findout, .lay-carousel .tw-findout { align-self: stretch; text-align: center; justify-content: center; font-size: .82rem; padding-left: 6px; padding-right: 6px; }
+  .lay-grid .tw-desc, .lay-carousel .tw-desc { font-size: .84rem; }
+  .lay-list .tw-item { gap: 12px; padding: 10px; }
+  .lay-list .tw-flyer { flex-basis: 38%; width: 38%; }
+  .lay-list .tw-desc { font-size: .9rem; }
+  .tw-arrow { width: 38px; height: 38px; font-size: 1.35rem; }
+  .tw-prev { left: -4px; } .tw-next { right: -4px; }
+}
+@media (max-width: 340px) { .tw-flyers.lay-grid { grid-template-columns: 1fr !important; } }
+/* Admin → Your Town */
+.tw-look { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-items: start; }
+.tw-look .field { margin: 0; }
+.tw-prevbox { margin: 14px 0 0; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; max-width: 560px; }
+.tw-sks { display: grid; gap: 8px; margin-top: 8px; overflow: hidden; }
+.sk-grid .tw-sks { grid-template-columns: repeat(var(--tw-cols, 4), minmax(0, 1fr)); }
+.sk-carousel .tw-sks { grid-auto-flow: column; grid-auto-columns: calc((100% - (var(--tw-cols, 4) - 1) * 8px) / var(--tw-cols, 4) * .9); }
+.sk-list .tw-sks { grid-template-columns: 1fr; }
+.tw-sk { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.sk-list .tw-sk { flex-direction: row; align-items: flex-start; gap: 10px; }
+.tw-sk i { display: block; aspect-ratio: 4 / 5; border-radius: 6px; background: linear-gradient(135deg, #eb742a, #376eb8); opacity: .75; }
+.sk-list .tw-sk i { flex: 0 0 56px; }
+.tw-sk b { display: block; height: 6px; border-radius: 3px; background: var(--line); }
+.sk-list .tw-sk b { flex: 1; margin-top: 6px; height: 8px; }
+.tw-sk em { display: block; width: 55%; height: 12px; border-radius: 4px; background: #eb742a; }
+.sk-list .tw-sk em { flex: 0 0 60px; margin-top: 4px; }
+.tw-evs { display: grid; gap: 12px; }
+.tw-ev { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); min-width: 0; }
+.tw-ev-head { display: flex; align-items: center; gap: 12px; }
+.tw-ev-head img, .tw-ev-noimg { flex: 0 0 48px; width: 48px; height: 60px; object-fit: cover; border-radius: 6px; display: grid; place-items: center; background: var(--line); font-size: 1.3rem; }
+.tw-ev-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tw-ev-t strong { overflow-wrap: anywhere; }
+.tw-ev-f { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-top: 10px; align-items: start; }
+.tw-ev-f .field { margin: 0; }
+.tw-ev-f textarea { resize: vertical; min-height: 78px; }
+.tw-count { display: block; text-align: right; }
+@media (max-width: 700px) { .tw-ev-f { grid-template-columns: 1fr; } }

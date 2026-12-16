@@ -4401,6 +4401,69 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .tw-admin .field select { height: auto; }
 @media (max-width: 600px) { .tj-root .tw-noimg .cover-icon { display: none; } .tj-root .tw-noimg .cover-title { font-size: 1rem; } }
 @media (max-width: 600px) { .tj-root .tw-fdate { white-space: normal; line-height: 1.25; border-radius: 10px; font-size: .74rem; } }
+/* v3.0.39: Your Town — layouts (grid / list / carousel), flyer fit, description + Find out more */
+.tj-root .tw-body { margin-top: 14px; }
+.tj-root .tw-item { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tj-root .tw-info { display: flex; flex-direction: column; gap: 10px; flex: 1; min-width: 0; }
+.tj-root .tw-desc { margin: 0; font-size: .92rem; line-height: 1.45; white-space: pre-line; overflow-wrap: anywhere; }
+.tj-root .tw-findout { align-self: flex-start; margin-top: auto; }
+.tj-root .fit-fill .tw-fbg { display: none; }
+.tj-root .fit-fill .tw-fimg { object-fit: cover; }
+.tj-root .tw-flyers.lay-grid { grid-template-columns: repeat(var(--tw-cols, 4), minmax(0, 1fr)); align-items: stretch; }
+.tj-root .tw-flyers.lay-list { grid-template-columns: 1fr; gap: 14px; }
+.tj-root .lay-list .tw-item { flex-direction: row; align-items: stretch; gap: 18px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--bg); }
+.tj-root .lay-list .tw-flyer { flex: 0 0 220px; width: 220px; align-self: flex-start; }
+.tj-root .lay-list .tw-desc { font-size: 1rem; }
+.tj-root .tw-stage { position: relative; }
+.tj-root .tw-flyers.lay-carousel { display: grid; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: calc((100% - (var(--tw-cols, 4) - 1) * 16px) / var(--tw-cols, 4)); gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: thin; padding: 4px 2px 10px; }
+.tj-root .lay-carousel .tw-item { scroll-snap-align: start; }
+.tj-root .tw-arrow { position: absolute; z-index: 3; top: 38%; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .94); color: #12161f; font-size: 1.6rem; line-height: 1; cursor: pointer; box-shadow: 0 4px 14px rgba(0, 0, 0, .35); transition: opacity .2s; }
+.tj-root .tw-prev { left: -8px; }
+.tj-root .tw-next { right: -8px; }
+.tj-root .tw-arrow:disabled { opacity: 0; pointer-events: none; }
+@media (max-width: 1024px) {
+  .tj-root .tw-flyers.lay-grid:is([style*="--tw-cols:4"], [style*="--tw-cols:5"], [style*="--tw-cols:6"]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .tj-root .tw-flyers.lay-carousel:is([style*="--tw-cols:4"], [style*="--tw-cols:5"], [style*="--tw-cols:6"]) { grid-auto-columns: calc((100% - 32px) / 3); }
+}
+@media (max-width: 600px) {
+  .tj-root .tw-flyers.lay-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px; }
+  .tj-root .tw-flyers.lay-carousel { grid-auto-columns: 62% !important; gap: 10px; }
+  .tj-root .lay-grid .tw-findout, .tj-root .lay-carousel .tw-findout { align-self: stretch; text-align: center; justify-content: center; font-size: .82rem; padding-left: 6px; padding-right: 6px; }
+  .tj-root .lay-grid .tw-desc, .tj-root .lay-carousel .tw-desc { font-size: .84rem; }
+  .tj-root .lay-list .tw-item { gap: 12px; padding: 10px; }
+  .tj-root .lay-list .tw-flyer { flex-basis: 38%; width: 38%; }
+  .tj-root .lay-list .tw-desc { font-size: .9rem; }
+  .tj-root .tw-arrow { width: 38px; height: 38px; font-size: 1.35rem; }
+  .tj-root .tw-prev { left: -4px; } .tj-root .tw-next { right: -4px; }
+}
+@media (max-width: 340px) { .tj-root .tw-flyers.lay-grid { grid-template-columns: 1fr !important; } }
+/* Admin → Your Town */
+.tj-root .tw-look { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; align-items: start; }
+.tj-root .tw-look .field { margin: 0; }
+.tj-root .tw-prevbox { margin: 14px 0 0; padding: 12px; border: 1px dashed var(--line); border-radius: 12px; max-width: 560px; }
+.tj-root .tw-sks { display: grid; gap: 8px; margin-top: 8px; overflow: hidden; }
+.tj-root .sk-grid .tw-sks { grid-template-columns: repeat(var(--tw-cols, 4), minmax(0, 1fr)); }
+.tj-root .sk-carousel .tw-sks { grid-auto-flow: column; grid-auto-columns: calc((100% - (var(--tw-cols, 4) - 1) * 8px) / var(--tw-cols, 4) * .9); }
+.tj-root .sk-list .tw-sks { grid-template-columns: 1fr; }
+.tj-root .tw-sk { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.tj-root .sk-list .tw-sk { flex-direction: row; align-items: flex-start; gap: 10px; }
+.tj-root .tw-sk i { display: block; aspect-ratio: 4 / 5; border-radius: 6px; background: linear-gradient(135deg, #eb742a, #376eb8); opacity: .75; }
+.tj-root .sk-list .tw-sk i { flex: 0 0 56px; }
+.tj-root .tw-sk b { display: block; height: 6px; border-radius: 3px; background: var(--line); }
+.tj-root .sk-list .tw-sk b { flex: 1; margin-top: 6px; height: 8px; }
+.tj-root .tw-sk em { display: block; width: 55%; height: 12px; border-radius: 4px; background: #eb742a; }
+.tj-root .sk-list .tw-sk em { flex: 0 0 60px; margin-top: 4px; }
+.tj-root .tw-evs { display: grid; gap: 12px; }
+.tj-root .tw-ev { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: var(--bg); min-width: 0; }
+.tj-root .tw-ev-head { display: flex; align-items: center; gap: 12px; }
+.tj-root .tw-ev-head img, .tj-root .tw-ev-noimg { flex: 0 0 48px; width: 48px; height: 60px; object-fit: cover; border-radius: 6px; display: grid; place-items: center; background: var(--line); font-size: 1.3rem; }
+.tj-root .tw-ev-t { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.tj-root .tw-ev-t strong { overflow-wrap: anywhere; }
+.tj-root .tw-ev-f { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 14px; margin-top: 10px; align-items: start; }
+.tj-root .tw-ev-f .field { margin: 0; }
+.tj-root .tw-ev-f textarea { resize: vertical; min-height: 78px; }
+.tj-root .tw-count { display: block; text-align: right; }
+@media (max-width: 700px) { .tj-root .tw-ev-f { grid-template-columns: 1fr; } }
 
 
 /* =========================================================

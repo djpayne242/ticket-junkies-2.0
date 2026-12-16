@@ -3924,47 +3924,26 @@ class TJ_Rest {
     update_option('tj_venue_photos_done', $done, false);
     delete_transient('tj_seeding_venue_photos');
   }
-  // ---------- v3.0.37: "What's happening in your town" (home page section; Admin → Your Town) ----------
-  private static $TOWN_KINDS = array('city', 'town', 'county', 'state', 'island');
-  private static $TOWN_LABELS = array('city' => 'City', 'town' => 'Town', 'county' => 'County', 'state' => 'State', 'island' => 'Island');
-  private static function town_key($c) { return preg_replace('/\s+/', ' ', strtolower(trim((string) $c))); }
+  // ---------- "What's happening in your town" (home page section; Admin → Your Town) ----------
+  // v3.0.39: no location buttons or venue list. Flyers of upcoming events in a layout the admin picks, each with an
+  // optional description and a "Find out more" link (blank link = the event page).
   public static function town_cfg() {
     $t = get_option('tj_town', array()); if (!is_array($t)) $t = array();
-    $d = array('on' => true, 'title' => "📍 What's Happening in Your Town", 'subtitle' => 'Pick a place to see what is on near you', 'defaultKind' => 'city', 'display' => 'flyers', 'perArea' => 8, 'showVenues' => true, 'showEmpty' => false);
+    $d = array('on' => true, 'title' => "📍 What's Happening in Your Town", 'subtitle' => 'Upcoming events near you', 'display' => 'flyers', 'layout' => 'grid', 'cols' => 4, 'fit' => 'whole', 'perArea' => 8);
     $c = array_merge($d, $t);
-    $saved = isset($t['kinds']) && is_array($t['kinds']) ? $t['kinds'] : array();
-    $kinds = array();
-    foreach (self::$TOWN_KINDS as $i => $k) {
-      $x = array(); foreach ($saved as $y) if (is_array($y) && self::g($y, 'k') === $k) $x = $y;
-      $kinds[] = array('k' => $k, 'label' => (string) self::g($x, 'label', '') !== '' ? (string) $x['label'] : self::$TOWN_LABELS[$k], 'on' => self::g($x, 'on', true) !== false, 'order' => isset($x['order']) && is_numeric($x['order']) ? (int) $x['order'] : $i);
-    }
-    usort($kinds, function ($a, $b) { return $a['order'] - $b['order']; });
-    $c['kinds'] = $kinds;
-    $c['places'] = isset($t['places']) && is_array($t['places']) ? $t['places'] : array();
+    foreach (array('kinds', 'places', 'defaultKind', 'showVenues', 'showEmpty') as $k) unset($c[$k]); // from v3.0.37, no longer used
+    if ($c['subtitle'] === 'Pick a place to see what is on near you') $c['subtitle'] = 'Upcoming events near you'; // old default (location buttons are gone)
+    if (!in_array($c['layout'], array('grid', 'list', 'carousel'), true)) $c['layout'] = 'grid';
+    if (!in_array($c['fit'], array('whole', 'fill'), true)) $c['fit'] = 'whole';
     if (!in_array($c['display'], array('flyers', 'cards'), true)) $c['display'] = 'flyers';
-    $c['on'] = (bool) $c['on']; $c['showVenues'] = (bool) $c['showVenues']; $c['showEmpty'] = (bool) $c['showEmpty']; $c['perArea'] = (int) $c['perArea'];
+    $c['items'] = isset($t['items']) && is_array($t['items']) ? $t['items'] : array();
+    $c['on'] = (bool) $c['on']; $c['cols'] = (int) $c['cols']; $c['perArea'] = (int) $c['perArea'];
     return $c;
   }
-  /** Every city used by an event or a venue (the list syncs itself as events and venues are added). */
-  private static function town_cities() {
-    $m = array(); $now = self::now_ms();
-    $add = function ($city, $k) use (&$m) { $n = trim((string) $city); if ($n === '') return; $key = self::town_key($n); if (!isset($m[$key])) $m[$key] = array('name' => $n, 'events' => 0, 'upcoming' => 0, 'venues' => 0); $m[$key][$k]++; };
+  private static function town_events($viewer) {
+    $now = self::now_ms(); $list = array();
     foreach (TJ_Store::events() as $e) {
-      if ($e['status'] !== 'published' || self::g($e, 'format') === 'virtual') continue;
-      $add($e['city'], 'events');
-      if (TJ_Store::ts_ms($e['endsAt']) > $now) $add($e['city'], 'upcoming');
-    }
-    foreach (TJ_Directory::venues() as $v) { if (isset($v['listed']) && $v['listed'] === false) continue; $add(self::g($v, 'city', ''), 'venues'); }
-    $list = array_values($m);
-    usort($list, function ($a, $b) { return $b['upcoming'] - $a['upcoming'] ?: strcasecmp($a['name'], $b['name']); });
-    return $list;
-  }
-  public static function r_town($c) {
-    $cfg = self::town_cfg();
-    if (empty($cfg['on'])) return array('cfg' => array('on' => false));
-    $viewer = self::current_user(); $now = self::now_ms(); $list = array();
-    foreach (TJ_Store::events() as $e) {
-      if ($e['status'] !== 'published' || !(TJ_Store::ts_ms($e['endsAt']) > $now) || self::g($e, 'format') === 'virtual' || trim((string) $e['city']) === '') continue;
+      if ($e['status'] !== 'published' || !(TJ_Store::ts_ms($e['endsAt']) > $now) || self::g($e, 'format') === 'virtual') continue;
       $list[] = $e;
     }
     self::sort_starts($list);
@@ -3978,24 +3957,32 @@ class TJ_Rest {
       } else $out[] = self::public_event($e, $viewer);
       if (count($out) >= 200) break;
     }
-    $venues = array();
-    if ($cfg['showVenues']) {
-      foreach (TJ_Directory::venues() as $v) {
-        if ((isset($v['listed']) && $v['listed'] === false) || trim((string) self::g($v, 'city', '')) === '') continue;
-        $up = 0; foreach (self::venue_events_of($v) as $e) if ($e['status'] === 'published' && TJ_Store::ts_ms($e['endsAt']) > $now) $up++;
-        $p = self::public_venue($v);
-        $venues[] = array('id' => $p['id'], 'name' => $p['name'], 'city' => $p['city'], 'address' => $p['address'], 'imageUrl' => $p['imageUrl'], 'upcoming' => $up);
-      }
-    }
-    $places = $cfg['places']; unset($cfg['places']);
-    $cities = array(); foreach (self::town_cities() as $x) $cities[] = $x['name'];
-    return array('cfg' => $cfg, 'places' => $places ? $places : (object) array(), 'cities' => $cities, 'events' => $out, 'venues' => $venues);
+    return $out;
   }
-  public static function r_admin_town_get($c) {
-    self::require_admin();
-    $cfg = self::town_cfg(); if (!$cfg['places']) $cfg['places'] = (object) array();
-    return array('cfg' => $cfg, 'cities' => self::town_cities());
+  private static function town_link($v) {
+    $s = trim((string) $v);
+    if ($s === '') return '';
+    if (strlen($s) > 500) self::fail(400, 'A Find out more link must be 500 characters or fewer');
+    if (preg_match('/[\s<>"\'`]/', $s)) self::fail(400, 'A Find out more link cannot contain spaces or quotes: ' . substr($s, 0, 60));
+    if (preg_match('#^(https?://|/|\#/|mailto:|tel:)#i', $s)) return $s;
+    if (preg_match('#^[\w-]+(\.[\w-]+)+(/.*)?$#i', $s)) return 'https://' . $s;
+    self::fail(400, 'Find out more links must start with https://, / or #/ (got "' . substr($s, 0, 60) . '")');
   }
+  public static function r_town($c) {
+    $cfg = self::town_cfg();
+    if (empty($cfg['on'])) return array('cfg' => array('on' => false));
+    $items = $cfg['items']; unset($cfg['items']);
+    $events = self::town_events(self::current_user());
+    $shown = array(); foreach ($events as $e) if (isset($items[$e['id']])) $shown[$e['id']] = $items[$e['id']];
+    return array('cfg' => $cfg, 'items' => $shown ? $shown : (object) array(), 'events' => $events);
+  }
+  private static function town_admin_view() {
+    $cfg = self::town_cfg(); if (!$cfg['items']) $cfg['items'] = (object) array();
+    $ev = array();
+    foreach (self::town_events(null) as $e) $ev[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'endsAt' => $e['endsAt'], 'imageUrl' => (string) self::g($e, 'imageUrl', ''), 'venue' => (string) self::g($e, 'venue', ''), 'city' => (string) self::g($e, 'city', ''), 'moreDates' => (int) self::g($e, 'moreDates', 0));
+    return array('cfg' => $cfg, 'events' => $ev);
+  }
+  public static function r_admin_town_get($c) { self::require_admin(); return self::town_admin_view(); }
   public static function r_admin_town_put($c) {
     self::require_admin();
     $b = is_array($c['body']) ? $c['body'] : array();
@@ -4003,45 +3990,29 @@ class TJ_Rest {
     if (self::has($b, 'on')) $cfg['on'] = (bool) $b['on'];
     if (self::has($b, 'title')) { $t = self::str($b['title'], 'Title', 80); $cfg['title'] = $t !== '' ? $t : "📍 What's Happening in Your Town"; }
     if (self::has($b, 'subtitle')) $cfg['subtitle'] = self::str($b['subtitle'], 'Text under the title', 160);
-    if (self::has($b, 'defaultKind')) { if (!in_array($b['defaultKind'], self::$TOWN_KINDS, true)) self::fail(400, 'Pick which grouping shows first'); $cfg['defaultKind'] = $b['defaultKind']; }
-    if (self::has($b, 'perArea')) { $v = $b['perArea']; if (!is_numeric($v) || (int) $v != $v || $v < 2 || $v > 24) self::fail(400, 'Show 2 to 24 events at a time'); $cfg['perArea'] = (int) $v; }
-    foreach (array('showVenues', 'showEmpty') as $k) if (self::has($b, $k)) $cfg[$k] = (bool) $b[$k];
     if (self::has($b, 'display')) { if (!in_array($b['display'], array('flyers', 'cards'), true)) self::fail(400, 'Pick how events are shown'); $cfg['display'] = $b['display']; }
-    if (self::has($b, 'kinds')) {
-      if (!is_array($b['kinds'])) self::fail(400, 'Groupings are not valid');
-      $in = array_values($b['kinds']); $kinds = array(); $any = false;
-      foreach (self::$TOWN_KINDS as $j => $k) {
-        $idx = -1; foreach ($in as $i => $y) if (is_array($y) && self::g($y, 'k') === $k) $idx = $i;
-        $x = $idx >= 0 ? $in[$idx] : array();
-        $label = self::str(self::g($x, 'label', ''), 'Grouping name', 30);
-        $on = self::g($x, 'on', true) !== false;
-        if ($on) $any = true;
-        $kinds[] = array('k' => $k, 'label' => $label !== '' ? $label : self::$TOWN_LABELS[$k], 'on' => $on, 'order' => $idx >= 0 ? $idx : $j);
+    if (self::has($b, 'layout')) { if (!in_array($b['layout'], array('grid', 'list', 'carousel'), true)) self::fail(400, 'Pick a flyer layout'); $cfg['layout'] = $b['layout']; }
+    if (self::has($b, 'fit')) { if (!in_array($b['fit'], array('whole', 'fill'), true)) self::fail(400, 'Pick how each flyer fits its box'); $cfg['fit'] = $b['fit']; }
+    if (self::has($b, 'cols')) { $v = $b['cols']; if (!is_numeric($v) || (int) $v != $v || $v < 2 || $v > 6) self::fail(400, 'Show 2 to 6 flyers per row'); $cfg['cols'] = (int) $v; }
+    if (self::has($b, 'perArea')) { $v = $b['perArea']; if (!is_numeric($v) || (int) $v != $v || $v < 2 || $v > 24) self::fail(400, 'Show 2 to 24 flyers at a time'); $cfg['perArea'] = (int) $v; }
+    if (self::has($b, 'items')) {
+      if (!is_array($b['items'])) self::fail(400, 'Descriptions are not valid');
+      $out = $cfg['items']; $n = 0;
+      foreach ($b['items'] as $id => $x) {
+        if (++$n > 500) break;
+        if (!preg_match('/^[\w-]{1,64}$/', (string) $id) || !is_array($x)) continue;
+        $text = self::str(self::g($x, 'text', ''), 'Description', 400); $link = self::town_link(self::g($x, 'link', ''));
+        if ($text !== '' || $link !== '') $out[$id] = array('text' => $text, 'link' => $link); else unset($out[$id]);
       }
-      if (!$any) self::fail(400, 'Turn on at least one grouping (City, Town, County, State or Island)');
-      usort($kinds, function ($a, $b) { return $a['order'] - $b['order']; });
-      $cfg['kinds'] = $kinds;
+      $live = array(); $now = self::now_ms();
+      foreach (TJ_Store::events() as $e) if ($e['status'] === 'published' && TJ_Store::ts_ms($e['endsAt']) > $now) $live[$e['id']] = 1;
+      foreach (array_keys($out) as $id) if (!isset($live[$id])) unset($out[$id]);
+      $cfg['items'] = $out;
     }
-    if (self::has($b, 'places')) {
-      if (!is_array($b['places'])) self::fail(400, 'Places are not valid');
-      $out = array(); $n = 0;
-      foreach ($b['places'] as $key => $p) {
-        if (++$n > 2000) break;
-        $k = self::town_key($key); if ($k === '' || !is_array($p)) continue;
-        $row = array();
-        foreach (array('town', 'county', 'state', 'island') as $f) $row[$f] = self::str(self::g($p, $f, ''), self::$TOWN_LABELS[$f], 80);
-        $city = self::str(self::g($p, 'city', ''), 'City', 80);
-        $row['city'] = $city !== '' ? $city : (string) $key;
-        $out[$k] = $row;
-      }
-      $cfg['places'] = $out;
-    }
-    $ok = false; foreach ($cfg['kinds'] as $x) if ($x['k'] === $cfg['defaultKind'] && $x['on']) $ok = true;
-    if (!$ok) foreach ($cfg['kinds'] as $x) if ($x['on']) { $cfg['defaultKind'] = $x['k']; break; }
     update_option('tj_town', $cfg, false);
     self::bump_cache();
     do_action('litespeed_purge_all');
-    return self::r_admin_town_get($c);
+    return self::town_admin_view();
   }
   public static function r_venues($c) {
     $now = self::now_ms(); $list = array();

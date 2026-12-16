@@ -297,7 +297,7 @@ class TJ_W_Slider extends TJ_Widget_Base { protected $tj_type = 'slider';
 class TJ_W_Town extends TJ_Widget_Base { protected $tj_type = 'town';
   public function get_name() { return 'tj_town'; } public function get_title() { return "TJ What's Happening in Your Town"; } public function get_icon() { return 'eicon-map-pin'; }
   protected function tj_content_controls() {
-    $this->add_control('town_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Upcoming events grouped by city, town, county, state or island, with the venues in each place. The title, groupings and places are set in <b>Admin Panel → Your Town</b>.</small>']);
+    $this->add_control('town_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Flyers of upcoming events, each with an optional description and a Find out more button. The title, layout, descriptions and links are set in <b>Admin Panel → Your Town</b>.</small>']);
   }
   protected function tj_opts(array $s) { return []; }
 }

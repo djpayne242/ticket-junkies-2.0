@@ -22,6 +22,21 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.39 — Your Town: flyers, descriptions, Find out more links and layouts
+
+**"What's Happening in Your Town": flyers with descriptions and Find out more links**
+- **Location buttons removed.** The City / Town / County / State / Island buttons, the place buttons (Nassau, Bahamas…), the "events in Nassau" heading and the **Venues in Nassau** list at the bottom are gone. The section now just shows the flyers of upcoming events.
+- **Description under each flyer** with a **Find out more** button. Each event gets its own description (up to 400 characters) and its own link (a full web address, a page on this site, or an app page). Outside links open in a new tab; with no link, the button opens the event's page.
+- **Choose how the flyers show** (Admin Panel → Your Town → How the flyers show):
+  - **Layout:** Grid (rows of flyers), List (flyer with the description beside it) or Carousel (one row that slides sideways, with arrows).
+  - **Flyers per row:** 2 to 6 on big screens (tablets show up to 3, phones 2).
+  - **Flyer fit:** Whole flyer (never cropped) or Fill the box (edges may be cropped).
+  - A small preview shows the chosen layout as you change it.
+- Admin Panel → Your Town lists every upcoming event with a box for its description and its Find out more link. New events appear on their own; finished ones drop off.
+- The default line under the title is now "Upcoming events near you".
+
+**FAQ:** "How do I find events in my town?" now describes the flyers and the Find out more button (applied once when the dashboard is opened).
+
 ## What's new in 3.0.38 — Your Town shows event flyers
 
 **"What's Happening in Your Town" now shows event flyers**
