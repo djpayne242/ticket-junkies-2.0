@@ -22,6 +22,20 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.43 — What's Happening in Your Town removed
+
+**Removed: "What's Happening in Your Town"**
+The whole feature is gone from the website:
+- **Home page:** the "What's Happening in Your Town" section is gone (the Ticket Generator is followed by Seated events again, as before 3.0.37).
+- **Admin Panel:** the **Your Town** menu item and page are gone, along with its entry in Settings → Page sections.
+- **Elementor:** the "TJ What's Happening in Your Town" widget is gone.
+- **Site data:** its data addresses and its saved settings (title, layout, descriptions and Find out more links) are deleted.
+- **FAQ:** the question "How do I find events in my town?" is removed.
+
+When the WordPress Dashboard is opened once after updating, the site takes the widget off your live home page (the previous layout is kept as a backup), deletes the section's saved settings and removes the FAQ question.
+
+Everything else is unchanged, including the Ticket Scanner settings from 3.0.41/3.0.42.
+
 ## What's new in 3.0.42 — Ticket Scanner settings layout fix
 
 **Ticket Scanner settings: layout fix**

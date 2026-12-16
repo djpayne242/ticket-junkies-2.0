@@ -23,7 +23,7 @@ class TJ_Rest {
     add_action('deleted_user', function ($id) { TJ_Rest::unlink_organizer_profiles((int) $id); });
     // Speed: anything that changes what visitors see empties the short data cache
     foreach (array('tj_event_saved', 'tj_event_deleted', 'tj_data_changed') as $hk) add_action($hk, array(__CLASS__, 'bump_cache'));
-    $watch = function ($name) { if (in_array($name, array('tj_settings', 'tj_venues', 'tj_organizers', 'tj_cities', 'tj_ui', 'tj_pages', 'tj_protect', 'tj_town'), true)) TJ_Rest::bump_cache(); };
+    $watch = function ($name) { if (in_array($name, array('tj_settings', 'tj_venues', 'tj_organizers', 'tj_cities', 'tj_ui', 'tj_pages', 'tj_protect'), true)) TJ_Rest::bump_cache(); };
     add_action('updated_option', $watch);
     add_action('added_option', $watch);
     add_action('init', array(__CLASS__, 'on_init'), 20);
@@ -89,7 +89,7 @@ class TJ_Rest {
 
   /** Public data that is the same for every visitor who isn't logged in: kept for a short time (seconds) */
   private static $CACHE_TTL = array('r_meta' => 300, 'r_search_options' => 300, 'r_calendar' => 120, 'r_events' => 60, 'r_past_events' => 300, 'r_event_get' => 60,
-    'r_slider' => 120, 'r_town' => 120, 'r_venues' => 300, 'r_venue_get' => 300, 'r_cities' => 300, 'r_city_get' => 300, 'r_weather' => 900);
+    'r_slider' => 120, 'r_venues' => 300, 'r_venue_get' => 300, 'r_cities' => 300, 'r_city_get' => 300, 'r_weather' => 900);
   public static function bump_cache() { update_option('tj_cache_ver', (string) microtime(true), true); }
 
   public static function dispatch($request, $handler) {
@@ -279,9 +279,6 @@ class TJ_Rest {
     self::route('GET', '/venues', 'r_venues');
     self::route('GET', '/venues/:id', 'r_venue_get');
     self::route('GET', '/cities', 'r_cities');
-    self::route('GET', '/town', 'r_town');
-    self::route('GET', '/admin/town', 'r_admin_town_get');
-    self::route('PUT', '/admin/town', 'r_admin_town_put');
     self::route('GET', '/cities/:id', 'r_city_get');
     self::route('GET', '/admin/cities', 'r_admin_cities');
     self::route('POST', '/admin/cities', 'r_admin_city_create');
@@ -3940,118 +3937,6 @@ class TJ_Rest {
     update_option('tj_venue_photos_done', $done, false);
     delete_transient('tj_seeding_venue_photos');
   }
-  // ---------- "What's happening in your town" (home page section; Admin → Your Town) ----------
-  // v3.0.39: no location buttons or venue list. Flyers of upcoming events in a layout the admin picks, each with an
-  // optional description and a "Find out more" link (blank link = the event page).
-  /** v3.0.40: the saved settings, read from the database itself (a stale cached copy can't hide a change). */
-  private static function town_raw() {
-    global $wpdb;
-    $v = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", 'tj_town'));
-    $t = $v === null ? array() : maybe_unserialize($v);
-    return is_array($t) ? $t : array();
-  }
-  /** v3.0.40: save, then read it back from the database; try once more a different way if it didn't stick. */
-  private static function town_store($cfg) {
-    wp_cache_delete('tj_town', 'options'); wp_cache_delete('notoptions', 'options'); wp_cache_delete('alloptions', 'options');
-    update_option('tj_town', $cfg, false);
-    if (self::town_raw() == $cfg) return;
-    global $wpdb;
-    $err1 = $wpdb->last_error;
-    delete_option('tj_town');
-    wp_cache_delete('tj_town', 'options'); wp_cache_delete('notoptions', 'options'); wp_cache_delete('alloptions', 'options');
-    add_option('tj_town', $cfg, '', false);
-    if (self::town_raw() == $cfg) return;
-    $why = trim($wpdb->last_error ?: $err1);
-    error_log('[tj town] save did not stick: ' . $why);
-    self::fail(500, 'WordPress did not keep this change (the database refused it' . ($why !== '' ? ': ' . substr($why, 0, 160) : '') . '). Please send this message to support.');
-  }
-  public static function town_cfg() {
-    $t = self::town_raw();
-    $d = array('on' => true, 'title' => "📍 What's Happening in Your Town", 'subtitle' => 'Upcoming events near you', 'display' => 'flyers', 'layout' => 'grid', 'cols' => 4, 'fit' => 'whole', 'perArea' => 8);
-    $c = array_merge($d, $t);
-    foreach (array('kinds', 'places', 'defaultKind', 'showVenues', 'showEmpty') as $k) unset($c[$k]); // from v3.0.37, no longer used
-    if ($c['subtitle'] === 'Pick a place to see what is on near you') $c['subtitle'] = 'Upcoming events near you'; // old default (location buttons are gone)
-    if (!in_array($c['layout'], array('grid', 'list', 'carousel'), true)) $c['layout'] = 'grid';
-    if (!in_array($c['fit'], array('whole', 'fill'), true)) $c['fit'] = 'whole';
-    if (!in_array($c['display'], array('flyers', 'cards'), true)) $c['display'] = 'flyers';
-    $c['items'] = isset($t['items']) && is_array($t['items']) ? $t['items'] : array();
-    $c['on'] = (bool) $c['on']; $c['cols'] = (int) $c['cols']; $c['perArea'] = (int) $c['perArea'];
-    return $c;
-  }
-  private static function town_events($viewer) {
-    $now = self::now_ms(); $list = array();
-    foreach (TJ_Store::events() as $e) {
-      if ($e['status'] !== 'published' || !(TJ_Store::ts_ms($e['endsAt']) > $now) || self::g($e, 'format') === 'virtual') continue;
-      $list[] = $e;
-    }
-    self::sort_starts($list);
-    $out = array(); $pos = array();
-    foreach ($list as $e) {
-      $sid = self::g($e, 'seriesId');
-      if ($sid) {
-        if (isset($pos[$sid])) { $out[$pos[$sid]]['moreDates']++; continue; }
-        $pe = self::public_event($e, $viewer); $pe['moreDates'] = 0;
-        $pos[$sid] = count($out); $out[] = $pe;
-      } else $out[] = self::public_event($e, $viewer);
-      if (count($out) >= 200) break;
-    }
-    return $out;
-  }
-  private static function town_link($v) {
-    $s = trim((string) $v);
-    if ($s === '') return '';
-    if (strlen($s) > 500) self::fail(400, 'A Find out more link must be 500 characters or fewer');
-    if (preg_match('/[\s<>"\'`]/', $s)) self::fail(400, 'A Find out more link cannot contain spaces or quotes: ' . substr($s, 0, 60));
-    if (preg_match('#^(https?://|/|\#/|mailto:|tel:)#i', $s)) return $s;
-    if (preg_match('#^[\w-]+(\.[\w-]+)+(/.*)?$#i', $s)) return 'https://' . $s;
-    self::fail(400, 'Find out more links must start with https://, / or #/ (got "' . substr($s, 0, 60) . '")');
-  }
-  public static function r_town($c) {
-    $cfg = self::town_cfg();
-    if (empty($cfg['on'])) return array('cfg' => array('on' => false));
-    $items = $cfg['items']; unset($cfg['items']);
-    $events = self::town_events(self::current_user());
-    $shown = array(); foreach ($events as $e) if (isset($items[$e['id']])) $shown[$e['id']] = $items[$e['id']];
-    return array('cfg' => $cfg, 'items' => $shown ? $shown : (object) array(), 'events' => $events);
-  }
-  private static function town_admin_view() {
-    $cfg = self::town_cfg(); if (!$cfg['items']) $cfg['items'] = (object) array();
-    $ev = array();
-    foreach (self::town_events(null) as $e) $ev[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt'], 'endsAt' => $e['endsAt'], 'imageUrl' => (string) self::g($e, 'imageUrl', ''), 'venue' => (string) self::g($e, 'venue', ''), 'city' => (string) self::g($e, 'city', ''), 'moreDates' => (int) self::g($e, 'moreDates', 0));
-    return array('cfg' => $cfg, 'events' => $ev);
-  }
-  public static function r_admin_town_get($c) { self::require_admin(); return self::town_admin_view(); }
-  public static function r_admin_town_put($c) {
-    self::require_admin();
-    $b = is_array($c['body']) ? $c['body'] : array();
-    $cfg = self::town_cfg();
-    if (self::has($b, 'on')) $cfg['on'] = (bool) $b['on'];
-    if (self::has($b, 'title')) { $t = self::str($b['title'], 'Title', 80); $cfg['title'] = $t !== '' ? $t : "📍 What's Happening in Your Town"; }
-    if (self::has($b, 'subtitle')) $cfg['subtitle'] = self::str($b['subtitle'], 'Text under the title', 160);
-    if (self::has($b, 'display')) { if (!in_array($b['display'], array('flyers', 'cards'), true)) self::fail(400, 'Pick how events are shown'); $cfg['display'] = $b['display']; }
-    if (self::has($b, 'layout')) { if (!in_array($b['layout'], array('grid', 'list', 'carousel'), true)) self::fail(400, 'Pick a flyer layout'); $cfg['layout'] = $b['layout']; }
-    if (self::has($b, 'fit')) { if (!in_array($b['fit'], array('whole', 'fill'), true)) self::fail(400, 'Pick how each flyer fits its box'); $cfg['fit'] = $b['fit']; }
-    if (self::has($b, 'cols')) { $v = $b['cols']; if (!is_numeric($v) || (int) $v != $v || $v < 2 || $v > 6) self::fail(400, 'Show 2 to 6 flyers per row'); $cfg['cols'] = (int) $v; }
-    if (self::has($b, 'perArea')) { $v = $b['perArea']; if (!is_numeric($v) || (int) $v != $v || $v < 2 || $v > 24) self::fail(400, 'Show 2 to 24 flyers at a time'); $cfg['perArea'] = (int) $v; }
-    if (self::has($b, 'items')) {
-      if (!is_array($b['items'])) self::fail(400, 'Descriptions are not valid');
-      $out = $cfg['items']; $n = 0;
-      foreach ($b['items'] as $id => $x) {
-        if (++$n > 500) break;
-        if (!preg_match('/^[\w-]{1,64}$/', (string) $id) || !is_array($x)) continue;
-        $text = self::str(self::g($x, 'text', ''), 'Description', 400); $link = self::town_link(self::g($x, 'link', ''));
-        if ($text !== '' || $link !== '') $out[$id] = array('text' => $text, 'link' => $link); else unset($out[$id]);
-      }
-      $live = array(); $now = self::now_ms();
-      foreach (TJ_Store::events() as $e) if ($e['status'] === 'published' && TJ_Store::ts_ms($e['endsAt']) > $now) $live[$e['id']] = 1;
-      foreach (array_keys($out) as $id) if (!isset($live[$id])) unset($out[$id]);
-      $cfg['items'] = $out;
-    }
-    self::town_store($cfg);
-    self::bump_cache();
-    do_action('litespeed_purge_all');
-    return self::town_admin_view();
-  }
   public static function r_venues($c) {
     $now = self::now_ms(); $list = array();
     foreach (TJ_Directory::venues() as $v) {
@@ -4226,7 +4111,7 @@ class TJ_Rest {
     return array('ok' => true);
   }
   // ---------- page sections (Admin → Settings → Page sections) ----------
-  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'town', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'organizers', 'venue', 'slider', 'similar'));
+  private static $PAGE_SECTION_KEYS = array('home' => array('bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'), 'event' => array('weather', 'about', 'organizers', 'venue', 'slider', 'similar'));
   public static function clean_page_sections($kind, $list) {
     if (!is_array($list)) self::fail(400, 'Page sections must be a list');
     $out = array(); $seen = array();

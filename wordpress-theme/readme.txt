@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.43 =
+* Released together with plugin 3.0.43 (What's Happening in Your Town removed). No theme changes.
+
 = 3.0.42 =
 * Released together with plugin 3.0.42 (Ticket Scanner settings layout fix). No theme changes.
 

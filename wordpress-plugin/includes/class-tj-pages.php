@@ -54,6 +54,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v338_once'), 35);
     add_action('admin_init', array(__CLASS__, 'faq_v339_once'), 36);
     add_action('admin_init', array(__CLASS__, 'faq_v341_once'), 37);
+    add_action('admin_init', array(__CLASS__, 'faq_v343_once'), 38);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -622,6 +623,11 @@ class TJ_Pages {
   }
   /** Once (v3.0.27): unpaid printed tickets are never added to a ticket purchase. Runs after v3.0.26. Page before: post meta _tj_faq_before_327. */
   /** Once (v3.0.36): staying logged in while active; the no-activity timer. Runs after v3.0.35. Page before: post meta _tj_faq_before_336. */
+  /** Once (v3.0.43): the "What's Happening in Your Town" section was removed, so its question leaves the FAQ. Runs after v3.0.41. Page before: post meta _tj_faq_before_343. */
+  public static function faq_v343_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v343') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v341')) return;
+    update_option('tj_faq_v343', self::faq_sync_items(array(), array(), '_tj_faq_before_343', array('How do I find events in my town?')), false);
+  }
   /** Once (v3.0.41): new question about the Ticket Scanner's sound, vibration, flashlight and camera buttons. Runs after v3.0.39 (v3.0.40 had no FAQ change). Page before: post meta _tj_faq_before_341. */
   public static function faq_v341_once() {
     if (!current_user_can('manage_options') || get_option('tj_faq_v341') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v339')) return;
@@ -737,7 +743,7 @@ class TJ_Pages {
   }
   /** Updates answers ($update: question titles) and adds questions ($add: [after title, new title]) on the existing FAQ page,
    *  using the text in faq.json. Works on Elementor and block pages; nothing else on the page changes. */
-  public static function faq_sync_items($update, $add, $backup) {
+  public static function faq_sync_items($update, $add, $backup, $remove = array()) {
     $p = self::find_page('faq');
     if (!$p) return 'no FAQ page';
     $groups = json_decode((string) file_get_contents(TJ_DIR . 'includes/faq.json'), true);
@@ -754,10 +760,11 @@ class TJ_Pages {
     if (get_post_meta($p->ID, '_elementor_edit_mode', true) === 'builder' && is_string($raw) && $raw !== '') {
       $data = json_decode($raw, true);
       if (!is_array($data)) return 'unreadable';
-      $walk = function (array $els) use (&$walk, $update, $add, $ans, $same, &$done) {
+      $walk = function (array $els) use (&$walk, $update, $add, $remove, $ans, $same, &$done) {
         foreach ($els as &$e) {
           if (($e['widgetType'] ?? '') === 'toggle' && !empty($e['settings']['tabs']) && is_array($e['settings']['tabs'])) {
             $tabs = $e['settings']['tabs'];
+            if ($remove) { $keep = array(); foreach ($tabs as $t) { $drop = false; foreach ($remove as $q) if ($same($t['tab_title'] ?? '', $q)) $drop = true; if ($drop) $done++; else $keep[] = $t; } $tabs = $keep; }
             foreach ($tabs as &$t) foreach ($update as $q) if (isset($ans[$q]) && $same($t['tab_title'] ?? '', $q)) { $t['tab_content'] = $ans[$q]; $done++; }
             unset($t);
             foreach ($add as $pair) {
@@ -786,6 +793,7 @@ class TJ_Pages {
     $c = (string) $p->post_content; $orig = $c;
     $one = function ($q) use ($ans) { return '<details class="tj-faq"><summary>' . esc_html($q) . '</summary><div class="tj-faq-a">' . $ans[$q] . '</div></details>'; };
     $re = function ($q) { return '~<details class="tj-faq"><summary>' . preg_quote(esc_html($q), '~') . '</summary><div class="tj-faq-a">.*?</div></details>~s'; };
+    foreach ($remove as $q) { $n = 0; $c = preg_replace($re($q), '', $c, 1, $n); $done += $n; }
     foreach ($update as $q) if (isset($ans[$q])) { $n = 0; $c = preg_replace_callback($re($q), function () use ($one, $q) { return $one($q); }, $c, 1, $n); $done += $n; }
     foreach ($add as $pair) {
       list($after, $q) = $pair;

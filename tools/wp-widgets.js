@@ -174,11 +174,6 @@ const TJ_WIDGETS = {
     el.innerHTML = calendarHtml(o);
     mountCalendar(el.querySelector('.cal-section'));
   },
-  // [ticketjunkies widget="town"] / "TJ What's Happening in Your Town" Elementor widget (v3.0.37)
-  town(el) {
-    el.innerHTML = '<div class="tw-wrap"></div>';
-    mountTown(el.firstChild);
-  },
   // [ticketjunkies widget="sponsors" title="Our Sponsors"] / "TJ Sponsors" Elementor widget (v3.0.31)
   sponsors(el, o) {
     el.innerHTML = '<div class="sp-wrap"></div>';
@@ -316,7 +311,7 @@ function tjArrangeHome() {
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
-    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), sponsors: q('[data-tj-widget="sponsors"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, town: q('[data-tj-widget="town"]'), seating: q('[data-tj-widget="seating"]'),
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), sponsors: q('[data-tj-widget="sponsors"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, seating: q('[data-tj-widget="seating"]'),
     slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};

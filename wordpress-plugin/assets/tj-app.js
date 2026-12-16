@@ -1590,7 +1590,6 @@ async function pageHome(params) {
     events: (s) => `<div class="section-head ev-head"><h2>${searchActive(sv) ? 'Search results' : esc(s.title)}</h2><div class="ev-head-r"><span class="muted small" id="count"></span>${evStyleHtml()}</div></div>
     <div class="grid ev-view-${evStyle()}" id="grid"><div class="loading">Loading events…</div></div>`,
     ticketgen: (s) => `<div class="tg-wrap">${ticketGenHtml(s)}</div>`,
-    town: () => '<div id="homeTown" class="tw-wrap"></div>',
     seating: (s) => `<div class="seatp-wrap">${seatPromoHtml(s)}</div>`,
     slider: () => '<div id="homeSlider" class="fs-wrap"></div>',
     past: () => '<div id="homePast" class="pe-wrap"></div>',
@@ -1619,7 +1618,6 @@ async function pageHome(params) {
   mountHeroBg($app.querySelector('section.hero'));
   mountFlyerSlider(document.getElementById('homeSlider'));
   mountSponsors(document.getElementById('homeSponsors'), pageSection('home', 'sponsors').title);
-  mountTown(document.getElementById('homeTown'));
   mountOrgCarousel(document.getElementById('homeOrgs'));
   mountPastEvents(document.getElementById('homePast'), pageSection('home', 'past').title);
   mountVenues(document.getElementById('homeVenues'), pageSection('home', 'venues').title);
@@ -8293,7 +8291,6 @@ const ADMIN_MENU = [
   ['organizers', '📣', 'Organizers', 'Saved organizers, logos and contacts'],
   ['venues', '📍', 'Venues', 'Venue pages, photos and maps'],
   ['cities', '🏙️', 'Cities', 'Popular cities on the home page'],
-  ['town', '🏝️', 'Your Town', "\"What's happening in your town\": flyers, layout and descriptions"],
   ['events', '🎪', 'Events', 'Every event on the site'],
   ['seating', '🪑', 'Seating', 'Seat maps: sections, rows, chairs and tables'],
   ['orders', '🧾', 'Orders', 'Ticket orders and refunds'],
@@ -8385,7 +8382,6 @@ async function pageAdmin(tab, sub, params) {
   if (tab === 'organizers') return adminOrganizers(body, params, reload);
   if (tab === 'venues') return adminVenues(body, params, reload);
   if (tab === 'cities') return adminCities(body, params, reload);
-  if (tab === 'town') return adminTown(body, params, reload);
   if (tab === 'seating') return adminSeating(body, params, reload);
 
   if (tab === 'events') {
@@ -9500,164 +9496,6 @@ function mountSponsors(el, title) {
   };
   const timer = setInterval(step, ms);
 }
-// ---------- "What's happening in your town" (home page; Admin → Your Town) ----------
-// v3.0.39: flyers only (no location buttons, no venue list), in the layout picked in Admin → Your Town,
-// each with an optional description and a "Find out more" button (its own link, or the event page).
-const townLinkAttrs = (href) => /^https?:\/\//i.test(href) && !href.startsWith(location.origin) ? ' target="_blank" rel="noopener"' : '';
-function townFlyer(ev, it) {
-  const url = (eventFlyers(ev)[0] || {}).url || '';
-  const when = cardWhen(ev);
-  const evHref = '#/event/' + encodeURIComponent(ev.id);
-  const label = `${ev.title}, ${when}${ev.venue ? ', ' + ev.venue : ''}`;
-  const pic = url
-    ? `<a class="tw-flyer" href="${evHref}" aria-label="${esc(label)}" title="${esc(ev.title)}">
-        <img class="tw-fbg" src="${esc(url)}" alt="" aria-hidden="true" loading="lazy" decoding="async" />
-        <img class="tw-fimg" src="${esc(url)}" alt="${esc(ev.title)} flyer" loading="lazy" decoding="async" />
-        ${ev.moreDates ? `<span class="tw-fmore">+${ev.moreDates} more date${ev.moreDates > 1 ? 's' : ''}</span>` : ''}
-      </a>`
-    : `<a class="tw-flyer tw-noimg" href="${evHref}" aria-label="${esc(label)}">${cover(ev)}<span class="tw-fdate">${esc(when)}</span></a>`;
-  const x = it || {};
-  const more = x.link || evHref;
-  return `<div class="tw-item">${pic}
-    <div class="tw-info">${x.text ? `<p class="tw-desc">${esc(x.text)}</p>` : ''}<a class="btn btn-primary btn-sm tw-findout" href="${esc(more)}"${townLinkAttrs(more)}>Find out more</a></div>
-  </div>`;
-}
-async function mountTown(el) {
-  if (!el) return;
-  let d;
-  try { d = await api('/api/town'); } catch { el.remove(); return; }
-  if (!el.isConnected) return;
-  const c = d.cfg || {};
-  const events = d.events || [], items = d.items || {};
-  if (!c.on || !events.length) { el.remove(); return; }
-  const per = Math.max(2, Number(c.perArea) || 8), cols = Math.min(6, Math.max(2, Number(c.cols) || 4));
-  const cards = c.display === 'cards', lay = c.layout || 'grid';
-  let all = false;
-  const render = () => {
-    const evs = all || (!cards && lay === 'carousel') ? events : events.slice(0, per);
-    const n = events.length;
-    el.innerHTML = `<section class="tw" aria-label="${esc(c.title)}">
-      <div class="section-head tw-head"><div><h2>${esc(c.title)}</h2>${c.subtitle ? `<p class="muted tw-sub">${esc(c.subtitle)}</p>` : ''}</div></div>
-      <div class="tw-body">
-        ${cards ? `<div class="grid tw-grid">${evs.map((e) => card(e)).join('')}</div>`
-          : `<div class="tw-stage${lay === 'carousel' ? ' tw-car' : ''}">
-              <div class="tw-flyers lay-${esc(lay)} fit-${c.fit === 'fill' ? 'fill' : 'whole'}" style="--tw-cols:${cols}"${lay === 'carousel' ? ' tabindex="0" aria-label="Flyers, scroll sideways"' : ''}>${evs.map((e) => townFlyer(e, items[e.id])).join('')}</div>
-              ${lay === 'carousel' && n > 1 ? '<button type="button" class="tw-arrow tw-prev" data-twprev aria-label="Previous flyers">‹</button><button type="button" class="tw-arrow tw-next" data-twnext aria-label="More flyers">›</button>' : ''}
-            </div>`}
-        ${n > per && (cards || lay !== 'carousel') ? `<div class="pe-foot"><button type="button" class="btn btn-ghost tw-more">${all ? 'Show fewer' : `See all ${n} events`}</button></div>` : ''}
-      </div>
-    </section>`;
-    const more = el.querySelector('.tw-more'); if (more) more.onclick = () => { all = !all; render(); };
-    const row = el.querySelector('.tw-car .tw-flyers');
-    if (row) {
-      const step = (dir) => row.scrollBy({ left: dir * Math.max(200, row.clientWidth * 0.9), behavior: 'smooth' });
-      const prev = el.querySelector('[data-twprev]'), next = el.querySelector('[data-twnext]');
-      const upd = () => { if (!prev) return; prev.disabled = row.scrollLeft < 4; next.disabled = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4; };
-      if (prev) { prev.onclick = () => step(-1); next.onclick = () => step(1); }
-      row.addEventListener('scroll', upd, { passive: true }); upd(); setTimeout(upd, 600);
-    }
-    if (typeof tjFixLinks === 'function') tjFixLinks(el);
-    tickCountdowns();
-  };
-  render();
-}
-// ---------- Admin · Your Town ----------
-async function adminTown(body, params, reload) {
-  const { cfg, events } = await api('/api/admin/town');
-  const items = cfg.items || {};
-  const opt = (v, cur, label) => `<option value="${v}"${String(cur) === String(v) ? ' selected' : ''}>${label}</option>`;
-  const withText = events.filter((e) => items[e.id] && (items[e.id].text || items[e.id].link)).length;
-  body.innerHTML = `
-    <div class="form-card tw-admin">
-      <h3>📍 What's happening in your town</h3>
-      <p class="muted small">A section on the home page, between the Ticket Generator and Seated events, that shows the flyers of upcoming events. Each flyer can have a short description and a <strong>Find out more</strong> button with your own link. You can also move or hide it in <a href="#/admin/settings">Settings → Page sections</a>.</p>
-      ${errBox('twErr')}
-      <form id="twForm">
-        <label class="check"><input type="checkbox" name="on" ${cfg.on ? 'checked' : ''} /> <span><strong>Show this section on the home page</strong></span></label>
-        <div class="row">
-          <div class="field"><label>Title</label><input name="title" maxlength="80" value="${esc(cfg.title)}" /></div>
-          <div class="field"><label>Text under the title</label><input name="subtitle" maxlength="160" value="${esc(cfg.subtitle || '')}" /></div>
-        </div>
-        <h4 class="sec-sub">How the flyers show</h4>
-        <div class="tw-look">
-          <div class="field"><label>Layout</label><select name="layout">${opt('grid', cfg.layout, 'Grid (rows of flyers)')}${opt('list', cfg.layout, 'List (flyer with the description beside it)')}${opt('carousel', cfg.layout, 'Carousel (one row that slides sideways)')}</select></div>
-          <div class="field"><label>Flyers per row</label><select name="cols">${[2, 3, 4, 5, 6].map((n) => opt(n, cfg.cols, n)).join('')}</select><span class="muted small">On big screens. Tablets show up to 3, phones 2 (carousel: about 1½).</span></div>
-          <div class="field"><label>Flyer fit</label><select name="fit">${opt('whole', cfg.fit, 'Whole flyer (never cropped)')}${opt('fill', cfg.fit, 'Fill the box (edges may be cropped)')}</select></div>
-          <div class="field"><label>Flyers shown at a time</label><input name="perArea" type="number" min="2" max="24" value="${esc(String(cfg.perArea))}" /><span class="muted small">A "See all" button shows the rest. The carousel shows every flyer.</span></div>
-          <div class="field"><label>Show events as</label><select name="display">${opt('flyers', cfg.display, 'Flyers')}${opt('cards', cfg.display, 'Event cards')}</select><span class="muted small">Event cards show picture, date, venue and price, without descriptions.</span></div>
-        </div>
-        <div class="tw-prevbox" id="twPrev" aria-hidden="true"></div>
-        <h4 class="sec-sub" style="margin-top:22px">Descriptions &amp; Find out more links <span class="muted small">(${events.length} upcoming event${events.length === 1 ? '' : 's'}${withText ? `, ${withText} filled in` : ''})</span></h4>
-        <p class="muted small" style="margin-top:0">Write a short description to show under each flyer (up to 400 characters) and paste the link for its <strong>Find out more</strong> button: a full web address (https://…), a page on this site (/about) or an app page (#/organizer/…). Leave the link empty to open the event's page. New events appear here on their own; ones that are over drop off.</p>
-        ${events.length ? `<div class="tw-evs">${events.map((e) => { const x = items[e.id] || {}; return `<div class="tw-ev" data-twev="${esc(e.id)}">
-            <div class="tw-ev-head">${e.imageUrl ? `<img src="${esc(e.imageUrl)}" alt="" loading="lazy" />` : '<span class="tw-ev-noimg" aria-hidden="true">🎟️</span>'}<div class="tw-ev-t"><strong>${esc(e.title)}</strong><span class="muted small">${esc(cardWhen(e))}${e.moreDates ? ` · +${e.moreDates} more date${e.moreDates > 1 ? 's' : ''}` : ''}${e.venue ? ' · ' + esc(e.venue) : ''}</span></div><a class="btn btn-ghost btn-sm" href="#/event/${esc(e.id)}" target="_blank" rel="noopener">View ↗</a></div>
-            <div class="tw-ev-f">
-              <div class="field"><label>Description</label><textarea data-twtext maxlength="400" rows="3" placeholder="For example: Live music, food and drinks all night. Doors open at 8 PM.">${esc(x.text || '')}</textarea><span class="muted small tw-count"></span></div>
-              <div class="field"><label>Find out more link</label><input data-twlink maxlength="500" value="${esc(x.link || '')}" placeholder="https://… (empty = the event's page)" /></div>
-            </div>
-          </div>`; }).join('')}</div>` : '<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No upcoming events yet. They appear here as soon as one is published.</p></div>'}
-        <div class="cat-savebar tw-savebar"><span class="cat-status tw-status" id="twStatus" role="status" aria-live="polite">No changes yet</span><a class="btn btn-ghost" href="#/" target="_blank" rel="noopener">View home page ↗</a><button class="btn btn-primary" id="twSave">Save changes</button></div>
-        <button type="button" class="btn btn-primary tw-float" id="twFloat" hidden>💾 Save changes</button>
-      </form>
-    </div>`;
-  const f = document.getElementById('twForm');
-  // small live sketch of the chosen layout
-  const sketch = () => {
-    const lay = f.layout.value, n = Number(f.cols.value), cards = f.display.value === 'cards';
-    f.cols.disabled = cards || lay === 'list'; f.layout.disabled = cards; f.fit.disabled = cards;
-    const box = document.getElementById('twPrev');
-    const one = '<span class="tw-sk"><i></i><b></b><em></em></span>';
-    box.className = 'tw-prevbox sk-' + (cards ? 'grid' : lay);
-    box.style.setProperty('--tw-cols', cards ? 4 : n);
-    box.innerHTML = `<span class="muted small">Preview of the layout</span><div class="tw-sks">${one.repeat(cards ? 4 : lay === 'list' ? 2 : lay === 'carousel' ? n + 1 : n)}</div>`;
-  };
-  ['layout', 'cols', 'display'].forEach((k) => f[k].addEventListener('change', sketch)); sketch();
-  if (sessionStorage.getItem('tj_tw_saved')) { sessionStorage.removeItem('tj_tw_saved'); setTimeout(() => { const s = document.getElementById('twStatus'); if (s) { s.textContent = '✓ All changes saved'; s.className = 'cat-status tw-status ok'; } }, 0); }
-  f.querySelectorAll('[data-twtext]').forEach((t) => { const c = t.parentElement.querySelector('.tw-count'); const u = () => { c.textContent = t.value.length ? `${t.value.length} / 400` : ''; }; t.addEventListener('input', u); u(); });
-  // v3.0.40: the Save bar stays at the bottom of the screen and says whether there are unsaved changes
-  const status = document.getElementById('twStatus'), saveBtn = document.getElementById('twSave');
-  let dirty = false, busy = false;
-  const setStatus = (txt, cls) => { status.textContent = txt; status.className = 'cat-status tw-status' + (cls ? ' ' + cls : ''); };
-  // the Save bar can't stay pinned on every theme, so a floating Save button shows while there are unsaved changes and the bar is off-screen
-  const float = document.getElementById('twFloat'), bar = f.querySelector('.tw-savebar');
-  const bottomBars = () => [...document.querySelectorAll('.tjc, .tjc-bottom, [class*="cookie"]')].filter((x) => x.offsetHeight && getComputedStyle(x).position === 'fixed' && x.getBoundingClientRect().bottom >= innerHeight - 2);
-  const showFloat = () => {
-    if (!document.body.contains(f)) return;
-    // the space a cookie notice (or another bar fixed to the bottom of the screen) takes up
-    const h = bottomBars().reduce((m, x) => Math.max(m, innerHeight - x.getBoundingClientRect().top), 0);
-    const br = bar.getBoundingClientRect();
-    const barVisible = br.top < innerHeight - h - 10 && br.bottom > 60;
-    float.hidden = !(dirty && !busy && !barVisible);
-    float.style.bottom = !float.hidden && h ? h + 14 + 'px' : '';
-  };
-  window.addEventListener('scroll', showFloat, { passive: true });
-  window.addEventListener('resize', showFloat);
-  const markDirty = () => { if (busy) return; dirty = true; setStatus('● Unsaved changes. Press Save changes.', 'warn'); saveBtn.classList.add('tw-pulse'); showFloat(); };
-  f.addEventListener('input', markDirty); f.addEventListener('change', markDirty);
-  const leave = (e) => { if (dirty && document.getElementById('twForm') === f) { e.preventDefault(); e.returnValue = ''; } };
-  window.addEventListener('beforeunload', leave);
-  f.onsubmit = async (e) => {
-    e.preventDefault();
-    if (busy) return;
-    const its = {};
-    f.querySelectorAll('[data-twev]').forEach((r) => { its[r.dataset.twev] = { text: r.querySelector('[data-twtext]').value.trim(), link: r.querySelector('[data-twlink]').value.trim() }; });
-    try {
-      const sent = { on: f.on.checked, title: f.title.value.trim(), subtitle: f.subtitle.value.trim(), display: f.display.value, layout: f.layout.value, cols: Number(f.cols.value), fit: f.fit.value, perArea: Number(f.perArea.value) };
-      busy = true; saveBtn.disabled = true; setStatus('Saving…', ''); float.hidden = true;
-      document.getElementById('twErr')?.classList.add('hidden');
-      const r = await api('/api/admin/town', { method: 'PUT', body: { ...sent, items: its } });
-      // check the server really kept what was sent
-      const got = (r && r.cfg) || {};
-      const off = Object.keys(sent).filter((k) => !(k === 'title' && !sent.title) && String(got[k]) !== String(sent[k]));
-      const kept = got.items || {};
-      const lost = Object.entries(its).filter(([id, x]) => (x.text || x.link) && (!kept[id] || kept[id].text !== x.text)).length;
-      if (off.length || lost) throw new Error(`The server answered, but did not keep ${off.length ? 'these settings: ' + off.join(', ') : ''}${off.length && lost ? ' and ' : ''}${lost ? lost + ' description' + (lost > 1 ? 's' : '') : ''}. Please try again; if it keeps happening, send this message to support.`);
-      dirty = false; window.removeEventListener('beforeunload', leave);
-      sessionStorage.setItem('tj_tw_saved', '1'); toast('Your Town section saved'); reload();
-    } catch (err) { busy = false; saveBtn.disabled = false; setStatus('✗ Not saved. See the message at the top.', 'bad'); showFloat(); showErr('twErr', err.message); }
-  };
-  saveBtn.onclick = float.onclick = (e) => { e.preventDefault(); f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true })); };
-}
 async function mountPastEvents(el, title, count) {
   if (!el) return;
   let events = [];
@@ -10071,7 +9909,6 @@ const PAGE_SECTIONS = {
     { k: 'sponsors', label: '🤝 Sponsors', title: '🤝 Our Sponsors', note: 'Sponsor logos, 4 or more at a time, changing every few seconds. The list, timing and effects are set in the Sponsors card.' },
     { k: 'events', label: '🎟️ Upcoming events', title: 'Upcoming Events' },
     { k: 'ticketgen', label: '🖨️ Ticket Generator', title: '🎟️ Ticket Generator', text: "Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.", button: '🖨️ Order printed tickets' },
-    { k: 'town', label: "📍 What's happening in your town", note: 'Flyers of upcoming events, each with an optional description and a Find out more button. Its title, layout, descriptions and links are set in Admin → Your Town.' },
     { k: 'seating', label: '💺 Seated events', title: '💺 Sell Seated Events', text: "Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue's floor plan and fill it with seats.", button: '💺 Create a seated event' },
     { k: 'slider', label: '🎞️ Flyer slider', note: 'Its title and look are set in the Flyer slider card.' },
     { k: 'past', label: '⏮️ Expired events', title: '⏮️ Expired Events' },
@@ -14135,11 +13972,6 @@ const TJ_WIDGETS = {
     el.innerHTML = calendarHtml(o);
     mountCalendar(el.querySelector('.cal-section'));
   },
-  // [ticketjunkies widget="town"] / "TJ What's Happening in Your Town" Elementor widget (v3.0.37)
-  town(el) {
-    el.innerHTML = '<div class="tw-wrap"></div>';
-    mountTown(el.firstChild);
-  },
   // [ticketjunkies widget="sponsors" title="Our Sponsors"] / "TJ Sponsors" Elementor widget (v3.0.31)
   sponsors(el, o) {
     el.innerHTML = '<div class="sp-wrap"></div>';
@@ -14277,7 +14109,7 @@ function tjArrangeHome() {
   const promo = q('[data-tj-widget="promo"]') || [...P.children].find((c) => c.querySelector('a.elementor-button[href*="role=organizer"]')) || null;
   const units = {
     bar: q('[data-tj-widget="weather"]'), hero: q('[data-tj-widget="hero"]') || q('[data-tj-widget="search"]'), chips: q('[data-tj-widget="chips"]'),
-    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), sponsors: q('[data-tj-widget="sponsors"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, town: q('[data-tj-widget="town"]'), seating: q('[data-tj-widget="seating"]'),
+    map: q('[data-tj-widget="map"]'), calendar: q('[data-tj-widget="calendar"]'), sponsors: q('[data-tj-widget="sponsors"]'), events: gridEl, ticketgen: q('[data-tj-widget="ticketgen"]') || liftedTg, seating: q('[data-tj-widget="seating"]'),
     slider: q('[data-tj-widget="slider"]') || liftedSlider, past: q('[data-tj-widget="past"]') || liftedPast, venues: q('[data-tj-widget="venues"]') || liftedVenues, cities: q('[data-tj-widget="cities"]') || liftedCities, promo,
   };
   const saved = (k) => META.pages.home.find((s) => s.k === k) || {};

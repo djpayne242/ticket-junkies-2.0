@@ -460,7 +460,6 @@ final class TJ_Frontend {
       self::w('tj_sponsors', []),
       self::w('tj_grid', ['show_ticketgen' => '', 'show_slider' => '', 'show_past' => '', 'show_venues' => '', 'show_cities' => '']),
       self::w('tj_ticketgen', []),
-      self::w('tj_town', []),
       self::w('tj_seating', []),
       self::w('tj_slider', []),
       self::w('tj_past', []),
@@ -523,40 +522,41 @@ final class TJ_Frontend {
     return $added;
   }
 
-  /** v3.0.37: puts the new "TJ What's Happening in Your Town" widget between the Ticket Generator and Seated events on the home page (once).
-   *  Falls back to just before Seated events, then just after the calendar. The old layout is kept in "_tj_elementor_data_before_3037". */
-  public static function add_town_widget() {
-    if (get_option('tj_home_town_v1') || !current_user_can('edit_pages')) return;
-    update_option('tj_home_town_v1', 1, false);
+  /** v3.0.43: the "What's Happening in Your Town" section was removed. Once: take its widget off the home page
+   *  (old layout kept in "_tj_elementor_data_before_3043") and delete its saved settings. */
+  public static function remove_town_widget() {
+    if (get_option('tj_home_town_removed_v1') || !current_user_can('edit_pages')) return;
+    update_option('tj_home_town_removed_v1', 1, false);
     $pg = get_option('tj_pages', []);
     $ids = array_unique(array_filter([(int) get_option('page_on_front'), is_array($pg) ? (int) ($pg['home'] ?? 0) : 0]));
-    foreach ($ids as $id) self::add_town_to_page($id);
+    foreach ($ids as $id) self::remove_town_from_page($id);
+    delete_option('tj_town');
+    delete_option('tj_home_town_v1');
+    if (class_exists('TJ_Rest')) TJ_Rest::bump_cache();
+    do_action('litespeed_purge_all');
   }
-  public static function add_town_to_page($id) {
+  public static function remove_town_from_page($id) {
     $raw = get_post_meta($id, '_elementor_data', true);
-    if (!$raw || !is_string($raw) || strpos($raw, '"tj_town"') !== false) return false;
+    if (!$raw || !is_string($raw) || strpos($raw, '"tj_town"') === false) return false;
     $data = json_decode($raw, true);
     if (!is_array($data)) return false;
-    $done = false;
-    // 1) after the Ticket Generator  2) before Seated events  3) after the calendar
-    foreach ([['after', 'tj_ticketgen'], ['before', 'tj_seating'], ['after', 'tj_calendar']] as $rule) {
-      if ($done) break;
-      [$where, $type] = $rule;
-      $fix = function (array $els) use (&$fix, &$done, $where, $type) {
-        $out = [];
-        foreach ($els as $e) {
-          if (!empty($e['elements']) && is_array($e['elements'])) $e['elements'] = $fix($e['elements']);
-          $hit = !$done && ($e['widgetType'] ?? '') === $type;
-          if ($hit && $where === 'before') { $out[] = self::w('tj_town', []); $done = true; }
-          $out[] = $e;
-          if ($hit && $where === 'after') { $out[] = self::w('tj_town', []); $done = true; }
+    $n = 0;
+    $strip = function (array $els) use (&$strip, &$n) {
+      $out = [];
+      foreach ($els as $e) {
+        if (($e['widgetType'] ?? '') === 'tj_town') { $n++; continue; }
+        if (!empty($e['elements']) && is_array($e['elements'])) {
+          $had = count($e['elements']);
+          $e['elements'] = $strip($e['elements']);
+          if ($had && !$e['elements'] && ($e['elType'] ?? '') === 'container') continue; // a box that only held this widget
         }
-        return $out;
-      };
-      $data = $fix($data);
-    }
-    if (!$done) return false;
-    if (!get_post_meta($id, '_tj_elementor_data_before_3037', true)) update_post_meta($id, '_tj_elementor_data_before_3037', wp_slash($raw));
+        $out[] = $e;
+      }
+      return $out;
+    };
+    $data = $strip($data);
+    if (!$n) return false;
+    if (!get_post_meta($id, '_tj_elementor_data_before_3043', true)) update_post_meta($id, '_tj_elementor_data_before_3043', wp_slash($raw));
     update_post_meta($id, '_elementor_data', wp_slash(wp_json_encode($data)));
     delete_post_meta($id, '_elementor_css');
     delete_post_meta($id, '_elementor_element_cache');

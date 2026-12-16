@@ -169,6 +169,8 @@ function applyBundledFlyers() {
 
 // Upgrades older databases and guarantees an administrator account exists.
 function migrate() {
+  // v3.0.43: the "What's happening in your town" section was removed; forget its saved settings
+  if (db.settings && db.settings.town) delete db.settings.town;
   // The admin Sandbox was removed: clear any simulated test orders and test messages it left behind
   // (they never counted toward sales or ticket inventory).
   if (Array.isArray(db.orders) && db.orders.some((o) => o.test)) db.orders = db.orders.filter((o) => !o.test);
@@ -5267,77 +5269,6 @@ function applyVenuePhotos() {
   }
   if (changed) saveDb();
 }
-// ---------- "What's happening in your town" (home page section; Admin → Your Town) ----------
-// v3.0.39: no location buttons or venue list. Flyers of upcoming events in a layout the admin picks, each with an
-// optional description and a "Find out more" link (set per event in Admin → Your Town; blank link = the event page).
-const TOWN_DEF = { on: true, title: "📍 What's Happening in Your Town", subtitle: 'Upcoming events near you', display: 'flyers', layout: 'grid', cols: 4, fit: 'whole', perArea: 8 };
-const TOWN_LAYOUTS = ['grid', 'list', 'carousel'], TOWN_FITS = ['whole', 'fill'];
-function townCfg() {
-  const t = db.settings.town || {};
-  const c = { ...TOWN_DEF, ...t, items: t.items && typeof t.items === 'object' ? t.items : {} };
-  if (c.subtitle === 'Pick a place to see what is on near you') c.subtitle = TOWN_DEF.subtitle; // old default (location buttons are gone)
-  if (!TOWN_LAYOUTS.includes(c.layout)) c.layout = 'grid';
-  if (!TOWN_FITS.includes(c.fit)) c.fit = 'whole';
-  if (!['flyers', 'cards'].includes(c.display)) c.display = 'flyers';
-  for (const k of ['kinds', 'places', 'defaultKind', 'showVenues', 'showEmpty']) delete c[k]; // from v3.0.37, no longer used
-  return c;
-}
-// upcoming in-person events, soonest first; a repeating event shows once with "+N more dates"
-function townEvents(viewer) {
-  const seen = new Map(), out = [];
-  for (const e of upcomingPublished().filter((x) => x.format !== 'virtual').sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))) {
-    if (e.seriesId) { if (seen.has(e.seriesId)) { seen.get(e.seriesId).moreDates++; continue; } const pe = { ...publicEvent(e, viewer), moreDates: 0 }; seen.set(e.seriesId, pe); out.push(pe); }
-    else out.push(publicEvent(e, viewer));
-    if (out.length >= 200) break;
-  }
-  return out;
-}
-function townLink(v) {
-  const s = String(v ?? '').trim();
-  if (!s) return '';
-  if (s.length > 500) fail(400, 'A Find out more link must be 500 characters or fewer');
-  if (/[\s<>"'`]/.test(s)) fail(400, 'A Find out more link cannot contain spaces or quotes: ' + s.slice(0, 60));
-  if (/^(https?:\/\/|\/|#\/|mailto:|tel:)/i.test(s)) return s;
-  if (/^[\w-]+(\.[\w-]+)+(\/.*)?$/i.test(s)) return 'https://' + s;
-  fail(400, 'Find out more links must start with https://, / or #/ (got "' + s.slice(0, 60) + '")');
-}
-route('GET', '/api/town', ({ req }) => {
-  const { items, ...cfg } = townCfg();
-  if (!cfg.on) return { cfg: { on: false } };
-  const events = townEvents(currentUser(req));
-  const shown = {}; for (const e of events) if (items[e.id]) shown[e.id] = items[e.id];
-  return { cfg, items: shown, events };
-});
-const townAdminView = () => ({ cfg: townCfg(), events: townEvents(null).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, imageUrl: e.imageUrl || '', venue: e.venue || '', city: e.city || '', moreDates: e.moreDates || 0 })) });
-route('GET', '/api/admin/town', ({ req }) => { requireAdmin(req); return townAdminView(); });
-route('PUT', '/api/admin/town', ({ req, body }) => {
-  requireAdmin(req);
-  const c = townCfg();
-  if (body.on !== undefined) c.on = !!body.on;
-  if (body.title !== undefined) c.title = str(body.title, { name: 'Title', max: 80 }) || TOWN_DEF.title;
-  if (body.subtitle !== undefined) c.subtitle = str(body.subtitle, { name: 'Text under the title', max: 160 });
-  if (body.display !== undefined) { if (!['flyers', 'cards'].includes(body.display)) fail(400, 'Pick how events are shown'); c.display = body.display; }
-  if (body.layout !== undefined) { if (!TOWN_LAYOUTS.includes(body.layout)) fail(400, 'Pick a flyer layout'); c.layout = body.layout; }
-  if (body.fit !== undefined) { if (!TOWN_FITS.includes(body.fit)) fail(400, 'Pick how each flyer fits its box'); c.fit = body.fit; }
-  if (body.cols !== undefined) { const v = Number(body.cols); if (!Number.isInteger(v) || v < 2 || v > 6) fail(400, 'Show 2 to 6 flyers per row'); c.cols = v; }
-  if (body.perArea !== undefined) { const v = Number(body.perArea); if (!Number.isInteger(v) || v < 2 || v > 24) fail(400, 'Show 2 to 24 flyers at a time'); c.perArea = v; }
-  if (body.items !== undefined) {
-    if (!body.items || typeof body.items !== 'object' || Array.isArray(body.items)) fail(400, 'Descriptions are not valid');
-    const out = { ...c.items };
-    for (const [id, x] of Object.entries(body.items).slice(0, 500)) {
-      if (!/^[\w-]{1,64}$/.test(id) || !x || typeof x !== 'object') continue;
-      const text = str(x.text, { name: 'Description', max: 400 }), link = townLink(x.link);
-      if (text || link) out[id] = { text, link }; else delete out[id];
-    }
-    // forget descriptions of events that are gone or over
-    const live = new Set(db.events.filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() > Date.now()).map((e) => e.id));
-    for (const id of Object.keys(out)) if (!live.has(id)) delete out[id];
-    c.items = out;
-  }
-  db.settings.town = c;
-  saveDb();
-  return townAdminView();
-});
 route('GET', '/api/venues', () => {
   applyVenuePhotos();
   const now = Date.now();
@@ -5362,7 +5293,7 @@ route('GET', '/api/venues/:id', ({ req, params }) => {
 
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'town', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');
