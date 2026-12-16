@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.38 — Your Town shows event flyers
+
+**"What's Happening in Your Town" now shows event flyers**
+- Each event in the section now shows as its **flyer** instead of an event card. The whole flyer shows, never cropped; tall, square and wide flyers all fit, with a soft blurred backdrop. **Tap a flyer to open the event** and get tickets.
+- Events with more than one date show a "+N more dates" tag on the flyer.
+- Events without a flyer yet show their coloured cover with the event name and date.
+- Phones show two flyers per row.
+
+**Admin Panel → Your Town:** new **"Show events as"** choice, **Flyers** (the new default) or **Event cards** (the old look with picture, date, venue and price).
+
+**FAQ:** "How do I find events in my town?" now mentions the flyers (applied once when the dashboard is opened).
+
 ## What's new in 3.0.37 — What's Happening in Your Town
 
 **New home page section: "What's Happening in Your Town"**

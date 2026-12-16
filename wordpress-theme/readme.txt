@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.38 =
+* Released together with plugin 3.0.38 (Your Town section shows event flyers). No theme changes.
+
 = 3.0.37 =
 * Released together with plugin 3.0.37 (What's Happening in Your Town section). No theme changes.
 

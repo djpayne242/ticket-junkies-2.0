@@ -5271,7 +5271,7 @@ function applyVenuePhotos() {
 // state and island (set in Admin → Your Town). The page groups upcoming events by whichever of these the visitor picks.
 const TOWN_KINDS = ['city', 'town', 'county', 'state', 'island'];
 const TOWN_LABELS = { city: 'City', town: 'Town', county: 'County', state: 'State', island: 'Island' };
-const TOWN_DEF = { on: true, title: "📍 What's Happening in Your Town", subtitle: 'Pick a place to see what is on near you', defaultKind: 'city', perArea: 8, showVenues: true, showEmpty: false };
+const TOWN_DEF = { on: true, title: "📍 What's Happening in Your Town", subtitle: 'Pick a place to see what is on near you', defaultKind: 'city', display: 'flyers', perArea: 8, showVenues: true, showEmpty: false };
 const townKey = (c) => String(c || '').trim().toLowerCase().replace(/\s+/g, ' ');
 function townCfg() {
   const t = db.settings.town || {};
@@ -5309,6 +5309,7 @@ route('PUT', '/api/admin/town', ({ req, body }) => {
   if (body.subtitle !== undefined) c.subtitle = str(body.subtitle, { name: 'Text under the title', max: 160 });
   if (body.defaultKind !== undefined) { if (!TOWN_KINDS.includes(body.defaultKind)) fail(400, 'Pick which grouping shows first'); c.defaultKind = body.defaultKind; }
   if (body.perArea !== undefined) { const v = Number(body.perArea); if (!Number.isInteger(v) || v < 2 || v > 24) fail(400, 'Show 2 to 24 events at a time'); c.perArea = v; }
+  if (body.display !== undefined) { if (!['flyers', 'cards'].includes(body.display)) fail(400, 'Pick how events are shown'); c.display = body.display; }
   for (const k of ['showVenues', 'showEmpty']) if (body[k] !== undefined) c[k] = !!body[k];
   if (body.kinds !== undefined) {
     if (!Array.isArray(body.kinds)) fail(400, 'Groupings are not valid');

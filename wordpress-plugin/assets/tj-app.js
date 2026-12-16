@@ -9528,6 +9528,18 @@ function townPlace(city, places) {
   if (!sv) return townGuess(city);
   return { city: sv.city || String(city || '').trim(), town: sv.town || '', county: sv.county || '', state: sv.state || '', island: sv.island || '' };
 }
+// v3.0.38: one event as its flyer (whole flyer, never cropped). No flyer yet: the event's coloured cover with its name.
+function townFlyer(ev) {
+  const url = (eventFlyers(ev)[0] || {}).url || '';
+  const when = cardWhen(ev);
+  const label = `${ev.title}, ${when}${ev.venue ? ', ' + ev.venue : ''}`;
+  if (!url) return `<a class="tw-flyer tw-noimg" href="#/event/${esc(ev.id)}" aria-label="${esc(label)}">${cover(ev)}<span class="tw-fdate">${esc(when)}</span></a>`;
+  return `<a class="tw-flyer" href="#/event/${esc(ev.id)}" aria-label="${esc(label)}" title="${esc(ev.title)}">
+    <img class="tw-fbg" src="${esc(url)}" alt="" aria-hidden="true" loading="lazy" decoding="async" />
+    <img class="tw-fimg" src="${esc(url)}" alt="${esc(ev.title)} flyer" loading="lazy" decoding="async" />
+    ${ev.moreDates ? `<span class="tw-fmore">+${ev.moreDates} more date${ev.moreDates > 1 ? 's' : ''}</span>` : ''}
+  </a>`;
+}
 async function mountTown(el) {
   if (!el) return;
   let d;
@@ -9564,7 +9576,7 @@ async function mountTown(el) {
       <div class="tw-areas" role="group" aria-label="${esc(kind.label)}">${kind.groups.map((x) => `<button type="button" class="tw-area${x === g ? ' on' : ''}" aria-pressed="${x === g}" data-twa="${esc(x.name)}">${esc(x.name)}<span class="tw-n">${x.events.length}</span></button>`).join('')}</div>
       <div class="tw-body">
         <h3 class="tw-where">${n ? `🎉 ${n} upcoming event${n === 1 ? '' : 's'} in ${esc(g.name)}` : `No upcoming events in ${esc(g.name)} yet. Check back soon!`}</h3>
-        ${evs.length ? `<div class="grid tw-grid">${evs.map((e) => card(e)).join('')}</div>` : ''}
+        ${evs.length ? (c.display === 'cards' ? `<div class="grid tw-grid">${evs.map((e) => card(e)).join('')}</div>` : `<div class="tw-flyers">${evs.map(townFlyer).join('')}</div>`) : ''}
         ${n > per ? `<div class="pe-foot"><button type="button" class="btn btn-ghost tw-more">${all ? 'Show fewer' : `See all ${n} events in ${esc(g.name)}`}</button></div>` : ''}
         ${c.showVenues && g.venues.length ? `<div class="tw-venues"><h4>📍 Venues in ${esc(g.name)}</h4><div class="tw-vlist">${g.venues.map((v) => `<a class="tw-venue" href="#/venue/${esc(v.id)}"><img src="${esc(venueImg(v))}" alt="" loading="lazy" /><span class="tw-vtxt"><strong>${esc(v.name)}</strong><span class="muted small">${v.upcoming ? `🎟️ ${v.upcoming} upcoming` : esc(v.address || v.city)}</span></span></a>`).join('')}</div></div>` : ''}
       </div>
@@ -9601,6 +9613,7 @@ async function adminTown(body, params, reload) {
         <div class="tw-krows" id="twKinds"></div>
         <div class="row">
           <div class="field"><label>Show first</label><select name="defaultKind" id="twDefault"></select></div>
+          <div class="field"><label>Show events as</label><select name="display"><option value="flyers"${cfg.display !== 'cards' ? ' selected' : ''}>Flyers</option><option value="cards"${cfg.display === 'cards' ? ' selected' : ''}>Event cards</option></select><span class="muted small">Flyers: just the event flyer; tap it to open the event. Cards: picture, date, venue and price. Events without a flyer show their coloured cover and name.</span></div>
           <div class="field"><label>Events shown at a time</label><input name="perArea" type="number" min="2" max="24" value="${esc(String(cfg.perArea))}" /><span class="muted small">A "See all" button shows the rest.</span></div>
         </div>
         <label class="check"><input type="checkbox" name="showVenues" ${cfg.showVenues ? 'checked' : ''} /> <span>Show the venues in each place (from Admin → Venues)</span></label>
@@ -9638,7 +9651,7 @@ async function adminTown(body, params, reload) {
     const places = {};
     f.querySelectorAll('.tw-pl tbody tr').forEach((tr) => { const p = {}; tr.querySelectorAll('[data-tf]').forEach((inp) => { p[inp.dataset.tf] = inp.value.trim(); }); places[tr.dataset.key] = p; });
     try {
-      await api('/api/admin/town', { method: 'PUT', body: { on: f.on.checked, title: f.title.value, subtitle: f.subtitle.value, defaultKind: dsel.value, perArea: Number(f.perArea.value), showVenues: f.showVenues.checked, showEmpty: f.showEmpty.checked, kinds: kinds.map(({ k, label, on }) => ({ k, label, on })), places } });
+      await api('/api/admin/town', { method: 'PUT', body: { on: f.on.checked, title: f.title.value, subtitle: f.subtitle.value, defaultKind: dsel.value, display: f.display.value, perArea: Number(f.perArea.value), showVenues: f.showVenues.checked, showEmpty: f.showEmpty.checked, kinds: kinds.map(({ k, label, on }) => ({ k, label, on })), places } });
       toast("Your Town section saved"); reload();
     } catch (err) { showErr('twErr', err.message); }
   };

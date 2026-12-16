@@ -3930,7 +3930,7 @@ class TJ_Rest {
   private static function town_key($c) { return preg_replace('/\s+/', ' ', strtolower(trim((string) $c))); }
   public static function town_cfg() {
     $t = get_option('tj_town', array()); if (!is_array($t)) $t = array();
-    $d = array('on' => true, 'title' => "📍 What's Happening in Your Town", 'subtitle' => 'Pick a place to see what is on near you', 'defaultKind' => 'city', 'perArea' => 8, 'showVenues' => true, 'showEmpty' => false);
+    $d = array('on' => true, 'title' => "📍 What's Happening in Your Town", 'subtitle' => 'Pick a place to see what is on near you', 'defaultKind' => 'city', 'display' => 'flyers', 'perArea' => 8, 'showVenues' => true, 'showEmpty' => false);
     $c = array_merge($d, $t);
     $saved = isset($t['kinds']) && is_array($t['kinds']) ? $t['kinds'] : array();
     $kinds = array();
@@ -3941,6 +3941,7 @@ class TJ_Rest {
     usort($kinds, function ($a, $b) { return $a['order'] - $b['order']; });
     $c['kinds'] = $kinds;
     $c['places'] = isset($t['places']) && is_array($t['places']) ? $t['places'] : array();
+    if (!in_array($c['display'], array('flyers', 'cards'), true)) $c['display'] = 'flyers';
     $c['on'] = (bool) $c['on']; $c['showVenues'] = (bool) $c['showVenues']; $c['showEmpty'] = (bool) $c['showEmpty']; $c['perArea'] = (int) $c['perArea'];
     return $c;
   }
@@ -4005,6 +4006,7 @@ class TJ_Rest {
     if (self::has($b, 'defaultKind')) { if (!in_array($b['defaultKind'], self::$TOWN_KINDS, true)) self::fail(400, 'Pick which grouping shows first'); $cfg['defaultKind'] = $b['defaultKind']; }
     if (self::has($b, 'perArea')) { $v = $b['perArea']; if (!is_numeric($v) || (int) $v != $v || $v < 2 || $v > 24) self::fail(400, 'Show 2 to 24 events at a time'); $cfg['perArea'] = (int) $v; }
     foreach (array('showVenues', 'showEmpty') as $k) if (self::has($b, $k)) $cfg[$k] = (bool) $b[$k];
+    if (self::has($b, 'display')) { if (!in_array($b['display'], array('flyers', 'cards'), true)) self::fail(400, 'Pick how events are shown'); $cfg['display'] = $b['display']; }
     if (self::has($b, 'kinds')) {
       if (!is_array($b['kinds'])) self::fail(400, 'Groupings are not valid');
       $in = array_values($b['kinds']); $kinds = array(); $any = false;
