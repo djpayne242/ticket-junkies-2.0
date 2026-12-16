@@ -4500,3 +4500,5 @@ table.tw-pl { table-layout: fixed; width: 100%; }
 .scan-vol input { width: 100%; accent-color: var(--orange, #eb742a); }
 #scanTorch.on { background: #ffd54a; color: #1b1b1b; border-color: #ffd54a; }
 @media (max-width: 600px) { .sc-grid { grid-template-columns: 1fr; } .scan-vol { flex: 1 1 100%; } }
+#scannerCard .check { justify-content: flex-start; text-align: left; }
+#scannerCard .check span { text-align: left; }

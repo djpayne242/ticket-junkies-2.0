@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.42 =
+* Released together with plugin 3.0.42 (Ticket Scanner settings layout fix). No theme changes.
+
 = 3.0.41 =
 * Released together with plugin 3.0.41 (Ticket Scanner settings). No theme changes.
 
