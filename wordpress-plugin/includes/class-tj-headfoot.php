@@ -27,6 +27,7 @@ class TJ_HeadFoot {
     add_action('customize_controls_enqueue_scripts', [__CLASS__, 'enqueue_fields']);
     add_action('admin_init', ['TJ_Frontend', 'split_home'], 31);
     add_action('admin_init', ['TJ_Frontend', 'add_sponsors_widget'], 32);
+    add_action('admin_init', ['TJ_Frontend', 'add_town_widget'], 33);
     add_action('admin_init', ['TJ_Frontend', 'elementor_audit_fix'], 32);
     add_action('init', function () { add_post_type_support('page', 'excerpt'); }); // Page Settings → Excerpt in Elementor and WordPress
     // Customize → Menus: the header links are drawn by the app, so reload the preview when the header menu changes

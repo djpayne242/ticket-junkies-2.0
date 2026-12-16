@@ -74,6 +74,7 @@ trait TJ_Sections_Controls {
     return [
       'home' => ['bar' => ['🕒 Clock & weather bar'], 'hero' => ['🔎 Big search box', 'Get your ticket fix.', 'Discover the hottest parties, concerts, comedy shows and festivals — or launch your own event and start selling tickets in minutes.'],
         'chips' => ['🏷️ Category buttons'], 'map' => ['🗺️ Events map', '🗺️ Live Events on the Map'], 'calendar' => ['📅 Calendar', '📅 Calendar of Events'], 'events' => ['🎟️ Upcoming events', 'Upcoming Events'], 'ticketgen' => ['🖨️ Ticket Generator', '🎟️ Ticket Generator', 'Promoter, party-goer or just visiting? Order real, physical tickets, printed and designed your way. Every ticket gets its own unique QR code and is security protected, so copies get caught at the door. Scan them in seconds with the TicketJunkies Ticket Scanner.'],
+        'town' => ['📍 What\'s happening in your town'],
         'seating' => ['💺 Seated events', '💺 Sell Seated Events', 'Theatres, galas, comedy clubs, arenas and lounges: let every guest pick their exact seat. Build your seat map in minutes. Draw it yourself, or upload your venue\'s floor plan and fill it with seats.', '💺 Create a seated event'],
         'slider' => ['🎞️ Flyer slider'], 'past' => ['⏮️ Expired events', '⏮️ Expired Events'], 'venues' => ['🏛️ Venues', '📍 Venues'], 'cities' => ['🏙️ Popular cities', '🏙️ Popular Cities'], 'promo' => ['📣 "Sell tickets here" band', 'Throw events? Sell tickets here.', 'Create your event page, set ticket types and prices, track sales and check guests in at the door.', "Start selling — it's free"]],
       'event' => ['weather' => ['🌤️ Weather forecast'], 'about' => ['📝 About this event', 'About This Event'], 'organizers' => ['🎤 Organizers', 'Organizers'], 'venue' => ['📍 Venue map', '📍 Venue & Directions'], 'slider' => ['🎞️ Flyer slider (always at the bottom)'], 'similar' => ['🔁 Similar events (always last)', 'Similar Events']],
@@ -293,6 +294,13 @@ class TJ_W_Slider extends TJ_Widget_Base { protected $tj_type = 'slider';
   }
 }
 
+class TJ_W_Town extends TJ_Widget_Base { protected $tj_type = 'town';
+  public function get_name() { return 'tj_town'; } public function get_title() { return "TJ What's Happening in Your Town"; } public function get_icon() { return 'eicon-map-pin'; }
+  protected function tj_content_controls() {
+    $this->add_control('town_note', ['type' => Controls_Manager::RAW_HTML, 'raw' => '<small>Upcoming events grouped by city, town, county, state or island, with the venues in each place. The title, groupings and places are set in <b>Admin Panel → Your Town</b>.</small>']);
+  }
+  protected function tj_opts(array $s) { return []; }
+}
 class TJ_W_Sponsors extends TJ_Widget_Base { protected $tj_type = 'sponsors';
   public function get_name() { return 'tj_sponsors'; } public function get_title() { return 'TJ Sponsors'; } public function get_icon() { return 'eicon-logo'; }
   protected function tj_content_controls() {
@@ -547,5 +555,5 @@ class TJ_W_Blog extends \Elementor\Widget_Base {
 }
 
 function tj_elementor_widget_classes() {
-  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Seating', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Sponsors', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home', 'TJ_W_ContactForm', 'TJ_W_Blog'];
+  return ['TJ_W_SiteHeader', 'TJ_W_TicketGen', 'TJ_W_Seating', 'TJ_W_Slider', 'TJ_W_Hero', 'TJ_W_Search', 'TJ_W_Weather', 'TJ_W_Cta', 'TJ_W_Chips', 'TJ_W_Map', 'TJ_W_Calendar', 'TJ_W_Sponsors', 'TJ_W_Town', 'TJ_W_Grid', 'TJ_W_Past', 'TJ_W_Venues', 'TJ_W_Cities', 'TJ_W_Promo', 'TJ_W_Event', 'TJ_W_Checkout', 'TJ_W_Tickets', 'TJ_W_Organizer', 'TJ_W_Admin', 'TJ_W_Login', 'TJ_W_Register', 'TJ_W_Ticket', 'TJ_W_Scanner', 'TJ_W_Home', 'TJ_W_ContactForm', 'TJ_W_Blog'];
 }

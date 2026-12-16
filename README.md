@@ -22,6 +22,23 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.37 — What's Happening in Your Town
+
+**New home page section: "What's Happening in Your Town"**
+- Sits on the home page **between the Ticket Generator and Seated events**.
+- Visitors pick how to group events, **City, Town, County, State or Island**, then tap a place to see its upcoming events (normal event cards) and the venues there. The site remembers their choice. No account needed.
+- **Syncs on its own:** every city used by your events and venues becomes a place automatically, with counts of upcoming events, events and venues.
+- Known Bahamas places are filled in for you (for example Nassau → island New Providence, Freeport → Grand Bahama), plus common US cities and Caribbean islands.
+
+**New Admin Panel menu: Your Town**
+- Turn the section on or off and change its title and the text under it.
+- Turn each grouping on or off, rename it (for example State → Country) and change the order of the buttons.
+- Pick which grouping shows first, how many events show at a time ("See all" shows the rest), and whether to show venues.
+- **Places table:** set each city's town, county, state and island. Use "Show as" to join different spellings of one city. New places are marked **New**.
+- The section can also be moved or hidden in Settings → Page sections, and there is a new **TJ What's Happening in Your Town** Elementor widget.
+
+**FAQ:** new question "How do I find events in my town?" (added once when the dashboard is opened).
+
 ## What's new in 3.0.36 — Log-in timer fixes
 
 **Log-in timer fixes: no more being logged out while you're using the site**

@@ -5266,6 +5266,72 @@ function applyVenuePhotos() {
   }
   if (changed) saveDb();
 }
+// ---------- v3.0.37: "What's happening in your town" (home page section; Admin → Your Town) ----------
+// Events and venues only have a city, so every city found in them is a "place" that can also have a town, county,
+// state and island (set in Admin → Your Town). The page groups upcoming events by whichever of these the visitor picks.
+const TOWN_KINDS = ['city', 'town', 'county', 'state', 'island'];
+const TOWN_LABELS = { city: 'City', town: 'Town', county: 'County', state: 'State', island: 'Island' };
+const TOWN_DEF = { on: true, title: "📍 What's Happening in Your Town", subtitle: 'Pick a place to see what is on near you', defaultKind: 'city', perArea: 8, showVenues: true, showEmpty: false };
+const townKey = (c) => String(c || '').trim().toLowerCase().replace(/\s+/g, ' ');
+function townCfg() {
+  const t = db.settings.town || {};
+  const kinds = TOWN_KINDS.map((k) => { const x = (Array.isArray(t.kinds) ? t.kinds : []).find((y) => y && y.k === k) || {}; return { k, label: x.label || TOWN_LABELS[k], on: x.on !== false, order: Number.isFinite(x.order) ? x.order : TOWN_KINDS.indexOf(k) }; }).sort((a, b) => a.order - b.order);
+  return { ...TOWN_DEF, ...t, kinds, places: t.places && typeof t.places === 'object' ? t.places : {} };
+}
+// every city used by an event or a venue (the list syncs itself as events and venues are added)
+function townCities() {
+  const m = new Map(), now = Date.now();
+  const add = (city, k) => { const n = String(city || '').trim(); if (!n) return; const key = townKey(n); const x = m.get(key) || { name: n, events: 0, upcoming: 0, venues: 0 }; x[k]++; m.set(key, x); };
+  for (const e of db.events) { if (e.status !== 'published' || e.format === 'virtual') continue; add(e.city, 'events'); if (new Date(e.endsAt).getTime() > now) add(e.city, 'upcoming'); }
+  for (const v of db.venues || []) if (v.listed !== false) add(v.city, 'venues');
+  return [...m.values()].sort((a, b) => b.upcoming - a.upcoming || a.name.localeCompare(b.name));
+}
+route('GET', '/api/town', ({ req }) => {
+  const c = townCfg();
+  if (!c.on) return { cfg: { on: false } };
+  const viewer = currentUser(req), seen = new Map(), events = [];
+  for (const e of upcomingPublished().filter((x) => x.format !== 'virtual' && x.city).sort((a, b) => new Date(a.startsAt) - new Date(b.startsAt))) {
+    if (e.seriesId) { if (seen.has(e.seriesId)) { seen.get(e.seriesId).moreDates++; continue; } const pe = { ...publicEvent(e, viewer), moreDates: 0 }; seen.set(e.seriesId, pe); events.push(pe); }
+    else events.push(publicEvent(e, viewer));
+    if (events.length >= 200) break;
+  }
+  const now = Date.now();
+  const venues = c.showVenues ? (db.venues || []).filter((v) => v.listed !== false && v.city).map((v) => ({ id: v.id, name: v.name, city: v.city, address: v.address || '', imageUrl: v.imageUrl || '', upcoming: venueEventsOf(v).filter((e) => e.status === 'published' && new Date(e.endsAt).getTime() > now).length })) : [];
+  const { places, ...cfg } = c;
+  return { cfg, places, cities: townCities().map((x) => x.name), events, venues };
+});
+route('GET', '/api/admin/town', ({ req }) => { requireAdmin(req); return { cfg: townCfg(), cities: townCities() }; });
+route('PUT', '/api/admin/town', ({ req, body }) => {
+  requireAdmin(req);
+  const c = townCfg();
+  if (body.on !== undefined) c.on = !!body.on;
+  if (body.title !== undefined) c.title = str(body.title, { name: 'Title', max: 80 }) || TOWN_DEF.title;
+  if (body.subtitle !== undefined) c.subtitle = str(body.subtitle, { name: 'Text under the title', max: 160 });
+  if (body.defaultKind !== undefined) { if (!TOWN_KINDS.includes(body.defaultKind)) fail(400, 'Pick which grouping shows first'); c.defaultKind = body.defaultKind; }
+  if (body.perArea !== undefined) { const v = Number(body.perArea); if (!Number.isInteger(v) || v < 2 || v > 24) fail(400, 'Show 2 to 24 events at a time'); c.perArea = v; }
+  for (const k of ['showVenues', 'showEmpty']) if (body[k] !== undefined) c[k] = !!body[k];
+  if (body.kinds !== undefined) {
+    if (!Array.isArray(body.kinds)) fail(400, 'Groupings are not valid');
+    c.kinds = TOWN_KINDS.map((k) => { const i = body.kinds.findIndex((y) => y && y.k === k); const x = i >= 0 ? body.kinds[i] : {}; return { k, label: str(x.label, { name: 'Grouping name', max: 30 }) || TOWN_LABELS[k], on: x.on !== false, order: i >= 0 ? i : TOWN_KINDS.indexOf(k) }; }).sort((a, b) => a.order - b.order);
+    if (!c.kinds.some((x) => x.on)) fail(400, 'Turn on at least one grouping (City, Town, County, State or Island)');
+  }
+  if (body.places !== undefined) {
+    if (!body.places || typeof body.places !== 'object' || Array.isArray(body.places)) fail(400, 'Places are not valid');
+    const out = {};
+    for (const [key, p] of Object.entries(body.places).slice(0, 2000)) {
+      const k = townKey(key); if (!k || !p || typeof p !== 'object') continue;
+      const row = {};
+      for (const f of ['town', 'county', 'state', 'island']) row[f] = str(p[f], { name: TOWN_LABELS[f], max: 80 });
+      row.city = str(p.city, { name: 'City', max: 80 }) || key;
+      out[k] = row;
+    }
+    c.places = out;
+  }
+  if (!c.kinds.find((x) => x.k === c.defaultKind && x.on)) c.defaultKind = (c.kinds.find((x) => x.on) || { k: 'city' }).k;
+  db.settings.town = c;
+  saveDb();
+  return { cfg: townCfg(), cities: townCities() };
+});
 route('GET', '/api/venues', () => {
   applyVenuePhotos();
   const now = Date.now();
@@ -5290,7 +5356,7 @@ route('GET', '/api/venues/:id', ({ req, params }) => {
 
 // ==================== Page sections (Admin → Settings → Page sections) ====================
 // Order, show / hide and wording of the home page and event page sections. Empty lists = the original layout.
-const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
+const PAGE_SECTION_KEYS = { home: ['bar', 'hero', 'chips', 'map', 'calendar', 'sponsors', 'events', 'ticketgen', 'town', 'seating', 'slider', 'past', 'venues', 'cities', 'promo'], event: ['weather', 'about', 'organizers', 'venue', 'slider', 'similar'] };
 function pagesSettings() { const p = db.settings.pages || {}; return { home: Array.isArray(p.home) ? p.home : [], event: Array.isArray(p.event) ? p.event : [] }; }
 function cleanPageSections(kind, list) {
   if (!Array.isArray(list)) fail(400, 'Page sections must be a list');
