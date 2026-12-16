@@ -543,8 +543,7 @@ const ICONS = {
   qr: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM20 14v1M14 20h1M17 17h4v4h-4"/></svg>',
   more: '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>',
 };
-// v3.0.15: event-name link (afro-nights-party.ticketjunkies.com) when Admin → Settings → 🔗 Event links is on
-const shareUrl = (ev) => (ev.shareUrl ? ev.shareUrl : ev.url ? new URL(ev.url, location.href).href : `${TJ.home}e/${ev.id}`);
+const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${TJ.home}e/${ev.id}`);
 function shareText(ev, going = false) {
   const when = new Date(ev.startsAt).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
   return going
@@ -8695,7 +8694,6 @@ async function pageAdmin(tab, sub, params) {
       </div>
       ${captchaSettingsHtml(settings)}
       ${mapsSettingsHtml(settings)}
-      ${eventLinksSettingsHtml()}
       ${categoriesSettingsHtml()}
       ${ppvSettingsHtml()}
       ${contactsSettingsHtml(settings)}
@@ -8726,7 +8724,7 @@ async function pageAdmin(tab, sub, params) {
     // each card is wired on its own: a problem in one card never stops the others from working
     for (const [name, fn] of [['categories', () => bindCategoriesSettings()], ['pay-per-view', () => bindPpvSettings()], ['notifications', () => bindNotifSettings()], ['maps', () => bindMapsSettings()], ['captcha', () => bindCaptchaSettings()],
       ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()], ['sponsors', () => bindSponsorsSettings(settings)], ['scanner', () => bindScannerSettings(settings)],
-      ['past events', () => bindPastSlideSettings()], ['event links', () => bindEventLinksSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
+      ['past events', () => bindPastSlideSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
       try { const p = fn(); if (p && typeof p.catch === 'function') p.catch((err) => console.error('[TicketJunkies] settings card "' + name + '":', err)); }
       catch (err) { console.error('[TicketJunkies] settings card "' + name + '":', err); }
     }
@@ -10426,71 +10424,6 @@ function bindSliderSettings() {
 
 // ---------- Expired events slider (home page; Admin → Settings → Expired events slider) ----------
 // ---------- v3.0.15: Admin → Settings → 🔗 Event links (event name in front of the domain) ----------
-function eventLinksSettingsHtml() {
-  return `<div class="form-card" style="max-width:820px;margin-top:20px" id="evLinksCard">
-    <h3>🔗 Event links</h3>
-    <p class="muted small">Give every event its own address with the event's name in front, like <strong>afro-nights-party.ticketjunkies.com</strong>. The Share button, event QR codes and "event created" emails use it, and opening it shows the event. The usual /event/… links keep working.</p>
-    <div id="evLinksBody"><div class="loading">Loading…</div></div>
-  </div>`;
-}
-async function bindEventLinksSettings() {
-  const box = document.getElementById('evLinksBody'); if (!box) return;
-  let { links: L } = await api('/api/admin/event-links');
-  const sample = (d) => `afro-nights-party.${d || L.baseDomain}`;
-  const draw = () => {
-    box.innerHTML = `${errBox('elErr')}
-      <form id="elForm">
-        <label class="check el-on"><input type="checkbox" name="subdomains" ${L.subdomains ? 'checked' : ''} /> <strong>Use event-name links</strong> <span class="badge ${L.subdomains ? 'published' : 'draft'}">${L.subdomains ? 'On' : 'Off'}</span></label>
-        <div class="row">
-          <div class="field"><label>Your domain</label><input name="domain" value="${esc(L.domain)}" placeholder="${esc(L.baseDomain)}" autocapitalize="none" spellcheck="false" /></div>
-          <div class="field"><label>Example link</label><div class="el-sample" id="elSample">${esc(sample(L.domain))}</div></div>
-        </div>
-        <div class="el-btns"><button class="btn btn-primary" type="submit">Save event links</button><button class="btn btn-ghost" type="button" id="elTest">🧪 Test my setup</button></div>
-        <div id="elResult" class="el-result hidden"></div>
-      </form>
-      <details class="el-help"><summary>One-time setup at your web host (needed before you switch it on)</summary>
-        <ol>
-          <li><strong>DNS:</strong> where your domain's DNS is managed (your host, GoDaddy, Namecheap, Cloudflare…), add a record with the name <code>*</code>: either an <strong>A</strong> record to the same IP address as ${esc(L.baseDomain)}, or a <strong>CNAME</strong> to ${esc(L.baseDomain)}.</li>
-          <li><strong>Hosting:</strong> add the wildcard subdomain <code>*.${esc(L.baseDomain)}</code> and point it at the <strong>same folder</strong> as your website (in cPanel: Domains → Create a new domain → <code>*.${esc(L.baseDomain)}</code>, with "Share document root" ticked).</li>
-          <li><strong>Security (https):</strong> get an SSL certificate that covers <code>*.${esc(L.baseDomain)}</code> (a "wildcard" certificate). cPanel AutoSSL, Let's Encrypt with DNS check, or Cloudflare's proxy (orange cloud) can all do this.</li>
-          <li>Press <strong>🧪 Test my setup</strong>. When all checks are green, tick <strong>Use event-name links</strong> and save.</li>
-        </ol>
-        <p class="muted small">DNS changes can take from a few minutes up to a day to work everywhere.</p>
-      </details>`;
-    const f = document.getElementById('elForm');
-    f.domain.oninput = () => { document.getElementById('elSample').textContent = sample(f.domain.value.trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '')); };
-    const res = document.getElementById('elResult');
-    const showTest = (t) => {
-      const li = (ok, txt) => `<li class="${ok ? 'good' : 'bad'}">${ok ? '✅' : '❌'} ${txt}</li>`;
-      res.classList.remove('hidden');
-      res.innerHTML = `<ul>${li(t.dns, t.dns ? `DNS: <code>*.${esc(L.baseDomain)}</code> points to ${esc(t.ip)}${t.mainIp && t.ip !== t.mainIp ? ` (your site is on ${esc(t.mainIp)}; fine if you use a proxy like Cloudflare)` : ''}` : `DNS: no wildcard record yet for <code>*.${esc(L.baseDomain)}</code>`)}
-        ${li(t.http, t.http ? 'Your website answers on event-name addresses' : 'Your website does not answer on event-name addresses yet (step 2)')}
-        ${li(t.https, t.https ? 'Secure https works' : 'Secure https does not work yet (step 3: wildcard certificate)')}</ul>
-        <p class="small">${t.ready ? '<strong>All set!</strong> Tick "Use event-name links" and save.' : 'Finish the setup steps below, then test again.'}</p>`;
-      return t;
-    };
-    const test = async () => { const b = document.getElementById('elTest'); b.disabled = true; b.textContent = 'Testing…'; try { return showTest((await api('/api/admin/event-links/test', { method: 'POST' })).test); } catch (err) { showErr('elErr', err.message); return null; } finally { b.disabled = false; b.textContent = '🧪 Test my setup'; } };
-    document.getElementById('elTest').onclick = test;
-    f.onsubmit = async (e) => {
-      e.preventDefault();
-      const body = { domain: f.domain.value.trim(), subdomains: f.subdomains.checked };
-      try {
-        if (body.subdomains && !L.subdomains) {
-          if (body.domain !== L.domain) { const r0 = await api('/api/admin/event-links', { method: 'PUT', body: { domain: body.domain } }); L = r0.links; }
-          const t = await test();
-          if (!t || !t.ready) { if (!confirm('The setup test did not pass, so event-name links may not open yet for visitors.\n\nSwitch them on anyway?')) return; }
-        }
-        L = (await api('/api/admin/event-links', { method: 'PUT', body })).links;
-        toast(L.subdomains ? 'Event links saved: ' + sample(L.domain) : 'Event links saved (event-name links off)');
-        const keep = res.innerHTML, shown = !res.classList.contains('hidden');
-        draw();
-        if (shown) { const r = document.getElementById('elResult'); r.innerHTML = keep; r.classList.remove('hidden'); }
-      } catch (err) { showErr('elErr', err.message); }
-    };
-  };
-  draw();
-}
-
 function pastSlideSettingsHtml(settings) {
   const n = pastCount((settings.slider || {}).pastCount);
   return `

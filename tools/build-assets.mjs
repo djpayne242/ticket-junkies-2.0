@@ -82,7 +82,7 @@ app = patch(app, [
 }`],
   ["const t = document.getElementById('toast');", "const t = tjFloat('toast');"],
   ['const go = (hash) => { location.hash = hash; };', 'const go = (hash) => tjGo(hash);'],
-  ['const shareUrl = (ev) => (ev.shareUrl ? ev.shareUrl : ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);', 'const shareUrl = (ev) => (ev.shareUrl ? ev.shareUrl : ev.url ? new URL(ev.url, location.href).href : `${TJ.home}e/${ev.id}`);'],
+  ['const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${location.origin}/e/${ev.id}`);', 'const shareUrl = (ev) => (ev.url ? new URL(ev.url, location.href).href : `${TJ.home}e/${ev.id}`);'],
   ["  const h = location.hash || '#/';\n  const link = (href, label)", "  if (!document.getElementById('nav')) return;\n  const h = tjCurrentRoute();\n  const link = (href, label)"],
   ["document.getElementById('menuBtn').onclick = () => $nav.classList.toggle('open');",
    "document.addEventListener('click', (e) => { if (e.target.closest('#menuBtn')) $nav.classList.toggle('open'); });"],

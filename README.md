@@ -22,6 +22,12 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.47 — Event-name links removed
+
+- The unused **🔗 Event links** card (event-name links like afro-nights-party.ticketjunkies.com) is removed from Admin → Settings, with its settings, routes and saved option. It needed wildcard DNS and SSL at the host and was never switched on.
+- Share links, Copy link, QR codes and organizer emails keep using the normal event link: ticketjunkies.com/event/<event-name>/.
+- FAQ: "Where do I find my event link and QR code?" no longer mentions event-name links (updated once when you open the WordPress Dashboard).
+
 ## What's new in 3.0.46 — Guest List in the Organizer Dashboard menu
 
 **Organizer Dashboard menu**

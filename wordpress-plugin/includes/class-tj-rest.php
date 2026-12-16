@@ -269,9 +269,6 @@ class TJ_Rest {
     self::route('PUT', '/admin/slider', 'r_admin_slider');
     self::route('PUT', '/admin/sponsors', 'r_admin_sponsors');
     self::route('PUT', '/admin/scanner', 'r_admin_scanner');
-    self::route('GET', '/admin/event-links', 'r_admin_event_links');
-    self::route('PUT', '/admin/event-links', 'r_admin_event_links_save');
-    self::route('POST', '/admin/event-links/test', 'r_admin_event_links_test');
     self::route('PUT', '/admin/pages', 'r_admin_pages');
     self::route('PUT', '/admin/hero', 'r_admin_hero');
     self::route('POST', '/admin/events/:id/feature', 'r_admin_event_feature');
@@ -646,7 +643,7 @@ class TJ_Rest {
       'seating' => class_exists('TJ_Seating') ? TJ_Seating::public_seating($ev) : null,
       'rsvp' => class_exists('TJ_Rsvp') ? TJ_Rsvp::public_info($ev, (bool) $own) : null,
       'ppv' => class_exists('TJ_Ppv') ? TJ_Ppv::public_info($ev, (bool) $own) : null,
-      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'postponed' => is_array(self::g($ev, 'postponed')) ? array('from' => (string) self::g($ev['postponed'], 'from', ''), 'tba' => !empty($ev['postponed']['tba']), 'note' => (string) self::g($ev['postponed'], 'note', ''), 'at' => (string) self::g($ev['postponed'], 'at', '')) : null, 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '', 'shareUrl' => class_exists('TJ_Permalinks') ? TJ_Permalinks::sub_url($ev) : '',
+      'imageUrl' => self::g($ev, 'imageUrl', ''), 'imageShareUrl' => (string) self::g($ev, 'imageShareUrl', ''), 'flyers' => is_array(self::g($ev, 'flyers')) ? array_values($ev['flyers']) : array(), 'imageLabel' => (string) self::g($ev, 'imageLabel', ''), 'status' => $ev['status'], 'postponed' => is_array(self::g($ev, 'postponed')) ? array('from' => (string) self::g($ev['postponed'], 'from', ''), 'tba' => !empty($ev['postponed']['tba']), 'note' => (string) self::g($ev['postponed'], 'note', ''), 'at' => (string) self::g($ev['postponed'], 'at', '')) : null, 'featured' => !empty($ev['featured']), 'slug' => (string) self::g($ev, 'slug', ''), 'url' => class_exists('TJ_Permalinks') ? TJ_Permalinks::url($ev) : '',
       'lat' => self::geo_num(self::g($ev, 'lat')), 'lng' => self::geo_num(self::g($ev, 'lng')), 'geoPrecision' => self::g($ev, 'geoPrecision') ? $ev['geoPrecision'] : null,
       'organizer' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : 'Unknown')),
       'organizerName' => (!empty($ev['organizerName']) ? $ev['organizerName'] : ($org ? ($org['organization'] ? $org['organization'] : $org['name']) : '')),
@@ -3716,39 +3713,6 @@ class TJ_Rest {
     $n = self::q($c, 'limit'); if (is_numeric($n) && (int) $n == $n && $n >= 1 && $n <= 30) $cfg['limit'] = (int) $n;
     return array('slides' => self::slider_slides($cfg, (string) self::q($c, 'exclude')));
   }
-  // ---------- v3.0.15: Admin → Settings → 🔗 Event links ----------
-  private static function ev_links_view() {
-    $l = TJ_Permalinks::links();
-    return array('subdomains' => $l['subdomains'], 'domain' => $l['domain'], 'baseDomain' => TJ_Permalinks::base_domain(), 'siteHost' => TJ_Permalinks::site_host());
-  }
-  public static function r_admin_event_links($c) { self::require_admin(); return array('links' => self::ev_links_view()); }
-  public static function r_admin_event_links_save($c) {
-    self::require_admin();
-    $b = is_array($c['body']) ? $c['body'] : array();
-    $l = TJ_Permalinks::links();
-    if (array_key_exists('domain', $b)) {
-      $d = strtolower(trim((string) $b['domain']));
-      $d = preg_replace(array('~^https?://~', '~/.*$~', '~^www\.~'), '', $d);
-      if ($d !== '' && !preg_match('~^(?=.{3,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$~', $d)) self::fail(400, 'Enter your domain like ticketjunkies.com');
-      $l['domain'] = $d;
-    }
-    if (array_key_exists('subdomains', $b)) $l['subdomains'] = (bool) $b['subdomains'];
-    update_option('tj_event_links', $l, true);
-    return array('links' => self::ev_links_view());
-  }
-  public static function r_admin_event_links_test($c) {
-    self::require_admin();
-    $dom = TJ_Permalinks::base_domain();
-    $host = 'tj-check-' . substr(md5(wp_generate_password(12, false)), 0, 6) . '.' . $dom;
-    $ip = function ($h) { $r = gethostbyname($h); return $r !== $h ? $r : ''; };
-    $subIp = $ip($host); $mainIp = $ip($dom);
-    $get = function ($proto) use ($host) {
-      $r = wp_remote_get($proto . '://' . $host . '/?tj_sub_ping=1', array('timeout' => 8, 'redirection' => 0, 'sslverify' => true));
-      return !is_wp_error($r) && (int) wp_remote_retrieve_response_code($r) === 200 && trim(wp_remote_retrieve_body($r)) === 'tj-sub-ok';
-    };
-    $http = $subIp ? $get('http') : false; $https = $subIp ? $get('https') : false;
-    return array('test' => array('host' => $host, 'dns' => (bool) $subIp, 'ip' => $subIp, 'mainIp' => $mainIp, 'http' => $http, 'https' => $https, 'ready' => (bool) $subIp && $https));
-  }
 
   // ---------- v3.0.31: Sponsors (event form "Sponsors" section; home page widget under the calendar; Admin → Settings → Sponsors) ----------
   private static function clean_sponsor($x, $n) {
@@ -4743,7 +4707,6 @@ class TJ_Rest {
   // share pages (link previews for WhatsApp, Facebook, X, iMessage…)
   // =====================================================================
   public static function share_url($id) {
-    if (class_exists('TJ_Permalinks')) { $ev = TJ_Store::get_event($id); $sub = $ev ? TJ_Permalinks::sub_url($ev) : ''; if ($sub) return $sub; } // v3.0.15: event-name link
     if (class_exists('TJ_Permalinks') && TJ_Permalinks::enabled()) { $ev = TJ_Store::get_event($id); if ($ev && !empty($ev['slug'])) return TJ_Permalinks::url($ev); }
     return get_option('permalink_structure') ? home_url('/e/' . $id) : add_query_arg('tj_share', $id, home_url('/'));
   }

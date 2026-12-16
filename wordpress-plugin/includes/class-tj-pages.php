@@ -57,6 +57,7 @@ class TJ_Pages {
     add_action('admin_init', array(__CLASS__, 'faq_v343_once'), 38);
     add_action('admin_init', array(__CLASS__, 'faq_v344_once'), 39);
     add_action('admin_init', array(__CLASS__, 'faq_v346_once'), 40);
+    add_action('admin_init', array(__CLASS__, 'faq_v347_once'), 41);
     add_filter('body_class', array(__CLASS__, 'body_class'));
     add_action('admin_post_tj_fill_pages', array(__CLASS__, 'fill_action'));
     add_filter('manage_' . self::CPT . '_posts_columns', array(__CLASS__, 'columns'));
@@ -625,6 +626,11 @@ class TJ_Pages {
   }
   /** Once (v3.0.27): unpaid printed tickets are never added to a ticket purchase. Runs after v3.0.26. Page before: post meta _tj_faq_before_327. */
   /** Once (v3.0.36): staying logged in while active; the no-activity timer. Runs after v3.0.35. Page before: post meta _tj_faq_before_336. */
+  /** Once (v3.0.47): event-name links were removed, so the event link answer no longer mentions them. Runs after v3.0.46. Page before: post meta _tj_faq_before_347. */
+  public static function faq_v347_once() {
+    if (!current_user_can('manage_options') || get_option('tj_faq_v347') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v346')) return;
+    update_option('tj_faq_v347', self::faq_sync_items(array('Where do I find my event link and QR code?'), array(), '_tj_faq_before_347'), false);
+  }
   /** Once (v3.0.46): the guest list answer mentions the new 📋 Guest List item in the Organizer Dashboard menu. Runs after v3.0.44 (v3.0.45 had no FAQ change). Page before: post meta _tj_faq_before_346. */
   public static function faq_v346_once() {
     if (!current_user_can('manage_options') || get_option('tj_faq_v346') || !get_option('tj_faq_page_v1') || !get_option('tj_faq_v344')) return;

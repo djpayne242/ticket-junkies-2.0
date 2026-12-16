@@ -97,31 +97,6 @@ function ensureSlugs() {
   }
 }
 const eventPath = (ev) => (ev && ev.slug ? `/event/${ev.slug}/` : `/#/event/${ev ? ev.id : ''}`);
-// v3.0.15: event-name links: https://afro-nights-party.ticketjunkies.com/ (Admin → Settings → 🔗 Event links).
-// Needs a wildcard DNS record + certificate for *.domain at the host; off until the admin switches it on.
-// Opening such a link sends the visitor to the event's page (/event/<slug>/); the /event/<slug>/ links keep working.
-const evLinks = () => (db.settings.eventLinks ||= { subdomains: false, domain: '' });
-const siteHost = () => { try { return new URL(site()).hostname.toLowerCase(); } catch { return ''; } };
-const baseDomain = () => String(evLinks().domain || siteHost()).replace(/^www\./i, '').toLowerCase();
-const subLabel = (slug) => String(slug || '').toLowerCase().slice(0, 63).replace(/-+$/, '');
-function eventSubUrl(ev) {
-  if (!ev || !ev.slug || !evLinks().subdomains || hiddenStatus(ev.status) || !baseDomain()) return '';
-  let u; try { u = new URL(site()); } catch { return ''; }
-  return `${u.protocol}//${subLabel(ev.slug)}.${baseDomain()}${u.port ? ':' + u.port : ''}/`;
-}
-/** A request for <event-name>.domain → that event's page (or the home page). ?tj_sub_ping=1 answers the setup test. */
-function subdomainGate(req, res) {
-  const host = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim().split(':')[0].toLowerCase();
-  const dom = baseDomain();
-  if (!dom || !host.endsWith('.' + dom)) return false;
-  const label = host.slice(0, -dom.length - 1);
-  if (!label || label.includes('.') || label === 'www') return false;
-  if (/[?&]tj_sub_ping=1(&|$)/.test(req.url || '')) { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); res.end('tj-sub-ok'); return true; }
-  const ev = db.events.find((e) => e.slug && subLabel(e.slug) === label && !hiddenStatus(e.status));
-  res.writeHead(302, { Location: site() + (ev ? eventPath(ev) : '/'), 'Cache-Control': 'no-store' });
-  res.end();
-  return true;
-}
 const findEvent = (idOrSlug) => db.events.find((e) => e.id === idOrSlug) || (/^[a-z0-9][a-z0-9-]*$/.test(String(idOrSlug)) ? db.events.find((e) => e.slug === idOrSlug) : undefined);
 
 // ---------- database ----------
@@ -171,6 +146,7 @@ function applyBundledFlyers() {
 function migrate() {
   // v3.0.43: the "What's happening in your town" section was removed; forget its saved settings
   if (db.settings && db.settings.town) delete db.settings.town;
+  if (db.settings && db.settings.eventLinks) delete db.settings.eventLinks; // v3.0.47: event-name links removed
   // The admin Sandbox was removed: clear any simulated test orders and test messages it left behind
   // (they never counted toward sales or ticket inventory).
   if (Array.isArray(db.orders) && db.orders.some((o) => o.test)) db.orders = db.orders.filter((o) => !o.test);
@@ -387,7 +363,7 @@ function publicEvent(ev, viewer) {
     seating: publicSeating(ev, db.orders),
     rsvp: rsvpPublic(ev, own),
     ppv: ppvPublic(ev, own),
-    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', flyers: Array.isArray(ev.flyers) ? ev.flyers : [], imageLabel: ev.imageLabel || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), shareUrl: eventSubUrl(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
+    imageUrl: ev.imageUrl, imageShareUrl: ev.imageShareUrl || '', flyers: Array.isArray(ev.flyers) ? ev.flyers : [], imageLabel: ev.imageLabel || '', status: ev.status, featured: !!ev.featured, slug: ev.slug || '', url: eventPath(ev), views: ev.views || 0, venueId: venueIdFor(ev.venue, ev.city),
     lat: Number.isFinite(ev.lat) ? ev.lat : null, lng: Number.isFinite(ev.lng) ? ev.lng : null, geoPrecision: ev.geoPrecision || null,
     postponed: ev.postponed && typeof ev.postponed === 'object' ? { from: ev.postponed.from || '', tba: !!ev.postponed.tba, note: ev.postponed.note || '', at: ev.postponed.at || '' } : null,
     organizer: ev.organizerName || (organizer ? (organizer.organization || organizer.name) : 'Unknown'),
@@ -880,7 +856,7 @@ const eventLink = (ev) => `${site()}/#/event/${ev.id}`;
 // v3.0.14: the one link of an event to share / put in its QR code. Private RSVPs use their invite link, other private events their event page.
 function eventShareLink(ev, base = site()) {
   if (ev.status === 'private') return ev.rsvp && ev.rsvp.on && ev.rsvp.key ? `${base}/#/rsvp/${ev.id}/${ev.rsvp.key}` : `${base}/#/event/${ev.id}`;
-  return eventSubUrl(ev) || base + (ev.slug ? eventPath(ev) : `/e/${ev.id}`); // same address as the Share link
+  return base + (ev.slug ? eventPath(ev) : `/e/${ev.id}`); // same address as the Share link
 }
 const eventQrQuery = (ev) => `id=${ev.id}${ev.status === 'private' && ev.rsvp && ev.rsvp.key ? '&k=' + ev.rsvp.key : ''}`;
 const eventQrName = (ev) => `${String(ev.title || 'event').replace(/[^\w]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'event'}-QR`;
@@ -5385,31 +5361,6 @@ route('GET', '/api/slider', ({ query }) => {
   const n = Number(query.get('limit')); if (Number.isInteger(n) && n >= 1 && n <= 30) cfg.limit = n;
   return { slides: sliderSlides(cfg, query.get('exclude') || '') };
 });
-// v3.0.15: Admin → Settings → 🔗 Event links
-const evLinksView = () => ({ subdomains: !!evLinks().subdomains, domain: evLinks().domain || '', baseDomain: baseDomain(), siteHost: siteHost() });
-route('GET', '/api/admin/event-links', ({ req }) => { requireAdmin(req); return { links: evLinksView() }; });
-route('PUT', '/api/admin/event-links', ({ req, body }) => {
-  requireAdmin(req);
-  const c = evLinks();
-  if (body.domain !== undefined) {
-    const d = String(body.domain || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/\/.*$/, '').replace(/^www\./, '');
-    if (d && !/^(?=.{3,200}$)([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]$/.test(d)) fail(400, 'Enter your domain like ticketjunkies.com');
-    c.domain = d;
-  }
-  if (body.subdomains !== undefined) c.subdomains = !!body.subdomains;
-  saveDb();
-  return { links: evLinksView() };
-});
-route('POST', '/api/admin/event-links/test', async ({ req }) => {
-  requireAdmin(req);
-  const dom = baseDomain(), host = 'tj-check-' + crypto.randomBytes(3).toString('hex') + '.' + dom;
-  const dns = await import('node:dns/promises');
-  const ip = async (h) => { try { return (await dns.lookup(h)).address; } catch { return ''; } };
-  const [subIp, mainIp] = await Promise.all([ip(host), ip(dom)]);
-  const get = async (proto) => { try { const r = await fetch(`${proto}://${host}/?tj_sub_ping=1`, { redirect: 'manual', signal: AbortSignal.timeout(8000) }); return r.status === 200 && (await r.text()).trim() === 'tj-sub-ok'; } catch { return false; } };
-  const [httpOk, httpsOk] = subIp ? await Promise.all([get('http'), get('https')]) : [false, false];
-  return { test: { host, dns: !!subIp, ip: subIp, mainIp, http: httpOk, https: httpsOk, ready: !!subIp && httpsOk } };
-});
 
 // ---------- v3.0.31: Sponsors (event form "Sponsors" section; home page widget under the calendar; Admin → Settings → Sponsors) ----------
 // One sponsor: name, logo, optional email / phone / website, a short description and social media handles.
@@ -6642,7 +6593,6 @@ function prettyEventPage(req, res, slug) {
 loadDb();
 const server = http.createServer(async (req, res) => {
   for (const [k, v] of Object.entries(BASE_HEADERS)) res.setHeader(k, v);
-  if (subdomainGate(req, res)) return; // v3.0.15: <event-name>.ticketjunkies.com
   // Admin Panel → SSL & HTTPS: http → https, HSTS, upgrade insecure items
   if (sslGate(req, res)) return;
   let url;
