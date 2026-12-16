@@ -4464,6 +4464,21 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .tw-ev-f textarea { resize: vertical; min-height: 78px; }
 .tj-root .tw-count { display: block; text-align: right; }
 @media (max-width: 700px) { .tj-root .tw-ev-f { grid-template-columns: 1fr; } }
+/* v3.0.40: Your Town Save bar */
+.tj-root .tw-savebar { margin-top: 18px; }
+.tj-root .tw-status { margin-right: auto; font-weight: 600; }
+.tj-root .tw-status.warn { color: #eb742a; }
+.tj-root .tw-status.ok { color: #3fae5a; }
+.tj-root .tw-status.bad { color: #e05252; }
+.tj-root .tw-pulse { box-shadow: 0 0 0 0 rgba(235, 116, 42, .6); animation: twPulse 1.6s ease-out infinite; }
+@keyframes twPulse { 70% { box-shadow: 0 0 0 10px rgba(235, 116, 42, 0); } 100% { box-shadow: 0 0 0 0 rgba(235, 116, 42, 0); } }
+@media (prefers-reduced-motion: reduce) { .tj-root .tw-pulse { animation: none; } }
+@media (max-width: 600px) { .tj-root .tw-status { flex-basis: 100%; text-align: center; margin-right: 0; } }
+.tj-root .tw-float { position: fixed; z-index: 9990; right: 20px; bottom: 20px; padding: 14px 22px; border-radius: 999px; font-size: 1rem; box-shadow: 0 8px 24px rgba(0, 0, 0, .4); animation: twPulse 1.6s ease-out infinite; }
+.tj-root .tw-float[hidden] { display: none; }
+@media (max-width: 600px) { .tj-root .tw-float { left: 16px; right: 16px; bottom: 16px; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .tj-root .tw-float { animation: none; } }
+.tj-root .tw-float { z-index: 2147483001; }
 
 
 /* =========================================================

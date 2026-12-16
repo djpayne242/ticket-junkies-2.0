@@ -3927,8 +3927,30 @@ class TJ_Rest {
   // ---------- "What's happening in your town" (home page section; Admin → Your Town) ----------
   // v3.0.39: no location buttons or venue list. Flyers of upcoming events in a layout the admin picks, each with an
   // optional description and a "Find out more" link (blank link = the event page).
+  /** v3.0.40: the saved settings, read from the database itself (a stale cached copy can't hide a change). */
+  private static function town_raw() {
+    global $wpdb;
+    $v = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", 'tj_town'));
+    $t = $v === null ? array() : maybe_unserialize($v);
+    return is_array($t) ? $t : array();
+  }
+  /** v3.0.40: save, then read it back from the database; try once more a different way if it didn't stick. */
+  private static function town_store($cfg) {
+    wp_cache_delete('tj_town', 'options'); wp_cache_delete('notoptions', 'options'); wp_cache_delete('alloptions', 'options');
+    update_option('tj_town', $cfg, false);
+    if (self::town_raw() == $cfg) return;
+    global $wpdb;
+    $err1 = $wpdb->last_error;
+    delete_option('tj_town');
+    wp_cache_delete('tj_town', 'options'); wp_cache_delete('notoptions', 'options'); wp_cache_delete('alloptions', 'options');
+    add_option('tj_town', $cfg, '', false);
+    if (self::town_raw() == $cfg) return;
+    $why = trim($wpdb->last_error ?: $err1);
+    error_log('[tj town] save did not stick: ' . $why);
+    self::fail(500, 'WordPress did not keep this change (the database refused it' . ($why !== '' ? ': ' . substr($why, 0, 160) : '') . '). Please send this message to support.');
+  }
   public static function town_cfg() {
-    $t = get_option('tj_town', array()); if (!is_array($t)) $t = array();
+    $t = self::town_raw();
     $d = array('on' => true, 'title' => "📍 What's Happening in Your Town", 'subtitle' => 'Upcoming events near you', 'display' => 'flyers', 'layout' => 'grid', 'cols' => 4, 'fit' => 'whole', 'perArea' => 8);
     $c = array_merge($d, $t);
     foreach (array('kinds', 'places', 'defaultKind', 'showVenues', 'showEmpty') as $k) unset($c[$k]); // from v3.0.37, no longer used
@@ -4009,7 +4031,7 @@ class TJ_Rest {
       foreach (array_keys($out) as $id) if (!isset($live[$id])) unset($out[$id]);
       $cfg['items'] = $out;
     }
-    update_option('tj_town', $cfg, false);
+    self::town_store($cfg);
     self::bump_cache();
     do_action('litespeed_purge_all');
     return self::town_admin_view();

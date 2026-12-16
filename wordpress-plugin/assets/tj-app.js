@@ -9595,7 +9595,8 @@ async function adminTown(body, params, reload) {
               <div class="field"><label>Find out more link</label><input data-twlink maxlength="500" value="${esc(x.link || '')}" placeholder="https://… (empty = the event's page)" /></div>
             </div>
           </div>`; }).join('')}</div>` : '<div class="empty" style="box-shadow:none"><p class="muted" style="margin:0">No upcoming events yet. They appear here as soon as one is published.</p></div>'}
-        <div class="actions" style="margin-top:16px"><button class="btn btn-primary">Save</button><a class="btn btn-ghost" href="#/" target="_blank" rel="noopener">View home page ↗</a></div>
+        <div class="cat-savebar tw-savebar"><span class="cat-status tw-status" id="twStatus" role="status" aria-live="polite">No changes yet</span><a class="btn btn-ghost" href="#/" target="_blank" rel="noopener">View home page ↗</a><button class="btn btn-primary" id="twSave">Save changes</button></div>
+        <button type="button" class="btn btn-primary tw-float" id="twFloat" hidden>💾 Save changes</button>
       </form>
     </div>`;
   const f = document.getElementById('twForm');
@@ -9610,16 +9611,51 @@ async function adminTown(body, params, reload) {
     box.innerHTML = `<span class="muted small">Preview of the layout</span><div class="tw-sks">${one.repeat(cards ? 4 : lay === 'list' ? 2 : lay === 'carousel' ? n + 1 : n)}</div>`;
   };
   ['layout', 'cols', 'display'].forEach((k) => f[k].addEventListener('change', sketch)); sketch();
+  if (sessionStorage.getItem('tj_tw_saved')) { sessionStorage.removeItem('tj_tw_saved'); setTimeout(() => { const s = document.getElementById('twStatus'); if (s) { s.textContent = '✓ All changes saved'; s.className = 'cat-status tw-status ok'; } }, 0); }
   f.querySelectorAll('[data-twtext]').forEach((t) => { const c = t.parentElement.querySelector('.tw-count'); const u = () => { c.textContent = t.value.length ? `${t.value.length} / 400` : ''; }; t.addEventListener('input', u); u(); });
+  // v3.0.40: the Save bar stays at the bottom of the screen and says whether there are unsaved changes
+  const status = document.getElementById('twStatus'), saveBtn = document.getElementById('twSave');
+  let dirty = false, busy = false;
+  const setStatus = (txt, cls) => { status.textContent = txt; status.className = 'cat-status tw-status' + (cls ? ' ' + cls : ''); };
+  // the Save bar can't stay pinned on every theme, so a floating Save button shows while there are unsaved changes and the bar is off-screen
+  const float = document.getElementById('twFloat'), bar = f.querySelector('.tw-savebar');
+  const bottomBars = () => [...document.querySelectorAll('.tjc, .tjc-bottom, [class*="cookie"]')].filter((x) => x.offsetHeight && getComputedStyle(x).position === 'fixed' && x.getBoundingClientRect().bottom >= innerHeight - 2);
+  const showFloat = () => {
+    if (!document.body.contains(f)) return;
+    // the space a cookie notice (or another bar fixed to the bottom of the screen) takes up
+    const h = bottomBars().reduce((m, x) => Math.max(m, innerHeight - x.getBoundingClientRect().top), 0);
+    const br = bar.getBoundingClientRect();
+    const barVisible = br.top < innerHeight - h - 10 && br.bottom > 60;
+    float.hidden = !(dirty && !busy && !barVisible);
+    float.style.bottom = !float.hidden && h ? h + 14 + 'px' : '';
+  };
+  window.addEventListener('scroll', showFloat, { passive: true });
+  window.addEventListener('resize', showFloat);
+  const markDirty = () => { if (busy) return; dirty = true; setStatus('● Unsaved changes. Press Save changes.', 'warn'); saveBtn.classList.add('tw-pulse'); showFloat(); };
+  f.addEventListener('input', markDirty); f.addEventListener('change', markDirty);
+  const leave = (e) => { if (dirty && document.getElementById('twForm') === f) { e.preventDefault(); e.returnValue = ''; } };
+  window.addEventListener('beforeunload', leave);
   f.onsubmit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     const its = {};
     f.querySelectorAll('[data-twev]').forEach((r) => { its[r.dataset.twev] = { text: r.querySelector('[data-twtext]').value.trim(), link: r.querySelector('[data-twlink]').value.trim() }; });
     try {
-      await api('/api/admin/town', { method: 'PUT', body: { on: f.on.checked, title: f.title.value, subtitle: f.subtitle.value, display: f.display.value, layout: f.layout.value, cols: Number(f.cols.value), fit: f.fit.value, perArea: Number(f.perArea.value), items: its } });
-      toast('Your Town section saved'); reload();
-    } catch (err) { showErr('twErr', err.message); }
+      const sent = { on: f.on.checked, title: f.title.value.trim(), subtitle: f.subtitle.value.trim(), display: f.display.value, layout: f.layout.value, cols: Number(f.cols.value), fit: f.fit.value, perArea: Number(f.perArea.value) };
+      busy = true; saveBtn.disabled = true; setStatus('Saving…', ''); float.hidden = true;
+      document.getElementById('twErr')?.classList.add('hidden');
+      const r = await api('/api/admin/town', { method: 'PUT', body: { ...sent, items: its } });
+      // check the server really kept what was sent
+      const got = (r && r.cfg) || {};
+      const off = Object.keys(sent).filter((k) => !(k === 'title' && !sent.title) && String(got[k]) !== String(sent[k]));
+      const kept = got.items || {};
+      const lost = Object.entries(its).filter(([id, x]) => (x.text || x.link) && (!kept[id] || kept[id].text !== x.text)).length;
+      if (off.length || lost) throw new Error(`The server answered, but did not keep ${off.length ? 'these settings: ' + off.join(', ') : ''}${off.length && lost ? ' and ' : ''}${lost ? lost + ' description' + (lost > 1 ? 's' : '') : ''}. Please try again; if it keeps happening, send this message to support.`);
+      dirty = false; window.removeEventListener('beforeunload', leave);
+      sessionStorage.setItem('tj_tw_saved', '1'); toast('Your Town section saved'); reload();
+    } catch (err) { busy = false; saveBtn.disabled = false; setStatus('✗ Not saved. See the message at the top.', 'bad'); showFloat(); showErr('twErr', err.message); }
   };
+  saveBtn.onclick = float.onclick = (e) => { e.preventDefault(); f.requestSubmit ? f.requestSubmit() : f.dispatchEvent(new Event('submit', { cancelable: true })); };
 }
 async function mountPastEvents(el, title, count) {
   if (!el) return;

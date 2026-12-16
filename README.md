@@ -22,6 +22,18 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.40 — Your Town admin: saving fix
+
+**Fix: changes in Admin Panel → Your Town ("What's happening in your town") not saving**
+- **The Save button could be missed.** It sat at the very bottom of the page, under every event's description box, and on the WordPress site it couldn't stay pinned to the screen. Changes made at the top were easy to leave unsaved.
+  - A **Save bar** now shows "● Unsaved changes" as soon as you change anything, and "✓ All changes saved" after saving.
+  - A floating **💾 Save changes** button appears whenever there are unsaved changes and the Save bar is off-screen or covered by the cookie notice.
+  - The browser now warns you before you close or leave the page with unsaved changes.
+- **Saves are double-checked.** After saving, the page checks that the server really kept every setting and description. WordPress now reads this section's settings straight from the database (a stale cached copy can't hide a change), checks the save really stuck, and tries once more if it didn't.
+- **A failed save always shows a message.** If the server or the database refuses a change, a red message at the top says so, and the Save bar shows "✗ Not saved", instead of looking as if nothing happened.
+
+No FAQ changes.
+
 ## What's new in 3.0.39 — Your Town: flyers, descriptions, Find out more links and layouts
 
 **"What's Happening in Your Town": flyers with descriptions and Find out more links**
