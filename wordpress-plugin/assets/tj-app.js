@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', tt: 'ticket', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', 'rsvp-manager': 'organizer', venue: 'event', sponsor: 'event', org: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets', 'login-settings': 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', tt: 'ticket', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', 'rsvp-manager': 'organizer', venue: 'event', sponsor: 'event', org: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', guestlist: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets', 'login-settings': 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -1070,6 +1070,7 @@ async function routePage() {
     if (a === 'create') return needLogin('organizer') || (['event', 'rsvp'].includes(params.get('type')) || (params.get('type') === 'ppv' && META.ppv && META.ppv.on) ? pageEventForm(null, params.get('type')) : pageCreatePick(params));
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
+    if (a === 'guestlist' && b) return needLogin('organizer') || (await pageGuestList(b));
     if (a === 'scan') return needLogin('scan') || (await pageScan(b));
     if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
     if (a === 'coupons') return needLogin('organizer') || (await pageCoupons(params));
@@ -3117,6 +3118,7 @@ async function pageDashboard() {
       <td><div class="actions">
         <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
         <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+        <a class="btn btn-ghost btn-sm" href="#/guestlist/${esc(e.id)}">👥 Guest list</a>
         <button type="button" class="btn btn-ghost btn-sm" data-evqr="${esc(e.id)}">🔗 Link &amp; QR</button>
         ${e.ppv ? `<a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">📺 Stream &amp; codes${e.ppv.review === 'pending' ? ' · ⏳ awaiting approval' : e.ppv.review === 'rejected' ? ' · ❌ needs changes' : ''}</a>` : ''}
                 ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
@@ -5874,6 +5876,196 @@ function openRsvpPlan(plan, done) {
   };
 }
 
+// ---------- v3.0.44: Guest List page (organizers and admins): build the list per event, check people in, print, share ----------
+const glPeople = (list) => list.reduce((a, g) => a + 1 + (Number(g.plus) || 0), 0);
+const glLine = (g) => g.name + (g.plus ? ` (+${g.plus})` : '') + (g.note ? ` · ${g.note}` : '');
+function guestListText(ev, guests) {
+  const list = [...guests].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  return [`👥 Guest list: ${ev.title}`, [fmtShort(ev.startsAt), ev.venue].filter(Boolean).join(' · '), `${list.length} name${list.length === 1 ? '' : 's'} · ${glPeople(list)} ${glPeople(list) === 1 ? 'person' : 'people'}`, '',
+    ...list.map((g, i) => `${i + 1}. ${glLine(g)}${g.checkedIn ? ' ✓' : ''}`)].join('\n');
+}
+function guestListPrint(ev, guests) {
+  const list = [...guests].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  const inn = list.filter((g) => g.checkedIn);
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>Guest list – ${esc(ev.title)}</title><style>
+    body{font-family:Arial,Helvetica,sans-serif;color:#111;margin:24px}h1{font-size:22px;margin:0 0 4px}.sub{color:#555;margin:0 0 4px;font-size:13px}
+    .tot{margin:10px 0 14px;font-size:13px}table{width:100%;border-collapse:collapse;font-size:13px}th,td{border:1px solid #bbb;padding:7px 8px;text-align:left;vertical-align:top}
+    th{background:#eee}td.n{width:28px;color:#666}td.b{width:26px;text-align:center;font-size:16px}td.p{width:70px;text-align:center}.foot{margin-top:12px;font-size:11px;color:#777}
+    tr{page-break-inside:avoid}@page{margin:14mm}</style></head><body>
+    <h1>👥 Guest list: ${esc(ev.title)}</h1><p class="sub">${esc([fmtShort(ev.startsAt), ev.venue, ev.city].filter(Boolean).join(' · '))}</p>
+    <p class="tot"><b>${list.length}</b> name${list.length === 1 ? '' : 's'} · <b>${glPeople(list)}</b> people in total · <b>${glPeople(inn)}</b> checked in so far</p>
+    ${list.length ? `<table><thead><tr><th>#</th><th>✓</th><th>Name</th><th>Extra guests</th><th>Note</th><th>Email</th></tr></thead><tbody>${list.map((g, i) => `<tr><td class="n">${i + 1}</td><td class="b">${g.checkedIn ? '☑' : '☐'}</td><td>${esc(g.name)}</td><td class="p">${g.plus ? '+' + g.plus : ''}</td><td>${esc(g.note || '')}</td><td>${esc(g.email || '')}</td></tr>`).join('')}</tbody></table>` : '<p>No names on the guest list yet.</p>'}
+    <p class="foot">Printed ${esc(new Date().toLocaleString())} · TicketJunkies</p></body></html>`;
+  const fr = document.createElement('iframe');
+  fr.setAttribute('aria-hidden', 'true');
+  fr.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(fr);
+  fr.onload = () => { try { fr.contentWindow.focus(); fr.contentWindow.print(); } catch { toast('Printing is not available on this device', true); } setTimeout(() => fr.remove(), 60000); };
+  fr.srcdoc = html;
+}
+function guestListShare(ev, guests, anchor) {
+  const text = guestListText(ev, guests);
+  document.querySelectorAll('.gls-host').forEach((m) => m.remove());
+  // the WordPress styles only apply inside a .tj-root box, so the menu sits in one
+  const host = document.createElement('div'); host.className = 'tj-root gls-host';
+  const m = document.createElement('div');
+  m.className = 'gls-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `${navigator.share ? '<button type="button" role="menuitem" data-glsx="native">📤 Share via…</button>' : ''}
+    <a role="menuitem" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+    <a role="menuitem" href="mailto:?subject=${encodeURIComponent('Guest list: ' + ev.title)}&body=${encodeURIComponent(text)}">✉️ Email</a>
+    <a role="menuitem" href="sms:?&body=${encodeURIComponent(text)}">💬 Text message</a>
+    <button type="button" role="menuitem" data-glsx="copy">📋 Copy the list</button>
+    <button type="button" role="menuitem" data-glsx="csv">⬇ Download (spreadsheet)</button>`;
+  host.appendChild(m); document.body.appendChild(host);
+  const r = anchor.getBoundingClientRect();
+  const w = Math.min(260, innerWidth - 16);
+  m.style.width = w + 'px';
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  const below = r.bottom + 6 + m.offsetHeight < innerHeight;
+  m.style.top = (below ? r.bottom + 6 : Math.max(8, r.top - 6 - m.offsetHeight)) + 'px';
+  const close = (e) => { if (e && (m.contains(e.target) || e.target === anchor)) return; host.remove(); document.removeEventListener('click', close, true); window.removeEventListener('scroll', close, true); };
+  setTimeout(() => { document.addEventListener('click', close, true); window.addEventListener('scroll', close, true); }, 0);
+  m.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-glsx], a'); if (!b) return;
+    const k = b.dataset.glsx;
+    if (k === 'native') { e.preventDefault(); try { await navigator.share({ title: 'Guest list: ' + ev.title, text }); } catch {} }
+    if (k === 'copy') { e.preventDefault(); try { await navigator.clipboard.writeText(text); toast('Guest list copied'); } catch { toast('Could not copy on this device', true); } }
+    if (k === 'csv') {
+      e.preventDefault();
+      const q = (v) => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+      const rows = [['Name', 'Extra guests', 'Note', 'Email', 'Checked in', 'Checked in at'], ...[...guests].sort((a, b) => a.name.localeCompare(b.name)).map((g) => [g.name, g.plus || 0, g.note || '', g.email || '', g.checkedIn ? 'Yes' : 'No', g.checkedInAt ? new Date(g.checkedInAt).toLocaleString() : ''])];
+      const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob(['\ufeff' + rows.map((x) => x.map(q).join(',')).join('\r\n')], { type: 'text/csv' }));
+      a.download = ('Guest list - ' + ev.title).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 90) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+    }
+    close();
+  });
+}
+async function pageGuestList(id) {
+  loading();
+  const evPath = '/api/organizer/events/' + encodeURIComponent(id);
+  const [{ event: ev }, gl] = await Promise.all([api(evPath), api(evPath + '/guests')]);
+  let guests = gl.guests || [];
+  let filter = 'all', query = '', editing = null;
+  const back = me.role === 'admin' ? ['#/admin/events', 'Admin · Events'] : ['#/dashboard', 'Dashboard'];
+  $app.innerHTML = `
+    <div class="section-head gls-head"><div><a href="${back[0]}" class="small">← ${back[1]}</a><h1>👥 Guest list</h1><p class="muted" style="margin:4px 0 0"><strong>${esc(ev.title)}</strong> · ${esc(fmtShort(ev.startsAt))}${ev.venue ? ' · ' + esc(ev.venue) : ''}</p></div>
+      <div class="actions"><a class="btn btn-blue" href="#/scan/${esc(ev.id)}">📷 Door scanner</a><button type="button" class="btn btn-ghost" id="glsPrint">🖨️ Print</button><button type="button" class="btn btn-ghost" id="glsShare">📤 Share</button><a class="btn btn-ghost" href="#/attendees/${esc(ev.id)}">Attendees</a></div></div>
+    <p class="muted small gls-intro">Only you and site admins can change this list. Your door staff see it in the <strong>Ticket Scanner</strong>, where they can find a name and tap <strong>Check in</strong>. Ticket holders are not listed here; they are on the Attendees page.</p>
+    <div class="stats" id="glsStats"></div>
+    <div class="panel gls-panel">
+      <div class="gls-tabs-add"><h3 id="glsFormTitle" style="margin:0">+ Add a name</h3><button type="button" class="btn btn-ghost btn-sm" id="glsBulkBtn">📋 Paste many names</button></div>
+      ${errBox('glsErr')}
+      <form id="glsForm" class="gls-form" autocomplete="off">
+        <div class="field"><label>Full name *</label><input name="name" maxlength="80" required placeholder="e.g. Jasmine Rolle" /></div>
+        <div class="field"><label>Extra guests</label><input name="plus" type="number" min="0" max="20" value="0" inputmode="numeric" /></div>
+        <div class="field"><label>Note <span class="muted small">(optional)</span></label><input name="note" maxlength="120" placeholder="VIP, DJ, press, table 4…" /></div>
+        <div class="field"><label>Email <span class="muted small">(optional)</span></label><input name="email" type="email" maxlength="160" placeholder="guest@email.com" /></div>
+        <div class="gls-form-btns"><button class="btn btn-primary" id="glsSave">Add to list</button><button type="button" class="btn btn-ghost" id="glsCancel" hidden>Cancel</button></div>
+      </form>
+      <form id="glsBulk" class="gls-bulk" hidden autocomplete="off">
+        <p class="muted small" style="margin:0">One name per line. To add extra guests or a note, put them after a comma: <code>Jasmine Rolle, +2, VIP</code></p>
+        <textarea name="lines" rows="7" placeholder="Jasmine Rolle, +2, VIP&#10;Marcus Knowles&#10;DJ Tank, +1, DJ"></textarea>
+        <div class="gls-form-btns"><button class="btn btn-primary">Add these names</button><button type="button" class="btn btn-ghost" id="glsBulkCancel">Cancel</button><span class="muted small" id="glsBulkCount"></span></div>
+      </form>
+    </div>
+    <div class="gls-tools">
+      <input type="search" id="glsSearch" class="gl-search" placeholder="🔍 Search a name, note or email" autocomplete="off" />
+      <div class="gl-tabs" role="tablist" aria-label="Show">
+        <button type="button" role="tab" data-glsf="all" class="on">Everyone <b id="glsNAll">0</b></button>
+        <button type="button" role="tab" data-glsf="out">Not checked in <b id="glsNOut">0</b></button>
+        <button type="button" role="tab" data-glsf="in">Checked in <b id="glsNIn">0</b></button>
+      </div>
+    </div>
+    <ul class="gls-list" id="glsList"></ul>`;
+  const f = document.getElementById('glsForm'), bulk = document.getElementById('glsBulk');
+  const $list = document.getElementById('glsList');
+  const sortAZ = () => guests.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+  const norm = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  const render = () => {
+    sortAZ();
+    const inn = guests.filter((g) => g.checkedIn);
+    document.getElementById('glsStats').innerHTML = `
+      <div class="stat"><div class="muted small">Names</div><div class="num">${guests.length}</div></div>
+      <div class="stat"><div class="muted small">People (with extra guests)</div><div class="num">${glPeople(guests)}</div></div>
+      <div class="stat"><div class="muted small">Checked in</div><div class="num">${glPeople(inn)}</div></div>
+      <div class="stat"><div class="muted small">Still to arrive</div><div class="num">${glPeople(guests) - glPeople(inn)}</div></div>`;
+    document.getElementById('glsNAll').textContent = guests.length;
+    document.getElementById('glsNIn').textContent = inn.length;
+    document.getElementById('glsNOut').textContent = guests.length - inn.length;
+    const q = norm(query.trim());
+    const rows = guests.filter((g) => (filter === 'all' || (filter === 'in') === !!g.checkedIn) && (!q || norm(g.name + ' ' + g.note + ' ' + g.email).includes(q)));
+    if (!rows.length) { $list.innerHTML = `<li class="gls-empty muted">${q ? 'Nobody matches “' + esc(query.trim()) + '”.' : !guests.length ? 'No names yet. Add your first guest above.' : filter === 'in' ? 'Nobody has checked in yet.' : '🎉 Everyone on the list is checked in!'}</li>`; return; }
+    $list.innerHTML = rows.map((g) => `<li class="gls-row ${g.checkedIn ? 'in' : 'out'}">
+      <div class="gls-main"><strong>${esc(g.name)}</strong>${g.plus ? ` <span class="gls-plus">+${g.plus}</span>` : ''}
+        <div class="muted small">${[g.note, g.email].filter(Boolean).map(esc).join(' · ') || '&nbsp;'}</div></div>
+      <div class="gls-act">${g.checkedIn
+        ? `<span class="checked">✓ In${g.checkedInAt ? ' ' + esc(fmtTime(g.checkedInAt)) : ''}</span><button type="button" class="btn btn-ghost btn-sm" data-glsundo="${esc(g.id)}">Undo</button>`
+        : `<button type="button" class="btn btn-green btn-sm" data-glsin="${esc(g.id)}">Check in</button>`}
+        <button type="button" class="btn btn-ghost btn-sm" data-glsedit="${esc(g.id)}">Edit</button>
+        <button type="button" class="gl-del" data-glsdel="${esc(g.id)}" title="Remove from the guest list" aria-label="Remove ${esc(g.name)}">✕</button></div>
+    </li>`).join('');
+  };
+  const resetForm = () => { editing = null; f.reset(); f.plus.value = 0; document.getElementById('glsFormTitle').textContent = '+ Add a name'; document.getElementById('glsSave').textContent = 'Add to list'; document.getElementById('glsCancel').hidden = true; };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { name: f.name.value.trim(), plus: Number(f.plus.value) || 0, note: f.note.value.trim(), email: f.email.value.trim() };
+    const btn = document.getElementById('glsSave'); btn.disabled = true;
+    try {
+      if (editing) { const r = await api(evPath + '/guests/' + encodeURIComponent(editing), { method: 'PUT', body }); guests = guests.map((g) => (g.id === r.guest.id ? r.guest : g)); toast('✓ Saved ' + r.guest.name); resetForm(); }
+      else { const r = await api(evPath + '/guests', { method: 'POST', body }); guests.push(r.guest); toast(`✓ ${r.guest.name} added`); resetForm(); f.name.focus(); }
+      document.getElementById('glsErr').classList.add('hidden'); render();
+    } catch (err) { showErr('glsErr', err.message); } finally { btn.disabled = false; }
+  };
+  document.getElementById('glsCancel').onclick = resetForm;
+  // paste many names
+  const parse = (txt) => txt.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    const parts = l.split(',').map((x) => x.trim());
+    const out = { name: parts.shift() || '', plus: 0, note: '' };
+    const rest = [];
+    for (const p of parts) { const m = p.match(/^\+\s*(\d{1,2})$/); if (m && !out.plus) out.plus = Number(m[1]); else if (p) rest.push(p); }
+    out.note = rest.join(', ').slice(0, 120);
+    return out;
+  });
+  const cnt = () => { const n = parse(bulk.lines.value).length; document.getElementById('glsBulkCount').textContent = n ? `${n} name${n === 1 ? '' : 's'}` : ''; };
+  bulk.lines.addEventListener('input', cnt);
+  document.getElementById('glsBulkBtn').onclick = () => { bulk.hidden = !bulk.hidden; f.hidden = !bulk.hidden ? true : false; if (!bulk.hidden) bulk.lines.focus(); };
+  document.getElementById('glsBulkCancel').onclick = () => { bulk.hidden = true; f.hidden = false; bulk.reset(); cnt(); };
+  bulk.onsubmit = async (e) => {
+    e.preventDefault();
+    const list = parse(bulk.lines.value);
+    if (!list.length) return showErr('glsErr', 'Type or paste at least one name');
+    const btn = bulk.querySelector('.btn-primary'); btn.disabled = true;
+    try {
+      const r = await api(evPath + '/guests', { method: 'POST', body: { list } });
+      guests.push(...r.guests); toast(`✓ ${r.guests.length} name${r.guests.length === 1 ? '' : 's'} added`);
+      bulk.reset(); cnt(); bulk.hidden = true; f.hidden = false; document.getElementById('glsErr').classList.add('hidden'); render();
+    } catch (err) { showErr('glsErr', err.message); } finally { btn.disabled = false; }
+  };
+  document.getElementById('glsSearch').oninput = (e) => { query = e.target.value; render(); };
+  document.querySelectorAll('[data-glsf]').forEach((b) => (b.onclick = () => { filter = b.dataset.glsf; document.querySelectorAll('[data-glsf]').forEach((x) => x.classList.toggle('on', x === b)); render(); }));
+  $list.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-glsin],[data-glsundo],[data-glsedit],[data-glsdel]'); if (!b) return;
+    const gid = b.dataset.glsin || b.dataset.glsundo || b.dataset.glsedit || b.dataset.glsdel;
+    const g = guests.find((x) => x.id === gid); if (!g) return;
+    if (b.dataset.glsedit) {
+      bulk.hidden = true; f.hidden = false; editing = g.id;
+      f.name.value = g.name; f.plus.value = g.plus || 0; f.note.value = g.note || ''; f.email.value = g.email || '';
+      document.getElementById('glsFormTitle').textContent = '✏️ Edit ' + g.name; document.getElementById('glsSave').textContent = 'Save changes'; document.getElementById('glsCancel').hidden = false;
+      f.scrollIntoView({ behavior: 'smooth', block: 'center' }); f.name.focus(); return;
+    }
+    if (b.dataset.glsdel) {
+      if (!confirm(`Remove ${g.name} from the guest list?`)) return;
+      try { await api(evPath + '/guests/' + encodeURIComponent(g.id), { method: 'DELETE' }); guests = guests.filter((x) => x !== g); if (editing === g.id) resetForm(); toast(`${g.name} removed`); render(); } catch (err) { toast(err.message, true); }
+      return;
+    }
+    b.disabled = true;
+    try { const r = await api(evPath + '/guests/' + encodeURIComponent(g.id) + '/checkin', { method: 'POST', body: b.dataset.glsundo ? { undo: true } : {} }); Object.assign(g, r.guest); toast(b.dataset.glsundo ? `↩ ${g.name} is no longer checked in` : `✓ ${g.name} checked in${g.plus ? ` (+${g.plus})` : ''}`); render(); }
+    catch (err) { toast(err.message, true); b.disabled = false; if (err.status === 409) { g.checkedIn = true; render(); } }
+  });
+  document.getElementById('glsPrint').onclick = () => guestListPrint(ev, guests);
+  document.getElementById('glsShare').onclick = (e) => guestListShare(ev, guests, e.currentTarget);
+  render();
+}
 async function pageAttendees(id) {
   loading();
   const { event: ev, attendees, extras = [] } = await api(`/api/organizer/events/${encodeURIComponent(id)}/attendees`);
@@ -5883,7 +6075,7 @@ async function pageAttendees(id) {
   const s = ev.stats;
   $app.innerHTML = `
     <div class="section-head"><div><a href="${me.role === 'admin' ? '#/admin/events' : '#/dashboard'}" class="small">← ${me.role === 'admin' ? 'Admin · Events' : 'Dashboard'}</a><h1>${esc(ev.title)}</h1><div class="muted">${esc(fmtLong(ev.startsAt))} · ${esc(ev.venue)}</div></div>
-      <div class="actions"><a class="btn btn-blue" href="#/scan/${esc(ev.id)}">📷 Door scanner</a><a class="btn btn-ghost" href="#/campaigns?event=${esc(ev.id)}">✉️ Email these guests</a><button class="btn btn-ghost" id="csvBtn" ${attendees.length ? '' : 'disabled'}>⬇ Export CSV</button></div></div>
+      <div class="actions"><a class="btn btn-blue" href="#/scan/${esc(ev.id)}">📷 Door scanner</a><a class="btn btn-ghost" href="#/guestlist/${esc(ev.id)}">👥 Guest list</a><a class="btn btn-ghost" href="#/campaigns?event=${esc(ev.id)}">✉️ Email these guests</a><button class="btn btn-ghost" id="csvBtn" ${attendees.length ? '' : 'disabled'}>⬇ Export CSV</button></div></div>
     <div class="stats">
       <div class="stat"><div class="muted small">Tickets sold</div><div class="num">${s.paidSold ?? s.sold} / ${s.capacity}</div>${s.comped ? `<div class="muted small">+ ${s.comped} complimentary</div>` : ''}</div>
       <div class="stat"><div class="muted small">Orders</div><div class="num">${s.orders}</div></div>
@@ -8405,6 +8597,7 @@ async function pageAdmin(tab, sub, params) {
           <a class="btn btn-ghost btn-sm" href="#/edit/${esc(e.id)}">Edit</a>
           <button type="button" class="btn btn-sm ${e.feeOff ? 'btn-ghost fee-sw' : 'btn-ghost fee-sw on'}" data-feesw="${esc(e.id)}" data-off="${e.feeOff ? 1 : 0}" title="${e.feeOff ? 'No service fee on this event. Click to charge it again.' : 'Click to turn the service fee off for this event'}">${e.feeOff ? '💳 Fee: off' : '💳 Fee: on'}</button>
           <a class="btn btn-ghost btn-sm" href="#/attendees/${esc(e.id)}">Attendees</a>
+          <a class="btn btn-ghost btn-sm" href="#/guestlist/${esc(e.id)}">👥 Guest list</a>
           <button type="button" class="btn btn-ghost btn-sm" data-evqr="${esc(e.id)}">🔗 Link &amp; QR</button>
           ${e.ppv ? `<a class="btn btn-blue btn-sm" href="#/ppv/${esc(e.id)}">📺 Pay-per-view${e.ppv.review === 'pending' ? ' · ⏳ approve' : ''}</a>` : ''}
                   ${e.rsvp ? `<a class="btn btn-ghost btn-sm" href="#/rsvps/${esc(e.id)}">📩 RSVPs${e.rsvp.replies !== undefined ? ` (${e.rsvp.replies})` : ''}</a>` : ''}
@@ -13389,7 +13582,7 @@ async function pageScan(eventId) {
       </div>
       </div>
       <section class="gl" aria-label="Guest list and check-ins">
-        <div class="gl-head"><h3 class="scan-h">👥 Guest list & check-ins</h3><button type="button" class="btn btn-primary btn-sm" id="glAddBtn" ${staff ? 'hidden' : ''}>+ Add name</button></div>
+        <div class="gl-head"><h3 class="scan-h">👥 Guest list & check-ins</h3><div class="gl-head-acts">${staff ? '' : `<button type="button" class="btn btn-ghost btn-sm" id="glPrint">🖨️ Print</button><button type="button" class="btn btn-ghost btn-sm" id="glShare">📤 Share</button><a class="btn btn-ghost btn-sm" href="#/guestlist/${esc(ev.id)}">Manage list</a>`}<button type="button" class="btn btn-primary btn-sm" id="glAddBtn" ${staff ? 'hidden' : ''}>+ Add name</button></div></div>
         <form id="glAdd" class="gl-add" autocomplete="off" hidden>
           <input name="name" placeholder="Full name *" maxlength="80" required />
           <input name="email" type="email" placeholder="Email (optional)" maxlength="160" />
@@ -13447,6 +13640,11 @@ async function pageScan(eventId) {
   };
   document.getElementById('glSearch').oninput = (e) => { glQuery = e.target.value; if (glQuery.trim() && glFilter !== 'all') { glFilter = 'all'; document.querySelectorAll('.gl-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.f === 'all')); } renderList(); };
   document.querySelectorAll('.gl-tabs button').forEach((b) => (b.onclick = () => { glFilter = b.dataset.f; document.querySelectorAll('.gl-tabs button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); }));
+  // v3.0.44: print / share the guest list from the scanner (organizers and admins)
+  const glGuests = () => people.filter((p) => p.kind === 'guest').map((p) => ({ name: p.name, email: p.email, note: p.note, plus: p.plus, checkedIn: p.checkedIn, checkedInAt: p.checkedInAt }));
+  const $glp = document.getElementById('glPrint'), $gls = document.getElementById('glShare');
+  if ($glp) $glp.onclick = () => guestListPrint(ev, glGuests());
+  if ($gls) $gls.onclick = () => guestListShare(ev, glGuests(), $gls);
   const $add = document.getElementById('glAdd');
   document.getElementById('glAddBtn').onclick = () => { $add.hidden = !$add.hidden; if (!$add.hidden) $add.elements.name.focus(); };
   document.getElementById('glAddCancel').onclick = () => { $add.hidden = true; $add.reset(); };

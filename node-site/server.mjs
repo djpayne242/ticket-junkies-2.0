@@ -2296,7 +2296,20 @@ route('POST', '/api/organizer/events/:id/guests', ({ req, params, body }) => {
   const user = requireOrganizer(req);
   const ev = ownedEvent(user, params.id);
   const list = (db.guests ||= []);
-  if (list.filter((g) => g.eventId === ev.id).length >= 2000) fail(400, 'The guest list is full (2,000 names)');
+  const have = list.filter((g) => g.eventId === ev.id).length;
+  // v3.0.44: many names at once (Guest List page → "Paste many names")
+  if (Array.isArray(body.list)) {
+    if (!body.list.length) fail(400, 'Add at least one name');
+    if (body.list.length > 500) fail(400, 'Add up to 500 names at a time');
+    if (have + body.list.length > 2000) fail(400, `The guest list can hold 2,000 names (${2000 - have} places left)`);
+    const rows = body.list.map((x, i) => { try { return guestInput(x && typeof x === 'object' ? x : {}); } catch (e) { fail(400, `Line ${i + 1}: ${e.message}`); } });
+    const now = new Date().toISOString();
+    const added = rows.map((r) => ({ id: newId('gst'), eventId: ev.id, ...r, addedAt: now, addedBy: user.name, checkedIn: false, checkedInAt: null }));
+    list.push(...added);
+    saveDb();
+    return { guests: added.map(guestOut) };
+  }
+  if (have >= 2000) fail(400, 'The guest list is full (2,000 names)');
   const g = { id: newId('gst'), eventId: ev.id, ...guestInput(body), addedAt: new Date().toISOString(), addedBy: user.name, checkedIn: false, checkedInAt: null };
   list.push(g);
   saveDb();
@@ -2308,6 +2321,14 @@ const ownedGuest = (user, params) => {
   if (!g) fail(404, 'That name is not on the guest list');
   return g;
 };
+// v3.0.44: change a name on the guest list (organizers and admins)
+route('PUT', '/api/organizer/events/:id/guests/:gid', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const g = ownedGuest(user, params);
+  Object.assign(g, guestInput(body));
+  saveDb();
+  return { guest: guestOut(g) };
+});
 route('DELETE', '/api/organizer/events/:id/guests/:gid', ({ req, params }) => {
   const user = requireOrganizer(req);
   const g = ownedGuest(user, params);

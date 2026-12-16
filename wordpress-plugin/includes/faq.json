@@ -436,6 +436,10 @@
         "Yes. The guest list next to the scanner lets you search by name, email or ticket code and check guests in by hand. You can also undo a check-in."
       ],
       [
+        "How do I make a guest list for my event?",
+        "In <strong>My Events</strong>, press <strong>👥 Guest list</strong> next to your event. Add each guest's name, with extra guests (+1, +2…), a note such as VIP or DJ, and an email if you like, or press <strong>📋 Paste many names</strong> to add a whole list at once. You can edit or remove names any time. Only you and the site's admins can change the list. At the door, your staff see the guest list in the <strong>📷 Ticket Scanner</strong>: they search a name and tap <strong>Check in</strong> (and can undo it). Press <strong>🖨️ Print</strong> for a paper copy with tick boxes, or <strong>📤 Share</strong> to send the list by WhatsApp, email or text, copy it, or download it as a spreadsheet."
+      ],
+      [
         "Can I sell tickets at the door?",
         "Yes. The <strong>POS</strong> lets you sell tickets and products in person, by cash or card. Every ticket sold at the door gets its own QR code, and you can print receipts and tickets."
       ]

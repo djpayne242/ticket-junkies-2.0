@@ -4345,6 +4345,44 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 @media (max-width: 600px) { .tj-root .sc-grid { grid-template-columns: 1fr; } .tj-root .scan-vol { flex: 1 1 100%; } }
 .tj-root #scannerCard .check { justify-content: flex-start; text-align: left; }
 .tj-root #scannerCard .check span { text-align: left; }
+/* v3.0.44: Guest List page (organizers and admins) + print / share */
+.tj-root .gls-head .actions { flex-wrap: wrap; }
+.tj-root .gls-intro { margin: -6px 0 16px; }
+.tj-root .gls-panel { margin: 18px 0; }
+.tj-root .gls-tabs-add { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.tj-root .gls-form { display: grid; grid-template-columns: minmax(0, 2fr) 120px minmax(0, 1.6fr) minmax(0, 1.6fr) auto; gap: 12px; align-items: end; }
+.tj-root .gls-form[hidden], .tj-root .gls-bulk[hidden] { display: none; }
+.tj-root .gls-form .field { margin: 0; min-width: 0; }
+.tj-root .gls-form .field input { width: 100%; box-sizing: border-box; }
+.tj-root .gls-form-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.tj-root .gls-form-btns .btn { white-space: nowrap; }
+.tj-root .gls-bulk { display: grid; gap: 10px; }
+.tj-root .gls-bulk textarea { width: 100%; box-sizing: border-box; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--field-line, var(--line)); background: var(--card); color: var(--ink); font: inherit; resize: vertical; }
+.tj-root .gls-tools { display: grid; gap: 4px; margin-bottom: 6px; }
+.tj-root .gls-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.tj-root .gls-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid #eb742a; min-width: 0; }
+.tj-root .gls-row.in { border-left-color: #84d65f; }
+.tj-root .gls-main { flex: 1; min-width: 0; }
+.tj-root .gls-main strong { overflow-wrap: anywhere; }
+.tj-root .gls-main .small { overflow-wrap: anywhere; }
+.tj-root .gls-plus { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #376eb8; color: #fff; font-size: .78rem; font-weight: 700; vertical-align: 1px; }
+.tj-root .gls-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tj-root .gls-act .checked { color: #3fae5a; font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.tj-root .gls-empty { padding: 18px; text-align: center; background: var(--card); border-radius: 12px; border: 1px dashed var(--line); }
+.tj-root .gl-head-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.tj-root .gls-menu { position: fixed; z-index: 2147483002; display: grid; padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
+.tj-root .gls-menu > * { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: .95rem; cursor: pointer; text-decoration: none; box-sizing: border-box; }
+.tj-root .gls-menu > *:hover, .tj-root .gls-menu > *:focus-visible { background: var(--bg); text-decoration: none; }
+@media (max-width: 900px) { .tj-root .gls-form { grid-template-columns: minmax(0, 1fr) 110px; } .tj-root .gls-form .field:nth-child(3), .tj-root .gls-form .field:nth-child(4) { grid-column: span 2; } .tj-root .gls-form-btns { grid-column: span 2; } }
+@media (max-width: 600px) {
+  .tj-root .gls-row { flex-wrap: wrap; }
+  .tj-root .gls-act { width: 100%; justify-content: flex-start; }
+  .tj-root .gls-head .actions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .tj-root .gls-form-btns .btn { flex: 1; justify-content: center; }
+  .tj-root .gl-head { flex-wrap: wrap; }
+  .tj-root .gl-head-acts { width: 100%; justify-content: flex-start; }
+}
+.tj-root .gls-form-btns [hidden], .tj-root .gl-head-acts [hidden] { display: none !important; }
 
 
 /* =========================================================

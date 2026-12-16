@@ -222,6 +222,7 @@ class TJ_Rest {
     self::route('POST', '/scanner-invite', 'r_scanner_invite_accept');
     self::route('GET', '/organizer/events/:id/guests', 'r_guests');
     self::route('POST', '/organizer/events/:id/guests', 'r_guest_add');
+    self::route('PUT', '/organizer/events/:id/guests/:gid', 'r_guest_update');
     self::route('DELETE', '/organizer/events/:id/guests/:gid', 'r_guest_delete');
     self::route('POST', '/organizer/events/:id/guests/:gid/checkin', 'r_guest_checkin');
     self::route('GET', '/organizer/reports', 'r_org_reports');
@@ -2339,10 +2340,46 @@ class TJ_Rest {
     list($user, $ev) = self::scan_event($c['params']['id']);
     return array('guests' => array_map(array(__CLASS__, 'guest_out'), self::guests_load($ev['id'])));
   }
+  /** v3.0.44: the checked fields of one guest-list name */
+  private static function guest_fields($b, $line = '') {
+    try {
+      $name = self::str(self::g($b, 'name'), 'Name', 80, true);
+      $email = strtolower(self::str(self::g($b, 'email'), 'Email', 160));
+      if ($email !== '' && (!self::valid_email($email) || !is_email($email))) self::fail(400, 'Enter a valid email address (or leave it empty)');
+      $note = self::str(self::g($b, 'note'), 'Note', 120);
+      $plus = (int) round(is_numeric(self::g($b, 'plus')) ? (float) $b['plus'] : 0);
+      if ($plus < 0 || $plus > 20) self::fail(400, 'Extra guests must be between 0 and 20');
+    } catch (TJ_Fail $e) { if ($line !== '') self::fail(400, $line . ': ' . $e->getMessage()); throw $e; }
+    return array('name' => $name, 'email' => $email, 'note' => $note, 'plus' => $plus);
+  }
+  public static function r_guest_update($c) {
+    $user = self::require_organizer();
+    $ev = self::owned_event($user, $c['params']['id']);
+    $list = self::guests_load($ev['id']);
+    $i = self::guest_index($list, (string) $c['params']['gid']);
+    $list[$i] = array_merge($list[$i], self::guest_fields(is_array($c['body']) ? $c['body'] : array()));
+    self::guests_save($ev['id'], $list);
+    return array('guest' => self::guest_out($list[$i]));
+  }
   public static function r_guest_add($c) {
     $user = self::require_organizer();
     $ev = self::owned_event($user, $c['params']['id']);
     $b = $c['body'];
+    // v3.0.44: many names at once (Guest List page → "Paste many names")
+    if (is_array($b) && isset($b['list']) && is_array($b['list'])) {
+      $in = array_values($b['list']);
+      if (!$in) self::fail(400, 'Add at least one name');
+      if (count($in) > 500) self::fail(400, 'Add up to 500 names at a time');
+      $list = self::guests_load($ev['id']);
+      if (count($list) + count($in) > 2000) self::fail(400, 'The guest list can hold 2,000 names (' . (2000 - count($list)) . ' places left)');
+      $added = array(); $now = TJ_Store::now_iso();
+      foreach ($in as $k => $x) {
+        $f = self::guest_fields(is_array($x) ? $x : array(), 'Line ' . ($k + 1));
+        $added[] = array_merge(array('id' => 'gst_' . self::rand_hex(8)), $f, array('addedAt' => $now, 'addedBy' => (string) $user['name'], 'checkedIn' => false, 'checkedInAt' => null));
+      }
+      self::guests_save($ev['id'], array_merge($list, $added));
+      return array('guests' => array_map(array(__CLASS__, 'guest_out'), $added));
+    }
     $name = self::str(self::g($b, 'name'), 'Name', 80, true);
     $email = strtolower(self::str(self::g($b, 'email'), 'Email', 160));
     if ($email !== '' && (!self::valid_email($email) || !is_email($email))) self::fail(400, 'Enter a valid email address (or leave it empty)');

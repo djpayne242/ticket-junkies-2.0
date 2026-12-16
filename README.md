@@ -22,6 +22,21 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.44 — Organizer Guest List
+
+**New: Organizer Guest List (organizers and admins)**
+Every event now has its own **👥 Guest list** page. Open it from **My Events** (👥 Guest list next to the event), **Admin Panel → Events**, the event's **Attendees** page, or **Manage list** in the Ticket Scanner.
+- **Build the list:** add each guest's name, extra guests (+1, +2…), a note (VIP, DJ, press, table 4…) and an optional email. **📋 Paste many names** adds a whole list at once, one name per line (`Jasmine Rolle, +2, VIP`). Edit or remove a name any time.
+- **Only organizers and admins can change it.** Organizers can change the lists for their own events; admins can change any event's list. Door scanner staff can see the list and check people in, but can't add, edit or remove names. Ticket buyers can't open it.
+- **Totals:** names, people (including extra guests), checked in and still to arrive. Search, plus Everyone / Not checked in / Checked in tabs.
+- **Manual check-in:** tap **Check in** next to a name (and **Undo** if needed), on the Guest List page or in the Ticket Scanner.
+- **🖨️ Print:** a clean, A–Z printed list with tick boxes, extra guests, notes and the totals, ready for the door.
+- **📤 Share:** send the list by WhatsApp, email or text message, use your phone's own share menu, copy it, or download it as a spreadsheet (CSV).
+
+**Ticket Scanner:** the guest list is still shown under the camera with search and manual check-in. Organizers and admins also get **🖨️ Print**, **📤 Share** and **Manage list** buttons there.
+
+**FAQ:** new question "How do I make a guest list for my event?" (added once when the dashboard is opened).
+
 ## What's new in 3.0.43 — What's Happening in Your Town removed
 
 **Removed: "What's Happening in Your Town"**

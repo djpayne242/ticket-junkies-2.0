@@ -4354,3 +4354,41 @@ a.sp-card-logo { text-decoration: none; }
 @media (max-width: 600px) { .sc-grid { grid-template-columns: 1fr; } .scan-vol { flex: 1 1 100%; } }
 #scannerCard .check { justify-content: flex-start; text-align: left; }
 #scannerCard .check span { text-align: left; }
+/* v3.0.44: Guest List page (organizers and admins) + print / share */
+.gls-head .actions { flex-wrap: wrap; }
+.gls-intro { margin: -6px 0 16px; }
+.gls-panel { margin: 18px 0; }
+.gls-tabs-add { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.gls-form { display: grid; grid-template-columns: minmax(0, 2fr) 120px minmax(0, 1.6fr) minmax(0, 1.6fr) auto; gap: 12px; align-items: end; }
+.gls-form[hidden], .gls-bulk[hidden] { display: none; }
+.gls-form .field { margin: 0; min-width: 0; }
+.gls-form .field input { width: 100%; box-sizing: border-box; }
+.gls-form-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.gls-form-btns .btn { white-space: nowrap; }
+.gls-bulk { display: grid; gap: 10px; }
+.gls-bulk textarea { width: 100%; box-sizing: border-box; padding: 11px 13px; border-radius: 10px; border: 1px solid var(--field-line, var(--line)); background: var(--card); color: var(--ink); font: inherit; resize: vertical; }
+.gls-tools { display: grid; gap: 4px; margin-bottom: 6px; }
+.gls-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; }
+.gls-row { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); border-left: 4px solid #eb742a; min-width: 0; }
+.gls-row.in { border-left-color: #84d65f; }
+.gls-main { flex: 1; min-width: 0; }
+.gls-main strong { overflow-wrap: anywhere; }
+.gls-main .small { overflow-wrap: anywhere; }
+.gls-plus { display: inline-block; padding: 1px 8px; border-radius: 999px; background: #376eb8; color: #fff; font-size: .78rem; font-weight: 700; vertical-align: 1px; }
+.gls-act { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.gls-act .checked { color: #3fae5a; font-weight: 700; font-size: .9rem; white-space: nowrap; }
+.gls-empty { padding: 18px; text-align: center; background: var(--card); border-radius: 12px; border: 1px dashed var(--line); }
+.gl-head-acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.gls-menu { position: fixed; z-index: 2147483002; display: grid; padding: 6px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); box-shadow: 0 12px 30px rgba(0, 0, 0, .35); }
+.gls-menu > * { display: block; width: 100%; text-align: left; padding: 10px 12px; border: 0; border-radius: 8px; background: none; color: var(--ink); font: inherit; font-size: .95rem; cursor: pointer; text-decoration: none; box-sizing: border-box; }
+.gls-menu > *:hover, .gls-menu > *:focus-visible { background: var(--bg); text-decoration: none; }
+@media (max-width: 900px) { .gls-form { grid-template-columns: minmax(0, 1fr) 110px; } .gls-form .field:nth-child(3), .gls-form .field:nth-child(4) { grid-column: span 2; } .gls-form-btns { grid-column: span 2; } }
+@media (max-width: 600px) {
+  .gls-row { flex-wrap: wrap; }
+  .gls-act { width: 100%; justify-content: flex-start; }
+  .gls-head .actions .btn { flex: 1 1 calc(50% - 8px); justify-content: center; }
+  .gls-form-btns .btn { flex: 1; justify-content: center; }
+  .gl-head { flex-wrap: wrap; }
+  .gl-head-acts { width: 100%; justify-content: flex-start; }
+}
+.gls-form-btns [hidden], .gl-head-acts [hidden] { display: none !important; }

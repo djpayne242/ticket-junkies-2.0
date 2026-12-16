@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.44 =
+* Released together with plugin 3.0.44 (Organizer Guest List). No theme changes.
+
 = 3.0.43 =
 * Released together with plugin 3.0.43 (What's Happening in Your Town removed). No theme changes.
 
