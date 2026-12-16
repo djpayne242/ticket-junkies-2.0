@@ -424,6 +424,10 @@
         "Open the <strong>Ticket Scanner</strong> on any phone, pick your event and tap <strong>Start scanning</strong>. Point the camera at the QR code, or type the ticket code. Online and printed tickets scan the same way."
       ],
       [
+        "Can I change the scanner's sound, vibration, flashlight or camera?",
+        "Yes. Under the camera, the Ticket Scanner has buttons to turn the <strong>sound</strong> on or off (with a volume slider), turn <strong>vibration</strong> on or off, switch the <strong>🔦 flashlight</strong> on for dark venues, and <strong>switch between the front and back camera</strong>. Your choices are remembered on your phone. The site's administrator sets the starting settings for everyone and can lock any of them, so some buttons may not show. The flashlight works with the back camera on most Android phones; iPhones don't let websites use the flashlight or vibrate the phone, so those buttons don't show there."
+      ],
+      [
         "What do the scanner colours mean?",
         "Green means admit: the ticket is valid and is now checked in. Amber means the ticket was <strong>already checked in</strong>. The live counter shows how many guests are in."
       ],

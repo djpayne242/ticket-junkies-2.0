@@ -8475,6 +8475,7 @@ async function pageAdmin(tab, sub, params) {
       ${pageSectionsSettingsHtml(settings)}
       ${sliderSettingsHtml(settings)}
       ${sponsorsSettingsHtml(settings)}
+      ${scannerSettingsHtml(settings)}
       ${pastSlideSettingsHtml(settings)}
       ${preloaderSettingsHtml(settings)}
       ${securitySettingsHtml(settings)}
@@ -8496,7 +8497,7 @@ async function pageAdmin(tab, sub, params) {
     try { foldableCards(document.getElementById('adminSettings'), 'adminSettings'); } catch (err) { console.error('[TicketJunkies] settings fold:', err); }
     // each card is wired on its own: a problem in one card never stops the others from working
     for (const [name, fn] of [['categories', () => bindCategoriesSettings()], ['pay-per-view', () => bindPpvSettings()], ['notifications', () => bindNotifSettings()], ['maps', () => bindMapsSettings()], ['captcha', () => bindCaptchaSettings()],
-      ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()], ['sponsors', () => bindSponsorsSettings(settings)],
+      ['preloader', () => bindPreloaderSettings(settings)], ['clock', () => bindClockSettings(settings)], ['page sections', () => bindPageSectionsSettings()], ['slider', () => bindSliderSettings()], ['sponsors', () => bindSponsorsSettings(settings)], ['scanner', () => bindScannerSettings(settings)],
       ['past events', () => bindPastSlideSettings()], ['event links', () => bindEventLinksSettings()], ['contacts', () => bindContactsSettings()], ['security', () => bindSecuritySettings(settings)]]) {
       try { const p = fn(); if (p && typeof p.catch === 'function') p.catch((err) => console.error('[TicketJunkies] settings card "' + name + '":', err)); }
       catch (err) { console.error('[TicketJunkies] settings card "' + name + '":', err); }
@@ -10167,6 +10168,76 @@ function bindPageSectionsSettings() {
 }
 
 // ---------- v3.0.31: Admin → Settings → 🤝 Sponsors (home page widget under the calendar) ----------
+// ---------- v3.0.41: Admin → Settings → Ticket Scanner ----------
+const SCANNER_DEF = { sound: true, volume: 70, soundUser: true, vibrate: true, vibrateStrength: 'normal', vibrateUser: true, torch: true, torchAuto: false, torchUser: true, camera: 'back', cameraUser: true };
+const scannerCfg = () => ({ ...SCANNER_DEF, ...((typeof META !== 'undefined' && META && META.scanner) || {}) });
+function scannerSettingsHtml(settings) {
+  const c = { ...SCANNER_DEF, ...(settings.scanner || {}) };
+  const chk = (k, label) => `<label class="check"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''} /> <span>${label}</span></label>`;
+  const user = (k) => `<label class="check sc-user"><input type="checkbox" name="${k}" ${c[k] ? 'checked' : ''} /> <span>Let people scanning tickets change this on their phone</span></label>`;
+  return `<div class="form-card" style="max-width:820px;margin-top:20px" id="scannerCard">
+    <h3>🎟️ Ticket Scanner</h3>
+    <p class="muted small">How the ticket scanner (My Events → Ticket Scanner, and door staff using a scanner link) sounds, vibrates and uses the camera and flashlight. These are the starting settings on every phone. Where you allow it, door staff can change a setting on their own phone with the buttons under the camera.</p>
+    ${errBox('scErr')}
+    <form id="scForm">
+      <div class="sc-grid">
+        <fieldset class="sc-box"><legend>🔊 Sound</legend>
+          ${chk('sound', 'Beep when a ticket is scanned (a high beep for a good ticket, a low buzz for a bad one)')}
+          <div class="field"><label>Volume <b id="scVolOut">${c.volume}%</b></label><input type="range" name="volume" min="0" max="100" step="5" value="${c.volume}" aria-label="Scanner volume" /><button type="button" class="btn btn-ghost btn-sm" id="scTest">▶ Test sound</button></div>
+          ${user('soundUser')}
+        </fieldset>
+        <fieldset class="sc-box"><legend>📳 Vibrate</legend>
+          ${chk('vibrate', 'Vibrate the phone on every scan (one short buzz for a good ticket, two long buzzes for a bad one)')}
+          <div class="field"><label>Strength</label><select name="vibrateStrength">${[['light', 'Light'], ['normal', 'Normal'], ['strong', 'Strong']].map(([v, l]) => `<option value="${v}"${c.vibrateStrength === v ? ' selected' : ''}>${l}</option>`).join('')}</select><span class="muted small">Most Android phones vibrate. iPhones don't let websites vibrate the phone.</span></div>
+          ${user('vibrateUser')}
+        </fieldset>
+        <fieldset class="sc-box"><legend>🔦 Flashlight</legend>
+          ${chk('torch', 'Show a Flashlight button under the camera (for dark venues)')}
+          ${chk('torchAuto', 'Turn the flashlight on by itself when scanning starts')}
+          <span class="muted small">Works with the back camera on most Android phones. iPhones don't let websites use the flashlight, so the button is hidden there.</span>
+          ${user('torchUser')}
+        </fieldset>
+        <fieldset class="sc-box"><legend>📷 Camera</legend>
+          <div class="field"><label>Start with</label><select name="camera"><option value="back"${c.camera === 'back' ? ' selected' : ''}>Back camera</option><option value="front"${c.camera === 'front' ? ' selected' : ''}>Front camera</option></select><span class="muted small">Back: door staff point the phone at each ticket. Front: the phone faces guests, who hold their ticket up to the screen (good for a self check-in stand).</span></div>
+          <label class="check sc-user"><input type="checkbox" name="cameraUser" ${c.cameraUser ? 'checked' : ''} /> <span>Show the Switch camera button so people scanning can swap front and back</span></label>
+        </fieldset>
+      </div>
+      <div class="actions" style="margin-top:14px"><button class="btn btn-primary">Save scanner settings</button></div>
+    </form>
+  </div>`;
+}
+function scanSoundPlay(ac, kind, volume) {
+  const vol = Math.max(0, Math.min(100, Number(volume))) / 100;
+  if (!ac || vol <= 0) return;
+  const t = ac.currentTime, peak = Math.max(0.0002, 0.9 * vol);
+  const tone = (f, at, len) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(peak, t + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len); o.connect(g); g.connect(ac.destination); o.start(t + at); o.stop(t + at + len + 0.02); };
+  if (kind === 'ok') { tone(880, 0, 0.12); tone(1320, 0.12, 0.16); } else { tone(220, 0, 0.22); tone(180, 0.26, 0.3); }
+}
+const SCAN_VIBE = { light: [40, [90, 60, 90]], normal: [90, [220, 90, 220]], strong: [200, [450, 120, 450]] };
+function bindScannerSettings(settings) {
+  const f = document.getElementById('scForm'); if (!f) return;
+  const out = document.getElementById('scVolOut');
+  const sync = () => {
+    out.textContent = f.volume.value + '%';
+    f.volume.disabled = !f.sound.checked; f.vibrateStrength.disabled = !f.vibrate.checked; f.torchAuto.disabled = !f.torch.checked;
+  };
+  f.addEventListener('input', sync); f.addEventListener('change', sync); sync();
+  let ac = null;
+  document.getElementById('scTest').onclick = () => {
+    try { const AC = window.AudioContext || window.webkitAudioContext; ac = ac || new AC(); ac.resume && ac.resume(); scanSoundPlay(ac, 'ok', f.volume.value); setTimeout(() => scanSoundPlay(ac, 'bad', f.volume.value), 600); } catch {}
+    try { if (f.vibrate.checked && navigator.vibrate) navigator.vibrate(SCAN_VIBE[f.vibrateStrength.value][0]); } catch {}
+  };
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = { volume: Number(f.volume.value), vibrateStrength: f.vibrateStrength.value, camera: f.camera.value };
+    for (const k of ['sound', 'soundUser', 'vibrate', 'vibrateUser', 'torch', 'torchAuto', 'torchUser', 'cameraUser']) body[k] = f[k].checked;
+    try {
+      const r = await api('/api/admin/scanner', { method: 'PUT', body });
+      settings.scanner = r.settings.scanner; META.scanner = r.settings.scanner;
+      document.getElementById('scErr').classList.add('hidden'); toast('Scanner settings saved');
+    } catch (err) { showErr('scErr', err.message); }
+  };
+}
 function sponsorsSettingsHtml(settings) {
   const c = { enabled: true, seconds: 5, perView: 4, effect: 'mix', ...(settings.sponsors || {}) };
   const fx = [['mix', 'Mix: a different effect each time'], ['fade', 'Fade'], ['zoom', 'Zoom'], ['slide', 'Slide up'], ['flip', 'Flip'], ['blur', 'Blur']];
@@ -13390,8 +13461,10 @@ document.addEventListener('visibilitychange', () => {
 });
 
 function scanFeedback(kind, soundOn) {
-  try { if (navigator.vibrate) navigator.vibrate(kind === 'ok' ? 90 : [220, 90, 220]); } catch {}
+  const p = scanPrefs();
+  try { if (p.vibrate && navigator.vibrate) { const v = SCAN_VIBE[p.vibrateStrength] || SCAN_VIBE.normal; navigator.vibrate(kind === 'ok' ? v[0] : v[1]); } } catch {}
   if (!soundOn || !scanSession || !scanSession.audio) return;
+  try { scanSoundPlay(scanSession.audio, kind, p.volume); return; } catch {}
   try {
     const ac = scanSession.audio, t = ac.currentTime;
     const tone = (f, at, len) => { const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.value = f; g.gain.setValueAtTime(0.0001, t + at); g.gain.exponentialRampToValueAtTime(0.35, t + at + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + at + len); o.connect(g).connect(ac.destination); o.start(t + at); o.stop(t + at + len + 0.02); };
@@ -13399,6 +13472,16 @@ function scanFeedback(kind, soundOn) {
   } catch {}
 }
 
+// v3.0.41: what this phone uses: the admin's settings, plus the person's own choices where the admin allows them
+function scanPrefs() {
+  const c = scannerCfg();
+  let mine = {}; try { mine = JSON.parse(localStorage.getItem('tj_scan_prefs') || '{}') || {}; } catch {}
+  const pick = (k, allowed) => (allowed && mine[k] !== undefined ? mine[k] : c[k]);
+  let legacy; try { legacy = localStorage.getItem('tj_scan_sound'); } catch {}
+  const sound = c.soundUser && mine.sound === undefined && legacy ? legacy !== 'off' : pick('sound', c.soundUser);
+  return { sound: !!sound, volume: Number(pick('volume', c.soundUser)), vibrate: !!pick('vibrate', c.vibrateUser), vibrateStrength: c.vibrateStrength, torch: !!c.torch, torchAuto: !!c.torch && !!pick('torchAuto', c.torchUser), camera: pick('camera', c.cameraUser) === 'front' ? 'front' : 'back', cfg: c };
+}
+function saveScanPref(k, v) { try { const m = JSON.parse(localStorage.getItem('tj_scan_prefs') || '{}') || {}; m[k] = v; localStorage.setItem('tj_scan_prefs', JSON.stringify(m)); if (k === 'sound') localStorage.setItem('tj_scan_sound', v ? 'on' : 'off'); } catch {} }
 async function pageScan(eventId) {
   loading();
   setAppManifest(true);
@@ -13425,7 +13508,8 @@ async function pageScan(eventId) {
   const ev = events.find((e) => e.id === eventId);
   if (!ev) { $app.innerHTML = '<div class="empty"><div class="big">🔒</div><h2>Event not found</h2><p class="muted">You can only scan tickets for your own events.</p><a class="btn btn-primary" href="#/scan">Choose an event</a></div>'; return; }
   try { localStorage.setItem('tj_scan_event', ev.id); } catch {}
-  let soundOn = true; try { soundOn = localStorage.getItem('tj_scan_sound') !== 'off'; } catch {}
+  const sp = scanPrefs(), scfg = sp.cfg;
+  let soundOn = sp.sound;
   // Everyone expected at the door: every valid ticket (paid, complimentary and test) plus the names on the guest list
   const evPath = '/api/organizer/events/' + encodeURIComponent(ev.id);
   let people = [];
@@ -13460,8 +13544,10 @@ async function pageScan(eventId) {
         <button class="btn btn-green">Check in</button>
       </form>
       <div class="scan-tools">
-        <button type="button" class="btn btn-ghost btn-sm" id="scanSound">${soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button>
-        <button type="button" class="btn btn-ghost btn-sm" id="scanFlip">🔄 Switch camera</button>
+        ${scfg.soundUser ? `<button type="button" class="btn btn-ghost btn-sm" id="scanSound" aria-pressed="${soundOn}">${soundOn ? '🔊 Sound on' : '🔇 Sound off'}</button><label class="scan-vol" ${soundOn ? '' : 'hidden'}><input type="range" id="scanVol" min="0" max="100" step="5" value="${sp.volume}" aria-label="Scanner volume" /></label>` : ''}
+        ${scfg.vibrateUser && navigator.vibrate ? `<button type="button" class="btn btn-ghost btn-sm" id="scanVibe" aria-pressed="${sp.vibrate}">${sp.vibrate ? '📳 Vibrate on' : '📴 Vibrate off'}</button>` : ''}
+        ${scfg.torch ? '<button type="button" class="btn btn-ghost btn-sm" id="scanTorch" aria-pressed="false" hidden>🔦 Flashlight</button>' : ''}
+        ${scfg.cameraUser ? '<button type="button" class="btn btn-ghost btn-sm" id="scanFlip">🔄 Switch camera</button>' : ''}
         ${staff ? '' : `<a class="btn btn-ghost btn-sm" href="#/attendees/${esc(ev.id)}">📋 Attendee page</a>`}
       </div>
       </div>
@@ -13572,7 +13658,7 @@ async function pageScan(eventId) {
   }, 30000);
   const $res = document.getElementById('scanResult');
   const $log = document.getElementById('scanLog');
-  let facing = 'environment', busy = false, lastCode = '', lastAt = 0, resetTimer = 0, logged = 0;
+  let facing = sp.camera === 'front' ? 'user' : 'environment', torchOn = false, busy = false, lastCode = '', lastAt = 0, resetTimer = 0, logged = 0;
   const show = (kind, title, sub) => {
     $res.className = 'scan-result ' + kind;
     $res.innerHTML = `<div class="sr-icon">${kind === 'ok' ? '✓' : kind === 'warn' ? '!' : kind === 'bad' ? '✕' : '🎟️'}</div><div><div class="sr-title">${esc(title)}</div><div class="sr-sub">${esc(sub || '')}</div></div>`;
@@ -13672,6 +13758,7 @@ async function pageScan(eventId) {
       await video.play().catch(() => {});
       document.getElementById('scanIdle').classList.add('hidden');
       try { if (navigator.wakeLock) sess.lock = await navigator.wakeLock.request('screen'); } catch {}
+      torchReady().catch(() => {});
       const tick = async () => {
         if (sess.stop || scanSession !== sess) return;
         if (!busy && video.readyState >= 2) { try { const raw = await read(video); if (raw) onRaw(raw); } catch {} }
@@ -13685,8 +13772,25 @@ async function pageScan(eventId) {
     }
   };
   document.getElementById('scanStart').onclick = start;
-  document.getElementById('scanFlip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; if (scanSession && scanSession.stream) start(); else toast(facing === 'user' ? 'Front camera selected' : 'Back camera selected'); };
-  document.getElementById('scanSound').onclick = (e) => { soundOn = !soundOn; try { localStorage.setItem('tj_scan_sound', soundOn ? 'on' : 'off'); } catch {} e.target.textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off'; };
+  const $flip = document.getElementById('scanFlip');
+  if ($flip) $flip.onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; saveScanPref('camera', facing === 'user' ? 'front' : 'back'); if (scanSession && scanSession.stream) start(); else toast(facing === 'user' ? 'Front camera selected' : 'Back camera selected'); };
+  const $snd = document.getElementById('scanSound'), $vol = document.getElementById('scanVol');
+  if ($snd) $snd.onclick = () => { soundOn = !soundOn; saveScanPref('sound', soundOn); $snd.textContent = soundOn ? '🔊 Sound on' : '🔇 Sound off'; $snd.setAttribute('aria-pressed', soundOn); if ($vol) $vol.parentElement.hidden = !soundOn; };
+  if ($vol) { $vol.oninput = () => saveScanPref('volume', Number($vol.value)); $vol.onchange = () => { if (scanSession && scanSession.audio) scanSoundPlay(scanSession.audio, 'ok', $vol.value); }; }
+  const $vib = document.getElementById('scanVibe');
+  if ($vib) $vib.onclick = () => { const on = !scanPrefs().vibrate; saveScanPref('vibrate', on); $vib.textContent = on ? '📳 Vibrate on' : '📴 Vibrate off'; $vib.setAttribute('aria-pressed', on); if (on) try { navigator.vibrate(SCAN_VIBE[scanPrefs().vibrateStrength][0]); } catch {} };
+  // flashlight: only phones whose camera reports a torch (most Android back cameras) show the button
+  const $torch = document.getElementById('scanTorch');
+  const torchTrack = () => scanSession && scanSession.stream && scanSession.stream.getVideoTracks()[0];
+  const setTorch = async (on) => { const t = torchTrack(); if (!t) return false; try { await t.applyConstraints({ advanced: [{ torch: !!on }] }); torchOn = !!on; } catch { return false; } if ($torch) { $torch.textContent = torchOn ? '🔦 Flashlight on' : '🔦 Flashlight'; $torch.setAttribute('aria-pressed', torchOn); $torch.classList.toggle('on', torchOn); } return true; };
+  const torchReady = async () => {
+    const t = torchTrack(); let can = false;
+    try { can = !!(t && t.getCapabilities && t.getCapabilities().torch); } catch {}
+    if ($torch) $torch.hidden = !can;
+    torchOn = false;
+    if (can && sp.torchAuto) await setTorch(true);
+  };
+  if ($torch) $torch.onclick = async () => { const want = !torchOn; if (await setTorch(want) && scfg.torchUser) saveScanPref('torchAuto', want); };
   document.getElementById('scanManual').onsubmit = (e) => {
     e.preventDefault();
     const inp = e.target.elements.code; const raw = inp.value.trim();

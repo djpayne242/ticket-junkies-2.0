@@ -4479,6 +4479,18 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 @media (max-width: 600px) { .tj-root .tw-float { left: 16px; right: 16px; bottom: 16px; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .tj-root .tw-float { animation: none; } }
 .tj-root .tw-float { z-index: 2147483001; }
+/* v3.0.41: Ticket Scanner settings + scanner buttons */
+.tj-root .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.tj-root .sc-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 8px; margin: 0; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.tj-root .sc-box legend { font-weight: 800; padding: 0 6px; }
+.tj-root .sc-box .field { margin: 4px 0; }
+.tj-root .sc-box input[type=range] { width: 100%; accent-color: var(--orange, #eb742a); }
+.tj-root .sc-box #scTest { margin-top: 8px; align-self: flex-start; }
+.tj-root .sc-user { border-top: 1px dashed var(--line); padding-top: 8px; margin-top: auto; font-size: .9rem; }
+.tj-root .scan-vol { display: inline-flex; align-items: center; min-width: 110px; flex: 0 1 140px; }
+.tj-root .scan-vol input { width: 100%; accent-color: var(--orange, #eb742a); }
+.tj-root #scanTorch.on { background: #ffd54a; color: #1b1b1b; border-color: #ffd54a; }
+@media (max-width: 600px) { .tj-root .sc-grid { grid-template-columns: 1fr; } .tj-root .scan-vol { flex: 1 1 100%; } }
 
 
 /* =========================================================

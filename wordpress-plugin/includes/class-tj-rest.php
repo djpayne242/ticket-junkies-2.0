@@ -267,6 +267,7 @@ class TJ_Rest {
     self::route('PUT', '/admin/clock', 'r_admin_clock');
     self::route('PUT', '/admin/slider', 'r_admin_slider');
     self::route('PUT', '/admin/sponsors', 'r_admin_sponsors');
+    self::route('PUT', '/admin/scanner', 'r_admin_scanner');
     self::route('GET', '/admin/event-links', 'r_admin_event_links');
     self::route('PUT', '/admin/event-links', 'r_admin_event_links_save');
     self::route('POST', '/admin/event-links/test', 'r_admin_event_links_test');
@@ -1023,6 +1024,7 @@ class TJ_Rest {
       'clock' => $s['clock'],
       'slider' => $s['slider'],
       'sponsors' => self::sponsors_public(),
+      'scanner' => $s['scanner'],
       'hero' => $s['hero'],
       'pages' => $s['pages'],
       'forms' => class_exists('TJ_Forms') ? TJ_Forms::all_public() : (object) array(),
@@ -3353,7 +3355,7 @@ class TJ_Rest {
     $cap = $s['captcha'];
     $cap['secretKey'] = !empty($cap['secretKey']) ? '••••' . substr($cap['secretKey'], -4) : '';
     $cap['testKeys'] = $s['captcha']['siteKey'] === TJ_Store::RECAPTCHA_TEST_SITE;
-    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'slider' => $s['slider'], 'sponsors' => self::sponsor_settings(), 'pages' => $s['pages'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
+    return array('feePercent' => $s['feePercent'], 'feeFixed' => $s['feeFixed'], 'notifications' => $n, 'maps' => $s['maps'], 'preloader' => $s['preloader'], 'clock' => $s['clock'], 'slider' => $s['slider'], 'sponsors' => self::sponsor_settings(), 'scanner' => $s['scanner'], 'pages' => $s['pages'], 'campaigns' => class_exists('TJ_Campaigns') ? TJ_Campaigns::settings() : null, 'security' => $s['security'], 'captcha' => $cap,
       'defaultAdminRecipients' => array_map(function ($u) { return $u['email']; }, TJ_Notify::active_admins()));
   }
   public static function r_admin_settings($c) { self::require_admin(); return array('settings' => self::settings_view()); }
@@ -3791,6 +3793,20 @@ class TJ_Rest {
     $c = self::sponsor_settings();
     $list = array(); foreach ($c['list'] as $x) if (!isset($x['on']) || $x['on'] !== false) $list[] = $x;
     return array('enabled' => (bool) $c['enabled'], 'seconds' => (float) $c['seconds'], 'perView' => (int) $c['perView'], 'effect' => (string) $c['effect'], 'list' => $list);
+  }
+  /** v3.0.41: Ticket Scanner settings. "...User" = people scanning tickets may change it on their own phone. */
+  public static function r_admin_scanner($c) {
+    self::require_admin();
+    $b = is_array($c['body']) ? $c['body'] : array();
+    $s = self::settings();
+    $k = $s['scanner'];
+    foreach (array('sound', 'soundUser', 'vibrate', 'vibrateUser', 'torch', 'torchAuto', 'torchUser', 'cameraUser') as $f) if (self::has($b, $f)) $k[$f] = (bool) $b[$f];
+    if (self::has($b, 'volume')) { $v = $b['volume']; if (!is_numeric($v) || $v < 0 || $v > 100) self::fail(400, 'Volume must be 0 to 100'); $k['volume'] = (int) round($v); }
+    if (self::has($b, 'vibrateStrength')) { if (!in_array($b['vibrateStrength'], array('light', 'normal', 'strong'), true)) self::fail(400, 'Pick a vibration strength'); $k['vibrateStrength'] = $b['vibrateStrength']; }
+    if (self::has($b, 'camera')) { if (!in_array($b['camera'], array('back', 'front'), true)) self::fail(400, 'Pick the front or back camera'); $k['camera'] = $b['camera']; }
+    $s['scanner'] = $k;
+    TJ_Store::save_settings($s);
+    return array('settings' => self::settings_view());
   }
   public static function r_admin_sponsors($c) {
     self::require_admin();

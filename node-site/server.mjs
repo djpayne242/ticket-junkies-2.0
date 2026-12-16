@@ -1345,6 +1345,7 @@ route('GET', '/api/meta', ({ req }) => {
     clock: db.settings.clock,
     slider: sliderSettings(),
     sponsors: sponsorsPublic(),
+    scanner: scannerSettings(),
     hero: heroSettings(),
     pages: pagesSettings(),
     forms: formsPublic(),
@@ -4353,7 +4354,7 @@ function settingsView() {
   const n = { ...N() };
   for (const k of SECRET_KEYS) n[k] = n[k] ? '••••' + n[k].slice(-4) : '';
   n.mailMethods = ['resend']; n.mailActive = N().resendApiKey ? 'resend' : 'none';
-  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), sponsors: sponsorSettings(), pages: pagesSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
+  return { feePercent: db.settings.feePercent, feeFixed: db.settings.feeFixed, notifications: n, maps: db.settings.maps, preloader: db.settings.preloader, clock: db.settings.clock, slider: sliderSettings(), sponsors: sponsorSettings(), scanner: scannerSettings(), pages: pagesSettings(), campaigns: (campInit(), db.settings.campaigns), security: SEC(), captcha: { ...db.settings.captcha, secretKey: db.settings.captcha.secretKey ? '••••' + db.settings.captcha.secretKey.slice(-4) : '', testKeys: db.settings.captcha.siteKey === RECAPTCHA_TEST_SITE }, defaultAdminRecipients: activeAdmins().map((u) => u.email) };
 }
 
 route('GET', '/api/admin/settings', ({ req }) => { requireAdmin(req); return { settings: settingsView() }; });
@@ -5486,6 +5487,21 @@ function cleanSponsors(v, max = 20) {
 }
 const SPONSOR_EFFECTS = ['mix', 'fade', 'zoom', 'slide', 'flip', 'blur'];
 const SPONSOR_SEED = [{"id":"spn_bamboo_shack_express","name":"Bamboo Shack Express","logoUrl":"/sponsors/bamboo-shack-express.png"},{"id":"spn_bahamasair","name":"Bahamasair","logoUrl":"/sponsors/bahamasair.png"},{"id":"spn_co_entertainment","name":"CO Entertainment","logoUrl":"/sponsors/co-entertainment.png"},{"id":"spn_corona","name":"Corona","logoUrl":"/sponsors/corona.png"},{"id":"spn_nassau_cruise_port","name":"Nassau Cruise Port","logoUrl":"/sponsors/nassau-cruise-port.png"},{"id":"spn_discover_joy","name":"Discover Joy","logoUrl":"/sponsors/discover-joy.png","dark":true},{"id":"spn_dj_payne","name":"DJ Payne","logoUrl":"/sponsors/dj-payne.png"},{"id":"spn_elite_conceptz_solutions","name":"Elite Conceptz & Solutions","logoUrl":"/sponsors/elite-conceptz-solutions.png"},{"id":"spn_jimmys_wines_spirits","name":"Jimmy's Wines & Spirits","logoUrl":"/sponsors/jimmys-wines-spirits.png"},{"id":"spn_joy_fm","name":"Joy FM","logoUrl":"/sponsors/joy-fm.png"},{"id":"spn_kb_photography","name":"KB Photography","logoUrl":"/sponsors/kb-photography.png"},{"id":"spn_liquor_well","name":"Liquor Well","logoUrl":"/sponsors/liquor-well.png"},{"id":"spn_maritime_express","name":"Maritime Express","logoUrl":"/sponsors/maritime-express.png"},{"id":"spn_nemiroff_vodka","name":"Nemiroff Vodka","logoUrl":"/sponsors/nemiroff-vodka.png"},{"id":"spn_bahamas_red_cross","name":"Bahamas Red Cross","logoUrl":"/sponsors/bahamas-red-cross.png"},{"id":"spn_remy_martin","name":"Rémy Martin","logoUrl":"/sponsors/remy-martin.png"},{"id":"spn_sign_island","name":"Sign Island","logoUrl":"/sponsors/sign-island.png"},{"id":"spn_select_entertainment_ventures","name":"Select Entertainment Ventures","logoUrl":"/sponsors/select-entertainment-ventures.png"},{"id":"spn_sperone","name":"Sperone","logoUrl":"/sponsors/sperone.png"},{"id":"spn_stoli","name":"Stoli","logoUrl":"/sponsors/stoli.png"}];
+// v3.0.41: Ticket Scanner settings (Admin → Settings → Ticket Scanner). "...User" = people scanning tickets may change it on their own phone.
+const SCANNER_DEFAULTS = { sound: true, volume: 70, soundUser: true, vibrate: true, vibrateStrength: 'normal', vibrateUser: true, torch: true, torchAuto: false, torchUser: true, camera: 'back', cameraUser: true };
+const SCANNER_STRENGTHS = ['light', 'normal', 'strong'];
+function scannerSettings() { return { ...SCANNER_DEFAULTS, ...(db.settings.scanner || {}) }; }
+route('PUT', '/api/admin/scanner', ({ req, body }) => {
+  requireAdmin(req);
+  const c = scannerSettings();
+  for (const k of ['sound', 'soundUser', 'vibrate', 'vibrateUser', 'torch', 'torchAuto', 'torchUser', 'cameraUser']) if (body[k] !== undefined) c[k] = !!body[k];
+  if (body.volume !== undefined) { const v = Number(body.volume); if (!Number.isFinite(v) || v < 0 || v > 100) fail(400, 'Volume must be 0 to 100'); c.volume = Math.round(v); }
+  if (body.vibrateStrength !== undefined) { if (!SCANNER_STRENGTHS.includes(body.vibrateStrength)) fail(400, 'Pick a vibration strength'); c.vibrateStrength = body.vibrateStrength; }
+  if (body.camera !== undefined) { if (!['back', 'front'].includes(body.camera)) fail(400, 'Pick the front or back camera'); c.camera = body.camera; }
+  db.settings.scanner = c;
+  saveDb();
+  return { settings: settingsView() };
+});
 const SPONSORS_DEFAULTS = { enabled: true, seconds: 5, perView: 4, effect: 'mix' };
 function sponsorSettings() {
   const c = { ...SPONSORS_DEFAULTS, ...(db.settings.sponsors || {}) };

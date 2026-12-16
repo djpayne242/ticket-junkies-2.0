@@ -22,6 +22,19 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.41 — Ticket Scanner settings
+
+**New: Admin Panel → Settings → 🎟️ Ticket Scanner**
+Control how the Ticket Scanner works on every phone at the door. For each feature, you also choose whether the people scanning tickets may change it on their own phone.
+- **🔊 Sound:** beep on or off and a **volume** slider (0–100%), with a ▶ Test sound button. Good tickets get a high beep, bad ones a low buzz.
+- **📳 Vibrate:** on or off, with a **strength** (Light, Normal or Strong). One short buzz for a good ticket, two long buzzes for a bad one. Works on most Android phones; iPhones don't let websites vibrate.
+- **🔦 Flashlight:** show a Flashlight button under the camera, and optionally turn the flashlight on by itself when scanning starts. Works with the back camera on most Android phones; the button stays hidden on phones that don't support it (iPhones). Turning the button off turns the flashlight off completely.
+- **📷 Camera:** start with the **back** or **front** camera, and show or hide the **Switch camera** button.
+
+**On the scanner:** new **Vibrate on/off** and **Flashlight** buttons and a **volume slider** next to Sound on/off, shown only where the admin allows. Each phone remembers its own choices (sound, volume, vibration, flashlight, camera).
+
+**FAQ:** new question "Can I change the scanner's sound, vibration, flashlight or camera?" (added once when the dashboard is opened).
+
 ## What's new in 3.0.40 — Your Town admin: saving fix
 
 **Fix: changes in Admin Panel → Your Town ("What's happening in your town") not saving**
