@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.46 — Guest List in the Organizer Dashboard menu
+
+**Organizer Dashboard menu**
+- New **📋 Guest List** item in the dashboard menu (all four layouts). It opens a page listing your events (upcoming first, past and cancelled folded away, with a search box); press **👥 Open guest list** next to an event.
+- The **Sidebar** layout's menu now has the Admin Panel menu's hover and scrolling: the item under the mouse grows and glows and its neighbours grow a little, every item shows at once with no scroll bar inside the menu, and on screens tall enough the menu stays in view while the page scrolls (now also on WordPress).
+- FAQ: "How do I make a guest list for my event?" mentions the new menu item (updated once when you open the WordPress Dashboard).
+
 ## What's new in 3.0.45 — Guest List share menu fix
 
 **Guest List: Share menu fix**

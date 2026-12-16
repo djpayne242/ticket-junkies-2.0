@@ -220,3 +220,11 @@ body.tj-page:has(.admin-wrap.al-side) .tj-el-header.tj-el-sticky { position: rel
   body.tj-page .admin-wrap.al-side .admin-menu { top: 16px; }
   body.admin-bar.tj-page .admin-wrap.al-side .admin-menu { top: 48px; }
 }
+
+/* ===== v3.0.46: Organizer Dashboard sidebar stays in view on WordPress too (same fix as the Admin Panel sidebar) ===== */
+body.tj-page:has(.dash-wrap.dl-side) { overflow-x: clip; }
+body.tj-page:has(.dash-wrap.dl-side) .tj-el-header.tj-el-sticky { position: relative; }
+@media (min-width: 901px) and (min-height: 700px) {
+  body.tj-page .dash-wrap.dl-side .dash-tools { top: 16px; }
+  body.admin-bar.tj-page .dash-wrap.dl-side .dash-tools { top: 48px; }
+}

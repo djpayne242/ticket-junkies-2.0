@@ -990,6 +990,7 @@ async function routePage() {
     if (a === 'edit' && b) return needLogin('organizer') || (await pageEventForm(b));
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
     if (a === 'guestlist' && b) return needLogin('organizer') || (await pageGuestList(b));
+    if (a === 'guestlist') return needLogin('organizer') || (await pageGuestListPick()); // v3.0.46: dashboard menu → pick an event
     if (a === 'scan') return needLogin('scan') || (await pageScan(b));
     if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
     if (a === 'coupons') return needLogin('organizer') || (await pageCoupons(params));
@@ -3063,6 +3064,11 @@ async function pageDashboard() {
     <a class="dash-scan" href="#/scan">
       <span class="ds-icon" aria-hidden="true">📷</span>
       <span class="ds-text"><strong>Door Scanner</strong><span>Scan tickets, see who's checked in and manage your guest list</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-guests" href="#/guestlist">
+      <span class="ds-icon" aria-hidden="true">📋</span>
+      <span class="ds-text"><strong>Guest List</strong><span>Make a guest list for each event, check guests in by hand, and print or share the list</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <a class="dash-scan dash-staff" href="#/scanners">
@@ -5857,6 +5863,39 @@ function guestListShare(ev, guests, anchor) {
       a.download = ('Guest list - ' + ev.title).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 90) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
     }
     close();
+  });
+}
+// v3.0.46: Organizer Dashboard menu → 📋 Guest List: choose the event whose guest list to open
+async function pageGuestListPick() {
+  loading();
+  const { events } = await api('/api/organizer/events');
+  const now = Date.now();
+  const ended = (e) => e.status === 'cancelled' || new Date(e.endsAt || e.startsAt).getTime() < now;
+  const up = events.filter((e) => !ended(e)), past = events.filter(ended).reverse();
+  const row = (e) => `<div class="glp-row" data-glp-q="${esc((e.title + ' ' + (e.venue || '')).toLowerCase())}">
+      <div class="glp-txt"><a href="#/guestlist/${esc(e.id)}"><strong>${esc(e.title)}</strong></a><div class="muted small">${esc(fmtShort(e.startsAt))}${e.venue ? ' · ' + esc(e.venue) : ''}</div></div>
+      <span class="badge ${esc(e.status)}">${esc(e.status)}</span>
+      <div class="glp-acts"><a class="btn btn-primary btn-sm" href="#/guestlist/${esc(e.id)}">👥 Open guest list</a>${e.status === 'published' ? `<a class="btn btn-ghost btn-sm" href="#/scan/${esc(e.id)}">📷 Door scanner</a>` : ''}</div>
+    </div>`;
+  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← Organizer Dashboard</a><h1>📋 Guest List</h1><div class="muted">Pick an event to make or change its guest list, check guests in by hand, print it or share it.</div></div>
+    <div class="actions"><a class="btn btn-primary" href="#/create">+ Create Event</a></div></div>
+  <div class="settings-page glp-page">
+    <div class="form-card">
+      ${events.length ? `<div class="toolbar glp-tools"><input type="search" id="glpQ" placeholder="Search your events…" aria-label="Search your events" /></div>
+      <h3>📅 Upcoming events <span class="muted small">(${up.length})</span></h3>
+      <div class="glp-list">${up.length ? up.map(row).join('') : '<p class="muted small">No upcoming events.</p>'}</div>
+      ${past.length ? `<details class="glp-past"><summary><strong>Past and cancelled events</strong> <span class="muted small">(${past.length})</span></summary><div class="glp-list">${past.map(row).join('')}</div></details>` : ''}
+      <p class="muted small glp-none" hidden>No events match your search.</p>`
+      : `<div class="empty" style="padding:30px 16px"><div class="big">📋</div><h2>No events yet</h2><p class="muted">Create an event first, then you can make its guest list here.</p><a class="btn btn-primary" href="#/create">+ Create Event</a></div>`}
+      ${me.role === 'admin' ? '<p class="muted small" style="margin-top:14px">These are your own events. For any organizer\'s event, use <a href="#/admin/events">Admin Panel → Events</a> and press 👥 Guest list.</p>' : ''}
+    </div>
+  </div>`;
+  const q = $app.querySelector('#glpQ');
+  if (q) q.addEventListener('input', () => {
+    const v = q.value.trim().toLowerCase(); let n = 0;
+    $app.querySelectorAll('.glp-row').forEach((r) => { const hit = !v || r.dataset.glpQ.includes(v); r.hidden = !hit; if (hit) n++; });
+    const d = $app.querySelector('.glp-past'); if (d && v) d.open = true;
+    $app.querySelector('.glp-none').hidden = n > 0;
   });
 }
 async function pageGuestList(id) {

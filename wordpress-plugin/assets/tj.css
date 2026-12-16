@@ -4385,6 +4385,48 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .gls-form-btns [hidden], .tj-root .gl-head-acts [hidden] { display: none !important; }
 .tj-root .gls-menu > a, .tj-root .gls-menu > a:visited, .tj-root .gls-menu > a:hover { color: var(--ink) !important; text-decoration: none !important; }
 
+/* ===== v3.0.46: Organizer Dashboard → 📋 Guest List menu item + event picker page ===== */
+.tj-root .dash-scan.dash-guests { margin-top: -6px; background: linear-gradient(120deg, #0891b2, #0e7490); }
+.tj-root .dl-tiles .dash-scan.dash-guests, .tj-root .dl-compact .dash-scan.dash-guests, .tj-root .dl-side .dash-scan.dash-guests { margin: 0; }
+@media (max-width: 640px) { .tj-root .dash-scan.dash-guests { margin-top: 0; } .tj-root .dash-wrap:not(.dl-tiles):not(.dl-compact):not(.dl-side) .dash-scan.dash-guests { margin-top: -6px; } }
+.tj-root .glp-tools { margin: 0 0 14px; }
+.tj-root .glp-tools input { width: 100%; max-width: 420px; }
+.tj-root .glp-list { display: flex; flex-direction: column; gap: 10px; margin: 0 0 14px; }
+.tj-root .glp-row { display: flex; align-items: center; gap: 12px 16px; flex-wrap: wrap; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+.tj-root .glp-row[hidden] { display: none !important; }
+.tj-root .glp-txt { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.tj-root .glp-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+@media (min-width: 601px) { .tj-root .glp-acts { flex: 0 0 300px; justify-content: flex-start; } }
+.tj-root .glp-acts .btn { margin: 0; }
+.tj-root .glp-past { margin-top: 6px; }
+.tj-root .glp-past summary { cursor: pointer; padding: 8px 0; }
+.tj-root .glp-past .glp-list { margin-top: 8px; }
+@media (max-width: 600px) { .tj-root .glp-acts { width: 100%; flex-direction: column; } .tj-root .glp-acts .btn { width: 100%; justify-content: center; text-align: center; } }
+
+/* ===== v3.0.46: Organizer Dashboard sidebar gets the Admin Panel menu's hover and scrolling =====
+   Dock-style hover: the item under the mouse grows and glows, its neighbours grow a little.
+   Every item shows at once (no scroll bar inside the menu); on screens tall enough the whole menu stays in view while the page scrolls. */
+@media (min-width: 901px) {
+  .tj-root .dash-wrap.dl-side .dash-tools { position: static; gap: 4px; padding: 10px; max-height: none; overflow: visible; }
+  .tj-root .dash-wrap.dl-side .dash-scan { position: relative; transform-origin: left center; border: 0;
+    transition: transform .2s cubic-bezier(.2, .8, .3, 1.2), box-shadow .2s ease, filter .2s ease; will-change: transform; }
+  .tj-root .dash-wrap.dl-side .dash-scan .ds-icon { transition: transform .2s cubic-bezier(.2, .8, .3, 1.2); }
+  .tj-root .dash-wrap.dl-side .dash-scan:hover, .tj-root .dash-wrap.dl-side .dash-scan:focus-visible {
+    z-index: 3; transform: translateX(6px) scale(1.08); filter: brightness(1.08); outline: none;
+    box-shadow: 0 0 0 2px var(--orange), 0 0 18px 3px rgba(235, 116, 42, .8), 0 0 34px 2px rgba(235, 116, 42, .3), 0 10px 22px rgba(0, 0, 0, .28); }
+  .tj-root .dash-wrap.dl-side .dash-scan:hover .ds-icon, .tj-root .dash-wrap.dl-side .dash-scan:focus-visible .ds-icon { transform: scale(1.15); }
+  .tj-root .dash-wrap.dl-side .dash-scan:hover .ds-text strong, .tj-root .dash-wrap.dl-side .dash-scan:focus-visible .ds-text strong { text-shadow: 0 0 10px rgba(255, 255, 255, .55); }
+  .tj-root .dash-wrap.dl-side .dash-scan:hover + .dash-scan, .tj-root .dash-wrap.dl-side .dash-scan:has(+ .dash-scan:hover) { z-index: 2; transform: translateX(3px) scale(1.035); }
+  .tj-root .dash-wrap.dl-side .dash-scan:hover + .dash-scan + .dash-scan, .tj-root .dash-wrap.dl-side .dash-scan:has(+ .dash-scan + .dash-scan:hover) { z-index: 1; transform: translateX(1px) scale(1.012); }
+}
+@media (min-width: 901px) and (prefers-reduced-motion: reduce) {
+  .tj-root .dash-wrap.dl-side .dash-scan, .tj-root .dash-wrap.dl-side .dash-scan .ds-icon { transition: none; }
+  .tj-root .dash-wrap.dl-side .dash-scan:hover, .tj-root .dash-wrap.dl-side .dash-scan:focus-visible, .tj-root .dash-wrap.dl-side .dash-scan:hover + .dash-scan, .tj-root .dash-wrap.dl-side .dash-scan:has(+ .dash-scan:hover), .tj-root .dash-wrap.dl-side .dash-scan:hover + .dash-scan + .dash-scan, .tj-root .dash-wrap.dl-side .dash-scan:has(+ .dash-scan + .dash-scan:hover), .tj-root .dash-wrap.dl-side .dash-scan:hover .ds-icon { transform: none; }
+}
+@media (min-width: 901px) and (min-height: 700px) {
+  .tj-root .dash-wrap.dl-side .dash-tools { position: sticky; top: 104px; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration
@@ -4606,4 +4648,12 @@ body.tj-page:has(.admin-wrap.al-side) .tj-el-header.tj-el-sticky { position: rel
 @media (min-width: 901px) and (min-height: 1060px) {
   body.tj-page .admin-wrap.al-side .admin-menu { top: 16px; }
   body.admin-bar.tj-page .admin-wrap.al-side .admin-menu { top: 48px; }
+}
+
+/* ===== v3.0.46: Organizer Dashboard sidebar stays in view on WordPress too (same fix as the Admin Panel sidebar) ===== */
+body.tj-page:has(.dash-wrap.dl-side) { overflow-x: clip; }
+body.tj-page:has(.dash-wrap.dl-side) .tj-el-header.tj-el-sticky { position: relative; }
+@media (min-width: 901px) and (min-height: 700px) {
+  body.tj-page .dash-wrap.dl-side .dash-tools { top: 16px; }
+  body.admin-bar.tj-page .dash-wrap.dl-side .dash-tools { top: 48px; }
 }
