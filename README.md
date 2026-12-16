@@ -22,6 +22,11 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.45 — Guest List share menu fix
+
+**Guest List: Share menu fix**
+- In the 📤 Share menu, the WhatsApp, Email and Text message items showed in link blue while the others were white. All items now look the same.
+
 ## What's new in 3.0.44 — Organizer Guest List
 
 **New: Organizer Guest List (organizers and admins)**

@@ -4392,3 +4392,4 @@ a.sp-card-logo { text-decoration: none; }
   .gl-head-acts { width: 100%; justify-content: flex-start; }
 }
 .gls-form-btns [hidden], .gl-head-acts [hidden] { display: none !important; }
+.gls-menu > a, .gls-menu > a:visited, .gls-menu > a:hover { color: var(--ink) !important; text-decoration: none !important; }

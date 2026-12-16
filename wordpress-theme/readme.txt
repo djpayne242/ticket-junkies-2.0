@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.45 =
+* Released together with plugin 3.0.45 (Guest List share menu fix). No theme changes.
+
 = 3.0.44 =
 * Released together with plugin 3.0.44 (Organizer Guest List). No theme changes.
 

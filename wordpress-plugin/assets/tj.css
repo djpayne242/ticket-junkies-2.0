@@ -4383,6 +4383,7 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .gl-head-acts { width: 100%; justify-content: flex-start; }
 }
 .tj-root .gls-form-btns [hidden], .tj-root .gl-head-acts [hidden] { display: none !important; }
+.tj-root .gls-menu > a, .tj-root .gls-menu > a:visited, .tj-root .gls-menu > a:hover { color: var(--ink) !important; text-decoration: none !important; }
 
 
 /* =========================================================
