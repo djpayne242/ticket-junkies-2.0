@@ -225,6 +225,7 @@ class TJ_Rest {
     self::route('PUT', '/organizer/events/:id/guests/:gid', 'r_guest_update');
     self::route('GET', '/organizer/attendees', 'r_att_search'); // v3.0.48
     self::route('POST', '/organizer/orders/:id/resend', 'r_att_resend'); // v3.0.48
+    self::route('PUT', '/organizer/orders/:id', 'r_att_update'); // v3.0.49
     self::route('DELETE', '/organizer/events/:id/guests/:gid', 'r_guest_delete');
     self::route('POST', '/organizer/events/:id/guests/:gid/checkin', 'r_guest_checkin');
     self::route('GET', '/organizer/reports', 'r_org_reports');
@@ -1951,6 +1952,8 @@ class TJ_Rest {
     $user = self::require_user();
     $o = TJ_Store::get_order($c['params']['id']);
     if (!$o || !self::can_see_order($user, $o)) self::fail(404, 'Order not found');
+    $code = (string) self::q($c, 'code'); // v3.0.49: one ticket of the order
+    if ($code !== '') { foreach ($o['tickets'] as $t) if ($t['code'] === $code) { $o['tickets'] = array($t); self::send_ticket_pdf($o, $code); return; } self::fail(404, 'Ticket not found'); }
     self::send_ticket_pdf($o);
   }
   private static function key_ok($o, $k) { return $o && $k !== '' && strlen($k) === strlen($o['key']) && hash_equals($o['key'], $k); }
@@ -2356,10 +2359,10 @@ class TJ_Rest {
   private static function att_digits($s) { return preg_replace('/\D+/', '', (string) $s); }
   private static function att_order_out($o, $ev) {
     $tk = array();
-    foreach ($o['tickets'] as $t) $tk[] = array('code' => $t['code'], 'tierName' => $t['tierName'], 'seat' => !empty($t['seatId']) ? (string) self::g($t, 'seat', '') : '', 'holderName' => (string) self::g($t, 'holderName', ''), 'holderEmail' => (string) self::g($t, 'holderEmail', ''), 'checkedIn' => !empty($t['checkedIn']), 'checkedInAt' => self::g($t, 'checkedInAt', null));
+    foreach ($o['tickets'] as $t) $tk[] = array('code' => $t['code'], 'tierName' => $t['tierName'], 'seat' => !empty($t['seatId']) ? (string) self::g($t, 'seat', '') : '', 'holderName' => (string) self::g($t, 'holderName', ''), 'holderEmail' => (string) self::g($t, 'holderEmail', ''), 'checkedIn' => !empty($t['checkedIn']), 'checkedInAt' => self::g($t, 'checkedInAt', null), 'link' => $o['status'] === 'refunded' ? '' : TJ_Notify::short_ticket_link($o, $t));
     return array('id' => $o['id'], 'ref' => strtoupper(substr($o['id'], -8)), 'eventId' => $ev['id'], 'eventTitle' => $ev['title'], 'eventStart' => $ev['startsAt'],
-      'buyerName' => (string) self::g($o, 'buyerName', ''), 'buyerEmail' => (string) self::g($o, 'buyerEmail', ''), 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'createdAt' => $o['createdAt'], 'status' => $o['status'],
-      'comp' => !empty($o['comp']), 'test' => !empty($o['test']), 'total' => (float) self::g($o, 'total', 0), 'tickets' => $tk);
+      'buyerName' => (string) self::g($o, 'buyerName', ''), 'buyerFirstName' => self::split_name($o)['buyerFirstName'], 'buyerLastName' => self::split_name($o)['buyerLastName'], 'buyerEmail' => (string) self::g($o, 'buyerEmail', ''), 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'createdAt' => $o['createdAt'], 'status' => $o['status'],
+      'comp' => !empty($o['comp']), 'test' => !empty($o['test']), 'total' => (float) self::g($o, 'total', 0), 'link' => $o['status'] === 'refunded' ? '' : TJ_Notify::short_order_link($o), 'tickets' => $tk);
   }
   public static function r_att_search($c) {
     $user = self::require_organizer();
@@ -2384,6 +2387,39 @@ class TJ_Rest {
     $evOut = array(); foreach ($evs as $e) $evOut[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt']);
     $out = array(); foreach (array_slice($list, 0, 50) as $o) $out[] = self::att_order_out($o, $mine[$o['eventId']]);
     return array('events' => $evOut, 'orders' => $out, 'total' => count($list), 'smsReady' => self::sms_ready(), 'emailReady' => true);
+  }
+  /** v3.0.49: ✏️ Edit an order's buyer details and the name on each ticket (the QR codes stay the same). */
+  public static function r_att_update($c) {
+    $user = self::require_organizer();
+    $b = is_array($c['body']) ? $c['body'] : array();
+    $o = TJ_Store::get_order($c['params']['id']);
+    $ev = $o ? TJ_Store::get_event($o['eventId']) : null;
+    if (!$o || !$ev || ($ev['organizerId'] !== $user['id'] && $user['role'] !== 'admin')) self::fail(404, 'Order not found');
+    if ($o['status'] === 'refunded') self::fail(400, 'This order was refunded, so it cannot be changed');
+    $cut = function ($v, $max) { $v = trim(preg_replace('/\s+/u', ' ', (string) $v)); return function_exists('mb_substr') ? mb_substr($v, 0, $max) : substr($v, 0, $max); };
+    $first = $cut(self::g($b, 'buyerFirstName', ''), 40); $last = $cut(self::g($b, 'buyerLastName', ''), 40);
+    if ($first === '') self::fail(400, 'First name is required');
+    $email = strtolower($cut(self::g($b, 'buyerEmail', ''), 160));
+    if ($email !== '' && !is_email($email)) self::fail(400, 'Enter a valid email address');
+    $phone = '';
+    if (trim((string) self::g($b, 'buyerPhone', '')) !== '') { $phone = TJ_Notify::normalize_phone($b['buyerPhone']); if (!$phone) self::fail(400, 'Enter a valid mobile number'); }
+    $names = array();
+    foreach ((is_array(self::g($b, 'tickets')) ? $b['tickets'] : array()) as $x) {
+      $code = is_array($x) ? (string) self::g($x, 'code', '') : '';
+      $found = false; foreach ($o['tickets'] as $t) if ($t['code'] === $code) $found = true;
+      if (!$found) self::fail(400, 'Ticket not found in this order');
+      $names[$code] = $cut(self::g($x, 'holderName', ''), 80);
+    }
+    $o['buyerFirstName'] = $first; $o['buyerLastName'] = $last; $o['buyerName'] = trim($first . ' ' . $last); $o['buyerEmail'] = $email; $o['buyerPhone'] = $phone;
+    foreach ($o['tickets'] as $i => $t) {
+      if (!array_key_exists($t['code'], $names)) continue;
+      $n = $names[$t['code']];
+      if ($n !== '') { $p = preg_split('/\s+/', $n); $o['tickets'][$i]['holderName'] = $n; $o['tickets'][$i]['holderFirstName'] = array_shift($p); $o['tickets'][$i]['holderLastName'] = implode(' ', $p); }
+      else unset($o['tickets'][$i]['holderName'], $o['tickets'][$i]['holderFirstName'], $o['tickets'][$i]['holderLastName']);
+    }
+    $o['editedAt'] = gmdate('Y-m-d\TH:i:s.000\Z'); $o['editedBy'] = $user['id'];
+    TJ_Store::save_order($o);
+    return array('ok' => true, 'order' => self::att_order_out($o, $ev));
   }
   public static function r_att_resend($c) {
     $user = self::require_organizer();

@@ -22,6 +22,14 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.49 — Attendees: download, print, share and edit
+
+- Organizer Dashboard → 🎫 Attendees: each order now has **⬇ Download** (PDF of all its tickets), **🖨️ Print**, **🔗 Share** (WhatsApp, email, text, copy link, or the phone's share menu) and **✏️ Edit**; each ticket has its own **⬇ PDF** and **🔗 Share**.
+- Edit changes the buyer's first and last name, email and mobile number, and the name on each ticket. QR codes stay the same, so tickets already sent keep working; the door list, search and PDFs show the new names.
+- Refunded orders can't be shared or edited. Organizers only reach their own events' orders; admins reach all.
+- FAQ: the Attendees answer mentions Download, Print, Share and Edit.
+- Release zips are named with the version: TicketJunkies-Plugin-3.0.49.zip and TicketJunkies-Theme-3.0.49.zip (folders inside unchanged). The plugin and theme updaters accept the new names and the old ones.
+
 ## What's new in 3.0.48 — Organizer Dashboard → 🎫 Attendees
 
 - New **🎫 Attendees** item in the Organizer Dashboard menu: one search across all your events by name, email, phone, ticket code or order number, with an event filter. Each order shows its event, buyer contact and every ticket (seat, holder, checked in or not).

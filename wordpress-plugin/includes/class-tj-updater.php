@@ -54,7 +54,8 @@ final class TJ_Updater {
       $j = json_decode(wp_remote_retrieve_body($res), true);
       if (is_array($j) && !empty($j['tag_name'])) {
         $zip = '';
-        foreach ((array) ($j['assets'] ?? []) as $a) if (($a['name'] ?? '') === self::ASSET) $zip = $a['browser_download_url'];
+        // v3.0.49: zips are named with their version (TicketJunkies-Plugin-3.0.49.zip); the old name is still accepted
+        foreach ((array) ($j['assets'] ?? []) as $a) { $n = (string) ($a['name'] ?? ''); if (preg_match('/^TicketJunkies-Plugin-v?[0-9][0-9.]*\.zip$/i', $n)) { $zip = $a['browser_download_url']; break; } if ($n === self::ASSET) $zip = $a['browser_download_url']; }
         if ($zip) $out = [
           'version' => ltrim((string) $j['tag_name'], 'vV'),
           'zip' => $zip,

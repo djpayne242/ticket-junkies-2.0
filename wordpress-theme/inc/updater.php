@@ -61,7 +61,7 @@ final class TJT_Updater {
       $j = json_decode(wp_remote_retrieve_body($res), true);
       if (is_array($j) && !empty($j['tag_name'])) {
         foreach ((array) ($j['assets'] ?? []) as $a) {
-          if (($a['name'] ?? '') === self::ASSET) {
+          if (($a['name'] ?? '') === self::ASSET || preg_match('/^TicketJunkies-Theme-v?[0-9][0-9.]*\.zip$/i', (string) ($a['name'] ?? ''))) { // v3.0.49: versioned zip name, old name still accepted
             $out = ['version' => ltrim((string) $j['tag_name'], 'vV'), 'zip' => (string) $a['browser_download_url'], 'url' => (string) ($j['html_url'] ?? 'https://github.com/' . self::REPO)];
           }
         }

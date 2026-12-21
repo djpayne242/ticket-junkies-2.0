@@ -22,6 +22,9 @@ Install the "TicketJunkies Child" theme as well and activate it. Put your CSS in
 
 == Changelog ==
 
+= 3.0.49 =
+* Released together with plugin 3.0.49 (Attendees: download, print, share, edit). No theme changes.
+
 = 3.0.48 =
 * Released together with plugin 3.0.48 (Organizer Dashboard → Attendees). No theme changes.
 

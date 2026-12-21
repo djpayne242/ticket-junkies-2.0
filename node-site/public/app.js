@@ -5870,6 +5870,35 @@ function guestListShare(ev, guests, anchor) {
     close();
   });
 }
+// v3.0.49: 🔗 Share a whole order or one ticket from Organizer Dashboard → 🎫 Attendees (the link opens the tickets with their QR codes, no login)
+function atsShare(o, t, anchor) {
+  const url = t ? t.link : o.link; if (!url) return;
+  const who = t ? (t.holderName || o.buyerName) : o.buyerName;
+  const email = t ? (t.holderEmail || o.buyerEmail) : o.buyerEmail;
+  const what = t ? 'your ticket' : (o.tickets.length === 1 ? 'your ticket' : `your ${o.tickets.length} tickets`);
+  const text = `Hi${who ? ' ' + String(who).split(' ')[0] : ''}, here is ${what} for ${o.eventTitle} (${fmtShort(o.eventStart)}). Show the QR code at the door: ${url}`;
+  document.querySelectorAll('.gls-host').forEach((m) => m.remove());
+  const host = document.createElement('div'); host.className = 'tj-root gls-host';
+  const m = document.createElement('div'); m.className = 'gls-menu'; m.setAttribute('role', 'menu');
+  m.innerHTML = `${navigator.share ? '<button type="button" role="menuitem" data-atsx="native">📤 Share via…</button>' : ''}
+    <a role="menuitem" href="https://wa.me/?text=${encodeURIComponent(text)}" target="_blank" rel="noopener">💬 WhatsApp</a>
+    <a role="menuitem" href="mailto:${encodeURIComponent(email || '')}?subject=${encodeURIComponent('Your tickets: ' + o.eventTitle)}&body=${encodeURIComponent(text)}">✉️ Email</a>
+    <a role="menuitem" href="sms:${encodeURIComponent(t ? '' : o.buyerPhone || '')}?&body=${encodeURIComponent(text)}">💬 Text message</a>
+    <button type="button" role="menuitem" data-atsx="copy">📋 Copy link</button>`;
+  host.appendChild(m); document.body.appendChild(host);
+  const r = anchor.getBoundingClientRect(), w = Math.min(240, innerWidth - 16);
+  m.style.width = w + 'px';
+  m.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left)) + 'px';
+  m.style.top = (r.bottom + 6 + m.offsetHeight < innerHeight ? r.bottom + 6 : Math.max(8, r.top - 6 - m.offsetHeight)) + 'px';
+  const close = (e) => { if (e && (m.contains(e.target) || e.target === anchor)) return; host.remove(); document.removeEventListener('click', close, true); window.removeEventListener('scroll', close, true); };
+  setTimeout(() => { document.addEventListener('click', close, true); window.addEventListener('scroll', close, true); }, 0);
+  m.addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-atsx], a'); if (!b) return;
+    if (b.dataset.atsx === 'native') { e.preventDefault(); try { await navigator.share({ title: 'Tickets: ' + o.eventTitle, text, url }); } catch {} }
+    if (b.dataset.atsx === 'copy') { e.preventDefault(); toast((await copyText(url)) ? 'Link copied 📋' : url); }
+    close();
+  });
+}
 // v3.0.48: Organizer Dashboard menu → 🎫 Attendees: search ticket buyers across all your events and resend their tickets by email or text
 async function pageAttendeeSearch(params) {
   loading();
@@ -5890,7 +5919,7 @@ async function pageAttendeeSearch(params) {
     </div>
   </div>`;
   const list = $app.querySelector('#atsList'), sum = $app.querySelector('#atsSum');
-  const tkRow = (t) => `<li class="ats-tk"><code>${esc(t.code)}</code><span>${esc(t.tierName)}${t.seat ? ' · 🪑 ' + esc(t.seat) : ''}${t.holderName ? ' · ' + esc(t.holderName) : ''}</span>${t.checkedIn ? `<span class="checked">✓ In at ${esc(fmtTime(t.checkedInAt))}</span>` : '<span class="muted small">Not checked in</span>'}</li>`;
+  const tkRow = (t) => `<li class="ats-tk"><code>${esc(t.code)}</code><span>${esc(t.tierName)}${t.seat ? ' · 🪑 ' + esc(t.seat) : ''}${t.holderName ? ' · ' + esc(t.holderName) : ''}</span>${t.checkedIn ? `<span class="checked">✓ In at ${esc(fmtTime(t.checkedInAt))}</span>` : '<span class="muted small">Not checked in</span>'}${t.link ? `<span class="ats-tk-acts"><button type="button" class="btn btn-ghost btn-sm" data-ats-tdl="${esc(t.code)}" title="Download this ticket (PDF)">⬇ PDF</button><button type="button" class="btn btn-ghost btn-sm" data-ats-tshare="${esc(t.code)}" title="Share this ticket">🔗 Share</button></span>` : ''}</li>`;
   const card = (o) => `<div class="ats-card" data-ats-id="${esc(o.id)}">
       <div class="ats-top">
         <div class="ats-who"><strong>${esc(o.buyerName || 'No name')}</strong>
@@ -5898,7 +5927,7 @@ async function pageAttendeeSearch(params) {
           <div class="small">${esc(o.eventTitle)} · ${esc(fmtShort(o.eventStart))}</div>
           <div class="muted small">Order ${esc(o.ref)} · ${esc(fmtShort(o.createdAt))} · ${o.tickets.length} ticket${o.tickets.length === 1 ? '' : 's'}${o.comp ? ' · <span class="badge published">Complimentary</span>' : ''}${o.test ? ' · <span class="badge draft">Test</span>' : ''}${o.status === 'refunded' ? ' · <span class="badge cancelled">Refunded</span>' : ''}</div>
         </div>
-        ${o.status === 'refunded' ? '<span class="muted small ats-norefund">Refunded: tickets are no longer valid</span>' : '<button type="button" class="btn btn-primary btn-sm" data-ats-open>📤 Resend tickets</button>'}
+        ${o.status === 'refunded' ? '<span class="muted small ats-norefund">Refunded: tickets are no longer valid</span>' : `<div class="ats-btns"><button type="button" class="btn btn-primary btn-sm" data-ats-open>📤 Resend</button><button type="button" class="btn btn-ghost btn-sm" data-ats-dl>⬇ Download</button><button type="button" class="btn btn-ghost btn-sm" data-ats-print>🖨️ Print</button><button type="button" class="btn btn-ghost btn-sm" data-ats-share>🔗 Share</button><button type="button" class="btn btn-ghost btn-sm" data-ats-edit>✏️ Edit</button></div>`}
       </div>
       <ul class="ats-tks">${o.tickets.map(tkRow).join('')}</ul>
       <form class="ats-send" hidden novalidate>
@@ -5914,6 +5943,19 @@ async function pageAttendeeSearch(params) {
         <p class="muted small ats-smsnote" hidden>${d.smsReady ? '' : 'Text messages are not connected on this site yet, so a text will not be delivered. Ask the site admin to connect texting (Admin → Settings), or send by email.'}</p>
         <div class="ats-acts"><button type="submit" class="btn btn-primary">📤 Send tickets</button><button type="button" class="btn btn-ghost" data-ats-cancel>Cancel</button></div>
       </form>
+      ${o.status === 'refunded' ? '' : `<form class="ats-edit" hidden novalidate>
+        <h4 class="ats-edit-h">✏️ Edit order details</h4>
+        <div class="ats-fields">
+          <div class="field"><label>First name *</label><input name="buyerFirstName" maxlength="40" value="${esc(o.buyerFirstName || '')}" autocomplete="off" /></div>
+          <div class="field"><label>Last name</label><input name="buyerLastName" maxlength="40" value="${esc(o.buyerLastName || '')}" autocomplete="off" /></div>
+          <div class="field"><label>Email</label><input name="buyerEmail" type="email" maxlength="160" value="${esc(o.buyerEmail)}" autocomplete="off" /></div>
+          <div class="field"><label>Mobile number</label><input name="buyerPhone" type="tel" maxlength="30" value="${esc(o.buyerPhone)}" autocomplete="off" /></div>
+        </div>
+        <h4 class="ats-edit-h">🎟️ Name on each ticket</h4>
+        <div class="ats-fields">${o.tickets.map((t) => `<div class="field"><label>${esc(t.code)} · ${esc(t.tierName)}${t.seat ? ' · ' + esc(t.seat) : ''}</label><input data-ats-hn="${esc(t.code)}" maxlength="80" value="${esc(t.holderName)}" placeholder="Leave empty to use the buyer's name" autocomplete="off" /></div>`).join('')}</div>
+        <p class="muted small ats-edit-note">The QR codes stay the same, so tickets already sent still work. Press 📤 Resend afterwards if they need the updated tickets.</p>
+        <div class="ats-acts"><button type="submit" class="btn btn-primary">💾 Save changes</button><button type="button" class="btn btn-ghost" data-ats-ecancel>Cancel</button></div>
+      </form>`}
     </div>`;
   const render = () => {
     sum.textContent = d.total ? (d.total > d.orders.length ? `Showing the newest ${d.orders.length} of ${d.total} orders. Type a name, email or code to narrow it down.` : `${d.total} order${d.total === 1 ? '' : 's'}${st.q ? ' found' : ', newest first'}.`) : '';
@@ -5931,6 +5973,18 @@ async function pageAttendeeSearch(params) {
     const f = c.querySelector('.ats-send');
     if (e.target.closest('[data-ats-open]')) { f.hidden = false; e.target.closest('[data-ats-open]').hidden = true; const i = f.querySelector('input[name=email]'); if (i) i.focus(); }
     if (e.target.closest('[data-ats-cancel]')) { f.hidden = true; c.querySelector('[data-ats-open]').hidden = false; }
+    // v3.0.49: download, print, share and edit
+    const o = d.orders.find((x) => x.id === c.dataset.atsId); if (!o) return;
+    const pdf = (code) => `/api/orders/${encodeURIComponent(o.id)}/tickets.pdf${code ? '?code=' + encodeURIComponent(code) : ''}`;
+    const busy = async (b, fn) => { if (!b || b.disabled) return; const t0 = b.textContent; b.disabled = true; b.textContent = '…'; try { await fn(); } catch (err) { toast(err.message, true); } b.disabled = false; b.textContent = t0; };
+    let b;
+    if ((b = e.target.closest('[data-ats-dl]'))) busy(b, () => downloadPdf(pdf()));
+    if ((b = e.target.closest('[data-ats-tdl]'))) busy(b, () => downloadPdf(pdf(b.dataset.atsTdl)));
+    if ((b = e.target.closest('[data-ats-print]'))) busy(b, () => printPdfFile(pdf()));
+    if ((b = e.target.closest('[data-ats-share]'))) atsShare(o, null, b);
+    if ((b = e.target.closest('[data-ats-tshare]'))) atsShare(o, o.tickets.find((t) => t.code === b.dataset.atsTshare), b);
+    if (e.target.closest('[data-ats-edit]')) { const ef = c.querySelector('.ats-edit'); ef.hidden = !ef.hidden; if (!ef.hidden) ef.querySelector('input').focus(); }
+    if (e.target.closest('[data-ats-ecancel]')) c.querySelector('.ats-edit').hidden = true;
   });
   list.addEventListener('change', (e) => {
     if (e.target.name !== 'ch') return;
@@ -5941,6 +5995,17 @@ async function pageAttendeeSearch(params) {
   });
   list.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (e.target.classList.contains('ats-edit')) { // v3.0.49: save edited order details
+      const f = e.target, id = f.closest('.ats-card').dataset.atsId;
+      const body = { buyerFirstName: f.buyerFirstName.value.trim(), buyerLastName: f.buyerLastName.value.trim(), buyerEmail: f.buyerEmail.value.trim(), buyerPhone: f.buyerPhone.value.trim(),
+        tickets: [...f.querySelectorAll('[data-ats-hn]')].map((i) => ({ code: i.dataset.atsHn, holderName: i.value.trim() })) };
+      const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…';
+      try {
+        const r = await api(`/api/organizer/orders/${encodeURIComponent(id)}`, { method: 'PUT', body });
+        d.orders = d.orders.map((x) => (x.id === id ? r.order : x)); render(); toast('✓ Order details saved');
+      } catch (err) { toast(err.message, true); btn.disabled = false; btn.textContent = '💾 Save changes'; }
+      return;
+    }
     const f = e.target, c = f.closest('.ats-card'), id = c.dataset.atsId;
     const ch = f.querySelector('input[name=ch]:checked').value;
     const body = { channel: ch };

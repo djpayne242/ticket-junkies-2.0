@@ -5928,10 +5928,12 @@ function sendTicketPdf(res, o, suffix = '') {
   return RAW_SENT;
 }
 const canSeeOrder = (user, o) => o.userId === user.id || user.role === 'admin' || (user.role === 'organizer' && db.events.some((e) => e.id === o.eventId && e.organizerId === user.id));
-route('GET', '/api/orders/:id/tickets.pdf', ({ req, res, params }) => {
+route('GET', '/api/orders/:id/tickets.pdf', ({ req, res, params, query }) => {
   const user = requireUser(req);
   const o = db.orders.find((x) => x.id === params.id);
   if (!o || !canSeeOrder(user, o)) fail(404, 'Order not found');
+  const code = String(query.get('code') || ''); // v3.0.49: one ticket of the order
+  if (code) { const t = o.tickets.find((x) => x.code === code) || fail(404, 'Ticket not found'); return sendTicketPdf(res, { ...o, tickets: [t] }, code); }
   return sendTicketPdf(res, o);
 });
 route('GET', '/api/tickets/:id/pdf', ({ res, params, query }) => {
@@ -5981,9 +5983,10 @@ const attDigits = (s) => String(s || '').replace(/\D/g, '');
 const smsReady = () => { const n = N(); return !!(n.smsEnabled && n.twilioSid && n.twilioToken && n.twilioFrom); };
 const attOrderOut = (o, ev) => ({
   id: o.id, ref: String(o.id).slice(-8).toUpperCase(), eventId: ev.id, eventTitle: ev.title, eventStart: ev.startsAt,
-  buyerName: o.buyerName || '', buyerEmail: o.buyerEmail || '', buyerPhone: o.buyerPhone || '', createdAt: o.createdAt, status: o.status,
+  buyerName: o.buyerName || '', ...splitName(o), buyerEmail: o.buyerEmail || '', buyerPhone: o.buyerPhone || '', createdAt: o.createdAt, status: o.status,
   comp: !!o.comp, test: !!o.test, total: o.total || 0,
-  tickets: o.tickets.map((t) => ({ code: t.code, tierName: t.tierName, seat: t.seatId ? t.seat || '' : '', holderName: t.holderName || '', holderEmail: t.holderEmail || '', checkedIn: !!t.checkedIn, checkedInAt: t.checkedInAt || null })),
+  link: o.status === 'refunded' ? '' : shortOrderLink(o),
+  tickets: o.tickets.map((t) => ({ code: t.code, tierName: t.tierName, seat: t.seatId ? t.seat || '' : '', holderName: t.holderName || '', holderEmail: t.holderEmail || '', checkedIn: !!t.checkedIn, checkedInAt: t.checkedInAt || null, link: o.status === 'refunded' ? '' : shortTicketLink(o, t) })),
 });
 route('GET', '/api/organizer/attendees', ({ req, query }) => {
   const user = requireOrganizer(req);
@@ -6001,6 +6004,34 @@ route('GET', '/api/organizer/attendees', ({ req, query }) => {
     events: mine.slice().sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt })),
     orders: list.slice(0, 50).map((o) => attOrderOut(o, evById.get(o.eventId))), total: list.length, smsReady: smsReady(), emailReady: emailOn(),
   };
+});
+// v3.0.49: ✏️ Edit an order's buyer details and the name on each ticket (the QR codes stay the same)
+route('PUT', '/api/organizer/orders/:id', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const o = db.orders.find((x) => x.id === params.id) || fail(404, 'Order not found');
+  const ev = db.events.find((e) => e.id === o.eventId);
+  if (!ev || (ev.organizerId !== user.id && user.role !== 'admin')) fail(404, 'Order not found');
+  if (o.status === 'refunded') fail(400, 'This order was refunded, so it cannot be changed');
+  const first = str(body.buyerFirstName, { name: 'First name', max: 40, required: true });
+  const last = str(body.buyerLastName, { name: 'Last name', max: 40 });
+  const email = str(body.buyerEmail, { name: 'Email', max: 160 }).toLowerCase();
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  let phone = '';
+  if (String(body.buyerPhone || '').trim()) { phone = normalizePhone(body.buyerPhone); if (!phone) fail(400, 'Enter a valid mobile number'); }
+  const names = new Map();
+  for (const x of Array.isArray(body.tickets) ? body.tickets : []) {
+    const t = o.tickets.find((y) => y.code === String(x && x.code || '')) || fail(400, 'Ticket not found in this order');
+    names.set(t.code, str(x.holderName, { name: `Name on ticket ${t.code}`, max: 80 }));
+  }
+  Object.assign(o, { buyerFirstName: first, buyerLastName: last, buyerName: `${first} ${last}`.trim(), buyerEmail: email, buyerPhone: phone });
+  for (const t of o.tickets) if (names.has(t.code)) {
+    const n = names.get(t.code);
+    if (n) { const [f, ...l] = n.split(/\s+/); Object.assign(t, { holderName: n, holderFirstName: f, holderLastName: l.join(' ') }); }
+    else { delete t.holderName; delete t.holderFirstName; delete t.holderLastName; }
+  }
+  o.editedAt = new Date().toISOString(); o.editedBy = user.id;
+  saveDb();
+  return { ok: true, order: attOrderOut(o, ev) };
 });
 const orgResendLog = new Map(); // orderId -> [timestamps]
 route('POST', '/api/organizer/orders/:id/resend', ({ req, params, body }) => {

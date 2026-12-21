@@ -4454,6 +4454,25 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
 .tj-root .ats-bar input[type="search"], .tj-root .ats-bar select { padding: 11px 13px; border-radius: 10px; border: 1px solid var(--field-line); font-size: 1rem; font-family: inherit; background: var(--card); color: var(--ink); }
 .tj-root .ats-bar input[type="search"]:focus, .tj-root .ats-bar select:focus { outline: 2px solid rgba(55,110,184,.35); border-color: var(--blue); }
 
+/* ===== v3.0.49: Attendees → download, print, share and edit ===== */
+.tj-root .ats-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; flex: 0 1 auto; }
+.tj-root .ats-btns .btn, .tj-root .ats-tk-acts .btn { margin: 0; }
+.tj-root .ats-btns [hidden] { display: none !important; }
+.tj-root .ats-tk-acts { display: inline-flex; gap: 6px; margin-left: auto; }
+.tj-root .ats-tk-acts .btn { padding: 4px 10px; font-size: .82rem; }
+.tj-root .ats-edit { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.tj-root .ats-edit[hidden] { display: none !important; }
+.tj-root .ats-edit-h { margin: 4px 0 10px; font-size: .98rem; }
+.tj-root .ats-edit .ats-fields + .ats-edit-h { margin-top: 16px; }
+.tj-root .ats-edit-note { margin: 10px 0 0; }
+@media (max-width: 600px) {
+  .tj-root .ats-btns { width: 100%; display: grid; grid-template-columns: 1fr 1fr; }
+  .tj-root .ats-btns .btn { width: 100%; justify-content: center; text-align: center; }
+  .tj-root .ats-btns .btn:first-child { grid-column: 1 / -1; }
+  .tj-root .ats-tk-acts { margin-left: 0; width: 100%; }
+  .tj-root .ats-tk-acts .btn { flex: 1; justify-content: center; text-align: center; }
+}
+
 
 /* =========================================================
    WordPress / Elementor integration
