@@ -4427,3 +4427,39 @@ a.sp-card-logo { text-decoration: none; }
 @media (min-width: 901px) and (min-height: 700px) {
   .dash-wrap.dl-side .dash-tools { position: sticky; top: 104px; }
 }
+
+/* ===== v3.0.48: Organizer Dashboard → 🎫 Attendees (search + resend tickets) ===== */
+.dash-scan.dash-att { margin-top: -6px; background: linear-gradient(120deg, #d97706, #b45309); }
+.dl-tiles .dash-scan.dash-att, .dl-compact .dash-scan.dash-att, .dl-side .dash-scan.dash-att { margin: 0; }
+@media (max-width: 640px) { .dash-scan.dash-att { margin-top: 0; } .dash-wrap:not(.dl-tiles):not(.dl-compact):not(.dl-side) .dash-scan.dash-att { margin-top: -6px; } }
+.ats-bar { display: flex; gap: 10px; align-items: center; margin: 0 0 8px; }
+.ats-bar input[type="search"] { flex: 1 1 auto; min-width: 0; margin: 0; }
+.ats-bar select { flex: 0 1 300px; min-width: 0; width: auto; margin: 0; }
+.ats-bar .btn { flex: none; margin: 0; }
+.ats-sum { margin: 4px 0 12px; min-height: 1em; }
+.ats-list { display: flex; flex-direction: column; gap: 12px; }
+.ats-card { padding: 14px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); min-width: 0; }
+.ats-top { display: flex; gap: 12px 16px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; }
+.ats-who { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; display: grid; gap: 3px; }
+.ats-top > .btn { flex: none; margin: 0; }
+.ats-norefund { flex: none; }
+.ats-tks { list-style: none; margin: 12px 0 0; padding: 10px 0 0; border-top: 1px dashed var(--line); display: grid; gap: 6px; }
+.ats-tk { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; min-width: 0; overflow-wrap: anywhere; font-size: .92rem; }
+.ats-tk code { font-weight: 700; }
+.ats-send { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.ats-send[hidden], .ats-send [hidden], .ats-top [hidden] { display: none !important; }
+.ats-ch { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 0 0 10px; }
+.ats-ch label { display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer; font-weight: 600; }
+.ats-fields { display: flex; flex-wrap: wrap; gap: 10px 14px; }
+.ats-fields .field { flex: 1 1 240px; min-width: 0; margin: 0; }
+.ats-smsnote { margin: 8px 0 0; }
+.ats-acts { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.ats-acts .btn { margin: 0; }
+@media (max-width: 600px) {
+  .ats-bar { flex-direction: column; align-items: stretch; }
+  .ats-bar select { flex: none; width: 100%; }
+  .ats-bar .btn, .ats-top > .btn, .ats-acts .btn { width: 100% !important; align-self: stretch; justify-content: center; text-align: center; }
+  .ats-acts { flex-direction: column; }
+}
+.ats-bar input[type="search"], .ats-bar select { padding: 11px 13px; border-radius: 10px; border: 1px solid var(--field-line); font-size: 1rem; font-family: inherit; background: var(--card); color: var(--ink); }
+.ats-bar input[type="search"]:focus, .ats-bar select:focus { outline: 2px solid rgba(55,110,184,.35); border-color: var(--blue); }

@@ -22,6 +22,13 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.48 — Organizer Dashboard → 🎫 Attendees
+
+- New **🎫 Attendees** item in the Organizer Dashboard menu: one search across all your events by name, email, phone, ticket code or order number, with an event filter. Each order shows its event, buyer contact and every ticket (seat, holder, checked in or not).
+- **📤 Resend tickets** by email, text or both. The email and mobile number are filled in from the order and can be corrected for that send. The same tickets and QR codes are sent; refunded orders can't be resent; up to 5 resends per order every 15 minutes. If texting isn't connected on the site, the form says so.
+- Organizers see their own events; admins see every event. Door scanner staff and buyers have no access.
+- FAQ: new question "How do I find an attendee and resend their tickets?".
+
 ## What's new in 3.0.47 — Event-name links removed
 
 - The unused **🔗 Event links** card (event-name links like afro-nights-party.ticketjunkies.com) is removed from Admin → Settings, with its settings, routes and saved option. It needed wildcard DNS and SSL at the host and was never switched on.

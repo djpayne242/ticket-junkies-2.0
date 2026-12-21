@@ -5975,6 +5975,58 @@ route('POST', '/api/tickets/:id/send', ({ body, params }) => {
   Notify.ticketSent(o, ev, t, { name: name || t.holderName || '', email, phone });
   return { ok: true, sentTo: { email: email || null, sms: phone || null }, ticket: { code: t.code, holderName: t.holderName || '' } };
 });
+// ---------- v3.0.48: Organizer Dashboard → 🎫 Attendees: search ticket buyers across your events, resend their tickets ----------
+// Organizers see the orders of their own events; admins see every event. Door scanner staff have no access.
+const attDigits = (s) => String(s || '').replace(/\D/g, '');
+const smsReady = () => { const n = N(); return !!(n.smsEnabled && n.twilioSid && n.twilioToken && n.twilioFrom); };
+const attOrderOut = (o, ev) => ({
+  id: o.id, ref: String(o.id).slice(-8).toUpperCase(), eventId: ev.id, eventTitle: ev.title, eventStart: ev.startsAt,
+  buyerName: o.buyerName || '', buyerEmail: o.buyerEmail || '', buyerPhone: o.buyerPhone || '', createdAt: o.createdAt, status: o.status,
+  comp: !!o.comp, test: !!o.test, total: o.total || 0,
+  tickets: o.tickets.map((t) => ({ code: t.code, tierName: t.tierName, seat: t.seatId ? t.seat || '' : '', holderName: t.holderName || '', holderEmail: t.holderEmail || '', checkedIn: !!t.checkedIn, checkedInAt: t.checkedInAt || null })),
+});
+route('GET', '/api/organizer/attendees', ({ req, query }) => {
+  const user = requireOrganizer(req);
+  const mine = db.events.filter((e) => user.role === 'admin' || e.organizerId === user.id);
+  const evById = new Map(mine.map((e) => [e.id, e]));
+  const evId = String(query.get('event') || '');
+  const q = String(query.get('q') || '').trim().toLowerCase().slice(0, 100), qd = attDigits(q);
+  const hit = (o) => {
+    if (!q) return true;
+    const hay = [o.buyerName, o.buyerEmail, o.id, ...o.tickets.flatMap((t) => [t.code, t.holderName, t.holderEmail])].join(' ').toLowerCase();
+    return hay.includes(q) || (qd.length >= 4 && attDigits(o.buyerPhone).includes(qd));
+  };
+  const list = db.orders.filter((o) => evById.has(o.eventId) && (!evId || o.eventId === evId) && hit(o)).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
+  return {
+    events: mine.slice().sort((a, b) => new Date(b.startsAt) - new Date(a.startsAt)).map((e) => ({ id: e.id, title: e.title, startsAt: e.startsAt })),
+    orders: list.slice(0, 50).map((o) => attOrderOut(o, evById.get(o.eventId))), total: list.length, smsReady: smsReady(), emailReady: emailOn(),
+  };
+});
+const orgResendLog = new Map(); // orderId -> [timestamps]
+route('POST', '/api/organizer/orders/:id/resend', ({ req, params, body }) => {
+  const user = requireOrganizer(req);
+  const o = db.orders.find((x) => x.id === params.id) || fail(404, 'Order not found');
+  const ev = db.events.find((e) => e.id === o.eventId);
+  if (!ev || (ev.organizerId !== user.id && user.role !== 'admin')) fail(404, 'Order not found');
+  if (o.status === 'refunded') fail(400, 'This order was refunded, so its tickets are no longer valid');
+  const channel = ['email', 'sms', 'both'].includes(body.channel) ? body.channel : 'email';
+  let email = '', phone = '';
+  if (channel !== 'sms') {
+    email = str(body.email !== undefined ? body.email : o.buyerEmail, { name: 'Email', max: 160 }).toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail(400, 'Enter a valid email address');
+  }
+  if (channel !== 'email') {
+    const raw = String(body.phone !== undefined ? body.phone : o.buyerPhone || '').trim();
+    if (!raw) fail(400, 'Enter a mobile number to send the tickets by text');
+    phone = normalizePhone(raw); if (!phone) fail(400, 'Enter a valid mobile number');
+  }
+  const now = Date.now();
+  const recent = (orgResendLog.get(o.id) || []).filter((t) => now - t < 15 * 60000);
+  if (recent.length >= 5) fail(429, "You can resend this order's tickets up to 5 times every 15 minutes. Please try again shortly.");
+  recent.push(now); orgResendLog.set(o.id, recent);
+  Notify.orderPlaced({ ...o, buyerEmail: email || o.buyerEmail, buyerPhone: phone || o.buyerPhone }, ev, { buyerOnly: true, email: channel !== 'sms', sms: channel !== 'email' });
+  return { ok: true, sentTo: { email: email || null, sms: phone || null }, smsReady: smsReady(), emailReady: emailOn() };
+});
 const resendLog = new Map(); // orderId -> [timestamps]
 route('POST', '/api/orders/:id/resend', ({ req, body, params }) => {
   const user = requireUser(req);

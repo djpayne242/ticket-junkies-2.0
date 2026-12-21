@@ -18,7 +18,7 @@ function tjEditorStay(hash) {
   if (el && (!el.textContent.trim() || el.querySelector('.loading'))) el.innerHTML = note;
 }
 // Which WordPress page shows each part of the app. Keys of TJ.pages: home, event, checkout, tickets, organizer, admin, login, register, ticket
-const TJ_ROUTE_PAGE = { '': 'home', tt: 'ticket', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', 'rsvp-manager': 'organizer', venue: 'event', sponsor: 'event', org: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', guestlist: 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets', 'login-settings': 'tickets' };
+const TJ_ROUTE_PAGE = { '': 'home', tt: 'ticket', event: 'event', rsvp: 'event', watch: 'event', ppv: 'organizer', 'org-profile': 'organizer', rsvps: 'organizer', 'rsvp-manager': 'organizer', venue: 'event', sponsor: 'event', org: 'event', city: 'event', checkout: 'checkout', cart: 'checkout', order: 'checkout', tickets: 'tickets', dashboard: 'organizer', create: 'organizer', edit: 'organizer', attendees: 'organizer', guestlist: 'organizer', 'attendee-search': 'organizer', reports: 'organizer', campaigns: 'organizer', coupons: 'organizer', payouts: 'organizer', 'contact-organizer': 'event', admin: 'admin', login: 'login', register: 'register', t: 'ticket', scan: 'scanner', scanners: 'organizer', badges: 'organizer', print: 'organizer', pos: 'organizer', 'scanner-invite': 'scanner', app: 'tickets', 'login-settings': 'tickets' };
 const tjSeg = (hash) => String(hash || '').replace(/^#?\/?/, '').split(/[/?]/)[0];
 const tjPageOf = (hash) => {
   const key = Object.prototype.hasOwnProperty.call(TJ_ROUTE_PAGE, tjSeg(hash)) ? TJ_ROUTE_PAGE[tjSeg(hash)] : 'home';
@@ -1071,6 +1071,7 @@ async function routePage() {
     if (a === 'attendees' && b) return needLogin('organizer') || (await pageAttendees(b));
     if (a === 'guestlist' && b) return needLogin('organizer') || (await pageGuestList(b));
     if (a === 'guestlist') return needLogin('organizer') || (await pageGuestListPick()); // v3.0.46: dashboard menu → pick an event
+    if (a === 'attendee-search') return needLogin('organizer') || (await pageAttendeeSearch(params)); // v3.0.48
     if (a === 'scan') return needLogin('scan') || (await pageScan(b));
     if (a === 'campaigns') return needLogin('organizer') || (await pageCampaigns(params));
     if (a === 'coupons') return needLogin('organizer') || (await pageCoupons(params));
@@ -3149,6 +3150,11 @@ async function pageDashboard() {
     <a class="dash-scan dash-guests" href="#/guestlist">
       <span class="ds-icon" aria-hidden="true">📋</span>
       <span class="ds-text"><strong>Guest List</strong><span>Make a guest list for each event, check guests in by hand, and print or share the list</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-att" href="#/attendee-search">
+      <span class="ds-icon" aria-hidden="true">🎫</span>
+      <span class="ds-text"><strong>Attendees</strong><span>Search for anyone who got tickets to your events, see their tickets and resend them by email or text</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <a class="dash-scan dash-staff" href="#/scanners">
@@ -5943,6 +5949,92 @@ function guestListShare(ev, guests, anchor) {
       a.download = ('Guest list - ' + ev.title).replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 90) + '.csv'; document.body.appendChild(a); a.click(); a.remove();
     }
     close();
+  });
+}
+// v3.0.48: Organizer Dashboard menu → 🎫 Attendees: search ticket buyers across all your events and resend their tickets by email or text
+async function pageAttendeeSearch(params) {
+  loading();
+  const st = { q: (params && params.get('q')) || '', ev: (params && params.get('event')) || '' };
+  const load = () => api('/api/organizer/attendees?' + new URLSearchParams({ q: st.q, event: st.ev }).toString());
+  let d = await load();
+  const evOpt = (e) => `<option value="${esc(e.id)}"${st.ev === e.id ? ' selected' : ''}>${esc(e.title)} · ${esc(fmtShort(e.startsAt))}</option>`;
+  $app.innerHTML = `<div class="section-head"><div><a href="#/dashboard" class="small">← Organizer Dashboard</a><h1>🎫 Attendees</h1><div class="muted">${me.role === 'admin' ? 'Search everyone who got tickets to any event on the site (administrator view).' : 'Search everyone who got tickets to your events, see their tickets and resend them by email or text.'}</div></div></div>
+  <div class="settings-page ats-page">
+    <div class="form-card">
+      <form class="ats-bar" id="atsForm" autocomplete="off" role="search">
+        <input type="search" id="atsQ" value="${esc(st.q)}" placeholder="Name, email, phone, ticket or order #" aria-label="Search attendees" />
+        <select id="atsEv" aria-label="Event"><option value="">All events</option>${d.events.map(evOpt).join('')}</select>
+        <button class="btn btn-primary" type="submit">🔎 Search</button>
+      </form>
+      <p class="muted small ats-sum" id="atsSum"></p>
+      <div id="atsList" class="ats-list"></div>
+    </div>
+  </div>`;
+  const list = $app.querySelector('#atsList'), sum = $app.querySelector('#atsSum');
+  const tkRow = (t) => `<li class="ats-tk"><code>${esc(t.code)}</code><span>${esc(t.tierName)}${t.seat ? ' · 🪑 ' + esc(t.seat) : ''}${t.holderName ? ' · ' + esc(t.holderName) : ''}</span>${t.checkedIn ? `<span class="checked">✓ In at ${esc(fmtTime(t.checkedInAt))}</span>` : '<span class="muted small">Not checked in</span>'}</li>`;
+  const card = (o) => `<div class="ats-card" data-ats-id="${esc(o.id)}">
+      <div class="ats-top">
+        <div class="ats-who"><strong>${esc(o.buyerName || 'No name')}</strong>
+          <div class="muted small">${o.buyerEmail ? esc(o.buyerEmail) : 'No email'}${o.buyerPhone ? ' · ' + esc(o.buyerPhone) : ''}</div>
+          <div class="small">${esc(o.eventTitle)} · ${esc(fmtShort(o.eventStart))}</div>
+          <div class="muted small">Order ${esc(o.ref)} · ${esc(fmtShort(o.createdAt))} · ${o.tickets.length} ticket${o.tickets.length === 1 ? '' : 's'}${o.comp ? ' · <span class="badge published">Complimentary</span>' : ''}${o.test ? ' · <span class="badge draft">Test</span>' : ''}${o.status === 'refunded' ? ' · <span class="badge cancelled">Refunded</span>' : ''}</div>
+        </div>
+        ${o.status === 'refunded' ? '<span class="muted small ats-norefund">Refunded: tickets are no longer valid</span>' : '<button type="button" class="btn btn-primary btn-sm" data-ats-open>📤 Resend tickets</button>'}
+      </div>
+      <ul class="ats-tks">${o.tickets.map(tkRow).join('')}</ul>
+      <form class="ats-send" hidden novalidate>
+        <div class="ats-ch" role="radiogroup" aria-label="Send by">
+          <label><input type="radio" name="ch" value="email" checked /> ✉️ Email</label>
+          <label><input type="radio" name="ch" value="sms" /> 💬 Text</label>
+          <label><input type="radio" name="ch" value="both" /> Both</label>
+        </div>
+        <div class="ats-fields">
+          <div class="field" data-ats-f="email"><label>Email</label><input name="email" type="email" maxlength="160" value="${esc(o.buyerEmail)}" autocomplete="off" /></div>
+          <div class="field" data-ats-f="sms" hidden><label>Mobile number</label><input name="phone" type="tel" maxlength="30" value="${esc(o.buyerPhone)}" placeholder="e.g. 242 555 1234" autocomplete="off" /></div>
+        </div>
+        <p class="muted small ats-smsnote" hidden>${d.smsReady ? '' : 'Text messages are not connected on this site yet, so a text will not be delivered. Ask the site admin to connect texting (Admin → Settings), or send by email.'}</p>
+        <div class="ats-acts"><button type="submit" class="btn btn-primary">📤 Send tickets</button><button type="button" class="btn btn-ghost" data-ats-cancel>Cancel</button></div>
+      </form>
+    </div>`;
+  const render = () => {
+    sum.textContent = d.total ? (d.total > d.orders.length ? `Showing the newest ${d.orders.length} of ${d.total} orders. Type a name, email or code to narrow it down.` : `${d.total} order${d.total === 1 ? '' : 's'}${st.q ? ' found' : ', newest first'}.`) : '';
+    list.innerHTML = d.orders.length ? d.orders.map(card).join('')
+      : `<div class="empty" style="padding:26px 16px"><div class="big">🔎</div><h2>${st.q || st.ev ? 'No attendees found' : 'No tickets yet'}</h2><p class="muted">${st.q || st.ev ? 'Check the spelling, or search by email, phone number or ticket code.' : 'When people get tickets to your events, they show up here.'}</p></div>`;
+  };
+  render();
+  let timer = 0, seq = 0;
+  const run = async () => { const my = ++seq; try { const r = await load(); if (my === seq) { d = r; render(); } } catch (e) { toast(e.message, true); } };
+  $app.querySelector('#atsForm').onsubmit = (e) => { e.preventDefault(); clearTimeout(timer); st.q = $app.querySelector('#atsQ').value.trim(); run(); };
+  $app.querySelector('#atsQ').oninput = (e) => { clearTimeout(timer); timer = setTimeout(() => { st.q = e.target.value.trim(); run(); }, 350); };
+  $app.querySelector('#atsEv').onchange = (e) => { st.ev = e.target.value; run(); };
+  list.addEventListener('click', (e) => {
+    const c = e.target.closest('.ats-card'); if (!c) return;
+    const f = c.querySelector('.ats-send');
+    if (e.target.closest('[data-ats-open]')) { f.hidden = false; e.target.closest('[data-ats-open]').hidden = true; const i = f.querySelector('input[name=email]'); if (i) i.focus(); }
+    if (e.target.closest('[data-ats-cancel]')) { f.hidden = true; c.querySelector('[data-ats-open]').hidden = false; }
+  });
+  list.addEventListener('change', (e) => {
+    if (e.target.name !== 'ch') return;
+    const f = e.target.closest('.ats-send'), v = e.target.value;
+    f.querySelector('[data-ats-f="email"]').hidden = v === 'sms';
+    f.querySelector('[data-ats-f="sms"]').hidden = v === 'email';
+    f.querySelector('.ats-smsnote').hidden = v === 'email' || d.smsReady;
+  });
+  list.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.target, c = f.closest('.ats-card'), id = c.dataset.atsId;
+    const ch = f.querySelector('input[name=ch]:checked').value;
+    const body = { channel: ch };
+    if (ch !== 'sms') body.email = f.email.value.trim();
+    if (ch !== 'email') body.phone = f.phone.value.trim();
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Sending…';
+    try {
+      const r = await api(`/api/organizer/orders/${encodeURIComponent(id)}/resend`, { method: 'POST', body });
+      const to = [r.sentTo.email, r.sentTo.sms].filter(Boolean).join(' and ');
+      toast(`📤 Tickets sent to ${to}` + (r.sentTo.sms && !r.smsReady ? ' (texting is not connected yet, so the text was not delivered)' : ''));
+      f.hidden = true; c.querySelector('[data-ats-open]').hidden = false;
+    } catch (err) { toast(err.message, true); }
+    btn.disabled = false; btn.textContent = '📤 Send tickets';
   });
 }
 // v3.0.46: Organizer Dashboard menu → 📋 Guest List: choose the event whose guest list to open

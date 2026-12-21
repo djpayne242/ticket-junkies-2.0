@@ -223,6 +223,8 @@ class TJ_Rest {
     self::route('GET', '/organizer/events/:id/guests', 'r_guests');
     self::route('POST', '/organizer/events/:id/guests', 'r_guest_add');
     self::route('PUT', '/organizer/events/:id/guests/:gid', 'r_guest_update');
+    self::route('GET', '/organizer/attendees', 'r_att_search'); // v3.0.48
+    self::route('POST', '/organizer/orders/:id/resend', 'r_att_resend'); // v3.0.48
     self::route('DELETE', '/organizer/events/:id/guests/:gid', 'r_guest_delete');
     self::route('POST', '/organizer/events/:id/guests/:gid/checkin', 'r_guest_checkin');
     self::route('GET', '/organizer/reports', 'r_org_reports');
@@ -2348,6 +2350,66 @@ class TJ_Rest {
       if ($plus < 0 || $plus > 20) self::fail(400, 'Extra guests must be between 0 and 20');
     } catch (TJ_Fail $e) { if ($line !== '') self::fail(400, $line . ': ' . $e->getMessage()); throw $e; }
     return array('name' => $name, 'email' => $email, 'note' => $note, 'plus' => $plus);
+  }
+  // ---------- v3.0.48: Organizer Dashboard → 🎫 Attendees: search ticket buyers across your events, resend their tickets ----------
+  private static function sms_ready() { $n = TJ_Notify::N(); return !empty($n['smsEnabled']) && !empty($n['twilioSid']) && !empty($n['twilioToken']) && !empty($n['twilioFrom']); }
+  private static function att_digits($s) { return preg_replace('/\D+/', '', (string) $s); }
+  private static function att_order_out($o, $ev) {
+    $tk = array();
+    foreach ($o['tickets'] as $t) $tk[] = array('code' => $t['code'], 'tierName' => $t['tierName'], 'seat' => !empty($t['seatId']) ? (string) self::g($t, 'seat', '') : '', 'holderName' => (string) self::g($t, 'holderName', ''), 'holderEmail' => (string) self::g($t, 'holderEmail', ''), 'checkedIn' => !empty($t['checkedIn']), 'checkedInAt' => self::g($t, 'checkedInAt', null));
+    return array('id' => $o['id'], 'ref' => strtoupper(substr($o['id'], -8)), 'eventId' => $ev['id'], 'eventTitle' => $ev['title'], 'eventStart' => $ev['startsAt'],
+      'buyerName' => (string) self::g($o, 'buyerName', ''), 'buyerEmail' => (string) self::g($o, 'buyerEmail', ''), 'buyerPhone' => (string) self::g($o, 'buyerPhone', ''), 'createdAt' => $o['createdAt'], 'status' => $o['status'],
+      'comp' => !empty($o['comp']), 'test' => !empty($o['test']), 'total' => (float) self::g($o, 'total', 0), 'tickets' => $tk);
+  }
+  public static function r_att_search($c) {
+    $user = self::require_organizer();
+    $mine = array();
+    foreach (TJ_Store::events() as $e) if ($user['role'] === 'admin' || $e['organizerId'] === $user['id']) $mine[$e['id']] = $e;
+    $evId = (string) self::q($c, 'event');
+    $q = strtolower(trim(substr((string) self::q($c, 'q'), 0, 100))); $qd = self::att_digits($q);
+    $list = array();
+    foreach (TJ_Store::orders() as $o) {
+      if (!isset($mine[$o['eventId']]) || ($evId !== '' && $o['eventId'] !== $evId)) continue;
+      if ($q !== '') {
+        $hay = array((string) self::g($o, 'buyerName', ''), (string) self::g($o, 'buyerEmail', ''), $o['id']);
+        foreach ($o['tickets'] as $t) { $hay[] = $t['code']; $hay[] = (string) self::g($t, 'holderName', ''); $hay[] = (string) self::g($t, 'holderEmail', ''); }
+        $ok = strpos(strtolower(implode(' ', $hay)), $q) !== false || (strlen($qd) >= 4 && strpos(self::att_digits(self::g($o, 'buyerPhone', '')), $qd) !== false);
+        if (!$ok) continue;
+      }
+      $list[] = $o;
+    }
+    usort($list, function ($a, $b) { return strcmp((string) $b['createdAt'], (string) $a['createdAt']); }); // ISO times: string order keeps the milliseconds
+    $evs = array_values($mine);
+    usort($evs, function ($a, $b) { return strtotime($b['startsAt']) - strtotime($a['startsAt']); });
+    $evOut = array(); foreach ($evs as $e) $evOut[] = array('id' => $e['id'], 'title' => $e['title'], 'startsAt' => $e['startsAt']);
+    $out = array(); foreach (array_slice($list, 0, 50) as $o) $out[] = self::att_order_out($o, $mine[$o['eventId']]);
+    return array('events' => $evOut, 'orders' => $out, 'total' => count($list), 'smsReady' => self::sms_ready(), 'emailReady' => true);
+  }
+  public static function r_att_resend($c) {
+    $user = self::require_organizer();
+    $b = is_array($c['body']) ? $c['body'] : array();
+    $o = TJ_Store::get_order($c['params']['id']);
+    $ev = $o ? TJ_Store::get_event($o['eventId']) : null;
+    if (!$o || !$ev || ($ev['organizerId'] !== $user['id'] && $user['role'] !== 'admin')) self::fail(404, 'Order not found');
+    if ($o['status'] === 'refunded') self::fail(400, 'This order was refunded, so its tickets are no longer valid');
+    $channel = in_array(self::g($b, 'channel'), array('email', 'sms', 'both'), true) ? $b['channel'] : 'email';
+    $email = ''; $phone = '';
+    if ($channel !== 'sms') {
+      $email = strtolower(trim(substr((string) (array_key_exists('email', $b) ? $b['email'] : self::g($o, 'buyerEmail', '')), 0, 160)));
+      if (!is_email($email)) self::fail(400, 'Enter a valid email address');
+    }
+    if ($channel !== 'email') {
+      $raw = trim((string) (array_key_exists('phone', $b) ? $b['phone'] : self::g($o, 'buyerPhone', '')));
+      if ($raw === '') self::fail(400, 'Enter a mobile number to send the tickets by text');
+      $phone = TJ_Notify::normalize_phone($raw); if (!$phone) self::fail(400, 'Enter a valid mobile number');
+    }
+    $now = microtime(true); $key = 'tj_orgresend_' . md5($o['id']);
+    $recent = array(); foreach ((array) get_transient($key) as $t) if (is_numeric($t) && $now - $t < 15 * 60) $recent[] = $t;
+    if (count($recent) >= 5) self::fail(429, "You can resend this order's tickets up to 5 times every 15 minutes. Please try again shortly.");
+    $recent[] = $now; set_transient($key, $recent, 15 * 60);
+    $copy = $o; if ($email !== '') $copy['buyerEmail'] = $email; if ($phone !== '') $copy['buyerPhone'] = $phone;
+    TJ_Notify::order_placed($copy, $ev, array('buyerOnly' => true, 'email' => $channel !== 'sms', 'sms' => $channel !== 'email'));
+    return array('ok' => true, 'sentTo' => array('email' => $email !== '' ? $email : null, 'sms' => $phone !== '' ? $phone : null), 'smsReady' => self::sms_ready(), 'emailReady' => true);
   }
   public static function r_guest_update($c) {
     $user = self::require_organizer();

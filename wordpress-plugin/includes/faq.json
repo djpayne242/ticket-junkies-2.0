@@ -440,6 +440,10 @@
         "In your <strong>Organizer Dashboard</strong> menu, press <strong>📋 Guest List</strong> and pick your event (or press <strong>👥 Guest list</strong> next to your event in <strong>My Events</strong>). Add each guest's name, with extra guests (+1, +2…), a note such as VIP or DJ, and an email if you like, or press <strong>📋 Paste many names</strong> to add a whole list at once. You can edit or remove names any time. Only you and the site's admins can change the list. At the door, your staff see the guest list in the <strong>📷 Ticket Scanner</strong>: they search a name and tap <strong>Check in</strong> (and can undo it). Press <strong>🖨️ Print</strong> for a paper copy with tick boxes, or <strong>📤 Share</strong> to send the list by WhatsApp, email or text, copy it, or download it as a spreadsheet."
       ],
       [
+        "How do I find an attendee and resend their tickets?",
+        "In your <strong>Organizer Dashboard</strong> menu, press <strong>🎫 Attendees</strong>. Search by name, email, phone number, ticket code or order number, or pick one event. Each result shows the event, the order and every ticket, with who has checked in. Press <strong>📤 Resend tickets</strong>, choose <strong>✉️ Email</strong>, <strong>💬 Text</strong> or both, check the email address or mobile number (you can correct a typo just for this send), and press <strong>Send tickets</strong>. They get the same tickets with the same QR codes, so nothing changes at the door. Refunded orders cannot be resent."
+      ],
+      [
         "Can I sell tickets at the door?",
         "Yes. The <strong>POS</strong> lets you sell tickets and products in person, by cash or card. Every ticket sold at the door gets its own QR code, and you can print receipts and tickets."
       ]
