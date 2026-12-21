@@ -4482,3 +4482,8 @@ a.sp-card-logo { text-decoration: none; }
   .ats-tk-acts { margin-left: 0; width: 100%; }
   .ats-tk-acts .btn { flex: 1; justify-content: center; text-align: center; }
 }
+
+/* ===== v3.0.50: Organizer Dashboard menu in A–Z order: the first item sits flat, the others keep their spacing ===== */
+.dash-tools > .dash-scan:first-of-type { margin-top: 0; }
+.dash-wrap.dl-big > .dash-tools > .dash-scan:not(:first-of-type) { margin-top: -6px; }
+.dl-tiles .dash-tools > .dash-scan, .dl-compact .dash-tools > .dash-scan, .dl-side .dash-tools > .dash-scan { margin-top: 0; }

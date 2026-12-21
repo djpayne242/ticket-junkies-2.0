@@ -4473,6 +4473,11 @@ html[data-tj-app] .tj-root #tjTop.tj-top { bottom: calc(80px + max(env(safe-area
   .tj-root .ats-tk-acts .btn { flex: 1; justify-content: center; text-align: center; }
 }
 
+/* ===== v3.0.50: Organizer Dashboard menu in A–Z order: the first item sits flat, the others keep their spacing ===== */
+.tj-root .dash-tools > .dash-scan:first-of-type { margin-top: 0; }
+.tj-root .dash-wrap.dl-big > .dash-tools > .dash-scan:not(:first-of-type) { margin-top: -6px; }
+.tj-root .dl-tiles .dash-tools > .dash-scan, .tj-root .dl-compact .dash-tools > .dash-scan, .tj-root .dl-side .dash-tools > .dash-scan { margin-top: 0; }
+
 
 /* =========================================================
    WordPress / Elementor integration

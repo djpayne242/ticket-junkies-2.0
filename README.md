@@ -22,6 +22,10 @@ TicketJunkies 2.0 is the fresh home for the project. It starts from everything t
 - **Includes v1.3.7 and v1.3.8** (not yet on the live site, which runs 1.3.6): weather, map, events and calendar follow the visitor's location; secure payment section with Visa / Mastercard / Amex logos; My Tickets / My Dashboard menu link in a green box.
 - Everything else (ticket scanner, shopping cart, organizer and admin dashboards, mobile app) is carried over unchanged.
 
+## What's new in 3.0.50 — Organizer Dashboard menu in A–Z order
+
+- The Organizer Dashboard menu is now in alphabetical order (Attendees, Coupon codes, Door Scanner, Door Scanner Staff, Email your guests, Guest List, Printed Tickets, Request a payout, RSVP, Staff Badges) in every layout. Even spacing kept in all four layouts.
+
 ## What's new in 3.0.49 — Attendees: download, print, share and edit
 
 - Organizer Dashboard → 🎫 Attendees: each order now has **⬇ Download** (PDF of all its tickets), **🖨️ Print**, **🔗 Share** (WhatsApp, email, text, copy link, or the phone's share menu) and **✏️ Edit**; each ticket has its own **⬇ PDF** and **🔗 Share**.

@@ -3142,44 +3142,10 @@ async function pageDashboard() {
     </div>` : ''}
     <div class="lay-bar">${layoutPicker('dash')}</div>
     <div class="dash-wrap dl-${curLayout('dash')}"><nav class="dash-tools" aria-label="Organizer tools">
-    <a class="dash-scan" href="#/scan">
-      <span class="ds-icon" aria-hidden="true">📷</span>
-      <span class="ds-text"><strong>Door Scanner</strong><span>Scan tickets, see who's checked in and manage your guest list</span></span>
-      <span class="ds-go" aria-hidden="true">→</span>
-    </a>
-    <a class="dash-scan dash-guests" href="#/guestlist">
-      <span class="ds-icon" aria-hidden="true">📋</span>
-      <span class="ds-text"><strong>Guest List</strong><span>Make a guest list for each event, check guests in by hand, and print or share the list</span></span>
-      <span class="ds-go" aria-hidden="true">→</span>
-    </a>
+    <!-- v3.0.50: menu items in A–Z order -->
     <a class="dash-scan dash-att" href="#/attendee-search">
       <span class="ds-icon" aria-hidden="true">🎫</span>
       <span class="ds-text"><strong>Attendees</strong><span>Search for anyone who got tickets to your events, see their tickets and resend them by email or text</span></span>
-      <span class="ds-go" aria-hidden="true">→</span>
-    </a>
-    <a class="dash-scan dash-staff" href="#/scanners">
-      <span class="ds-icon" aria-hidden="true">👥</span>
-      <span class="ds-text"><strong>Door Scanner Staff</strong><span>Invite people who can only scan tickets at your door — for one event, selected events or all of them</span></span>
-      <span class="ds-go" aria-hidden="true">→</span>
-    </a>
-    <a class="dash-scan dash-badges" href="#/badges">
-      <span class="ds-icon" aria-hidden="true">🪪</span>
-      <span class="ds-text"><strong>Staff Badges</strong><span>Make printable ID badges for your workers with their photo and role — each QR code scans in once at the door</span></span>
-      <span class="ds-go" aria-hidden="true">→</span>
-    </a>
-    <a class="dash-scan dash-print" href="#/print">
-      <span class="ds-icon" aria-hidden="true">🖨️</span>
-      <span class="ds-text"><strong>Printed Tickets</strong><span>Order paper tickets for your event, each with its own QR code that scans once at the door</span></span>
-      <span class="ds-go" aria-hidden="true">→</span>
-    </a>
-    <a class="dash-scan dash-rsvp" href="#/rsvp-manager">
-      <span class="ds-icon" aria-hidden="true">📩</span>
-      <span class="ds-text"><strong>RSVP</strong><span>See who's coming to your RSVP events, change replies, move waitlist guests in and send updates to your guests</span></span>
-      <span class="ds-go" aria-hidden="true">→</span>
-    </a>
-    <a class="dash-scan dash-mail" href="#/campaigns">
-      <span class="ds-icon" aria-hidden="true">📣</span>
-      <span class="ds-text"><strong>Email your guests</strong><span>Send or schedule emails to people who bought tickets to your events, and promote your next event</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     <a class="dash-scan dash-coupon" href="#/coupons">
@@ -3187,9 +3153,44 @@ async function pageDashboard() {
       <span class="ds-text"><strong>Coupon codes</strong><span>Make one discount code or a whole batch for your events, and share them</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
+    <a class="dash-scan" href="#/scan">
+      <span class="ds-icon" aria-hidden="true">📷</span>
+      <span class="ds-text"><strong>Door Scanner</strong><span>Scan tickets, see who's checked in and manage your guest list</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-staff" href="#/scanners">
+      <span class="ds-icon" aria-hidden="true">👥</span>
+      <span class="ds-text"><strong>Door Scanner Staff</strong><span>Invite people who can only scan tickets at your door — for one event, selected events or all of them</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-mail" href="#/campaigns">
+      <span class="ds-icon" aria-hidden="true">📣</span>
+      <span class="ds-text"><strong>Email your guests</strong><span>Send or schedule emails to people who bought tickets to your events, and promote your next event</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-guests" href="#/guestlist">
+      <span class="ds-icon" aria-hidden="true">📋</span>
+      <span class="ds-text"><strong>Guest List</strong><span>Make a guest list for each event, check guests in by hand, and print or share the list</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-print" href="#/print">
+      <span class="ds-icon" aria-hidden="true">🖨️</span>
+      <span class="ds-text"><strong>Printed Tickets</strong><span>Order paper tickets for your event, each with its own QR code that scans once at the door</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
     <a class="dash-scan dash-payout" href="#/payouts">
       <span class="ds-icon" aria-hidden="true">💸</span>
       <span class="ds-text"><strong>Request a payout</strong><span>Ask for a payout of your ticket sales and see the status of your requests</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-rsvp" href="#/rsvp-manager">
+      <span class="ds-icon" aria-hidden="true">📩</span>
+      <span class="ds-text"><strong>RSVP</strong><span>See who's coming to your RSVP events, change replies, move waitlist guests in and send updates to your guests</span></span>
+      <span class="ds-go" aria-hidden="true">→</span>
+    </a>
+    <a class="dash-scan dash-badges" href="#/badges">
+      <span class="ds-icon" aria-hidden="true">🪪</span>
+      <span class="ds-text"><strong>Staff Badges</strong><span>Make printable ID badges for your workers with their photo and role — each QR code scans in once at the door</span></span>
       <span class="ds-go" aria-hidden="true">→</span>
     </a>
     </nav><div class="dash-main">
